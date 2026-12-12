@@ -26,6 +26,7 @@ import { reviewChat } from '../../reviewChat';
 import { stores } from '../../store';
 import type { Work } from '../../types';
 import { creationReply, createWorkFromTopic, generatePublish, generateTopics, writeScript } from '../../writing';
+import { currentPackage, publicationsOf } from '../../publish/publish';
 import { body, HttpError, json, route, serveFile } from '../router';
 
 function work(id: string): Work {
@@ -41,25 +42,8 @@ function assetVersion(id: string, n: string) {
   return { w, v };
 }
 
-function currentPackage(w: Work) {
-  const n = w.currentVersion;
-  if (!n || w.preparedVersion !== n) return;
-  const v = w.versions.find(item => item.n === n);
-  if (!v?.video || !existsSync(v.video) || !existsSync(coverPath(w.id, n))) return;
-  try {
-    const p = JSON.parse(readFileSync(join(workDir(w.id), 'publish.json'), 'utf8'));
-    // Legacy copy was always written for Xiaohongshu.
-    const destination = p.destination ?? 'xiaohongshu';
-    if (p.versionN !== n || destination !== creativeSpace(w.projectId)?.settings.destination) return;
-    const base = `/api/works/${w.id}/versions/${n}`;
-    return { title: p.title, body: p.body, tags: p.tags, destination, videoUrl: base + '/video', coverUrl: base + '/cover' };
-  } catch {
-    return; // Missing or interrupted packages can be prepared again.
-  }
-}
-
 function forClient(w: Work) {
-  return { ...w, scriptLines: sentences(w.script),
+  return { ...w, scriptLines: sentences(w.script), publications: publicationsOf(w.id),
     coverUpdatedAt: w.currentVersion ? statSync(coverPath(w.id, w.currentVersion), { throwIfNoEntry: false })?.mtimeMs : undefined,
     preparedVersion: w.preparedVersion && !currentPackage(w) ? undefined : w.preparedVersion };
 }
@@ -348,9 +332,14 @@ export const workRoutes = [
     try { return json(setCurrent(id, Number(b.versionN))); } catch (e) { throw new HttpError(400, (e as Error).message); }
   }),
   route('GET', '/api/works/:id/publish', (_r, { id }) => {
-    const pkg = currentPackage(work(id));
+    const w = work(id);
+    const pkg = currentPackage(w);
     if (!pkg) throw new HttpError(409, '请为当前版本和平台重新准备发布包');
-    return json(pkg);
+    const base = `/api/works/${w.id}/versions/${pkg.versionN}`;
+    return json({
+      workId: w.id, projectId: w.projectId, versionN: pkg.versionN, destination: pkg.destination,
+      title: pkg.title, body: pkg.body, tags: pkg.tags, videoUrl: base + '/video', coverUrl: base + '/cover',
+    });
   }),
   route('POST', '/api/works/:id/publish', async (req, { id }) => {
     const { versionN } = req.body ? await body(req) : {};

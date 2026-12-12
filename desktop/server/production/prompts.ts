@@ -1,6 +1,9 @@
 import type { ProjectSettings } from '../types';
 
-const platforms = { xiaohongshu: '小红书', douyin: '抖音', channels: '视频号', export: '导出成片，不指定平台' };
+const platforms = {
+  xiaohongshu: '小红书', douyin: '抖音', channels: '视频号', kuaishou: '快手', weibo: '微博', bilibili: '哔哩哔哩',
+  export: '导出成片，不指定平台',
+};
 
 export function planProjectPrompt(sentence: string): string {
   return `用户想用一个视频创作工具开一个新项目，他是这么说的：

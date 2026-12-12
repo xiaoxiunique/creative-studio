@@ -14,6 +14,7 @@ import { sentences } from '../sentences';
 import type { Job, Original, Version, Work } from '../types';
 import { emit, resumeJob } from './jobs';
 import { loadWork, materialFiles } from './produce';
+import { autoPublishVersion } from '../publish/publish';
 
 const repo = () => realpathSync(resolve(import.meta.dir, '../../../engine'));
 const read = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
@@ -561,4 +562,5 @@ async function render(jobId: string, state: Checkpoint, log: (line: string) => v
     stores.jobs.update(jobId, j => ({ ...j, status: 'done', resumeFrom: undefined, finishedAt: new Date().toISOString() }));
   });
   emit({ type: 'work', id });
+  if (finish) void autoPublishVersion(id, n);
 }

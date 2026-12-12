@@ -7,12 +7,27 @@ export const AGENT_IDS: AgentId[] = ['claude', 'codex', 'bp'];
 export interface AgentChoice { agent: AgentId; model?: string }
 export type Maker = AgentChoice | { agent: 'manual' | 'narration' };
 export interface Trigger { kind: 'manual' | 'material' | 'schedule'; cron?: string }
+export type PublishPlatform = 'xiaohongshu' | 'douyin' | 'channels' | 'kuaishou' | 'weibo' | 'bilibili';
+export const PUBLISH_PLATFORMS: PublishPlatform[] = ['xiaohongshu', 'douyin', 'channels', 'kuaishou', 'weibo', 'bilibili'];
+export type AccountStatus = 'unchecked' | 'ok' | 'expired' | 'verify' | 'banned' | 'error';
+export type PublicationStatus = 'queued' | 'publishing' | 'success' | 'failed' | 'uncertain';
+export interface Account {
+  id: string; platform: PublishPlatform; uid: string; nickname: string; handle?: string | null;
+  avatarUrl?: string | null; partition: string; status: AccountStatus; detail?: string;
+  checkedAt?: string; createdAt: string; updatedAt: string;
+}
+export interface Publication {
+  id: string; workId: string; versionN: number; accountId: string; platform: PublishPlatform;
+  status: PublicationStatus; title: string; url?: string | null; error?: string;
+  createdAt: string; updatedAt: string;
+}
 export interface ProjectSettings {
   templateId?: string;
   goal: string; audience: string; avoid: string[];
   sources: string[]; triggers: Trigger[];
   production: AgentChoice; review: string;
-  destination: 'xiaohongshu' | 'douyin' | 'channels' | 'export';
+  destination: PublishPlatform | 'export';
+  autoPublishAccounts?: string[];
 }
 export interface Inspiration { subjects: string[]; angles: string[] }
 export interface Project { inspiration?: Inspiration; id: string; name: string; type: ProjectType; settings: ProjectSettings; createdAt: string }
@@ -71,6 +86,8 @@ export interface Work {
   id: string; projectId: string; topicId: string | null; title: string; script: string;
   takeFile: string | null; transcript: Word[] | null; currentVersion: number | null;
   versions: Version[]; comments: Comment[]; createdAt: string; takeClientId?: string; preparedVersion?: number;
+  /** latest publication per account, attached for both clients (not stored on the work row) */
+  publications?: Publication[];
 }
 export type JobKind = 'produce' | 'revise' | 'topics' | 'script' | 'plan-project' | 'publish';
 export interface DraftShot { caption: string; visual: string; frame: boolean; voice: boolean }
@@ -86,7 +103,7 @@ export interface Job {
 export type Usage = { workId: string; versionN: number } & (
   { reference: true } | { reference?: false; segmentId: string; atSec: number }
 );
-export interface StudioEvent { type: 'project' | 'material' | 'topic' | 'work' | 'job'; id: string }
+export interface StudioEvent { type: 'project' | 'material' | 'topic' | 'work' | 'job' | 'account' | 'publication'; id: string }
 
 export type AssetTarget = { segmentId: string; overlayIndex?: number; materialId?: string; action: 'image' | 'add' | 'shot' };
 export type AssetCue = { target?: AssetTarget; label: string; atSec: number; previewSec?: number; detail?: string };
