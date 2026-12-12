@@ -69,3 +69,20 @@ test('bp parses last assistant message', async () => {
     { type: 'agent_end' }], () => new BpAdapter(fake).run({ cwd: '/tmp', prompt: 'x' }));
   expect(r.text).toBe('好的');
 });
+
+import { agentStatus } from '../server/agents/registry';
+
+test('agentStatus parses claude auth json', async () => {
+  const s = await agentStatus('claude', async () => ({ code: 0, stdout: '{"loggedIn": false}', stderr: '' }));
+  expect(s).toEqual({ loggedIn: false, loginHint: 'claude auth login' });
+});
+
+test('agentStatus codex logged in', async () => {
+  const s = await agentStatus('codex', async () => ({ code: 0, stdout: 'Logged in using ChatGPT', stderr: '' }));
+  expect(s.loggedIn).toBe(true);
+});
+
+test('agentStatus treats command failure as logged out', async () => {
+  const s = await agentStatus('bp', async () => { throw new Error('bp 退出码 1'); });
+  expect(s).toEqual({ loggedIn: false, loginHint: 'bp login opencode' });
+});

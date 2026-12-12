@@ -98,3 +98,12 @@ test('unknown work 404', async () => {
   expect(r.status).toBe(404);
   expect((await r.json()).error).toContain('未找到');
 });
+
+test('pairing from localhost returns link', async () => {
+  const r = await api('/api/pairing');
+  expect(r.status).toBe(200);
+  const p = await r.json();
+  expect(p.token).toBe(srv.token);
+  expect(p.urls.length).toBeGreaterThan(0);
+  expect(p.link).toStartWith('shizhen://pair?url=');
+});

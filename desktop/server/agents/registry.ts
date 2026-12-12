@@ -31,10 +31,32 @@ async function bpModels(): Promise<string[]> {
   } catch { return []; }
 }
 
-export async function listAgents(): Promise<{ id: AgentId; available: boolean; models: string[] }[]> {
+const LOGIN_HINT: Record<AgentId, string> = { claude: 'claude auth login', codex: 'codex login', bp: 'bp login opencode' };
+type Runner = typeof runCommand;
+
+export async function agentStatus(id: AgentId, run: Runner = runCommand): Promise<{ loggedIn: boolean; loginHint: string }> {
+  const loginHint = LOGIN_HINT[id];
+  try {
+    if (id === 'claude') {
+      const { stdout } = await run(['claude', 'auth', 'status'], '/tmp', 20000);
+      return { loggedIn: JSON.parse(stdout).loggedIn === true, loginHint };
+    }
+    if (id === 'codex') {
+      const { stdout, stderr } = await run(['codex', 'login', 'status'], '/tmp', 20000);
+      return { loggedIn: /logged in/i.test(stdout + stderr), loginHint };
+    }
+    const { stdout } = await run(['bp', 'models'], '/tmp', 20000);
+    return { loggedIn: stdout.split('\n').some((l) => l.trim().split(/\s+/)[0]?.includes('/')), loginHint };
+  } catch {
+    return { loggedIn: false, loginHint };
+  }
+}
+
+export async function listAgents(): Promise<{ id: AgentId; available: boolean; loggedIn: boolean; loginHint: string; models: string[] }[]> {
   return Promise.all(AGENT_IDS.map(async (id) => {
     const available = Bun.which(id) !== null;
     const models = id === 'claude' ? CLAUDE_MODELS : id === 'codex' ? CODEX_MODELS : available ? await bpModels() : [];
-    return { id, available, models };
+    const status = available ? await agentStatus(id) : { loggedIn: false, loginHint: LOGIN_HINT[id] };
+    return { id, available, ...status, models };
   }));
 }

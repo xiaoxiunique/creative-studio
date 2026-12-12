@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { networkInterfaces } from 'node:os';
 import { join, normalize } from 'node:path';
 import { onEvent } from '../events';
 import { dataFile } from '../paths';
@@ -18,6 +19,13 @@ export function readOrCreateToken(): string {
   const t = randomBytes(32).toString('hex');
   writeFileSync(f, t, { mode: 0o600 });
   return t;
+}
+
+/** LAN and Tailscale (100.64/10) IPv4 addresses, Tailscale last */
+function lanAddresses(): string[] {
+  const all = Object.values(networkInterfaces()).flat().filter((a) => a && a.family === 'IPv4' && !a.internal).map((a) => a!.address);
+  const ts = all.filter((a) => /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(a));
+  return [...all.filter((a) => !ts.includes(a)), ...ts];
 }
 
 const routes: Route[] = [
@@ -57,6 +65,12 @@ export function startServer(opts: { port: number; hostname?: string }): { url: s
       }
       if (!path.startsWith('/api/')) return serveUi(path);
       if (!OPEN.has(path) && !authorized(req, url, token)) return fail(401, '口令不对，请重新配对');
+      if (path === '/api/pairing') {
+        const ip = server.requestIP(req)?.address ?? '';
+        if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(ip)) return fail(403, '只能在这台电脑上查看配对信息');
+        const urls = lanAddresses().map((a) => `http://${a}:${server.port}`);
+        return json({ urls, token, link: `shizhen://pair?url=${encodeURIComponent(urls[0] ?? `http://127.0.0.1:${server.port}`)}&token=${token}` });
+      }
       for (const r of routes) {
         if (r.method !== req.method) continue;
         const m = r.pattern.exec(path);
