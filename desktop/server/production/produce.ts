@@ -21,6 +21,11 @@ export interface ProductionDeps {
   log?: (l: string) => void;
 }
 
+let overrides: ProductionDeps = {};
+/** test hook: defaults merged under every call's deps */
+export function setProductionOverrides(d: ProductionDeps) { overrides = d; }
+export const withDefaults = (d: ProductionDeps): ProductionDeps => ({ ...overrides, ...d });
+
 export function loadWork(workId: string): { work: Work; project: Project } {
   const work = stores.works.get(workId);
   if (!work) throw new Error(`未找到作品 ${workId}`);
@@ -72,7 +77,8 @@ export function addVersion(workId: string, v: Version): Version {
   return v;
 }
 
-export async function produceFirstVersion(workId: string, deps: ProductionDeps = {}): Promise<Version> {
+export async function produceFirstVersion(workId: string, d: ProductionDeps = {}): Promise<Version> {
+  const deps = withDefaults(d);
   let { work, project } = loadWork(workId);
   if (!work.takeFile) throw new Error('还没有上传口播');
   if (!work.transcript) {
