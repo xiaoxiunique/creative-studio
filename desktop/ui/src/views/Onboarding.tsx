@@ -76,7 +76,7 @@ export function Onboarding({ onCreate }: { onCreate(): void }) {
       {proj && <div className="recog"><div className="rl">{planCredit(proj)}</div><div className="rr">
         <label>项目名</label><input value={name} onChange={(e) => setName(e.target.value)} />
         <label>类型</label><div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><select value={type} onChange={(e) => { setType(e.target.value as ProjectType); setSources(SOURCES[e.target.value as ProjectType]); }}>
-          {EX_TYPES.map((k) => <option key={k} value={k}>{TYPE_LABEL[k]}</option>)}</select><span className="muted" style={{ fontSize: 12 }}>决定创作空间长什么样</span></div>
+          {EX_TYPES.map((k) => <option key={k} value={k}>{TYPE_LABEL[k]}</option>)}</select><span className="muted" style={{ fontSize: 12 }}>决定默认设置和示例</span></div>
       </div></div>}
       <div className="foot">
         {proj ? <button className="btn" disabled={!name.trim()} onClick={() => setStep(3)}>下一步</button>

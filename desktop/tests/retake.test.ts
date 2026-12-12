@@ -38,6 +38,71 @@ function stream(path: string, time?: number) {
   return result.stdout;
 }
 
+test.skipIf(!process.env.TEST_MOTION)('retake preview renders the selected subtitle layer without shipping preview files', async () => {
+  const p = createProject({ name: '预览', type: 'personal-ip' });
+  const w = stores.works.put({ id: 'wrk_preview', projectId: p.id, title: '预览', script: '给这一镜换个颜色。',
+    topicId: null, takeFile: null, currentVersion: null, versions: [], comments: [], createdAt: '', transcript: null });
+  const scene = (color: string) => `export function frame(c,t) {
+    c.fillStyle='${color}'; c.fillRect(0,0,1080,1920);
+    c.fillStyle='#fff'; for(let i=0;i<7;i++) c.fillRect(100+i*130,540,75,300+120*Math.sin(i+t));
+  }`;
+  const captions = (color: string) => `export function caption(c,t,d,text,id) {
+    if (text !== '${w.script}' || id !== 'intro') throw Error('wrong caption');
+    c.fillStyle='${color}'; c.fillRect(100,1500,880,200);
+    c.fillStyle='black'; c.font='60px sans-serif'; c.fillText(text,240,1620);
+  }`;
+  let stage = '';
+  setAgentOverride(fakeAgent({ act({ cwd, allowCommands, prompt }) {
+    if (!existsSync(join(cwd, 'shot.json'))) {
+      writeFileSync(join(cwd, 'storyboard.json'), JSON.stringify([{ id: 'intro', seconds: 3, caption: w.script, visual: '色条' }]));
+      writeFileSync(join(cwd, 'shared/intro.mjs'), scene('#25375a'));
+      writeFileSync(join(cwd, 'shared/captions.mjs'), captions('#00ff00'));
+      return;
+    }
+    stage = cwd;
+    expect(allowCommands).toBe(true);
+    expect(prompt).toContain('bun preview.mjs');
+    const { lockCaptions } = JSON.parse(readFileSync(join(cwd, 'shot.json'), 'utf8'));
+    if (lockCaptions) writeFileSync(join(cwd, 'scene.mjs'), scene('#904028'));
+    // An unwanted captions.mjs must be ignored while locked. Otherwise this is a subtitle-only edit.
+    writeFileSync(join(cwd, 'captions.mjs'), captions('#ff0000'));
+    const run = Bun.spawnSync(['bun', 'preview.mjs'], { cwd });
+    expect(run.exitCode, run.stderr.toString()).toBe(0);
+    const sheet = join(cwd, '.preview/projects/demo/film/prev/intro_sheet.png');
+    expect(existsSync(sheet)).toBe(true);
+    expect(run.stdout.toString()).toContain(sheet);
+    // Sample inside the caption strip, away from the glyphs, in each of the three frames.
+    for (const x of [70, 550, 1030]) {
+      const pixel = Bun.spawnSync(['magick', sheet, '-crop', '1x1+' + x + '+700', '-depth', '8', 'rgb:-']);
+      expect(pixel.exitCode).toBe(0);
+      expect(pixel.stdout[lockCaptions ? 1 : 0]).toBeGreaterThan(240);
+      expect(pixel.stdout[lockCaptions ? 0 : 1]).toBeLessThan(15);
+    }
+  } }));
+  const srv = startServer({ port: 0, hostname: '127.0.0.1' });
+  const complete = async (action: string, body: object) => {
+    const response = await fetch(srv.url + '/api/works/' + w.id + '/' + action, {
+      method: 'POST', headers: { Authorization: 'Bearer ' + srv.token }, body: JSON.stringify(body),
+    });
+    expect(response.status).toBe(200);
+    const job = await waitForJob((await response.json()).id);
+    expect(job.status, job.error).toBe('done');
+    return stores.works.get(w.id)!.versions.at(-1)!;
+  };
+  try {
+    let version = await complete('motion', { voice: 'mac', images: [], direction: '' });
+    for (const lockCaptions of [true, false]) {
+      stage = '';
+      version = await complete('motion-shot', { versionN: version.n, segmentId: 'intro', instruction: '换颜色', lockCaptions });
+      expect(stage).not.toBe('');
+      expect(existsSync(join(stage, '.preview'))).toBe(false);
+      const film = join(version.motion!.source, 'projects/demo/film');
+      for (const file of ['prev', '.preview', 'layers', 'preview.mjs', 'shared/.scene.mjs', 'shared/.captions.mjs'])
+        expect(existsSync(join(film, file))).toBe(false);
+    }
+  } finally { srv.stop(); }
+}, 90000);
+
 test.skipIf(!process.env.TEST_MOTION)('rewrite narration → retake one shot → cancel / resume → verify original audio and surrounding frames → finalize', async () => {
   const p = createProject({ name: '局部重做', type: 'personal-ip' });
   const board = ['one', 'middle', 'end'].map((id, i) => ({
@@ -136,6 +201,16 @@ test.skipIf(!process.env.TEST_MOTION)('rewrite narration → retake one shot →
     if (!blocked) throw new Error(failed.error);
     expect(failed.resumeFrom).toBe('render');
     renameSync(blocked + '.paused', blocked);
+    // Reproduce an older build's -shortest slice: the unchanged final shot lacks three frames.
+    const root = join(blocked, '../..');
+    const last = JSON.parse(readFileSync(join(root, 'parent.json'), 'utf8')).segments.at(-1);
+    const slice = join(root, 'projects/demo/film/builds/v001', last.file);
+    const short = Math.round(last.dur * 30) - 3;
+    const trim = Bun.spawnSync(['ffmpeg', '-v', 'error', '-i', slice, '-map', '0:v', '-c', 'copy',
+      '-frames:v', String(short), slice + '.short.mp4']);
+    expect(trim.exitCode).toBe(0);
+    renameSync(slice + '.short.mp4', slice);
+    expect(timestamps(slice)).toHaveLength(short);
     const calls = runs;
     const fresh = await complete(await start('resume', { jobId }));
     expect(fresh.parent).toBe(draft.n);
@@ -152,6 +227,9 @@ test.skipIf(!process.env.TEST_MOTION)('rewrite narration → retake one shot →
     expect(fresh.edit.segments).toEqual(draft.edit.segments);
     expect(readFileSync(draft.video!).equals(bytes)).toBe(true);
     expect(timestamps(fresh.video!)).toEqual(timestamps(draft.video!));
+    expect(timestamps(slice)).toHaveLength(short + 3);
+    const tail = draft.edit.segments.at(-1)!.src.end - .05;
+    expect(stream(fresh.video!, tail).equals(stream(draft.video!, tail))).toBe(true);
     expect(stream(fresh.video!).equals(stream(draft.video!))).toBe(true);
     for (const shot of draft.edit.segments) {
       const t = (shot.src.start + shot.src.end) / 2;
