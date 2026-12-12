@@ -203,11 +203,16 @@ struct PublishView: View {
       defer { try? FileManager.default.removeItem(at: video) }
       let cover = try await api.download(pkg.coverUrl, ext: "jpg")
       defer { try? FileManager.default.removeItem(at: cover) }
-      try await PHPhotoLibrary.shared().performChanges {
-        PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: video)
-        PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: cover)
-      }
+      try await Self.saveToLibrary(video: video, cover: cover)
       message = "视频和封面已存到相册"
     } catch { message = error.localizedDescription }
+  }
+
+  // PhotoKit runs this block on its own queue, not the view's MainActor.
+  private nonisolated static func saveToLibrary(video: URL, cover: URL) async throws {
+    try await PHPhotoLibrary.shared().performChanges { @Sendable in
+      PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: video)
+      PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: cover)
+    }
   }
 }
