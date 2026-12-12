@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { DEST_LABEL, platformLabel } from '../meta';
+import { platformLabel } from '../meta';
 import { api, fileUrl } from '../api';
 import { Sheet } from '../shell/Sheet';
 import { useStudio } from '../store';
 import type { Account, Publication } from '../../../server/types';
-import { latestByAccount } from './publicationStatus';
+import { latestByAccount, publishHint } from './publicationStatus';
 
 export interface Package {
   workId: string; projectId: string; versionN: number;
@@ -82,7 +82,7 @@ export function Publish({ data, close }: { data: Package; close(): void }) {
   };
 
   return <Sheet label="发布包" onClose={close}>
-    <h3>发布包</h3><div className="sd">{data.destination === 'export' ? '保存视频、封面和文案，或选择账号直接发布。' : `保存视频和封面，或点「发布」由 Mac 用账号上传到${DEST_LABEL[data.destination]}。`}</div>
+    <h3>发布包</h3><div className="sd">{publishHint(selectedPlatforms)}</div>
     <div className="pubg" style={{ display: 'grid', gridTemplateColumns: '160px 1fr', gap: 14, alignItems: 'start' }}>
       <img alt="封面" src={cover} style={{ width: '100%', borderRadius: 10 }} />
       <div className="stack">{[['标题', data.title], ['正文', data.body], ['话题', tags]].map(([label, value]) =>
