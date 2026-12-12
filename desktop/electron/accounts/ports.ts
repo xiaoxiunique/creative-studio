@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { BrowserWindow, session, type WebContents } from 'electron';
+import { cookieSetDetails, type ImportedCookie } from '../../server/publish/cookies';
 import { PlatformError, sleep, type AccountRef, type PlatformId } from './types';
 
 /** Every account gets one persistent `persist:` partition. Login, checks and publishing all
@@ -87,13 +88,6 @@ export async function flushCookies(partition: string) {
   await preparePartition(partition).cookies.flushStore().catch(() => {});
 }
 
-const SAME_SITE = new Set(['unspecified', 'no_restriction', 'lax', 'strict']);
-
-interface ImportedCookie {
-  name: string; value: string; domain?: string; hostOnly?: boolean; path?: string;
-  httpOnly?: boolean; expirationDate?: number; sameSite?: string;
-}
-
 function parseHeader(text: string): ImportedCookie[] {
   const seen = new Set<string>();
   const result: ImportedCookie[] = [];
@@ -134,7 +128,7 @@ export function parseCookieInput(text: string, platform: PlatformId): ImportedCo
       ...(typeof path === 'string' && path.startsWith('/') ? { path } : {}),
       ...(httpOnly === true ? { httpOnly: true } : {}),
       ...(Number.isFinite(expiry) && expiry > 0 ? { expirationDate: expiry } : {}),
-      ...(SAME_SITE.has(site) ? { sameSite: site } : {}),
+      ...(site ? { sameSite: site } : {}),
     });
   }
   return result;
@@ -144,19 +138,7 @@ export function parseCookieInput(text: string, platform: PlatformId): ImportedCo
 export async function importCookies(partition: string, platform: PlatformId, text: string): Promise<number> {
   const list = parseCookieInput(text, platform);
   const ses = preparePartition(partition);
-  for (const cookie of list) {
-    const host = cookie.domain?.replace(/^\./, '');
-    const hostOnly = cookie.name.startsWith('__Host-') || cookie.hostOnly === true;
-    const path = cookie.name.startsWith('__Host-' ) ? '/' : cookie.path ?? '/';
-    const url = `https://${host ?? (platform === 'channels' ? 'channels.weixin.qq.com' : 'www.' + COOKIE_DOMAIN[platform])}${path}`;
-    await ses.cookies.set({
-      url, name: cookie.name, value: cookie.value, path,
-      ...(host && !hostOnly ? { domain: '.' + host } : {}),
-      secure: true, httpOnly: cookie.httpOnly ?? false,
-      expirationDate: cookie.expirationDate ?? Date.now() / 1000 + 30 * 24 * 3600,
-      sameSite: (cookie.sameSite as 'unspecified' | 'no_restriction' | 'lax' | 'strict') ?? 'no_restriction',
-    }).catch(() => {});
-  }
+  for (const cookie of list) await ses.cookies.set(cookieSetDetails(cookie, platform)).catch(() => {});
   await flushCookies(partition);
   return list.length;
 }
