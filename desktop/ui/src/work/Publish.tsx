@@ -1,28 +1,130 @@
-import { DEST_LABEL } from '../meta';
-import { fileUrl } from '../api';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { DEST_LABEL, platformLabel } from '../meta';
+import { api, fileUrl } from '../api';
 import { Sheet } from '../shell/Sheet';
 import { useStudio } from '../store';
+import type { Account, Publication } from '../../../server/types';
 
-export interface Package { destination: string; title: string; body: string; tags: string[]; videoUrl: string; coverUrl: string }
+export interface Package {
+  workId: string; projectId: string; versionN: number;
+  destination: string; title: string; body: string; tags: string[]; videoUrl: string; coverUrl: string;
+}
+interface AccountsPayload { accounts: Account[]; bridge: { available: boolean; reason?: string } }
+
+const PUB_STATUS: Record<string, { label: string; cls: string }> = {
+  queued: { label: '排队中', cls: '' }, publishing: { label: '上传中', cls: '' },
+  success: { label: '已发出', cls: 'ok' }, failed: { label: '失败', cls: 'no' }, uncertain: { label: '待核对', cls: 'no' },
+};
 
 export function Publish({ data, close }: { data: Package; close(): void }) {
   const { toast } = useStudio();
   const tags = data.tags.map(t => '#' + t).join(' ');
+  const [accounts, setAccounts] = useState<AccountsPayload | null>(null);
+  const [publications, setPublications] = useState<Publication[]>([]);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [touched, setTouched] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [retryable, setRetryable] = useState(false);
   const copy = async (value: string) => {
     try { await navigator.clipboard.writeText(value); toast('已复制'); }
     catch { toast('请选中文案后手动复制'); }
   };
   const cover = fileUrl(data.coverUrl);
+
+  const load = useCallback(async () => {
+    try {
+      const [a, p] = await Promise.all([
+        api.get<AccountsPayload>('/api/accounts'),
+        api.get<Publication[]>(`/api/works/${data.workId}/publications`),
+      ]);
+      setAccounts(a);
+      setPublications(p.filter(x => x.versionN === data.versionN));
+      if (!touched) {
+        setSelected(a.accounts.filter(x => x.platform === data.destination && ['ok', 'unchecked'].includes(x.status)).map(x => x.id));
+      }
+    } catch (e) { setError((e as Error).message); }
+  }, [data.workId, data.versionN, data.destination, touched]);
+
+  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (!publications.some(p => p.status === 'queued' || p.status === 'publishing')) return;
+    const timer = setInterval(() => { void load(); }, 2_000);
+    return () => clearInterval(timer);
+  }, [publications, load]);
+
+  const publishable = useMemo(() => (accounts?.accounts ?? []).filter(a => ['ok', 'unchecked'].includes(a.status)), [accounts]);
+  const latest = useMemo(() => {
+    const map = new Map<string, Publication>();
+    for (const p of publications) map.set(p.accountId, p);
+    return [...map.values()];
+  }, [publications]);
+  const toggle = (id: string) => {
+    setTouched(true);
+    setSelected(value => value.includes(id) ? value.filter(x => x !== id) : [...value, id]);
+  };
+  const publish = async (retryUncertain = false) => {
+    if (!selected.length) return;
+    setBusy(true); setError(''); setRetryable(false);
+    try {
+      const result = await api.post<{ publications: Publication[] }>(`/api/works/${data.workId}/publish-to`, {
+        versionN: data.versionN, accountIds: selected, retryUncertain,
+      });
+      toast(`已提交 ${result.publications.length} 个平台的发布`);
+      await load();
+    } catch (e) {
+      const message = (e as Error).message;
+      setError(message);
+      setRetryable(message.includes('不确定'));
+    } finally { setBusy(false); }
+  };
+
   return <Sheet label="发布包" onClose={close}>
-    <h3>发布包</h3><div className="sd">{data.destination === 'export' ? '保存视频、封面和文案。' : `保存视频和封面，复制文案后到${DEST_LABEL[data.destination]}发布。`}</div>
-    <div className="pubg">
+    <h3>发布包</h3><div className="sd">{data.destination === 'export' ? '保存视频、封面和文案，或选择账号直接发布。' : `保存视频和封面，或点「发布」由 Mac 用账号上传到${DEST_LABEL[data.destination]}。`}</div>
+    <div className="pubg" style={{ display: 'grid', gridTemplateColumns: '160px 1fr', gap: 14, alignItems: 'start' }}>
       <img alt="封面" src={cover} style={{ width: '100%', borderRadius: 10 }} />
       <div className="stack">{[['标题', data.title], ['正文', data.body], ['话题', tags]].map(([label, value]) =>
         <div key={label}><button className="btn ghost xs" onClick={() => copy(value)}>复制{label}</button><p className="copy-text">{value}</p></div>)}</div>
     </div>
-    <div className="sf"><a className="btn ghost sm" download={data.title + '.jpg'} href={cover}>保存封面</a>
+    <div className="sec2" style={{ marginTop: 18 }}>
+      <h3>发布到</h3>
+      {!accounts || accounts.bridge.available ? null
+        : <div className="muted" style={{ color: 'var(--warn)' }}>{accounts.bridge.reason ?? '发布需要打开桌面客户端'}</div>}
+      {accounts && accounts.bridge.available && publishable.length === 0 &&
+        <div className="muted">还没有有效账号。到「账号」页添加并检测登录状态后就能直接发布。</div>}
+      {publishable.length > 0 && <div className="stack">{publishable.map(account => {
+        const record = latest.find(p => p.accountId === account.id);
+        return <label key={account.id} className="agr" style={{ cursor: 'pointer' }}>
+          <input type="checkbox" checked={selected.includes(account.id)} onChange={() => toggle(account.id)} />
+          <div style={{ flex: 1 }}>
+            <div className="an">{account.nickname}　<span className="muted">{platformLabel(account.platform)}</span></div>
+            <div className="am">{record ? `${PUB_STATUS[record.status]?.label ?? record.status}${record.createdAt ? ' · ' + timeText(record.createdAt) : ''}` : '还没发过这一版'}</div>
+          </div>
+          {record?.status === 'success' && record.url && <a className="link" href={record.url} target="_blank" rel="noreferrer">查看</a>}
+        </label>;
+      })}</div>}
+      {latest.length > 0 && <div className="stack" style={{ marginTop: 10 }}>{latest.map(p => <div className="agr" key={p.id}>
+        <span className={`st ${PUB_STATUS[p.status]?.cls ?? ''}`}>{PUB_STATUS[p.status]?.label ?? p.status}</span>
+        <div style={{ flex: 1 }}><div className="an">{platformLabel(p.platform)}</div>
+          <div className="am">{p.status === 'success' ? '已发出' : p.error ?? (p.status === 'publishing' ? '正在上传，可以关掉这个面板' : '等待上传')}</div></div>
+        {p.url && <a className="link" href={p.url} target="_blank" rel="noreferrer">打开作品</a>}
+      </div>)}</div>}
+      {error && <p role="alert" className="render-status failed">{error}</p>}
+      {retryable && <button className="btn ghost sm" disabled={busy} onClick={() => void publish(true)}>我已到平台核对，继续重试</button>}
+    </div>
+    <div className="sf">
+      <a className="btn ghost sm" download={data.title + '.jpg'} href={cover}>保存封面</a>
       <a className="btn ghost sm" download={data.title + '.mp4'} href={fileUrl(data.videoUrl)}>保存视频</a>
       <button className="btn ghost sm" onClick={() => copy([data.title, data.body, tags].join('\n\n'))}>复制全部文案</button>
-      <button className="btn sm" onClick={close}>完成</button></div>
+      <button className="btn sm" disabled={!selected.length || busy || !accounts?.bridge.available}
+        onClick={() => void publish(false)}>{busy ? '发布中…' : `发布到 ${selected.length} 个账号`}</button>
+      <button className="btn ghost sm" onClick={close}>完成</button>
+    </div>
   </Sheet>;
+}
+
+function timeText(iso: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return `${date.getMonth() + 1}/${date.getDate()} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }

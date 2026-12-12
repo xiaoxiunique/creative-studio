@@ -7,7 +7,7 @@ import { api } from '../api';
 import { AGENT_NAME, DEST_LABEL, TYPE_LABEL } from '../meta';
 import { go, useStudio } from '../store';
 import { AgentPicker } from './AgentPicker';
-import type { AgentChoice, Project, ProjectSettings, ProjectType, Trigger } from '../../../server/types';
+import type { Account, AgentChoice, Project, ProjectSettings, ProjectType, Trigger } from '../../../server/types';
 import type { AgentInfo } from './Settings';
 
 const TRIGGERS: { label: string; value: Trigger[] }[] = [
@@ -26,6 +26,8 @@ function SettingsForm({ project, agents, saving, onCancel, onSave }: {
   const [st, setSt] = useState(project.settings);
   const [sources, setSources] = useState(st.sources.join('、'));
   const [avoid, setAvoid] = useState(st.avoid.join('、'));
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  useEffect(() => { api.get<{ accounts: Account[] }>('/api/accounts').then(r => setAccounts(r.accounts)).catch(() => {}); }, []);
   const set = (patch: Partial<ProjectSettings>) => setSt({ ...st, ...patch });
   const split = (value: string) => value.split(/[、,，]/).map(x => x.trim()).filter(Boolean);
   const editing = !!project.id;
@@ -44,6 +46,17 @@ function SettingsForm({ project, agents, saving, onCancel, onSave }: {
     <input id="np-review" type="text" value={st.review} onChange={e => set({ review: e.target.value })} />
     <label htmlFor="np-avoid">不要出现</label>
     <input id="np-avoid" type="text" value={avoid} placeholder="比如：夸大效果、替我编经历" onChange={e => setAvoid(e.target.value)} />
+    <label>定稿后自动发布到</label>
+    {accounts.filter(a => ['ok', 'unchecked'].includes(a.status)).length === 0
+      ? <div className="muted">还没有有效账号。到「账号」页添加后，再回来选择。</div>
+      : <div className="stack">{accounts.filter(a => ['ok', 'unchecked'].includes(a.status)).map(a => <label key={a.id} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <input type="checkbox" checked={(st.autoPublishAccounts ?? []).includes(a.id)}
+          onChange={e => set({ autoPublishAccounts: e.target.checked
+            ? [...(st.autoPublishAccounts ?? []), a.id]
+            : (st.autoPublishAccounts ?? []).filter(id => id !== a.id) })} />
+        {a.nickname} · {DEST_LABEL[a.platform]}
+      </label>)}</div>}
+    <div className="muted">默认关闭。只有正式版生成成功才自动发布，草稿不发；同一版本同一账号不会重复发。</div>
   </>;
   return <form onSubmit={e => {
     e.preventDefault();

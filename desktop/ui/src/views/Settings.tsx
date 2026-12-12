@@ -99,6 +99,6 @@ export function Settings() {
       </div>)}</div>}
     </div>
     <LocalCache />
-    <div className="sec2"><h3>发布</h3><div className="muted">拾帧不替你发任何东西：成片、封面、文案准备好，你自己去平台点发布。</div></div>
+    <div className="sec2"><h3>发布</h3><div className="muted">在「账号」页登录小红书、抖音、视频号、快手、微博、哔哩哔哩。发布包准备好后可以直接选账号发布；项目设置里也可以打开「定稿后自动发布到」。登录和上传只在 Mac 上执行。</div></div>
   </div></section>;
 }

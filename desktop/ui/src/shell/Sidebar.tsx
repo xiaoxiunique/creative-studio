@@ -50,7 +50,8 @@ export function Sidebar({ onCreate }: { onCreate(): void }) {
     </div>
     <div className="bottom">
       <VideoActivity />
-      <div className="nav"><Item v={v} view="settings" icon="⚙" label="设置" hash="#/settings" /></div>
+      <div className="nav"><Item v={v} view="accounts" icon="◎" label="账号" hash="#/accounts" />
+        <Item v={v} view="settings" icon="⚙" label="设置" hash="#/settings" /></div>
       <div className="stat2"><i></i>在这台 Mac 上运行</div>
     </div>
   </aside>;

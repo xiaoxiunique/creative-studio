@@ -3,6 +3,7 @@ import { Home } from './views/Home';
 import { Materials } from './views/Materials';
 import { Onboarding } from './views/Onboarding';
 import { Settings } from './views/Settings';
+import { Accounts } from './views/Accounts';
 import { Workspace } from './views/Workspace';
 import { WorkView } from './views/Work';
 import { WorksList } from './views/WorksList';
@@ -43,6 +44,7 @@ export default function App() {
       {s.route.view === 'works' && <WorksList />}
       {s.route.view === 'work' && s.route.id && <WorkView key={location.hash} id={s.route.id} t={s.route.t} />}
       {s.route.view === 'settings' && <Settings />}
+      {s.route.view === 'accounts' && <Accounts />}
     </div>
   </section>;
   return <div className={`window ${electron ? 'electron' : ''}`}>

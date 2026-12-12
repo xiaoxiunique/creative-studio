@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 import type { Job, Material, Project, Topic, Work } from '../../server/types';
 
-export type Route = { view: 'home' | 'ws' | 'lib' | 'works' | 'work' | 'settings'; id?: string; t?: number; version?: number; focus?: string; cover?: boolean };
+export type Route = { view: 'home' | 'ws' | 'lib' | 'works' | 'work' | 'settings' | 'accounts'; id?: string; t?: number; version?: number; focus?: string; cover?: boolean };
 
 export function parseHash(h = location.hash): Route {
   const [path, q] = h.replace(/^#\/?/, '').split('?');
@@ -10,7 +10,7 @@ export function parseHash(h = location.hash): Route {
   if (view === 'process') return id && id !== 'next' ? { view: 'work', id } : { view: 'ws' };
   if (view === 'works' && id) return { view: 'work', id, cover: params.has('cover'), version: Number(params.get('v')) || undefined, t: params.has('t') ? Number(params.get('t')) : undefined };
   if (view === 'lib') return { view: 'lib', focus: params.get('focus') ?? undefined };
-  if (['ws', 'works', 'settings', 'home'].includes(view)) return { view: view as Route['view'] };
+  if (['ws', 'works', 'settings', 'accounts', 'home'].includes(view)) return { view: view as Route['view'] };
   return { view: 'home' };
 }
 export const go = (hash: string) => { location.hash = hash; };
