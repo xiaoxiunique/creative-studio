@@ -1,29 +1,33 @@
-import { writeFileSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { emit } from './events';
 import { newId } from './ids';
 import { segmentOffsets } from './media/edit';
 import { materialDir } from './paths';
 import { stores } from './store';
-import type { Material, MaterialKind, Usage } from './types';
-
-const byClient = (clientId: string) => stores.materials.all().find((m) => m.clientId === clientId);
+import type { Material, MaterialKind, Usage, Version } from './types';
 
 export async function saveMaterialFile(input: {
   bytes: Uint8Array; filename: string; kind: MaterialKind; projectId: string | null; capturedAt: string; clientId: string;
 }): Promise<{ material: Material; created: boolean }> {
-  const existing = byClient(input.clientId);
+  const existing = stores.materials.byClient(input.clientId);
   if (existing) return { material: existing, created: false };
   const id = newId('mat');
   const file = `${id}${extname(input.filename).toLowerCase()}`;
-  writeFileSync(join(materialDir(), file), input.bytes);
-  return { material: store({ id, file, kind: input.kind, projectId: input.projectId, capturedAt: input.capturedAt, clientId: input.clientId }), created: true };
+  const path = join(materialDir(), file);
+  writeFileSync(path, input.bytes, { flag: 'wx' });
+  try {
+    return { material: store({ id, file, kind: input.kind, projectId: input.projectId, capturedAt: input.capturedAt, clientId: input.clientId }), created: true };
+  } catch (e) {
+    rmSync(path, { force: true });
+    throw e;
+  }
 }
 
 export function saveMaterialText(input: {
   kind: 'note' | 'link' | 'voice'; text: string; projectId: string | null; capturedAt: string; clientId: string;
 }): { material: Material; created: boolean } {
-  const existing = byClient(input.clientId);
+  const existing = stores.materials.byClient(input.clientId);
   if (existing) return { material: existing, created: false };
   return { material: store({ id: newId('mat'), ...input }), created: true };
 }
@@ -35,21 +39,39 @@ function store(m: Omit<Material, 'createdAt'>): Material {
 }
 
 export function listMaterials(projectId?: string): Material[] {
-  return stores.materials.all()
-    .filter((m) => !projectId || m.projectId === projectId)
+  return stores.materials.forProject(projectId)
     .sort((a, b) => b.capturedAt.localeCompare(a.capturedAt));
 }
 
 export const materialPath = (m: Material) => join(materialDir(), m.file ?? '');
 
+export function versionLinks(v: Version) {
+  const offsets = segmentOffsets(v.edit);
+  const links: { materialId: string; role: string; overlayIndex?: number; position?: { segmentId: string; atSec: number } }[] = [];
+  for (const materialId of new Set(v.motion?.images)) links.push({ materialId, role: '视觉参考' });
+  v.edit.segments.forEach((s, i) => {
+    const at = (from = 0) => ({ segmentId: s.id, atSec: Math.round((offsets[i] + from) * 1000) / 1000 });
+    if (s.original) {
+      const { materialId, sentence, kind, start, end } = s.original;
+      const source = kind === 'video' ? ' · 原片 ' + start + '–' + end + ' 秒' : '';
+      links.push({ materialId, role: (sentence == null ? '片头' : '正文插入') + source, position: at() });
+    }
+    for (const [overlayIndex, o] of s.overlays.entries()) {
+      links.push({ overlayIndex, materialId: o.materialId, role: o.layout === 'pip' ? '画中画' : '全屏画面', position: at(o.from) });
+    }
+  });
+  return links;
+}
+
 export function materialUsages(materialId: string): Usage[] {
   const out: Usage[] = [];
   for (const w of stores.works.all()) {
     for (const v of w.versions) {
-      const offs = segmentOffsets(v.edit);
-      v.edit.segments.forEach((s, i) => s.overlays
-        .filter((o) => o.materialId === materialId)
-        .forEach((o) => out.push({ workId: w.id, versionN: v.n, segmentId: s.id, atSec: Math.round((offs[i] + o.from) * 1000) / 1000 })));
+      for (const link of versionLinks(v)) {
+        if (link.materialId !== materialId) continue;
+        const ref = { workId: w.id, versionN: v.n };
+        out.push(link.position ? { ...ref, ...link.position } : { ...ref, reference: true });
+      }
     }
   }
   return out;

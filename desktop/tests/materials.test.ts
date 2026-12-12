@@ -48,5 +48,8 @@ test('usages from versions', () => {
     }],
   };
   stores.works.put(work);
+  stores.works.appendVersion(work.id, { ...work.versions[0], edit: { segments: [] }, n: 2, parent: 1,
+    motion: { source: '', draft: true, voice: 'mac', direction: '', images: ['mat_ref'], visuals: [], report: [], passed: true } });
+  expect(materialUsages('mat_ref')).toEqual([{ workId: 'wrk_1', versionN: 2, reference: true }]);
   expect(materialUsages('mat_x')).toEqual([{ workId: 'wrk_1', versionN: 1, segmentId: 's2', atSec: 4 }]);
 });

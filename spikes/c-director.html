@@ -1,0 +1,780 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>导演台 · AERO 01 广告</title>
+<meta name="viewport" content="width=1440">
+<style>
+:root{
+  --bg:#18191c; --panel:#222327; --panel2:#2a2b30; --canvas:#26272b; --line:#34353b; --line2:#3e4047;
+  --text:#e9e9ec; --mute:#9b9ca3; --dim:#6d6e75; --acc:#0d99ff; --acc2:#0b7fd6; --ok:#2fbf71; --warn:#f2a53a; --bad:#ef5b5b;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#0f1012;font-family:-apple-system,"PingFang SC","Helvetica Neue","Hiragino Sans GB",sans-serif;color:var(--text);font-size:13px;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;border:none;background:none;cursor:pointer}
+input,textarea{font:inherit;color:inherit}
+.win{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg)}
+.titlebar{height:40px;flex:none;display:flex;align-items:center;padding:0 14px;border-bottom:1px solid var(--line);background:#1d1e21;gap:16px}
+.lights{display:flex;gap:8px}
+.lights i{width:12px;height:12px;border-radius:50%;display:block}
+.lights i:nth-child(1){background:#ff5f57}.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.tt{flex:1;display:flex;align-items:center;gap:10px;justify-content:center}
+.proj{font-weight:600}
+.stage{color:var(--mute)}
+.stage:before{content:"·";margin-right:10px;color:var(--dim)}
+.tb-right{display:flex;align-items:center;gap:14px;min-width:260px;justify-content:flex-end}
+.budget{display:flex;align-items:center;gap:8px;color:var(--mute);font-variant-numeric:tabular-nums}
+.budget .bar{width:110px;height:5px;border-radius:3px;background:#34353b;overflow:hidden}
+.budget .bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .4s}
+.ver{padding:2px 8px;border-radius:5px;background:#2c2d33;color:var(--mute);font-size:12px}
+.body{flex:1;display:flex;min-height:0}
+main{flex:1;min-width:0;position:relative;overflow:hidden;background-color:var(--canvas);
+  background-image:radial-gradient(#34353a 1px,transparent 1px);background-size:18px 18px}
+aside{width:340px;flex:none;border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0}
+.side-h{height:44px;flex:none;display:flex;align-items:center;gap:8px;padding:0 16px;border-bottom:1px solid var(--line);font-weight:600}
+.side-h .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px rgba(47,191,113,.15)}
+.side-h .st{margin-left:auto;font-weight:400;color:var(--mute);font-size:12px}
+#log{flex:1;overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.msg{line-height:1.6;color:#d9d9dd;animation:fade .25s}
+.msg.you{align-self:flex-end;background:#2f3138;border-radius:10px 10px 2px 10px;padding:8px 11px;max-width:88%;color:var(--text)}
+.msg.you .tag{display:block;font-size:11px;color:var(--mute);margin-bottom:2px}
+.msg.agent{padding-left:12px;border-left:2px solid #3a3c43}
+.msg.sys{font-size:12px;color:var(--dim);text-align:center}
+.msg .undo{margin-left:6px;color:var(--acc)}
+.typing{color:var(--mute);padding-left:12px;border-left:2px solid #3a3c43}
+.typing i{display:inline-block;width:4px;height:4px;border-radius:50%;background:var(--mute);margin-right:3px;animation:blink 1s infinite}
+.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes blink{0%,100%{opacity:.2}50%{opacity:1}}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+#sideBox{flex:none;border-top:1px solid var(--line);padding:14px 16px;display:none}
+#sideBox.on{display:block}
+.btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px;border-radius:7px;background:#34363c;color:var(--text);font-weight:500;transition:background .15s}
+.btn:hover{background:#3d3f46}
+.btn.pri{background:var(--acc);color:#fff}
+.btn.pri:hover{background:var(--acc2)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.ghost{background:transparent;border:1px solid var(--line2)}
+.btn.sm{height:26px;padding:0 10px;font-size:12px;border-radius:6px}
+.pill{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:11px;font-size:12px;background:#2f3036;color:var(--mute)}
+.pill.free{background:rgba(47,191,113,.13);color:#5fd398}
+.pill.warn{background:rgba(242,165,58,.14);color:#f2b65f}
+.h2{font-size:16px;font-weight:600}
+.sub{color:var(--mute);line-height:1.6}
+.stage-wrap{position:absolute;inset:0;overflow:auto;padding:26px 30px}
+.svgbox svg{display:block;width:100%;height:100%}
+
+/* brief */
+.brief{width:680px;margin:70px auto 0;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:26px 28px;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.brief .h1{font-size:22px;font-weight:600;margin-bottom:6px}
+.brief textarea{width:100%;height:96px;margin-top:18px;resize:none;background:#1c1d20;border:1px solid var(--line2);border-radius:10px;padding:12px 14px;line-height:1.65;font-size:14px;outline:none}
+.brief textarea:focus{border-color:var(--acc)}
+.drop{margin-top:14px;border:1px dashed #474950;border-radius:10px;padding:14px;display:flex;align-items:center;gap:12px;min-height:84px;transition:border-color .15s,background .15s}
+.drop.over{border-color:var(--acc);background:rgba(13,153,255,.06)}
+.drop .empty{color:var(--mute);flex:1;line-height:1.6}
+.chips{display:flex;gap:10px;flex:1;flex-wrap:wrap}
+.chip{width:132px;border-radius:8px;overflow:hidden;background:#1c1d20;border:1px solid var(--line2);animation:fade .25s}
+.chip .svgbox{height:62px}
+.chip span{display:block;padding:5px 8px;font-size:11.5px;color:#cfcfd4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brief .foot{display:flex;align-items:center;justify-content:space-between;margin-top:20px}
+.brief .foot .sub{font-size:12px}
+
+/* intent */
+.intent{max-width:980px;margin:0 auto}
+.icard{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px 24px;display:grid;grid-template-columns:1.25fr 1fr;gap:26px;animation:fade .3s}
+.icard .big{font-size:22px;font-weight:600;line-height:1.4;margin:6px 0 4px;outline:none;border-radius:6px;padding:2px 4px;margin-left:-4px}
+.icard .big:focus,.ed:focus{background:#1c1d20;box-shadow:0 0 0 1px var(--acc)}
+.lab{font-size:11.5px;color:var(--dim);letter-spacing:.04em}
+.kv{display:grid;grid-template-columns:72px 1fr;gap:10px 12px;align-items:baseline}
+.kv .v{line-height:1.6}
+.ed{outline:none;border-radius:4px;padding:1px 3px;margin-left:-3px}
+.kw{display:flex;gap:6px;flex-wrap:wrap}
+.kw b{font-weight:500;background:#2f3138;border-radius:5px;padding:2px 9px}
+.moods{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:18px}
+.mood{background:var(--panel);border:1.5px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;transition:border-color .15s,transform .15s;text-align:left}
+.mood:hover{border-color:#55575f}
+.mood.sel{border-color:var(--acc);box-shadow:0 0 0 3px rgba(13,153,255,.18)}
+.collage{display:grid;grid-template-columns:1.4fr 1fr;grid-template-rows:1fr 1fr;gap:2px;height:210px;background:#111}
+.collage .svgbox:first-child{grid-row:span 2}
+.mood .mt{padding:11px 13px 13px}
+.mood .mt b{font-size:14px}
+.sw{display:flex;gap:4px;margin:7px 0 6px}
+.sw i{width:18px;height:18px;border-radius:4px;display:block;border:1px solid rgba(255,255,255,.08)}
+.mood .sub{font-size:12px}
+.intent .foot{display:flex;justify-content:flex-end;gap:10px;margin-top:18px;align-items:center}
+
+/* board + produce */
+.bhead{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.bhead .sp{flex:1}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;position:relative;transition:border-color .15s,opacity .15s,transform .15s}
+.card:hover{border-color:#4a4c53}
+.card.dragging{opacity:.35}
+.card.dropto{border-color:var(--acc);box-shadow:0 0 0 2px rgba(13,153,255,.25)}
+.card.sel{border-color:var(--acc)}
+.card .thumb{aspect-ratio:16/9;position:relative;background:#111}
+.card .thumb .svgbox{position:absolute;inset:0}
+.card .no{position:absolute;left:8px;top:7px;font-size:11px;font-weight:600;background:rgba(0,0,0,.55);color:#fff;border-radius:4px;padding:1px 6px;font-variant-numeric:tabular-nums}
+.card .du{position:absolute;right:8px;top:7px;font-size:11px;background:rgba(0,0,0,.55);color:#fff;border-radius:4px;padding:1px 6px}
+.card .bd{padding:9px 11px 11px}
+.card .nm{font-weight:600;margin-bottom:3px}
+.card .lg{font-size:12px;color:var(--mute)}
+.card .note{margin-top:7px;font-size:12px;color:#cfe6ff;background:rgba(13,153,255,.1);border-radius:6px;padding:5px 8px;line-height:1.5}
+.card .acts{display:flex;gap:6px;margin-top:9px}
+.card .acts button{font-size:12px;color:var(--mute);padding:3px 8px;border-radius:5px;background:#2b2c31}
+.card .acts button:hover{color:var(--text);background:#34363c}
+.card .talk{display:flex;gap:6px;margin-top:8px}
+.card .talk input{flex:1;min-width:0;height:28px;border-radius:6px;border:1px solid var(--acc);background:#1c1d20;padding:0 8px;outline:none;font-size:12px}
+.card[draggable=true]{cursor:grab}
+.tl{margin-top:18px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.tl .row{display:flex;gap:2px;height:30px}
+.tl .seg{border-radius:4px;background:#34363c;display:flex;align-items:center;justify-content:center;font-size:11px;color:#cfcfd4;overflow:hidden;white-space:nowrap}
+.tl .meta{display:flex;justify-content:space-between;color:var(--mute);font-size:12px;margin-bottom:8px}
+.pipe{display:flex;gap:3px;margin-top:9px}
+.pipe .st{flex:1}
+.pipe .st .b{height:4px;border-radius:2px;background:#34363c;overflow:hidden}
+.pipe .st .b i{display:block;height:100%;width:0;background:var(--acc)}
+.pipe .st.done .b i{background:var(--ok)}
+.pipe .st span{display:block;font-size:10.5px;color:var(--dim);margin-top:4px}
+.pipe .st.cur span{color:var(--text)}
+.pipe .st.done span{color:#7fcf9f}
+.mtag{display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:12px;color:var(--mute)}
+.mtag .tool{display:inline-flex;align-items:center;gap:5px}
+.mtag .tool i{width:7px;height:7px;border-radius:2px;display:block}
+.banner{display:flex;align-items:center;gap:14px;background:#2a2c31;border:1px solid var(--line2);border-radius:10px;padding:12px 14px;margin-bottom:16px;animation:fade .3s}
+.banner.cp{border-color:rgba(242,165,58,.5);background:rgba(242,165,58,.07)}
+.banner.done{border-color:rgba(47,191,113,.45);background:rgba(47,191,113,.06)}
+.banner .t{flex:1;line-height:1.55}
+.banner .t b{display:block}
+.detail .row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line);font-size:12.5px}
+.detail .row:last-child{border:none}
+.detail .row span:first-child{color:var(--mute)}
+.detail .why{margin:8px 0 6px;line-height:1.6;color:#d6d6da}
+
+/* review */
+.rev{max-width:900px;margin:0 auto}
+.hint{display:flex;align-items:center;gap:8px;color:var(--mute);margin-bottom:10px}
+.hint b{color:var(--text);font-weight:500}
+.player{position:relative;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#000;box-shadow:0 20px 50px rgba(0,0,0,.4)}
+.player .svgbox{position:absolute;inset:0}
+.overlay{position:absolute;inset:0;cursor:crosshair}
+.mark{position:absolute;border:2px solid var(--acc);background:rgba(13,153,255,.12);border-radius:4px;pointer-events:none}
+.mark.pt{width:16px;height:16px;border-radius:50%;margin:-8px 0 0 -8px;background:var(--acc);border:3px solid #fff}
+.pop{position:absolute;width:300px;background:var(--panel);border:1px solid var(--line2);border-radius:10px;padding:10px;box-shadow:0 14px 40px rgba(0,0,0,.5);z-index:5;animation:fade .2s}
+.pop .lab{margin-bottom:6px}
+.pop .r{display:flex;gap:6px}
+.pop input{flex:1;height:32px;border-radius:7px;border:1px solid var(--acc);background:#1c1d20;padding:0 10px;outline:none;min-width:0}
+.ptag{position:absolute;left:12px;top:10px;font-size:11.5px;color:#fff;background:rgba(0,0,0,.5);padding:2px 8px;border-radius:5px;pointer-events:none}
+.ctrl{display:flex;align-items:center;gap:12px;margin-top:12px}
+.ctrl .time{font-variant-numeric:tabular-nums;color:var(--mute);min-width:120px}
+.ctrl .sp{flex:1}
+.play{width:34px;height:34px;border-radius:50%;background:#34363c;display:flex;align-items:center;justify-content:center}
+.play:hover{background:#3e4047}
+.seg-tl{position:relative;margin-top:12px;height:44px;display:flex;gap:2px;cursor:pointer}
+.seg-tl .s{position:relative;border-radius:5px;background:#303238;overflow:hidden;display:flex;flex-direction:column;justify-content:center;padding:0 7px;font-size:11px;color:#c9c9ce;white-space:nowrap}
+.seg-tl .s small{color:var(--dim);font-size:10px}
+.seg-tl .s.cur{background:#3a3d45}
+.seg-tl .s.target{background:rgba(13,153,255,.25);box-shadow:inset 0 0 0 1.5px var(--acc)}
+.seg-tl .s.locked{opacity:.55}
+.seg-tl .s .lk{position:absolute;right:5px;top:4px;opacity:.8}
+.seg-tl .s .rp{position:absolute;left:0;bottom:0;height:3px;background:var(--acc)}
+.seg-tl .s.v2:after{content:"v2";position:absolute;right:5px;bottom:4px;font-size:9.5px;color:#7cc4ff}
+.head{position:absolute;top:-4px;bottom:-4px;width:2px;background:#fff;border-radius:1px;pointer-events:none;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
+.vsw{display:inline-flex;background:#2b2c31;border-radius:7px;padding:2px}
+.vsw button{height:26px;padding:0 11px;border-radius:5px;color:var(--mute);font-size:12px}
+.vsw button.on{background:#43454d;color:#fff}
+.vsw button:disabled{opacity:.35;cursor:not-allowed}
+.trans .lab{margin-bottom:8px}
+.trans .q{font-size:14px;font-weight:600;margin-bottom:10px}
+.trans .row{display:grid;grid-template-columns:64px 1fr;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:12.5px;line-height:1.55}
+.trans .row span:first-child{color:var(--mute)}
+.trans .acts{display:flex;gap:8px;margin-top:12px}
+.trans .note{font-size:12px;color:#f2b65f;margin-bottom:8px;line-height:1.5}
+.cmp{position:relative;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#000;user-select:none}
+.cmp .svgbox{position:absolute;inset:0}
+.cmp .top{clip-path:inset(0 0 0 50%)}
+.cmp .div{position:absolute;top:0;bottom:0;left:50%;width:2px;background:#fff;cursor:ew-resize}
+.cmp .div:after{content:"";position:absolute;top:50%;left:50%;width:30px;height:30px;margin:-15px;border-radius:50%;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.4)}
+.cmp .div:before{content:"‹ ›";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:2;color:#222;font-weight:700;font-size:13px;letter-spacing:2px;white-space:nowrap}
+.cmp .lb{position:absolute;top:10px;font-size:12px;color:#fff;background:rgba(0,0,0,.55);padding:3px 9px;border-radius:5px}
+
+/* deliver */
+.del{max-width:1000px;margin:0 auto}
+.exps{display:grid;grid-template-columns:1.5fr .8fr 1fr;gap:16px;align-items:end}
+.exp{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+.exp .frame{background:#000;border-radius:7px;overflow:hidden;position:relative}
+.exp .frame .svgbox{position:absolute;inset:0}
+.exp .t{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
+.exp .sub{font-size:12px;margin-top:4px}
+.files{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:12px}
+.file{display:flex;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:11px 12px}
+.file .ic{width:36px;height:40px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff;flex:none;position:relative}
+.file .ic:after{content:"";position:absolute;right:0;top:0;border-style:solid;border-width:0 9px 9px 0;border-color:transparent var(--bg) rgba(255,255,255,.35) transparent}
+.file b{display:block;font-weight:500;font-size:12.5px}
+.file span{font-size:11.5px;color:var(--mute)}
+.sec{margin:26px 0 4px;display:flex;align-items:baseline;gap:10px}
+.sum .big{font-size:26px;font-weight:600;font-variant-numeric:tabular-nums}
+.dec li{list-style:none;padding:6px 0;border-bottom:1px solid var(--line);font-size:12.5px;display:flex;gap:8px;line-height:1.5}
+.dec li i{font-style:normal;color:var(--dim);font-variant-numeric:tabular-nums;flex:none}
+.sq{transform-box:fill-box;transform-origin:50% 100%}
+.hold .sq{transform:scale(1.035,var(--sq,.74))}
+.hold .upper{transform:translateY(var(--dip,4.6px))}
+.anim .sq{animation:squash 1.5s cubic-bezier(.4,0,.2,1) infinite}
+.anim .upper{animation:dip 1.5s cubic-bezier(.4,0,.2,1) infinite}
+.anim .rip{animation:rip 1.5s ease-out infinite;transform-box:fill-box;transform-origin:50% 50%}
+.anim .float{animation:float 1.5s ease-in-out infinite}
+@keyframes squash{0%,28%,100%{transform:scale(1,1)}48%{transform:scale(1.035,var(--sq,.74))}64%{transform:scale(.99,1.05)}78%{transform:scale(1,1)}}
+@keyframes dip{0%,28%,100%{transform:translateY(0)}48%{transform:translateY(var(--dip,4.6px))}64%{transform:translateY(-1px)}78%{transform:translateY(0)}}
+@keyframes rip{0%,40%{opacity:0;transform:scale(.4)}52%{opacity:.9}100%{opacity:0;transform:scale(1.6)}}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+.toast{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);background:#2f3138;border:1px solid var(--line2);padding:8px 14px;border-radius:8px;animation:fade .2s;z-index:9}
+</style>
+</head>
+<body>
+<div class="win">
+  <div class="titlebar">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <div class="tt"><span class="proj" id="projName">新项目</span><span class="stage" id="stageLabel">写需求</span></div>
+    <div class="tb-right">
+      <div class="budget"><span id="budgetTxt">积分 0 / 300</span><div class="bar"><i id="budgetBar"></i></div></div>
+      <span class="ver" id="verTag">草稿</span>
+    </div>
+  </div>
+  <div class="body">
+    <main id="main"></main>
+    <aside>
+      <div class="side-h"><span class="dot"></span>Agent<span class="st" id="agentSt">待命</span></div>
+      <div id="log"></div>
+      <div id="sideBox"></div>
+    </aside>
+  </div>
+</div>
+
+<script>
+/* ---------- 画面：用 SVG 画出鞋和各个镜头 ---------- */
+const STYLES = {
+  lab:{name:'冷光实验室',desc:'黑底、冰蓝光带，像在实验室里测一双鞋。干净、理性，适合讲科技。',bg1:'#04070b',bg2:'#0d1a26',up1:'#eef4f8',up2:'#93a9bb',sole:'#e9fbff',glow:'#4fd8ff',acc:'#4fd8ff',txt:'#e9fbff',sw:['#04070b','#0d1a26','#93a9bb','#eef4f8','#4fd8ff']},
+  heat:{name:'热力赛道',desc:'暗红底、橙色余晖，汗水和速度感。情绪更燃，适合讲运动表现。',bg1:'#0c0504',bg2:'#2b0f08',up1:'#ff8a4a',up2:'#b3301a',sole:'#ffe6cc',glow:'#ff9b3d',acc:'#ffb36b',txt:'#fff1e4',sw:['#0c0504','#2b0f08','#b3301a','#ff8a4a','#ffe6cc']},
+  liquid:{name:'液态白',desc:'浅灰白、柔光、像液体一样的材质。高级、安静，适合讲舒适。',bg1:'#e7e9ec',bg2:'#c4cad3',up1:'#ffffff',up2:'#c9d0d9',sole:'#f7f8fa',glow:'#8e9bff',acc:'#6f7cff',txt:'#2a2f3a',light:true,sw:['#c4cad3','#e7e9ec','#ffffff','#c9d0d9','#6f7cff']}
+};
+let uid = 0;
+function paint(mode, sk, id){
+  const S = STYLES[sk||'lab'];
+  if(mode==='sketch') return {bgA:'#f4f3ef',bgB:'#e9e7e1',up:'none',upS:'#4b4b4b',so:'none',soS:'#4b4b4b',pod:'none',podS:'#8c8c8c',out:'none',outS:'#4b4b4b',line:'#a2a09a',acc:'#4b4b4b',sw:1.3,glow:'#b9b7b0',txt:'#5a5a5a',dash:'4 3',final:false};
+  if(mode==='wire') return {bgA:'#141920',bgB:'#0b0e12',up:'none',upS:'#5cc8ff',so:'none',soS:'#5cc8ff',pod:'none',podS:'#2f8fbf',out:'none',outS:'#2f8fbf',line:'#1d4459',acc:'#5cc8ff',sw:.9,glow:'#5cc8ff',txt:'#5cc8ff',dash:'',final:false};
+  if(mode==='clay') return {bgA:'#3d3f44',bgB:'#202125',up:'#d2d2d2',upS:'#a3a3a3',so:'#ededed',soS:'#b8b8b8',pod:'#c3c3c3',podS:'none',out:'#9a9a9a',outS:'none',line:'#57595f',acc:'#b5b5b5',sw:.7,glow:'#9a9a9a',txt:'#d0d0d0',dash:'',final:false};
+  return {bgA:S.bg2,bgB:S.bg1,up:`url(#${id}u)`,upS:'none',so:S.sole,soS:'none',pod:S.glow,podS:'none',out:S.up2,outS:'none',line:S.light?'#aab1bb':'rgba(255,255,255,.12)',acc:S.acc,sw:.8,glow:S.glow,txt:S.txt,dash:'',final:true,S};
+}
+const UP = 'M74 121 C70 104 76 86 92 74 C100 68 108 64 118 63 L132 60 C140 59 146 64 150 70 C158 80 170 86 186 90 C214 97 240 101 254 108 C262 112 266 117 266 121 Z';
+function shoe(p, id){
+  const st = (s,w)=>`stroke="${s}" stroke-width="${w}" ${p.dash&&s!=='none'?`stroke-dasharray="${p.dash}"`:''}`;
+  const pods = [92,122,152,182,212,240].map(x=>`<ellipse cx="${x}" cy="130" rx="10" ry="4.6" fill="${p.pod}" ${p.final?`opacity=".85" filter="url(#${id}g)"`:''} ${p.podS!=='none'?`fill-opacity="0" ${st(p.podS,p.sw*.8)}`:''}/>`).join('');
+  const laces = [0,1,2,3].map(i=>{const x=144+i*9,y=72+i*5.2;return `<path d="M${x} ${y} l9 -6" ${st(p.upS==='none'?(p.final?'rgba(0,0,0,.25)':p.line):p.upS,p.sw)} fill="none"/>`}).join('');
+  return `<g class="upper"><path d="${UP}" fill="${p.up}" ${st(p.upS,p.sw)}/>
+    <path d="M92 74 C104 81 120 81 132 72" fill="none" ${st(p.upS==='none'?(p.final?'rgba(0,0,0,.25)':p.line):p.upS,p.sw)}/>
+    ${laces}
+    <path d="M98 110 C140 98 196 101 246 113" fill="none" stroke="${p.acc}" stroke-width="${p.final?2.6:p.sw*1.6}" ${p.final?`filter="url(#${id}g)"`:''} ${p.dash?`stroke-dasharray="${p.dash}"`:''}/>
+    ${p.final?`<path d="${UP}" fill="url(#${id}h)" opacity=".55"/>`:''}</g>
+  <g class="sq"><path d="M66 121 L268 121 C273 121 273 138 266 139 L70 139 C61 139 59 121 66 121 Z" fill="${p.so}" ${st(p.soS,p.sw)}/>${pods}
+    <path d="M68 139 L266 139 L263 144.5 L73 144.5 Z" fill="${p.out}" ${st(p.outS,p.sw)}/></g>`;
+}
+function scene(type, mode, sk, o={}){
+  const id = 'z'+(++uid), p = paint(mode, sk, id), S = STYLES[sk||'lab'];
+  const comp = o.comp!==false;
+  const sq = o.sq || .74, dip = ((1-sq)*18).toFixed(1);
+  let defs = `<linearGradient id="${id}b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${p.bgA}"/><stop offset="1" stop-color="${p.bgB}"/></linearGradient>`;
+  if(p.final) defs += `<linearGradient id="${id}u" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${S.up1}"/><stop offset="1" stop-color="${S.up2}"/></linearGradient>
+    <linearGradient id="${id}h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".7"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <filter id="${id}g" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${comp?2.4:0}" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <radialGradient id="${id}r" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="${S.glow}" stop-opacity=".55"/><stop offset="1" stop-color="${S.glow}" stop-opacity="0"/></radialGradient>`;
+  const L = (d,w=1,extra='')=>`<path d="${d}" fill="none" stroke="${p.line}" stroke-width="${w}" ${extra}/>`;
+  const floorGrid = mode==='wire' ? [0,1,2,3,4,5,6,7,8].map(i=>L(`M${i*40} 180 L${160+(i*40-160)*.4} 150`,.6)).join('')+L('M0 150 H320',.6)+L('M0 162 H320',.6) : '';
+  let body = '';
+  const glowBlob = (cx,cy,r)=> p.final&&comp ? `<ellipse cx="${cx}" cy="${cy}" rx="${r}" ry="${r*.45}" fill="url(#${id}r)"/>` : '';
+  const shadow = (cx,cy,rx)=> mode==='sketch' ? L(`M${cx-rx} ${cy} H${cx+rx}`,1) : `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${rx*.07}" fill="#000" opacity="${mode==='wire'?0:.35}"/>`;
+  switch(type){
+    case 'streak':
+      body = mode==='sketch'
+        ? L('M20 128 L300 52',1.3,'stroke-dasharray="5 4"')+L('M286 50 L300 52 L292 63',1.3)+`<text x="14" y="168" font-size="10" fill="${p.txt}">光带从左下扫到右上</text>`
+        : `<path d="M-20 132 L340 46 L340 58 L-20 140 Z" fill="${p.glow}" opacity="${p.final?.9:.6}" ${p.final&&comp?`filter="url(#${id}g)"`:''}/>
+           <path d="M-20 146 L340 70 L340 72 L-20 148 Z" fill="${p.glow}" opacity=".35"/>
+           ${p.final&&comp?`<circle cx="236" cy="72" r="26" fill="url(#${id}r)"/>`:''}`;
+      break;
+    case 'side':
+      body = floorGrid + glowBlob(166,146,120) + shadow(166,146,104)
+        + (mode==='sketch'?`<ellipse cx="166" cy="148" rx="118" ry="12" fill="none" stroke="${p.line}" stroke-dasharray="3 3"/>`+L('M276 140 l8 -2 l-4 7',1):'')
+        + `<g transform="translate(0 0)">${shoe(p,id)}</g>`;
+      break;
+    case 'impact':
+      body = floorGrid + `<g style="--sq:${sq};--dip:${dip}px">`
+        + glowBlob(160,148,150)
+        + `<g transform="translate(-72 -54) scale(1.4)">${shoe(p,id)}</g>`
+        + (mode==='sketch'?L('M0 148 H320',1.2)+L('M100 158 q60 10 120 0',1,'stroke-dasharray="3 3"')+`<text x="14" y="170" font-size="10" fill="${p.txt}">鞋底压缩 → 回弹</text>`+L('M232 24 v26 m-5 -7 l5 7 l5 -7',1)
+          : `<path d="M0 148 H320" stroke="${p.final?p.glow:p.line}" stroke-opacity="${p.final?.5:1}" stroke-width="1"/>
+             <ellipse class="rip" cx="160" cy="149" rx="120" ry="7" fill="none" stroke="${p.glow}" stroke-width="1.2" opacity="0"/>
+             <ellipse class="rip" cx="160" cy="149" rx="80" ry="4.5" fill="none" stroke="${p.glow}" stroke-width="1" opacity="0" style="animation-delay:.08s"/>`)
+        + `</g>`;
+      break;
+    case 'rebound':
+      body = floorGrid + glowBlob(170,150,90)
+        + `<g class="float"><g transform="translate(10 -26) rotate(-7 166 110)">${shoe(p,id)}</g></g>`
+        + shadow(170,152,70)
+        + (mode==='sketch'? L('M110 160 v-16 M150 162 v-20 M190 160 v-16',1,'stroke-dasharray="2 3"')
+          : [40,70,250,280,120,210].map((x,i)=>`<circle cx="${x}" cy="${60+((i*37)%70)}" r="${1.2+(i%3)*.7}" fill="${p.glow}" opacity="${p.final?.8:.5}"/>`).join('')+L('M120 164 v-10 M160 166 v-14 M200 164 v-10',1));
+      break;
+    case 'runner':
+      body = (mode==='sketch'?'':floorGrid)
+        + [30,52,74,96].map((y,i)=>L(`M${10+i*6} ${y+50} H${70+i*14}`,1,mode==='sketch'?'stroke-dasharray="4 3"':`stroke-opacity=".7"`)).join('')
+        + `<g transform="translate(50 28) scale(.8)"><path d="M100 -60 C104 -10 104 30 106 66 L148 64 C144 30 146 -10 152 -60 Z" fill="${p.final?(S.light?'#9aa3ae':'#1d2228'):(mode==='clay'?'#b5b5b5':'none')}" stroke="${p.final||mode==='clay'?'none':p.upS}" stroke-width="${p.sw}" ${p.dash?`stroke-dasharray="${p.dash}"`:''}/>${shoe(p,id)}</g>`
+        + L('M0 145 H320',1);
+      break;
+    case 'section':{
+      const cells=[];for(let r=0;r<3;r++)for(let c=0;c<11;c++){cells.push(`<rect x="${42+c*22+(r%2)*11}" y="${80+r*15}" width="16" height="10" rx="5" fill="${p.final?p.glow:(mode==='clay'?'#c4c4c4':'none')}" ${p.final?`opacity="${.45+((c+r)%3)*.18}"`:''} stroke="${p.final||mode==='clay'?'none':p.upS}" stroke-width="${p.sw*.8}"/>`)}
+      body = glowBlob(160,104,150)
+        + `<g class="sq" style="--sq:.86"><path d="M40 70 H280 Q298 70 298 90 V118 Q298 134 280 134 H40 Q22 134 22 118 V90 Q22 70 40 70 Z" fill="${p.final?(S.light?'#ffffff':'#151a20'):(mode==='clay'?'#e6e6e6':'none')}" stroke="${p.final?p.glow:p.soS}" stroke-opacity="${p.final?.6:1}" stroke-width="${p.sw*1.2}" ${p.dash?`stroke-dasharray="${p.dash}"`:''}/>${cells.join('')}</g>`
+        + (mode==='sketch'?`<text x="24" y="160" font-size="10" fill="${p.txt}">切开鞋底，看缓震结构</text>`:'');
+      break;}
+    case 'city':{
+      const bs=[[0,70,34],[36,96,26],[64,58,40],[106,84,22],[130,46,30],[200,72,28],[230,40,38],[270,88,26],[298,62,30]];
+      body = bs.map(([x,h,w])=>`<rect x="${x}" y="${150-h}" width="${w}" height="${h}" fill="${p.final?(S.light?'#b8bfc9':'#0b1016'):(mode==='clay'?'#5c5e63':'none')}" stroke="${p.final||mode==='clay'?'none':p.upS}" stroke-width="${p.sw}" ${p.dash?`stroke-dasharray="${p.dash}"`:''}/>`+(p.final?[0,1,2,3].map(k=>`<rect x="${x+5+(k%2)*10}" y="${160-h+Math.floor(k/2)*14}" width="4" height="4" fill="${S.glow}" opacity=".7"/>`).join(''):'')).join('')
+        + `<path d="M0 150 H320 L320 180 L0 180 Z" fill="${p.final?(S.light?'#d5dae0':'#06090d'):(mode==='clay'?'#2c2d31':'none')}"/>`
+        + L('M160 150 L60 180 M160 150 L260 180',1)
+        + (p.final?`<path d="M120 166 L250 160" stroke="${S.glow}" stroke-width="2" opacity=".9" filter="url(#${id}g)"/>`:'')
+        + `<g transform="translate(150 118) scale(.32)">${shoe(p,id)}</g>`;
+      break;}
+    case 'endcard':
+      body = glowBlob(160,110,120)
+        + `<g transform="translate(50 6) scale(.68)">${shoe(p,id)}</g>`
+        + `<text x="160" y="140" text-anchor="middle" font-size="17" font-weight="700" letter-spacing="3" fill="${p.txt}">落地，即回弹</text>`
+        + `<text x="160" y="160" text-anchor="middle" font-size="8.5" letter-spacing="4" fill="${p.txt}" opacity=".6">AERO 01</text>`;
+      break;
+  }
+  return `<svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg"><defs>${defs}</defs><rect width="320" height="180" fill="url(#${id}b)"/>${body}</svg>`;
+}
+const box = (svg, cls='') => `<div class="svgbox ${cls}">${svg}</div>`;
+
+/* ---------- 数据 ---------- */
+const SHOTS0 = [
+  {id:1,type:'streak',name:'黑场光带',lang:'全景 · 固定机位 · 光带横扫',dur:2.5,method:'AE 合成 + 自写光带脚本',why:'纯图形镜头，用代码生成光带最可控，改起来也快。',cost:6,tool:'ae'},
+  {id:2,type:'side',name:'鞋款侧面登场',lang:'中景 · 转台 · 慢慢转 40°',dur:4,method:'Blender 转台渲染',why:'鞋型必须和真鞋一模一样，不能交给生成模型自由发挥。',cost:18,tool:'blender'},
+  {id:3,type:'impact',name:'鞋底落地特写',lang:'特写 · 低机位 · 升格 120fps',dur:3.5,method:'Blender 物理模拟 + Seedance 质感',why:'形变要真实、可调，用物理算；橡胶和光影的质感再交给 Seedance 补一遍。全片最贵的一格，也最值钱。',cost:46,tool:'mix'},
+  {id:4,type:'rebound',name:'回弹腾空',lang:'近景 · 跟随上摇 · 慢动作',dur:3,method:'Blender 粒子 + 升格',why:'回弹要卡在鼓点上，3D 里能逐帧控制节奏。',cost:28,tool:'blender'},
+  {id:5,type:'runner',name:'跑者跟拍',lang:'近景 · 侧跟 · 手持感',dur:4.5,method:'Seedance 生成（锁定鞋款贴图）',why:'真人跑者用 3D 做又贵又假，这格直接生成，鞋子用你给的产品图锁住。',cost:40,tool:'seedance'},
+  {id:6,type:'section',name:'鞋底剖面',lang:'特写 · 推镜 · 结构拆开',dur:4,method:'Blender 剖面动画',why:'要讲清楚缓震结构，得用真实的鞋底模型切开给人看。',cost:22,tool:'blender'},
+  {id:7,type:'city',name:'城市夜跑快切',lang:'多机位 · 快切 6 刀 · 卡鼓点',dur:5,method:'Seedance 生成 + PR 快切',why:'城市氛围镜头不需要精确控制，生成最快也最省。',cost:34,tool:'seedance'},
+  {id:8,type:'endcard',name:'定帧 + 口号',lang:'中景 · 定格 · 字幕上屏',dur:3.5,method:'AE 版式',why:'品牌字体和 logo 位置有规范，用模板排最稳。',cost:8,tool:'ae'}
+];
+const TOOLC = {ae:'#9b7bff',blender:'#f5922b',seedance:'#2fd2c2',mix:'linear-gradient(90deg,#f5922b 50%,#2fd2c2 50%)'};
+const STEPS = ['白模','动画','材质','合成'];
+const BUDGET = 300;
+const st = {
+  stage:'brief', text:'我想为一款新发布的运动鞋制作一条 30 秒的商业广告。整体风格要有未来感，突出鞋底的缓震科技和运动表现。',
+  refs:[], style:null, shots:SHOTS0.map(s=>({...s})), spent:0, decisions:[], deleted:null,
+  prog:{}, phase:0, sel:null, t:0, playing:false, ver:1, v2shot:null, viewVer:1, pending:null, redo:null
+};
+const $ = s => document.querySelector(s);
+const main = $('#main'), log = $('#log'), sideBox = $('#sideBox');
+const fmt = t => { const s=Math.max(0,t); return `00:${String(Math.floor(s)).padStart(2,'0')}.${Math.floor((s%1)*10)}`; };
+const total = () => st.shots.reduce((a,s)=>a+s.dur,0);
+const sumCost = () => st.shots.reduce((a,s)=>a+s.cost,0);
+function decide(t){ st.decisions.push({t, at:st.stage}); }
+function setStage(s,label){ st.stage=s; $('#stageLabel').textContent=label; }
+function budget(){
+  $('#budgetTxt').textContent = `积分 ${Math.round(st.spent)} / ${BUDGET}`;
+  $('#budgetBar').style.width = Math.min(100, st.spent/BUDGET*100)+'%';
+}
+function agentSt(t){ $('#agentSt').textContent=t; }
+function scroll(){ log.scrollTop = log.scrollHeight; }
+function you(t, tag){ log.insertAdjacentHTML('beforeend',`<div class="msg you">${tag?`<span class="tag">${tag}</span>`:''}${t}</div>`); scroll(); }
+function sys(t){ log.insertAdjacentHTML('beforeend',`<div class="msg sys">${t}</div>`); scroll(); }
+function agent(t, delay=0){
+  return new Promise(res=>{
+    if(!delay){ log.insertAdjacentHTML('beforeend',`<div class="msg agent">${t}</div>`); scroll(); return res(); }
+    const ty = document.createElement('div'); ty.className='typing'; ty.innerHTML='<i></i><i></i><i></i>'; log.appendChild(ty); scroll(); agentSt('在想…');
+    setTimeout(()=>{ ty.remove(); log.insertAdjacentHTML('beforeend',`<div class="msg agent">${t}</div>`); scroll(); agentSt('待命'); res(); }, delay);
+  });
+}
+function toast(t){ const d=document.createElement('div'); d.className='toast'; d.textContent=t; main.appendChild(d); setTimeout(()=>d.remove(),1800); }
+
+/* ---------- 1. 写需求 ---------- */
+const REFS = [
+  {name:'AERO01_侧面.png', svg:()=>scene('side','clay','lab')},
+  {name:'参考：夜跑广告.mp4', svg:()=>scene('city','final','heat')},
+  {name:'参考：慢动作产品片.mp4', svg:()=>scene('impact','final','liquid')}
+];
+function renderBrief(){
+  setStage('brief','写需求');
+  main.innerHTML = `<div class="stage-wrap"><div class="brief">
+    <div class="h1">这次想做个什么？</div>
+    <div class="sub">像跟导演聊天一样说就行。不用写分镜，不用选模型。</div>
+    <textarea id="need">${st.text}</textarea>
+    <div class="drop" id="drop">${st.refs.length?`<div class="chips">${st.refs.map(r=>`<div class="chip">${box(r.svg())}<span>${r.name}</span></div>`).join('')}</div>`:
+      `<div class="empty">把产品图、你喜欢的片子拖进来，Agent 会照着找感觉。<br><span style="color:var(--dim)">支持图片、视频、链接</span></div>`}
+      ${st.refs.length?'':'<button class="btn sm ghost" id="demoRefs">用示例素材</button>'}
+    </div>
+    <div class="foot"><span class="sub">没确认方向之前，不会花任何积分。</span><button class="btn pri" id="go">交给 Agent</button></div>
+  </div></div>`;
+  $('#need').oninput = e => st.text = e.target.value;
+  const dr = $('#drop');
+  dr.ondragover = e => { e.preventDefault(); dr.classList.add('over'); };
+  dr.ondragleave = () => dr.classList.remove('over');
+  dr.ondrop = e => { e.preventDefault(); dr.classList.remove('over');
+    const fs=[...(e.dataTransfer.files||[])]; if(!fs.length){ st.refs=REFS.slice(); }
+    fs.forEach((f,i)=>st.refs.push({name:f.name, svg:()=>scene(['side','impact','city'][i%3],'final','lab')}));
+    renderBrief(); };
+  const dm = $('#demoRefs'); if(dm) dm.onclick = () => { st.refs = REFS.slice(); renderBrief(); };
+  $('#go').onclick = async () => {
+    if(!st.text.trim()) return toast('先说一句想做什么');
+    you(st.text.replace(/\n/g,'<br>'), st.refs.length?`附了 ${st.refs.length} 个参考`:'');
+    decide('写下需求'+(st.refs.length?`，附 ${st.refs.length} 个参考`:''));
+    $('#go').disabled = true;
+    await agent('先不急着做。我把你的意思整理成一张卡片，你看对不对；另外拼了三个风格方向，挑一个我再出分镜。', 1100);
+    renderIntent();
+  };
+}
+
+/* ---------- 2. 意图卡 ---------- */
+function renderIntent(){
+  setStage('intent','对齐想法');
+  $('#projName').textContent = 'AERO 01 · 30 秒广告';
+  main.innerHTML = `<div class="stage-wrap"><div class="intent">
+    <div class="icard">
+      <div>
+        <div class="lab">一句话创意 · 点击可改</div>
+        <div class="big" contenteditable="true" spellcheck="false">每一步落地都被稳稳接住，再弹回去。</div>
+        <div class="sub" style="margin-top:6px">用一个慢动作的落地特写当全片的心脏，前面铺悬念，后面放出速度。</div>
+      </div>
+      <div class="kv">
+        <span class="lab">给谁看</span><span class="v ed" contenteditable="true">18–30 岁跑步的人，信息流里刷到，3 秒内要看懂「这鞋底很弹」</span>
+        <span class="lab">关键词</span><span class="v kw"><b>未来感</b><b>缓震</b><b>回弹</b></span>
+        <span class="lab">时长</span><span class="v">30 秒横版主片，顺手出 15 秒竖版和 6 秒贴片</span>
+        <span class="lab">预算</span><span class="v">最多 <span class="ed" contenteditable="true">300</span> 积分，超了先问你</span>
+      </div>
+    </div>
+    <div class="moods">${Object.entries(STYLES).map(([k,S])=>`
+      <button class="mood ${st.style===k?'sel':''}" data-k="${k}">
+        <div class="collage">${box(scene('impact','final',k,{comp:true}))}${box(scene('side','final',k))}${box(scene('city','final',k))}</div>
+        <div class="mt"><b>${S.name}</b><div class="sw">${S.sw.map(c=>`<i style="background:${c}"></i>`).join('')}</div><div class="sub">${S.desc}</div></div>
+      </button>`).join('')}</div>
+    <div class="foot"><span class="sub" id="moodHint">${st.style?'':'先挑一个方向'}</span><button class="btn pri" id="toBoard" ${st.style?'':'disabled'}>就这个方向，出分镜</button></div>
+  </div></div>`;
+  main.querySelectorAll('.mood').forEach(b=>b.onclick=()=>{
+    st.style=b.dataset.k;
+    main.querySelectorAll('.mood').forEach(x=>x.classList.toggle('sel',x===b));
+    $('#toBoard').disabled=false; $('#moodHint').textContent='';
+  });
+  $('#toBoard').onclick = async () => {
+    you(`就「${STYLES[st.style].name}」吧`); decide(`选了「${STYLES[st.style].name}」方向`);
+    $('#toBoard').disabled = true;
+    await agent('分了 8 个镜头，正好 30 秒。镜头 3 落地特写是全片的心脏，我给了它最多的预算。<br><br>现在只是草图，随便改不花钱：拖动换顺序，点「改这格」直接跟我说。', 1200);
+    renderBoard();
+  };
+}
+
+/* ---------- 3. 分镜 ---------- */
+let dragId = null;
+function renderBoard(){
+  setStage('board','分镜 · 草图');
+  const tt = total(), off = Math.abs(tt-30)>.01;
+  main.innerHTML = `<div class="stage-wrap">
+    <div class="bhead"><span class="h2">分镜</span><span class="pill free">草图阶段 · 不花渲染费</span>
+      <span class="pill ${off?'warn':''}">${tt.toFixed(1)} 秒${off?`（${tt<30?'短':'长'}了 ${Math.abs(30-tt).toFixed(1)} 秒）`:''}</span>
+      <span class="sp"></span><span class="sub">预计制作 ${sumCost()} 积分</span>
+      <button class="btn pri" id="toProd">开始制作</button></div>
+    <div class="grid">${st.shots.map((s,i)=>`
+      <div class="card" draggable="true" data-id="${s.id}">
+        <div class="thumb">${box(scene(s.type,'sketch',st.style))}<span class="no">${String(i+1).padStart(2,'0')}</span><span class="du">${s.dur}s</span></div>
+        <div class="bd"><div class="nm">${s.name}</div><div class="lg">${s.lang}</div>
+          ${s.note?`<div class="note">按你说的改了：${s.note}</div>`:''}
+          <div class="acts"><button data-act="talk">改这格</button><button data-act="del">删掉</button></div>
+          <div class="talk" style="display:none"><input name="talk" placeholder="比如：换成从下往上拍"><button class="btn sm pri">发</button></div>
+        </div>
+      </div>`).join('')}</div>
+    <div class="tl"><div class="meta"><span>时间线</span><span>拖卡片可以换顺序</span></div>
+      <div class="row">${st.shots.map((s,i)=>`<div class="seg" style="flex:${s.dur}">${i+1} · ${s.name}</div>`).join('')}</div></div>
+  </div>`;
+  main.querySelectorAll('.card').forEach(c=>{
+    const id = +c.dataset.id, s = st.shots.find(x=>x.id===id);
+    c.ondragstart = e => { dragId=id; c.classList.add('dragging'); e.dataTransfer.effectAllowed='move'; e.dataTransfer.setData('text/plain',id); };
+    c.ondragend = () => { c.classList.remove('dragging'); main.querySelectorAll('.dropto').forEach(x=>x.classList.remove('dropto')); };
+    c.ondragover = e => { e.preventDefault(); if(id!==dragId) c.classList.add('dropto'); };
+    c.ondragleave = () => c.classList.remove('dropto');
+    c.ondrop = e => { e.preventDefault(); if(dragId==null||dragId===id) return;
+      const from = st.shots.findIndex(x=>x.id===dragId), mv = st.shots.splice(from,1)[0];
+      const to = st.shots.findIndex(x=>x.id===id); st.shots.splice(from<=to?to+1:to,0,mv);
+      decide(`把「${mv.name}」挪到第 ${st.shots.indexOf(mv)+1} 个`);
+      agent(`好，「${mv.name}」挪到第 ${st.shots.indexOf(mv)+1} 个。前后的转场我会重新接。`);
+      dragId=null; renderBoard(); };
+    c.querySelector('[data-act=talk]').onclick = () => { const t=c.querySelector('.talk'); t.style.display='flex'; t.querySelector('input').focus(); };
+    const inp = c.querySelector('.talk input'), send = () => { const v=inp.value.trim(); if(!v) return;
+      const n = st.shots.indexOf(s)+1; s.note=v; you(v, `镜头 ${n} · ${s.name}`); decide(`镜头 ${n}：${v}`);
+      agent(`镜头 ${n} 改成「${v}」。时长不变，别的镜头不动。`, 700).then(renderBoard); };
+    inp.onkeydown = e => { if(e.key==='Enter') send(); };
+    c.querySelector('.talk .btn').onclick = send;
+    c.querySelector('[data-act=del]').onclick = () => {
+      if(st.shots.length<=3) return toast('至少留 3 个镜头');
+      const i = st.shots.indexOf(s); st.deleted={s,i}; st.shots.splice(i,1); decide(`删掉「${s.name}」`);
+      const left = total();
+      log.insertAdjacentHTML('beforeend',`<div class="msg agent">删了「${s.name}」，现在 ${left.toFixed(1)} 秒，比 30 秒短 ${(30-left).toFixed(1)} 秒。要我把城市快切拉长补上吗？<button class="undo" id="undo${s.id}">撤销</button></div>`); scroll();
+      const u = $('#undo'+s.id); if(u) u.onclick = () => { if(!st.deleted) return; st.shots.splice(st.deleted.i,0,st.deleted.s); st.decisions.pop(); st.deleted=null; u.replaceWith(document.createTextNode('（已撤销）')); renderBoard(); };
+      renderBoard();
+    };
+  });
+  $('#toProd').onclick = async () => {
+    you('可以，开始做吧'); decide('确认分镜，开始制作');
+    $('#toProd').disabled = true;
+    await agent('开工。每个镜头我会挑最合适的做法，点卡片能看我为什么这么选。<br><br>白模和动作出来以后我会停一下，等你看过再进终渲——那一步最贵。', 900);
+    renderProduce(true);
+  };
+}
+
+/* ---------- 4. 制作 ---------- */
+let timer = null;
+function modeOf(p){ return p<.6?'wire':p<2.6?'clay':'final'; }
+function renderProduce(start){
+  setStage('produce','制作中');
+  if(start){ st.phase=1; st.shots.forEach((s,i)=>st.prog[s.id]={p:0,v:.035+((i*7)%5)*.009,mode:null,anim:null}); }
+  main.innerHTML = `<div class="stage-wrap">
+    <div id="ban"></div>
+    <div class="bhead"><span class="h2">制作</span><span class="pill" id="prodSum"></span><span class="sp"></span>
+      <span class="sub">${[['blender','Blender'],['seedance','Seedance'],['ae','AE / PR']].map(([k,n])=>`<span style="display:inline-flex;align-items:center;gap:5px;margin-left:12px"><i style="width:8px;height:8px;border-radius:2px;background:${TOOLC[k]};display:inline-block"></i>${n}</span>`).join('')}</span></div>
+    <div class="grid">${st.shots.map((s,i)=>`
+      <div class="card ${st.sel===s.id?'sel':''}" data-id="${s.id}" style="cursor:pointer">
+        <div class="thumb"><div class="svgbox"></div><span class="no">${String(i+1).padStart(2,'0')}</span><span class="du">${s.dur}s</span></div>
+        <div class="bd"><div class="nm">${s.name}</div>
+          <div class="mtag"><span class="tool"><i style="background:${TOOLC[s.tool]}"></i>${s.method}</span></div>
+          <div class="pipe">${STEPS.map(n=>`<div class="st"><div class="b"><i></i></div><span>${n}</span></div>`).join('')}</div>
+          <div class="mtag"><span class="cs"></span><span>${s.cost} 积分</span></div>
+        </div>
+      </div>`).join('')}</div>
+  </div>`;
+  st.shots.forEach(s=>{ st.prog[s.id].mode=null; st.prog[s.id].anim=null; });
+  main.querySelectorAll('.card').forEach(c=>c.onclick=()=>{ st.sel=+c.dataset.id; main.querySelectorAll('.card').forEach(x=>x.classList.toggle('sel',x===c)); showDetail(); });
+  paintProd(); banner();
+  if(start){ clearInterval(timer); timer=setInterval(tick,100); }
+}
+function paintProd(){
+  st.shots.forEach(s=>{
+    const c = main.querySelector(`.card[data-id="${s.id}"]`); if(!c) return;
+    const g = st.prog[s.id], m = modeOf(g.p), comp = g.p>=3.95;
+    const key = m+(comp?'c':'');
+    const anim = (g.p>=1 && g.p<2.6) || st.previewAnim;
+    if(g.mode!==key){ c.querySelector('.thumb .svgbox').innerHTML = scene(s.type, m, st.style, {comp}); g.mode=key; }
+    if(g.anim!==anim){ c.querySelector('.thumb .svgbox').classList.toggle('anim', anim); g.anim=anim; }
+    c.querySelectorAll('.pipe .st').forEach((e,k)=>{ const f=Math.max(0,Math.min(1,g.p-k)); e.querySelector('i').style.width=f*100+'%'; e.classList.toggle('done',f>=1); e.classList.toggle('cur',f>0&&f<1); });
+    const cur = Math.min(3,Math.floor(g.p));
+    c.querySelector('.cs').textContent = g.p>=4?'完成':(g.p>=1.999&&(st.phase===1||st.paused))?(st.paused?'等你确认':'白模好了'):`正在：${STEPS[cur]}`;
+  });
+  const done = st.shots.filter(s=>st.prog[s.id].p>=4).length;
+  const sum = $('#prodSum'); if(sum) sum.textContent = `${done} / ${st.shots.length} 完成`;
+  budget(); showDetail(true);
+}
+function tick(){
+  const target = st.phase===1?2:4; let all=true;
+  st.shots.forEach(s=>{ const g=st.prog[s.id];
+    if(g.p<target){ const before=g.p; g.p=Math.min(target,g.p+g.v*(st.phase===1?1:.55));
+      const share = st.phase===1 ? .1 : .9; st.spent += s.cost*share*(g.p-before)/2; all=false; } });
+  paintProd();
+  if(all){ clearInterval(timer);
+    if(st.phase===1){ st.phase=2; st.paused=true; st.spent = Math.round(st.spent); budget(); banner();
+      agent(`白模动作都出来了，到这里花了 ${Math.round(st.spent)} 积分。<br><br>先看一眼动作和运镜对不对：现在改几乎不要钱，进了终渲再改就贵了。`); agentSt('等你确认'); }
+    else { st.phase=3; st.spent = sumCost(); budget(); banner(); agent(`8 个镜头都做完了，一共花了 ${Math.round(st.spent)} 积分，没超预算。去看成片吧。`); agentSt('待命'); }
+  }
+}
+function banner(){
+  const b = $('#ban'); if(!b) return;
+  if(st.phase===2 && st.paused){
+    b.innerHTML = `<div class="banner cp"><div class="t"><b>检查点：白模动态预览好了</b><span class="sub">到这里花了 ${Math.round(st.spent)} 积分。终渲还要约 ${Math.round(sumCost()*.8)} 积分，进去之前先确认动作和运镜。</span></div>
+      <button class="btn" id="pv">${st.previewAnim?'停止预览':'播放白模预览'}</button><button class="btn pri" id="goFinal">没问题，开始终渲</button></div>`;
+    $('#pv').onclick = () => { st.previewAnim=!st.previewAnim; paintProd(); banner(); };
+    $('#goFinal').onclick = () => { st.paused=false; st.previewAnim=false; you('动作没问题，终渲吧'); decide('看过白模，确认进终渲'); agentSt('终渲中'); banner(); clearInterval(timer); timer=setInterval(tick,100); };
+  } else if(st.phase===3){
+    b.innerHTML = `<div class="banner done"><div class="t"><b>做完了</b><span class="sub">8 个镜头，${Math.round(st.spent)} / ${BUDGET} 积分。</span></div><button class="btn pri" id="toRev">看成片</button></div>`;
+    $('#toRev').onclick = () => { renderReview(true); };
+  } else b.innerHTML = st.phase===2 ? `<div class="banner"><div class="t"><b>终渲中</b><span class="sub">材质和合成在跑，点任意镜头能看进度和花费。</span></div></div>` : `<div class="banner"><div class="t"><b>正在搭白模、做动作</b><span class="sub">这一步很便宜。做完会停下来等你看一眼。</span></div></div>`;
+}
+function showDetail(soft){
+  const s = st.shots.find(x=>x.id===st.sel);
+  if(!s){ if(!soft){ sideBox.classList.remove('on'); } return; }
+  const g = st.prog[s.id], n = st.shots.indexOf(s)+1;
+  sideBox.classList.add('on');
+  sideBox.innerHTML = `<div class="detail"><div class="lab">镜头 ${n} · ${s.name}</div>
+    <div class="why">${s.why}</div>
+    <div class="row"><span>做法</span><span>${s.method}</span></div>
+    <div class="row"><span>进度</span><span>${g.p>=4?'完成':STEPS[Math.min(3,Math.floor(g.p))]+' '+Math.round((g.p%1)*100)+'%'}</span></div>
+    <div class="row"><span>花费</span><span>${s.cost} 积分</span></div></div>`;
+}
+
+/* ---------- 5. 看成片 & 改 ---------- */
+let raf = null, lastTs = 0;
+function shotAt(t){ let acc=0; for(const s of st.shots){ if(t<acc+s.dur) return {s,start:acc}; acc+=s.dur; } const s=st.shots[st.shots.length-1]; return {s,start:acc-s.dur}; }
+function renderReview(first){
+  setStage('review', st.ver>1?`成片 · v${st.viewVer}`:'成片 · v1');
+  $('#verTag').textContent = 'v'+st.ver;
+  sideBox.classList.remove('on'); st.sel=null;
+  if(first){ const imp = st.shots.find(s=>s.type==='impact')||st.shots[0]; st.t = shotStart(imp)+1.1;
+    agent('成片好了。我停在了落地特写这里，全片最贵也最关键的一格。<br><br>看到哪里不对，<b>直接在画面上框出来</b>，或者点一下，说说哪里不满意就行。'); }
+  main.innerHTML = `<div class="stage-wrap"><div class="rev">
+    <div class="hint"><span><b>在画面上框一块</b>，或者点一下，说说哪里不对。</span><span style="flex:1"></span>
+      <div class="vsw"><button data-v="1" class="${st.viewVer===1?'on':''}">v1</button><button data-v="2" class="${st.viewVer===2?'on':''}" ${st.ver<2?'disabled':''}>v2</button></div>
+      <button class="btn sm ghost" id="cmpBtn" ${st.ver<2?'disabled':''}>对比 v1 / v2</button></div>
+    <div class="player" id="player"><div class="svgbox" id="pv"></div><span class="ptag" id="ptag"></span><div class="overlay" id="ov"></div></div>
+    <div class="seg-tl" id="stl">${st.shots.map((s,i)=>`<div class="s" data-id="${s.id}" style="flex:${s.dur}"><span>${i+1} · ${s.name}</span><small>${s.dur}s</small></div>`).join('')}<div class="head" id="head"></div></div>
+    <div class="ctrl"><button class="play" id="playBtn"></button><span class="time" id="time"></span><span class="sp"></span>
+      <button class="btn pri" id="toDel">${st.ver>1?'满意，去交付':'没问题，去交付'}</button></div>
+  </div></div>`;
+  lastShot = null;
+  $('#playBtn').onclick = () => { st.playing=!st.playing; lastTs=0; drawPlay(); if(st.playing) loop(); };
+  $('#stl').onclick = e => { const r=$('#stl').getBoundingClientRect(); st.t=Math.max(0,Math.min(total()-.01,(e.clientX-r.left)/r.width*total())); drawPlay(); };
+  main.querySelectorAll('.vsw button').forEach(b=>b.onclick=()=>{ if(b.disabled) return; st.viewVer=+b.dataset.v; renderReview(); });
+  $('#cmpBtn').onclick = () => renderCompare();
+  $('#toDel').onclick = () => { st.playing=false; you('就这版'); decide(`定稿：v${st.viewVer}`); renderDeliver(); };
+  bindAnnotate();
+  drawPlay();
+}
+function shotStart(s){ let a=0; for(const x of st.shots){ if(x===s) return a; a+=x.dur; } return 0; }
+let lastShot = null;
+function drawPlay(){
+  const {s,start} = shotAt(st.t), n = st.shots.indexOf(s)+1;
+  const v2 = st.viewVer===2 && st.v2shot===s.id;
+  const key = s.id+(v2?'v2':'v1');
+  const pv = $('#pv'); if(!pv) return;
+  if(lastShot!==key){ pv.innerHTML = scene(s.type,'final',st.style,{sq: v2?.58:.8, v2}); pv.classList.toggle('anim', true); lastShot=key; }
+  $('#ptag').textContent = `镜头 ${n} · ${s.name}${v2?' · v2':''}`;
+  $('#time').textContent = `${fmt(st.t)} / ${fmt(total())}`;
+  $('#head').style.left = `calc(${st.t/total()*100}% - 1px)`;
+  $('#playBtn').innerHTML = st.playing ? '<svg width="12" height="12"><rect x="1" y="1" width="3.5" height="10" fill="#fff"/><rect x="7.5" y="1" width="3.5" height="10" fill="#fff"/></svg>' : '<svg width="12" height="12"><path d="M2 1 L11 6 L2 11Z" fill="#fff"/></svg>';
+  main.querySelectorAll('#stl .s').forEach(e=>{ const id=+e.dataset.id; e.classList.toggle('cur', id===s.id);
+    e.classList.toggle('v2', st.v2shot===id);
+    const pend = st.pending||st.redo; e.classList.toggle('target', !!pend && pend.shot.id===id); e.classList.toggle('locked', !!pend && pend.shot.id!==id);
+    let lk = e.querySelector('.lk'); if(pend && pend.shot.id!==id){ if(!lk) e.insertAdjacentHTML('beforeend','<svg class="lk" width="9" height="11" viewBox="0 0 9 11"><rect x="0.5" y="4.5" width="8" height="6" rx="1.2" fill="#9b9ca3"/><path d="M2 4.5V3a2.5 2.5 0 0 1 5 0v1.5" fill="none" stroke="#9b9ca3" stroke-width="1.2"/></svg>'); } else if(lk) lk.remove(); });
+}
+function loop(){
+  raf = requestAnimationFrame(ts=>{ if(!st.playing || st.stage!=='review') return;
+    if(lastTs) st.t += (ts-lastTs)/1000; lastTs = ts;
+    if(st.t>=total()){ st.t=0; }
+    drawPlay(); loop(); });
+}
+function bindAnnotate(){
+  const ov = $('#ov'), pl = $('#player'); let s0=null, mk=null;
+  ov.onmousedown = e => { if(st.redo) return; closePop(); st.playing=false; drawPlay();
+    const r=pl.getBoundingClientRect(); s0={x:e.clientX-r.left,y:e.clientY-r.top};
+    mk=document.createElement('div'); mk.className='mark'; Object.assign(mk.style,{left:s0.x+'px',top:s0.y+'px',width:0,height:0}); pl.appendChild(mk); };
+  ov.onmousemove = e => { if(!s0) return; const r=pl.getBoundingClientRect(); const x=e.clientX-r.left,y=e.clientY-r.top;
+    Object.assign(mk.style,{left:Math.min(x,s0.x)+'px',top:Math.min(y,s0.y)+'px',width:Math.abs(x-s0.x)+'px',height:Math.abs(y-s0.y)+'px'}); };
+  ov.onmouseup = e => { if(!s0) return; const w=parseFloat(mk.style.width)||0,h=parseFloat(mk.style.height)||0; let area='框选区域';
+    if(w<8&&h<8){ mk.className='mark pt'; Object.assign(mk.style,{left:s0.x+'px',top:s0.y+'px',width:'',height:''}); area='点选位置'; }
+    const r=pl.getBoundingClientRect(); const px=Math.min(r.width-310,Math.max(10,parseFloat(mk.style.left))), py=Math.min(r.height-90,parseFloat(mk.style.top)+Math.max(h,10)+8);
+    openPop(px,py,area); s0=null; };
+}
+function closePop(){ main.querySelectorAll('.pop,.mark').forEach(x=>x.remove()); }
+function openPop(x,y,area){
+  const pl=$('#player'); const {s}=shotAt(st.t), n=st.shots.indexOf(s)+1;
+  pl.insertAdjacentHTML('beforeend',`<div class="pop" style="left:${x}px;top:${y}px"><div class="lab">镜头 ${n} · ${fmt(st.t)} · 哪里不对？</div>
+    <div class="r"><input id="popIn" value="鞋底再弹一点"><button class="btn sm pri" id="popGo">告诉 Agent</button></div></div>`);
+  const i=$('#popIn'); i.focus(); i.select();
+  const go=()=>{ const v=i.value.trim(); if(!v) return; submitNote(v,s,area); };
+  i.onkeydown=e=>{ if(e.key==='Enter') go(); if(e.key==='Escape') closePop(); };
+  $('#popGo').onclick=go;
+}
+async function submitNote(text, onShot, area){
+  const n = st.shots.indexOf(onShot)+1; main.querySelector('.pop')?.remove();
+  you(text, `镜头 ${n} · ${fmt(st.t)} · ${area}`);
+  const soleish = /弹|缓震|鞋底|软|压/.test(text);
+  const target = soleish ? (st.shots.find(s=>s.type==='impact')||onShot) : onShot;
+  const tn = st.shots.indexOf(target)+1;
+  const plan = soleish ? {
+    shot:target, text, note: target!==onShot?`你框在镜头 ${n}，不过鞋底回弹是在镜头 ${tn} 表现的，我按镜头 ${tn} 改。`:'',
+    change:'缓震形变 +30%，回弹时间 0.18s → 0.24s', redo:'物理模拟、渲染', keep:'白模、相机、灯光、配乐卡点', secs:40, cost:12
+  } : {
+    shot:target, text, note:'', change:`按「${text}」调整这一格的画面`, redo:'材质、合成', keep:'分镜、运镜、剪辑节奏', secs:25, cost:8
+  };
+  st.pending = plan; drawPlay();
+  await agent('我理解成这样，你看对不对：', 700);
+  sideBox.classList.add('on');
+  sideBox.innerHTML = `<div class="trans"><div class="lab">你说的这句话，会变成这些改动</div><div class="q">「${text}」</div>
+    ${plan.note?`<div class="note">${plan.note}</div>`:''}
+    <div class="row"><span>影响</span><span>只有镜头 ${tn} · ${target.name}</span></div>
+    <div class="row"><span>改什么</span><span>${plan.change}</span></div>
+    <div class="row"><span>重做</span><span>${plan.redo}</span></div>
+    <div class="row"><span>沿用</span><span>${plan.keep}</span></div>
+    <div class="row"><span>不动</span><span>其余 ${st.shots.length-1} 个镜头，一帧不改</span></div>
+    <div class="row"><span>代价</span><span>约 ${plan.secs} 秒 · ${plan.cost} 积分</span></div>
+    <div class="acts"><button class="btn pri" id="doRedo">就这么改</button><button class="btn ghost" id="reSay">不对，换个说法</button></div></div>`;
+  $('#reSay').onclick = () => { st.pending=null; sideBox.classList.remove('on'); drawPlay(); agent('好，再说一次，或者换个地方框。'); };
+  $('#doRedo').onclick = () => doRedo(plan);
+}
+function doRedo(plan){
+  st.pending=null; st.redo=plan; decide(`镜头 ${st.shots.indexOf(plan.shot)+1}：${plan.text}`);
+  agentSt('重做中'); let left = plan.secs;
+  sideBox.innerHTML = `<div class="trans"><div class="lab">正在重做镜头 ${st.shots.indexOf(plan.shot)+1}</div><div class="q" id="rdT">还剩 ${left} 秒</div><div class="sub">只重算物理和渲染。其它镜头已锁定。</div></div>`;
+  drawPlay();
+  const seg = main.querySelector(`#stl .s[data-id="${plan.shot.id}"]`); seg.insertAdjacentHTML('beforeend','<i class="rp" style="width:0"></i>');
+  const t0 = Date.now(), dur = 3600;
+  const iv = setInterval(()=>{ const f=Math.min(1,(Date.now()-t0)/dur); const rp=main.querySelector('#stl .rp'); if(rp) rp.style.width=f*100+'%';
+    const rt=$('#rdT'); if(rt) rt.textContent=`还剩 ${Math.ceil(plan.secs*(1-f))} 秒`;
+    if(f>=1){ clearInterval(iv); st.spent+=plan.cost; budget(); st.redo=null; st.ver=2; st.v2shot=plan.shot.id; st.viewVer=2;
+      agentSt('待命'); sideBox.classList.remove('on');
+      agent(`镜头 ${st.shots.indexOf(plan.shot)+1} 重做好了，生成了 v2，其它 ${st.shots.length-1} 个镜头一帧没动。<br><br>拖中间那条线，左右对比 v1 和 v2。`);
+      renderCompare(); }
+  }, 80);
+}
+function renderCompare(){
+  const s = st.shots.find(x=>x.id===st.v2shot); const n = st.shots.indexOf(s)+1;
+  setStage('review',`对比 · 镜头 ${n}`); $('#verTag').textContent='v2';
+  main.innerHTML = `<div class="stage-wrap"><div class="rev">
+    <div class="hint"><span><b>镜头 ${n} · ${s.name}</b>：左边 v1，右边 v2，拖中间的线对比。</span><span style="flex:1"></span><button class="btn sm ghost" id="back">回到整片</button></div>
+    <div class="cmp hold" id="cmp">${box(scene(s.type,'final',st.style,{sq:.8}))}${box(scene(s.type,'final',st.style,{sq:.58,v2:true}),'top')}
+      <span class="lb" style="left:10px">v1 · 缓震形变 100%</span><span class="lb" style="right:10px">v2 · 缓震形变 130%</span><div class="div" id="dv"></div></div>
+    <div class="ctrl"><button class="btn sm" id="cmpPlay">播放对比</button><span class="sub">现在定格在鞋底压得最扁的那一帧。只有这一格变了，整片其它部分和 v1 完全一样。</span><span class="sp"></span>
+      <button class="btn" id="keep1">还是 v1 好</button><button class="btn pri" id="use2">用 v2</button></div>
+  </div></div>`;
+  const cmp=$('#cmp'), dv=$('#dv'), top=cmp.querySelector('.top'); let drag=false;
+  const set = x => { const r=cmp.getBoundingClientRect(); const f=Math.max(.04,Math.min(.96,(x-r.left)/r.width)); dv.style.left=f*100+'%'; top.style.clipPath=`inset(0 0 0 ${f*100}%)`; };
+  dv.onmousedown = () => drag=true; window.onmouseup = () => drag=false;
+  cmp.onmousemove = e => { if(drag) set(e.clientX); };
+  cmp.onclick = e => set(e.clientX);
+  $('#cmpPlay').onclick = () => { const on=cmp.classList.toggle('anim'); cmp.classList.toggle('hold',!on); $('#cmpPlay').textContent=on?'定格对比':'播放对比'; };
+  $('#back').onclick = () => renderReview();
+  $('#keep1').onclick = () => { st.viewVer=1; you('还是 v1 好'); decide('对比后保留 v1'); renderReview(); };
+  $('#use2').onclick = () => { st.viewVer=2; you('用 v2'); decide('对比后用 v2'); agent('好，整片换成 v2。还想改哪里继续框，没问题就去交付。'); renderReview(); };
+}
+
+/* ---------- 6. 交付 ---------- */
+function renderDeliver(){
+  setStage('deliver','交付');
+  const imp = st.shots.find(s=>s.type==='impact')||st.shots[0];
+  const sc = (t,o={}) => scene(t,'final',st.style,{sq:(st.viewVer===2&&st.v2shot&&t==='impact')?.58:.8,...o});
+  const pick = types => types.map(t=>st.shots.find(s=>s.type===t)).filter(Boolean).map(s=>st.shots.indexOf(s)+1);
+  const f15 = pick(['streak','impact','rebound','runner','endcard']), f6 = pick(['impact','endcard']);
+  main.innerHTML = `<div class="stage-wrap"><div class="del">
+    <div class="bhead"><span class="h2">交付</span><span class="pill">v${st.viewVer} 定稿</span><span class="sp"></span><button class="btn pri" id="expAll">全部导出</button></div>
+    <div class="exps">
+      <div class="exp"><div class="frame anim" style="aspect-ratio:16/9">${box(sc('impact'))}</div>
+        <div class="t"><b>主片 · 30 秒 · 16:9</b><button class="btn sm" data-exp>导出</button></div><div class="sub">${st.shots.length} 个镜头，${total().toFixed(1)} 秒 · 4K · ProRes</div></div>
+      <div class="exp"><div class="frame anim" style="aspect-ratio:9/16;max-height:330px;margin:0 auto">${box(sc('impact'))}</div>
+        <div class="t"><b>竖版 · 15 秒</b><button class="btn sm" data-exp>导出</button></div><div class="sub">Agent 重新构图，留了镜头 ${f15.join('、')}</div></div>
+      <div class="exp"><div class="frame anim" style="aspect-ratio:16/9">${box(sc('endcard'))}</div>
+        <div class="t"><b>贴片 · 6 秒</b><button class="btn sm" data-exp>导出</button></div><div class="sub">镜头 ${f6.join(' + ')}，落地直接接口号</div></div>
+    </div>
+    <div class="sec"><span class="h2" style="font-size:14px">工程文件</span><span class="sub">想自己动最后 5%？直接打开改，改完 Agent 能接着做。</span></div>
+    <div class="files">
+      ${[['BL','#f5922b','鞋底落地_v'+st.viewVer+'.blend','Blender · 物理模拟和灯光'],['PR','#9b7bff','AERO01_主片.prproj','Premiere · 剪辑和音轨'],['AE','#6a5cff','光带与字幕.aep','After Effects · 合成'],['DR','#e0566b','调色_冷光.drp','DaVinci · 调色节点']]
+        .map(([e,c,n,d])=>`<div class="file"><div class="ic" style="background:${c}">${e}</div><div><b>${n}</b><span>${d}</span></div></div>`).join('')}
+    </div>
+  </div></div>`;
+  main.querySelectorAll('[data-exp]').forEach(b=>b.onclick=()=>{ b.textContent='已导出'; b.disabled=true; });
+  $('#expAll').onclick = () => { main.querySelectorAll('[data-exp]').forEach(b=>{ b.textContent='已导出'; b.disabled=true; }); toast('3 个版本已导出到「下载」'); };
+  agent(`三个版本都排好了。竖版和贴片是我按主片重新剪的，你没多说一句话。<br><br>这条片子里你做了 ${st.decisions.length} 个决定，剩下的我来。`);
+  sideBox.classList.add('on');
+  sideBox.innerHTML = `<div class="sum"><div class="lab">这条片子</div>
+    <div style="display:flex;gap:22px;margin:6px 0 12px"><div><div class="big">${Math.round(st.spent)}</div><span class="sub">/ ${BUDGET} 积分</span></div><div><div class="big">${st.decisions.length}</div><span class="sub">你做的决定</span></div><div><div class="big">146</div><span class="sub">Agent 自己定的</span></div></div>
+    <div class="lab" style="margin-bottom:4px">你的决定</div>
+    <ul class="dec" style="max-height:210px;overflow:auto">${st.decisions.map((d,i)=>`<li><i>${String(i+1).padStart(2,'0')}</i>${d.t}</li>`).join('')}</ul></div>`;
+}
+
+budget();
+agent('想做什么直接说。我会先跟你对齐想法，确认之前不花一分钱。');
+renderBrief();
+</script>
+</body>
+</html>

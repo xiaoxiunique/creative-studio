@@ -9,11 +9,18 @@ import { BpAdapter } from '../server/agents/bp';
 test('claude argv', () => {
   expect(getAgent({ agent: 'claude' }).command({ cwd: '/w', prompt: 'p', model: 'm' })).toEqual(
     ['claude', '-p', 'p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', '--model', 'm']);
+  const claude = new ClaudeAdapter();
+  const opts = { cwd: '/w', prompt: 'p' };
+  expect(claude.command(opts)).not.toContain('--allowedTools');
+  expect(claude.command({ ...opts, allowCommands: true })).toEqual([...claude.command(opts),
+    '--allowedTools', 'Bash(bun:*)', 'Bash(ls:*)', 'Bash(ffprobe:*)', 'Bash(magick:*)']);
 });
 
 test('codex argv', () => {
   expect(getAgent({ agent: 'codex' }).command({ cwd: '/w', prompt: 'p', model: 'm' })).toEqual(
     ['codex', 'exec', '--json', '-s', 'workspace-write', '--skip-git-repo-check', '-C', '/w', '-m', 'm', 'p']);
+  expect(new CodexAdapter().command({ cwd: '/w', prompt: 'compare', images: ['/w/a.jpg', '/w/b.jpg'] }).slice(-5))
+    .toEqual(['--image', '/w/a.jpg', '--image', '/w/b.jpg', 'compare']);
 });
 
 test('bp argv', () => {

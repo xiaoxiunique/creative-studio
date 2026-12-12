@@ -1,0 +1,196 @@
+import SwiftUI
+
+struct ProjectsView: View {
+  @Environment(Studio.self) var studio
+  @Environment(\.dismiss) var dismiss
+  @State private var creating = false
+  var body: some View {
+    NavigationStack {
+      ScrollView {
+        VStack(alignment: .leading, spacing: 14) {
+          if let space = studio.projects.first(where: { $0.inspiration != nil }) {
+            Button {
+              studio.choose(space.id)
+              studio.tab = 0
+              dismiss()
+            } label: {
+              HStack(spacing: 12) {
+                Image(systemName: "sparkles").font(.title2).foregroundStyle(Color.ember)
+                  .frame(width: 43, height: 43).background(.white, in: Circle())
+                VStack(alignment: .leading, spacing: 4) {
+                  Text(space.name).font(.headline)
+                  Text("随手抽个灵感，不归入任何项目").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if studio.projectId == space.id { Image(systemName: "checkmark.circle.fill") }
+              }.padding(14).background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 18))
+            }.buttonStyle(.plain)
+          }
+          ForEach(ProjectType.allCases, id: \.self) { type in
+            let list = studio.projects.filter { $0.inspiration == nil && $0.type == type }
+            if !list.isEmpty {
+              Text(type.title).font(.subheadline).foregroundStyle(.secondary)
+              ForEach(list) { p in
+                Button {
+                  studio.choose(p.id)
+                  dismiss()
+                } label: {
+                  HStack(spacing: 12) {
+                    Avatar(p: p)
+                    VStack(alignment: .leading, spacing: 4) {
+                      Text(p.name).font(.headline)
+                      Text(p.settings.goal.isEmpty ? p.settings.platform : p.settings.goal).font(
+                        .caption
+                      ).lineLimit(1).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if p.id == studio.projectId { Image(systemName: "checkmark.circle.fill") }
+                  }.card().overlay {
+                    if p.id == studio.projectId {
+                      RoundedRectangle(cornerRadius: 22).stroke(lineWidth: 1.5)
+                    }
+                  }
+                }.buttonStyle(.plain)
+              }
+            }
+          }
+          Button {
+            creating = true
+          } label: {
+            Label("新建项目", systemImage: "plus").frame(maxWidth: .infinity).padding()
+              .overlay(
+                RoundedRectangle(cornerRadius: 16).stroke(
+                  .secondary, style: StrokeStyle(dash: [5, 4])))
+          }.disabled(!studio.online)
+        }.padding()
+      }.background(Color.canvas)
+        .navigationTitle("切换项目").navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+          ToolbarItem(placement: .cancellationAction) { Button("收起") { dismiss() } }
+          ToolbarItem(placement: .primaryAction) {
+            Button("新建", systemImage: "plus") { creating = true }.disabled(!studio.online)
+          }
+        }
+        .navigationDestination(isPresented: $creating) { NewProject { dismiss() } }
+    }
+  }
+}
+struct AgentFields: View {
+  @Environment(Studio.self) var studio
+  @Binding var choice: Maker
+  var body: some View {
+    Picker("助手", selection: Binding(get: { choice.agent }, set: { choice = Maker(agent: $0) })) {
+      ForEach(["claude", "codex", "bp"], id: \.self) { id in Text(Maker(agent: id).label).tag(id) }
+    }
+    let models = studio.agents.first { $0.id == choice.agent }?.models ?? []
+    Picker(
+      "模型",
+      selection: Binding(get: { choice.model ?? "" }, set: { choice.model = $0.isEmpty ? nil : $0 })
+    ) {
+      Text("命令行默认模型").tag("")
+      ForEach(models, id: \.self) { Text($0).tag($0) }
+      if let model = choice.model, !models.contains(model) { Text(model).tag(model) }
+    }
+  }
+}
+private struct NewProject: View {
+  struct Draft: Codable {
+    var name: String
+    var type: ProjectType
+    var settings: ProjectSettings
+  }
+  struct Request: Encodable {
+    let sentence, agent: String
+    let model: String?
+    let type: ProjectType?
+  }
+  @Environment(Studio.self) var studio
+  var finish: () -> Void
+  @State private var sentence = ""
+  @State private var choice = Maker(agent: "claude")
+  @State private var draft: Draft?
+  @State private var loading = false
+  @State private var problem = ""
+  var body: some View {
+    Form {
+      if let draft {
+        Section("确认项目") {
+          TextField("项目名", text: Binding(get: { draft.name }, set: { self.draft?.name = $0 }))
+          LabeledContent("类型", value: draft.type.title)
+          Text(draft.settings.goal)
+        }
+        Button("创建项目") { submit() }.disabled(
+          draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        Button("重新选择") { self.draft = nil }
+      } else {
+        Section("想让谁看到什么？") {
+          TextField("比如，分享我做 App 的过程", text: $sentence, axis: .vertical).lineLimit(3...6)
+        }
+        Section("生成方案") { AgentFields(choice: $choice) }
+        Section {
+          Button("让 \(Maker(agent:choice.agent).label) 生成方案") { submit() }
+          Menu("自己选择类型") {
+            ForEach(ProjectType.allCases, id: \.self) { type in Button(type.title) { submit(type) }
+            }
+          }
+        }.disabled(sentence.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+      }
+      if loading { ProgressView("正在处理…") }
+      if !problem.isEmpty { Text(problem).foregroundStyle(.red) }
+    }.disabled(loading).navigationTitle("新建项目")
+      .onAppear { choice = studio.current?.settings.production ?? choice }
+  }
+  func submit(_ type: ProjectType? = nil) {
+    guard let api = studio.api else { return }
+    loading = true
+    problem = ""
+    Task {
+      defer { loading = false }
+      do {
+        if let draft {
+          let p: Project = try await api.post("/api/projects/confirm", draft)
+          studio.choose(p.id)
+          finish()
+        } else {
+          self.draft = try await api.post(
+            "/api/projects/draft",
+            Request(sentence: sentence, agent: choice.agent, model: choice.model, type: type))
+        }
+      } catch { problem = error.localizedDescription }
+    }
+  }
+}
+struct Profile: View {
+  @Environment(Studio.self) var studio
+  @State private var confirm = false
+  var body: some View {
+    List {
+      Section("连接的电脑") {
+        Label(studio.state.rawValue, systemImage: "desktopcomputer")
+        LabeledContent("Tailscale", value: studio.api?.pairing.base.absoluteString ?? "").font(
+          .footnote)
+        Button("重新连接") {
+          Task {
+            await studio.refresh()
+            await studio.drain()
+          }
+        }
+        Button("更换电脑", role: .destructive) { confirm = true }
+      }
+      Section("项目") {
+        Button("切换项目") { studio.showProjects = true }
+        if let current = studio.current {
+          LabeledContent("制作助手", value: current.settings.production.label)
+        }
+        LabeledContent("待同步", value: "\(studio.queue.items.count) 条")
+      }
+      Section {
+        Link("管理相机、麦克风和照片权限", destination: URL(string: UIApplication.openSettingsURLString)!)
+      } footer: {
+        Text("拾帧 · 在 Mac 上制作，由你决定是否发布。")
+      }
+    }.confirmationDialog("断开当前电脑？待同步素材会保留。", isPresented: $confirm) {
+      Button("断开并重新配对", role: .destructive) { studio.disconnect() }
+    }
+  }
+}

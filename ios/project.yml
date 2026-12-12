@@ -1,0 +1,64 @@
+name: Shizhen
+options:
+  deploymentTarget:
+    iOS: '18.0'
+  developmentLanguage: zh-Hans
+settings:
+  base:
+    SWIFT_VERSION: '6.0'
+    SWIFT_STRICT_CONCURRENCY: complete
+    DEVELOPMENT_TEAM: S77C743756
+    CODE_SIGN_STYLE: Automatic
+targets:
+  Shizhen:
+    type: application
+    platform: iOS
+    sources: [Shizhen]
+    dependencies:
+      - sdk: libresolv.tbd
+    settings:
+      base:
+        SWIFT_OBJC_BRIDGING_HEADER: Shizhen/Net/MagicDNS.h
+        PRODUCT_BUNDLE_IDENTIFIER: com.xiaoxiunique.shizhen
+        TARGETED_DEVICE_FAMILY: '1'
+        MARKETING_VERSION: '0.1'
+        CURRENT_PROJECT_VERSION: 1
+    info:
+      path: Shizhen/Info.plist
+      properties:
+        CFBundleDisplayName: 拾帧
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleURLTypes:
+          - CFBundleURLSchemes: [shizhen]
+        LSApplicationQueriesSchemes: [xhsdiscover]
+        NSCameraUsageDescription: 扫码连接电脑、拍摄素材和录口播
+        NSMicrophoneUsageDescription: 录制口播的声音和语音想法
+        NSPhotoLibraryUsageDescription: 从相册挑选素材
+        NSPhotoLibraryAddUsageDescription: 把成片和封面存到相册
+        NSLocalNetworkUsageDescription: 通过 Tailscale 连接 Mac 上的拾帧
+        NSAppTransportSecurity:
+          NSExceptionDomains:
+            "notmac-mini.tail73e096.ts.net":
+              NSExceptionAllowsInsecureHTTPLoads: true
+            "100.64.0.0/10":
+              NSExceptionAllowsInsecureHTTPLoads: true
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+  ShizhenTests:
+    platform: iOS
+    type: bundle.unit-test
+    sources: [ShizhenTests]
+    dependencies:
+      - target: Shizhen
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.xiaoxiunique.shizhen.tests
+schemes:
+  Shizhen:
+    build:
+      targets:
+        Shizhen: all
+    test:
+      targets: [ShizhenTests]

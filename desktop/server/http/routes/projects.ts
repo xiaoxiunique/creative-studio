@@ -1,17 +1,44 @@
+import { freeplay } from '../../freeplay';
 import { getAgent } from '../../agents/registry';
 import { emit } from '../../events';
 import { enqueue } from '../../production/jobs';
-import { planProject, updateProject } from '../../projects';
+import { AGENT_IDS, PROJECT_TYPES, type AgentId, type Project, type ProjectType } from '../../types';
+import { createProject, defaultSettings, draftProject, planProject, updateProject } from '../../projects';
 import { stores } from '../../store';
 import { body, HttpError, json, route } from '../router';
 
+async function readPlan(req: Request) {
+  const { sentence, agent = 'claude', model, type } = await body<{
+    sentence?: string; agent?: AgentId; model?: string; type?: ProjectType;
+  }>(req);
+  if (!sentence?.trim()) throw new HttpError(400, '说一句这个项目想做什么');
+  if (!AGENT_IDS.includes(agent)) throw new HttpError(400, '请选择制作助手');
+  if (model !== undefined && typeof model !== 'string') throw new HttpError(400, '请填写模型名');
+  return { sentence: sentence.trim(), choice: { agent, model: model?.trim() || undefined }, type };
+}
+
 export const projectRoutes = [
   route('GET', '/api/projects', () => json(stores.projects.all())),
+  route('GET', '/api/spaces', () => json([...stores.projects.all(), freeplay()])),
+  route('POST', '/api/projects/draft', async (req) => {
+    const { sentence, choice, type } = await readPlan(req);
+    if (type) {
+      if (!PROJECT_TYPES.includes(type)) throw new HttpError(400, '请选择项目类型');
+      return json({ name: sentence.slice(0, 16), type, settings: { ...defaultSettings(type), goal: sentence, production: choice } });
+    }
+    return json(await draftProject(sentence, getAgent(choice), choice));
+  }),
+  route('POST', '/api/projects/confirm', async (req) => {
+    const input = await body<Pick<Project, 'name' | 'type' | 'settings'>>(req);
+    if (!input.name?.trim() || !PROJECT_TYPES.includes(input.type)) throw new HttpError(400, '请填写项目名和类型');
+    const p = createProject(input);
+    emit({ type: 'project', id: p.id });
+    return json(p);
+  }),
   route('POST', '/api/projects', async (req) => {
-    const { sentence } = await body<{ sentence?: string }>(req);
-    if (!sentence?.trim()) throw new HttpError(400, '说一句这个项目想做什么');
+    const { sentence, choice } = await readPlan(req);
     return json(enqueue('plan-project', {}, async (log) => {
-      const p = await planProject(sentence.trim(), getAgent({ agent: 'claude' }));
+      const p = await planProject(sentence, getAgent(choice), choice);
       log(`建好了项目 ${p.id}`);
       emit({ type: 'project', id: p.id });
     }));

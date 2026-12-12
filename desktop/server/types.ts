@@ -1,17 +1,21 @@
+import type { FilmOptions, Ratio } from './filmFormat';
+
 export type ProjectType = 'personal-ip' | 'hot-news' | 'media' | 'ad';
 export const PROJECT_TYPES: ProjectType[] = ['personal-ip', 'hot-news', 'media', 'ad'];
 export type AgentId = 'claude' | 'codex' | 'bp';
 export const AGENT_IDS: AgentId[] = ['claude', 'codex', 'bp'];
 export interface AgentChoice { agent: AgentId; model?: string }
-export type Maker = AgentChoice | { agent: 'manual' };
+export type Maker = AgentChoice | { agent: 'manual' | 'narration' };
 export interface Trigger { kind: 'manual' | 'material' | 'schedule'; cron?: string }
 export interface ProjectSettings {
+  templateId?: string;
   goal: string; audience: string; avoid: string[];
   sources: string[]; triggers: Trigger[];
   production: AgentChoice; review: string;
   destination: 'xiaohongshu' | 'douyin' | 'channels' | 'export';
 }
-export interface Project { id: string; name: string; type: ProjectType; settings: ProjectSettings; createdAt: string }
+export interface Inspiration { subjects: string[]; angles: string[] }
+export interface Project { inspiration?: Inspiration; id: string; name: string; type: ProjectType; settings: ProjectSettings; createdAt: string }
 export type MaterialKind = 'photo' | 'screenshot' | 'video' | 'voice' | 'note' | 'link';
 export interface Material {
   id: string; projectId: string | null; kind: MaterialKind; file?: string; text?: string;
@@ -24,24 +28,73 @@ export interface Topic {
 export interface Word { text: string; start: number; end: number }
 /** from/to are seconds relative to the segment start */
 export interface Overlay { materialId: string; from: number; to: number; layout: 'full' | 'pip' }
-export interface Segment { id: string; src: { start: number; end: number }; caption: string; overlays: Overlay[]; by: Maker }
-export interface Edit { segments: Segment[] }
+export interface Original { sentence?: number; materialId: string; kind: 'video' | 'image'; start: number; end: number }
+export interface FootageMatch {
+  clip: Original; quote: string; evidence: string; time: number; sentence?: number; visual?: boolean;
+}
+export interface FootageResult {
+  matches: FootageMatch[];
+  note?: { materialId: string; evidence: string };
+  scanned: number; skipped: number;
+}
+export interface Segment { original?: Original; id: string; src: { start: number; end: number }; caption: string; overlays: Overlay[]; by: Maker }
+export interface FilmStyle {
+  name: string; layout: 'journal' | 'terminal' | 'cinema'; background: string; ink: string; accent: string;
+  grade: 'natural' | 'warm' | 'cool' | 'mono'; size: number;
+}
+export interface Edit { segments: Segment[]; style?: FilmStyle }
 export interface Version {
+  dub?: { n: number; voice: string; title: string };
+  motion?: {
+    ratio?: Ratio; music?: boolean;
+    source: string; buildId?: string; separateCaptions?: boolean; draft: boolean; concept?: string; voice: string; voiceTitle?: string; direction: string; images: string[];
+    visuals: string[]; report: string[]; passed: boolean;
+  };
   n: number; parent: number | null; createdAt: string; edit: Edit; video: string | null;
   by: Maker; note: string; changedSegmentIds: string[];
 }
+export type ReviewPlan = { instruction: string } & (
+  | { kind: 'shot'; shot: number; changeCaptions: boolean; referenceFrame?: number }
+  | { kind: 'shots'; shots: number[]; changeCaptions: boolean; selections: string[]; referenceFrame?: number }
+  | { kind: 'whole' }
+  | { kind: 'segments'; shots: number[] }
+);
+export type ReviewReply = { reply: string; plan?: ReviewPlan };
 export interface Comment { id: string; versionN: number; atSec: number; text: string; createdAt: string }
+export interface Creation {
+  brief: string; options: FilmOptions;
+  turns: { message: string; reply: string }[];
+}
 export interface Work {
+  creation?: Creation;
+  coverUpdatedAt?: number;
   id: string; projectId: string; topicId: string | null; title: string; script: string;
   takeFile: string | null; transcript: Word[] | null; currentVersion: number | null;
-  versions: Version[]; comments: Comment[]; createdAt: string; takeClientId?: string;
+  versions: Version[]; comments: Comment[]; createdAt: string; takeClientId?: string; preparedVersion?: number;
 }
 export type JobKind = 'produce' | 'revise' | 'topics' | 'script' | 'plan-project' | 'publish';
+export interface DraftShot { caption: string; visual: string; frame: boolean; voice: boolean }
 export interface Job {
-  id: string; kind: JobKind; workId?: string; projectId?: string;
-  status: 'queued' | 'running' | 'done' | 'failed'; error?: string; log: string[];
+  preview?: { concept: string; shots: DraftShot[] };
+  id: string; kind: JobKind; resultWorkId?: string; workId?: string; projectId?: string;
+  videoAction?: 'preview' | 'asset' | 'motion' | 'motion-shot' | 'motion-final';
+  resumeFrom?: 'render' | 'review';
+  status: 'queued' | 'running' | 'done' | 'failed' | 'cancelled'; error?: string; log: string[];
   createdAt: string; finishedAt?: string;
 }
-/** where a material appears in the rendered film */
-export interface Usage { workId: string; versionN: number; segmentId: string; atSec: number }
+/** A visual reference is not proof that a specific frame contains the material. */
+export type Usage = { workId: string; versionN: number } & (
+  { reference: true } | { reference?: false; segmentId: string; atSec: number }
+);
 export interface StudioEvent { type: 'project' | 'material' | 'topic' | 'work' | 'job'; id: string }
+
+export type AssetTarget = { segmentId: string; overlayIndex?: number; materialId?: string; action: 'image' | 'add' | 'shot' };
+export type AssetCue = { target?: AssetTarget; label: string; atSec: number; previewSec?: number; detail?: string };
+export interface Asset {
+  title: string;
+  kind: 'text' | 'image' | 'video' | 'audio' | 'timeline';
+  text?: string; url?: string; missing?: boolean;
+  materialId?: string; cues?: AssetCue[];
+  voices?: { id: string; title: string }[];
+}
+export interface AssetGroup { title: string; items: Asset[] }

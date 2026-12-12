@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { listMaterials, materialPath, materialUsages, saveMaterialFile, saveMaterialText } from '../../materials';
 import { stores } from '../../store';
 import type { MaterialKind } from '../../types';
@@ -30,7 +31,7 @@ export const materialRoutes = [
   }),
   route('GET', '/api/materials/:id/file', (req, { id }) => {
     const m = stores.materials.get(id);
-    if (!m?.file) throw new HttpError(404, `未找到素材文件 ${id}`);
+    if (!m?.file || !existsSync(materialPath(m))) throw new HttpError(404, `未找到素材文件 ${id}`);
     return serveFile(materialPath(m), req);
   }),
   route('GET', '/api/materials/:id/usages', (_r, { id }) => json(materialUsages(id))),

@@ -1,0 +1,79 @@
+import { Ctx, parseHash, type Route } from './store';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { Job, Material, Project, Topic, Work } from '../../server/types';
+import { api, subscribe } from './api';
+
+export function StudioProvider({ children }: { children: ReactNode }) {
+  const [spaces, setProjects] = useState<Project[]>([]);
+  const [materials, setMaterials] = useState<Material[]>([]);
+  const [works, setWorks] = useState<Work[]>([]);
+  const [topics, setTopics] = useState<Topic[]>([]);
+  const [jobs, setJobs] = useState<Record<string, Job>>({});
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [currentId, setCurrentId] = useState<string | null>(sessionStorage.getItem('shizhenSpace') || localStorage.getItem('shizhenProject'));
+  const [route, setRoute] = useState<Route>(parseHash());
+  const [toasts, setToasts] = useState<string[]>([]);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  const revision = useRef(0);
+  const jobsRevision = useRef(0);
+  const refreshJobs = useCallback(async () => {
+    const request = ++jobsRevision.current;
+    const recent = await api.get<Job[]>('/api/jobs');
+    if (request === jobsRevision.current) setJobs(Object.fromEntries(recent.map(j => [j.id, j])));
+  }, []);
+
+  const refresh = useCallback(async () => {
+    const request = ++revision.current;
+    try {
+      const [p, m, w] = await Promise.all([api.get<Project[]>('/api/spaces'), api.get<Material[]>('/api/materials'), api.get<Work[]>('/api/works'), refreshJobs()]);
+      const t = (await Promise.all(p.map((x) => api.get<Topic[]>(`/api/projects/${x.id}/topics`)))).flat();
+      if (request !== revision.current) return;
+      setProjects(p); setMaterials(m); setWorks(w); setTopics(t); setError(null);
+    } catch (e) {
+      if (request !== revision.current) return;
+      setError((e as Error).message);
+    }
+    setReady(true);
+  }, [refreshJobs]);
+
+  useEffect(() => {
+    const initial = setTimeout(refresh, 0);
+    let jobsTimer: ReturnType<typeof setTimeout> | undefined;
+    const onHash = () => setRoute(parseHash());
+    window.addEventListener('hashchange', onHash);
+    const off = subscribe((e) => {
+      if (e.type === 'job') {
+        jobsTimer ??= setTimeout(() => {
+          jobsTimer = undefined;
+          refreshJobs().catch(() => refresh());
+        }, 150);
+        return;
+      }
+      clearTimeout(timer.current);
+      timer.current = setTimeout(refresh, 150);
+    }, refresh);
+    return () => {
+      clearTimeout(initial); clearTimeout(timer.current); clearTimeout(jobsTimer);
+      off(); window.removeEventListener('hashchange', onHash);
+    };
+  }, [refresh, refreshJobs]);
+
+  const projects = useMemo(() => spaces.filter(p => !p.inspiration), [spaces]);
+  const freeplay = spaces.find(p => p.inspiration);
+  const viewing = route.view === 'work' && works.find(w => w.id === route.id);
+  const current = spaces.find(p => p.id === (viewing ? viewing.projectId : currentId)) ?? projects[0] ?? null;
+  const setCurrent = useCallback((id: string) => {
+    if (id && id !== freeplay?.id) localStorage.setItem('shizhenProject', id);
+    if (id) sessionStorage.setItem('shizhenSpace', id);
+    else sessionStorage.removeItem('shizhenSpace');
+    setCurrentId(id || localStorage.getItem('shizhenProject'));
+  }, [freeplay?.id]);
+  const toast = useCallback((msg: string) => {
+    setToasts((t) => [...t, msg]);
+    setTimeout(() => setToasts((t) => t.slice(1)), 2600);
+  }, []);
+
+  return <Ctx.Provider value={{ ready, error, freeplay, projects, materials, works, topics, jobs, currentId: current?.id ?? null, current, setCurrent, route, refresh, toast, toasts }}>{children}</Ctx.Provider>;
+}

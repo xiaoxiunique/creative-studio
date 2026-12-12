@@ -1,3 +1,7 @@
+import type { ProjectSettings } from '../types';
+
+const platforms = { xiaohongshu: '小红书', douyin: '抖音', channels: '视频号', export: '导出成片，不指定平台' };
+
 export function planProjectPrompt(sentence: string): string {
   return `用户想用一个视频创作工具开一个新项目，他是这么说的：
 「${sentence}」
@@ -53,24 +57,24 @@ export function topicsPrompt(project: { name: string; settings: { goal: string; 
 下面是最近收进来的素材（id、类型、内容、时间）：
 ${materials.map((m) => `- ${m.id} [${m.kind}] ${m.text ?? '（文件）'} @ ${m.capturedAt}`).join('\n')}
 
-从里面挑最多 3 件值得做成一条短视频的事。每件写清楚标题（像小红书标题，口语）、为什么值得讲（一句话）、用到哪些素材 id（只能用上面列出的 id）。
+从里面挑最多 3 件值得做成一条短视频的事。每件写清楚标题（简短、口语化）、为什么值得讲（一句话）、用到哪些素材 id（只能用上面列出的 id）。
 只输出一个 JSON 代码块：{"topics": [{"title": "...", "why": "...", "materialIds": ["..."]}]}`;
 }
 
-export function scriptPrompt(project: { name: string; settings: { audience: string; avoid: string[] } }, topic: { title: string; why: string },
+export function scriptPrompt(project: { inspiration?: unknown; name: string; settings: { audience: string; avoid: string[] } }, topic: { title: string; why: string },
   materials: { text?: string; kind: string }[]): string {
-  return `给「${project.name}」写一段口播稿，本人对着镜头念。
+  return `${project.inspiration ? '这是独立创作，不要提及路人模式。' : `给「${project.name}」`}写一段适用于画外音或真人口播的视频脚本。不要写镜头指示、旁白标签或 Markdown。
 选题：${topic.title}（${topic.why}）
 给谁看：${project.settings.audience || '（没写）'}；不要出现：${project.settings.avoid.join('、') || '（没写）'}
 相关素材：
 ${materials.map((m) => `- [${m.kind}] ${m.text ?? '（文件）'}`).join('\n') || '（无）'}
 
-要求：150–400 字，第一人称，口语，像跟朋友说话；开头一句就说重点；只写素材里有的事实，不编经历。
+要求：以用户指定的时长为准，未指定则 100–200 字。${project.inspiration ? '依照选题构思叙事视角与节奏。虚构故事可以想象，真实题材不编造事实。' : '第一人称，短句，像跟朋友说话；开头一句就说重点；只写选题和素材里有的事实，不编经历。'}
 只输出一个 JSON 代码块：{"title": "作品标题", "script": "口播稿"}`;
 }
 
-export function publishPrompt(work: { title: string; script: string }, captions: string[]): string {
-  return `这条视频要发小红书。标题：${work.title}
+export function publishPrompt(work: { title: string; script: string }, captions: string[], destination: ProjectSettings['destination']): string {
+  return `交付目标：${platforms[destination]}。标题：${work.title}
 口播稿：${work.script}
 成片字幕：${captions.join(' / ')}
 

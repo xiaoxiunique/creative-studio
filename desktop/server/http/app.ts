@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { networkInterfaces } from 'node:os';
+import { isIPv4 } from 'node:net';
 import { join, normalize } from 'node:path';
 import { onEvent } from '../events';
 import { dataFile } from '../paths';
@@ -21,11 +21,9 @@ export function readOrCreateToken(): string {
   return t;
 }
 
-/** LAN and Tailscale (100.64/10) IPv4 addresses, Tailscale last */
-function lanAddresses(): string[] {
-  const all = Object.values(networkInterfaces()).flat().filter((a) => a && a.family === 'IPv4' && !a.internal).map((a) => a!.address);
-  const ts = all.filter((a) => /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(a));
-  return [...all.filter((a) => !ts.includes(a)), ...ts];
+export function isTailnetIP(address: string): boolean {
+  const [first, second] = address.split('.').map(Number);
+  return isIPv4(address) && first === 100 && second >= 64 && second <= 127;
 }
 
 const routes: Route[] = [
@@ -51,11 +49,11 @@ function serveUi(path: string): Response {
   return existsSync(index) ? new Response(Bun.file(index)) : new Response('界面还没构建：cd desktop && bun run build:ui', { status: 404 });
 }
 
-export function startServer(opts: { port: number; hostname?: string }): { url: string; token: string; stop(): void } {
+export function startServer(opts: { port: number; hostname?: string; phoneAddress?: () => string | undefined }): { url: string; token: string; stop(): void } {
   const token = readOrCreateToken();
   const server = Bun.serve<{ ok: true }>({
     port: opts.port,
-    hostname: opts.hostname ?? '0.0.0.0',
+    hostname: opts.hostname ?? '127.0.0.1',
     async fetch(req, server) {
       const url = new URL(req.url);
       const path = url.pathname;
@@ -68,9 +66,12 @@ export function startServer(opts: { port: number; hostname?: string }): { url: s
       if (path === '/api/pairing') {
         const ip = server.requestIP(req)?.address ?? '';
         if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(ip)) return fail(403, '只能在这台电脑上查看配对信息');
-        const urls = lanAddresses().map((a) => `http://${a}:${server.port}`);
-        return json({ urls, token, link: `shizhen://pair?url=${encodeURIComponent(urls[0] ?? `http://127.0.0.1:${server.port}`)}&token=${token}` });
+        const address = opts.phoneAddress?.();
+        if (!address || !isTailnetIP(address)) return fail(503, '请在 Mac 上连接 Tailscale，连接后会自动显示配对码。');
+        const base = `http://${address}:${server.port}`;
+        return json({ urls: [base], token, link: `shizhen://pair?url=${encodeURIComponent(base)}&token=${token}` });
       }
+      if (path === '/api/projects/draft' || path.endsWith('/style-preview') || path.endsWith('/assets/preview') || path.endsWith('/footage') || path.endsWith('/chat')) server.timeout(req, 0);
       for (const r of routes) {
         if (r.method !== req.method) continue;
         const m = r.pattern.exec(path);
@@ -93,5 +94,5 @@ export function startServer(opts: { port: number; hostname?: string }): { url: s
     },
   });
   const off = onEvent((e) => server.publish('events', JSON.stringify(e)));
-  return { url: `http://${server.hostname === '0.0.0.0' ? '127.0.0.1' : server.hostname}:${server.port}`, token, stop() { off(); server.stop(true); } };
+  return { url: `http://${server.hostname}:${server.port}`, token, stop() { off(); server.stop(true); } };
 }

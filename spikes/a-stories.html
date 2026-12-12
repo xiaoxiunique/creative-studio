@@ -1,0 +1,851 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>拾帧 · 版本 A：把你做过的事变成片子</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{
+  --ink:#1d1d1f; --ink2:#6e6e73; --ink3:#a1a1a6; --line:#e5e5e7; --soft:#f4f4f5;
+  --win:#fbfbfa; --desk:#e7e5e1; --accent:#ff6a3d; --accent-soft:#fff1eb; --ok:#2e9d5b;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Helvetica Neue",sans-serif;
+  background:var(--desk);color:var(--ink);display:flex;align-items:center;justify-content:center;
+  -webkit-font-smoothing:antialiased;font-size:14px;overflow:hidden}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+input,textarea{font:inherit;color:inherit}
+
+/* ---------- window ---------- */
+.window{width:min(1360px,calc(100vw - 48px));height:min(840px,calc(100vh - 48px));background:var(--win);
+  border-radius:12px;box-shadow:0 0 0 .5px rgba(0,0,0,.18),0 24px 60px rgba(0,0,0,.18),0 4px 14px rgba(0,0,0,.08);
+  display:flex;flex-direction:column;overflow:hidden;position:relative}
+.titlebar{height:44px;flex:none;display:flex;align-items:center;padding:0 16px;border-bottom:1px solid var(--line);
+  background:#f6f6f5;position:relative}
+.lights{display:flex;gap:8px}
+.lights i{width:12px;height:12px;border-radius:50%;display:block;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.15)}
+.lights i:nth-child(1){background:#ff5f57}.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.titlebar .ttl{position:absolute;left:0;right:0;text-align:center;font-size:13px;font-weight:600;color:#4a4a4e;pointer-events:none}
+.titlebar .right{margin-left:auto;display:flex;gap:8px;align-items:center;font-size:12px;color:var(--ink2)}
+.content{flex:1;position:relative;overflow:hidden}
+.screen{position:absolute;inset:0;display:none;animation:fade .35s ease}
+.screen.on{display:flex}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+.btn{height:36px;padding:0 18px;border-radius:9px;background:var(--ink);color:#fff;font-weight:600;font-size:14px;
+  display:inline-flex;align-items:center;gap:8px;transition:transform .1s,opacity .2s}
+.btn:hover{opacity:.88}.btn:active{transform:scale(.98)}
+.btn[disabled]{opacity:.3;pointer-events:none}
+.btn.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+.btn.ghost:hover{background:var(--soft);opacity:1}
+.btn.sm{height:30px;padding:0 12px;font-size:13px;border-radius:8px}
+.link{color:var(--ink2);font-size:13px;text-decoration:underline;text-underline-offset:3px}
+.link:hover{color:var(--ink)}
+
+/* ---------- welcome ---------- */
+#s-welcome{align-items:center;justify-content:center}
+.welcome{width:520px}
+.welcome h1{font-size:30px;font-weight:700;letter-spacing:-.01em;line-height:1.3}
+.welcome p.lead{margin-top:12px;color:var(--ink2);font-size:15px;line-height:1.7}
+.sources{margin-top:28px;border:1px solid var(--line);border-radius:12px;background:#fff;overflow:hidden}
+.src{display:flex;align-items:center;gap:14px;padding:14px 16px;cursor:pointer;user-select:none}
+.src+.src{border-top:1px solid var(--line)}
+.src .ic{width:34px;height:34px;border-radius:8px;display:grid;place-items:center;font-size:16px;flex:none}
+.src .nm{font-weight:600}
+.src .pt{font-size:12px;color:var(--ink2);margin-top:2px}
+.src .tg{margin-left:auto;width:38px;height:22px;border-radius:11px;background:#d9d9dc;position:relative;transition:.2s;flex:none}
+.src .tg::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;
+  box-shadow:0 1px 2px rgba(0,0,0,.2);transition:.2s}
+.src.on .tg{background:var(--ok)}.src.on .tg::after{left:18px}
+.welcome .foot{margin-top:24px;display:flex;align-items:center;gap:16px}
+.welcome .note{font-size:12px;color:var(--ink3)}
+
+/* ---------- scanning ---------- */
+#s-scan{align-items:center;justify-content:center}
+.scan{width:520px}
+.scan h2{font-size:22px;font-weight:700}
+.scan .sub{color:var(--ink2);margin-top:6px}
+.found{margin-top:24px;display:flex;flex-direction:column;gap:2px}
+.found .row{display:flex;gap:12px;align-items:flex-start;padding:10px 0;opacity:0;transform:translateY(4px);transition:.35s}
+.found .row.in{opacity:1;transform:none}
+.found .row .ic{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;font-size:13px;flex:none}
+.found .row b{font-weight:600}
+.found .row .d{color:var(--ink2);font-size:13px;margin-top:2px}
+.scan .done{margin-top:24px;display:none;align-items:center;gap:16px;padding-top:20px;border-top:1px solid var(--line)}
+.scan .done.on{display:flex;animation:fade .35s}
+.scan .done .t{font-weight:600;font-size:15px}
+
+/* ---------- stories ---------- */
+#s-stories{flex-direction:column;padding:36px 48px;overflow:auto}
+.st-head h2{font-size:24px;font-weight:700}
+.st-head p{color:var(--ink2);margin-top:6px;font-size:14px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin-top:26px}
+.card{background:#fff;border-radius:14px;box-shadow:0 0 0 1px var(--line);overflow:hidden;display:flex;flex-direction:column;transition:box-shadow .2s}
+.card:hover{box-shadow:0 0 0 1px #d0d0d4,0 10px 28px rgba(0,0,0,.07)}
+.card .body{padding:16px 18px 18px;display:flex;flex-direction:column;flex:1}
+.card h3{font-size:17px;font-weight:700;line-height:1.4}
+.card .why{color:#3a3a3d;margin-top:8px;line-height:1.65;font-size:13.5px}
+.card .who{margin-top:10px;font-size:12.5px;color:var(--ink2)}
+.card .who b{color:var(--ink);font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.chip{font-size:11.5px;padding:3px 8px;border-radius:6px;background:var(--soft);color:#55555a}
+.card .act{margin-top:auto;padding-top:16px;display:flex;align-items:center;justify-content:space-between}
+.card .done-tag{font-size:12px;color:var(--ok);font-weight:600}
+.card.made{opacity:.6}
+
+/* ---------- mini player ---------- */
+.mini{position:relative;background:#111;cursor:pointer}
+.mini .fr{border-radius:0}
+.mini .cap{position:absolute;left:50%;transform:translateX(-50%);bottom:16px;text-align:center;color:#fff;font-size:12.5px;font-weight:600;
+  background:rgba(0,0,0,.6);padding:4px 10px;border-radius:6px;line-height:1.4;max-width:86%;width:max-content}
+.mini .cap:empty{display:none}
+.mini .bar{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.25)}
+.mini .bar i{display:block;height:100%;width:0;background:#fff}
+.mini .pl{position:absolute;left:12px;bottom:12px;transition:opacity .2s}
+.mini .pl span{width:36px;height:36px;font-size:12px !important;border-radius:50%;background:rgba(255,255,255,.92);display:grid;place-items:center;
+  box-shadow:0 4px 14px rgba(0,0,0,.25);font-size:15px;padding-left:3px}
+.mini.playing .pl{opacity:0}
+.mini .len{position:absolute;right:10px;top:10px;font-size:11px;color:#fff;background:rgba(0,0,0,.45);padding:2px 7px;border-radius:5px}
+
+/* ---------- workspace ---------- */
+#s-work{flex-direction:row}
+.stage{flex:1;display:flex;flex-direction:column;min-width:0;padding:18px 26px 18px}
+.w-head{display:flex;align-items:center;gap:12px;height:36px}
+.w-head h2{font-size:18px;font-weight:700}
+.ver{font-size:12px;font-weight:600;padding:3px 8px;border-radius:6px;background:var(--soft);color:#55555a;transition:.3s}
+.ver.bump{background:var(--accent);color:#fff}
+.w-head .meta{color:var(--ink2);font-size:13px}
+.w-head .sp{flex:1}
+.preview-wrap{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;position:relative;margin-top:12px}
+.player{position:relative;height:100%;max-width:100%;aspect-ratio:16/9;background:#111;border-radius:10px;overflow:hidden;
+  box-shadow:0 10px 30px rgba(0,0,0,.12)}
+.player .fr{border-radius:0;position:absolute;inset:0;width:100%;height:100%}
+.player .sub{position:absolute;left:0;right:0;bottom:7%;text-align:center;pointer-events:none}
+.player .sub span{display:inline-block;background:rgba(0,0,0,.55);color:#fff;font-size:19px;font-weight:600;padding:6px 14px;border-radius:7px;max-width:80%;line-height:1.45}
+.player .hint{position:absolute;top:14px;left:14px;font-size:12px;background:rgba(255,255,255,.92);padding:5px 10px;border-radius:7px;
+  box-shadow:0 2px 8px rgba(0,0,0,.15);display:none}
+.player.paused .hint{display:block}
+.player .big-pl{position:absolute;left:16px;bottom:16px;cursor:pointer}
+.player .big-pl span{width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.95);display:grid;place-items:center;font-size:16px;
+  padding-left:3px;box-shadow:0 6px 20px rgba(0,0,0,.3);transition:.2s}
+.player.playing .big-pl span{opacity:0}
+.building{position:absolute;inset:0;background:var(--win);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;z-index:3}
+.building .t{font-size:15px;font-weight:600}
+.building .d{color:var(--ink2);font-size:13px;min-height:20px}
+.building .pb{width:280px;height:4px;border-radius:2px;background:var(--line);overflow:hidden;margin-top:6px}
+.building .pb i{display:block;height:100%;width:0;background:var(--ink);transition:width .4s}
+
+.controls{display:flex;align-items:center;gap:12px;margin-top:12px;height:28px}
+.controls .pp{width:28px;height:28px;border-radius:7px;display:grid;place-items:center;font-size:12px}
+.controls .pp:hover{background:var(--soft)}
+.segs{flex:1;display:flex;gap:3px;height:6px;cursor:pointer}
+.segs .sg{height:100%;border-radius:3px;background:#dcdcdf;position:relative;overflow:hidden}
+.segs .sg i{position:absolute;inset:0;width:0;background:var(--ink)}
+.segs .sg.sel{outline:2px solid var(--accent);outline-offset:1px}
+.controls .tm{font-size:12px;color:var(--ink2);font-variant-numeric:tabular-nums;width:76px;text-align:right}
+
+.strip{display:flex;gap:10px;margin-top:14px;flex:none}
+.shot{flex:1;min-width:0;background:#fff;border-radius:9px;box-shadow:0 0 0 1px var(--line);padding:6px;cursor:pointer;position:relative;transition:.15s;opacity:0;transform:translateY(6px)}
+.shot.in{opacity:1;transform:none}
+.shot:hover{box-shadow:0 0 0 1px #c8c8cc}
+.shot.cur{box-shadow:0 0 0 1px var(--ink)}
+.shot.sel{box-shadow:0 0 0 2px var(--accent)}
+.shot .fr{border-radius:5px}
+.shot .row{display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:11.5px}
+.shot .no{font-weight:600}
+.shot .du{color:var(--ink3);font-variant-numeric:tabular-nums}
+.shot .sr{font-size:11px;color:var(--ink2);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shot .lock{position:absolute;top:10px;right:10px;width:20px;height:20px;border-radius:50%;background:rgba(255,255,255,.95);
+  display:none;place-items:center;font-size:10px;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.locked .shot:not(.sel) .lock{display:grid}
+.locked .shot:not(.sel){opacity:.55}
+.shot .new{position:absolute;top:10px;left:10px;font-size:10px;font-weight:700;background:var(--accent);color:#fff;padding:1px 6px;border-radius:4px;display:none}
+.shot.changed .new{display:block}
+
+/* compare */
+.compare{position:absolute;inset:0;background:var(--win);display:none;flex-direction:column;z-index:2}
+.compare.on{display:flex;animation:fade .3s}
+.compare .ch{display:flex;align-items:baseline;gap:10px}
+.compare .ch b{font-size:15px}
+.compare .ch span{color:var(--ink2);font-size:13px}
+.alts{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:14px;flex:1;min-height:0}
+.alt{background:#fff;border-radius:12px;box-shadow:0 0 0 1px var(--line);overflow:hidden;display:flex;flex-direction:column}
+.alt .mini{border-radius:0}
+.alt .ab{padding:14px 16px;display:flex;flex-direction:column;gap:4px;flex:1}
+.alt .ab b{font-size:15px}
+.alt .ab .ad{color:var(--ink2);font-size:13px;line-height:1.6}
+.alt .ab .af{margin-top:auto;padding-top:10px;display:flex;justify-content:space-between;align-items:center}
+.alt .ab .src2{font-size:11.5px;color:var(--ink2)}
+.compare .cf{display:flex;gap:16px;align-items:center;margin-top:14px}
+
+/* inspector */
+.insp{width:340px;flex:none;border-left:1px solid var(--line);background:#f8f8f7;padding:20px 20px;overflow:auto;display:flex;flex-direction:column;gap:16px}
+.insp h4{font-size:12px;color:var(--ink2);font-weight:600;letter-spacing:.02em}
+.panel{background:#fff;border-radius:11px;box-shadow:0 0 0 1px var(--line);padding:14px 15px}
+.panel .pt{font-weight:700;font-size:15px}
+.panel .pd{color:#4a4a4e;font-size:13px;line-height:1.65;margin-top:6px}
+.prov{display:flex;gap:10px;margin-top:10px;align-items:flex-start}
+.prov .ic{width:28px;height:28px;border-radius:7px;display:grid;place-items:center;font-size:13px;flex:none}
+.prov .k{font-weight:600;font-size:13px}
+.prov .v{font-size:12.5px;color:var(--ink2);margin-top:2px;line-height:1.5}
+.quote{margin-top:10px;padding:9px 11px;border-left:3px solid #e2dccf;background:#faf8f3;font-size:13px;line-height:1.6;color:#3a3a3d;border-radius:0 6px 6px 0}
+.fb-chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+.fb-chips button{font-size:13px;padding:6px 11px;border-radius:8px;background:#fff;box-shadow:inset 0 0 0 1px var(--line)}
+.fb-chips button:hover{background:var(--soft)}
+.fb-chips button.on{background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent);color:#c2441a}
+.insp textarea{width:100%;margin-top:10px;border:1px solid var(--line);border-radius:9px;padding:9px 11px;resize:none;height:64px;
+  background:#fff;font-size:13px;outline:none}
+.insp textarea:focus{border-color:#c0c0c4}
+.insp .go{margin-top:10px;width:100%;justify-content:center}
+.muted{color:var(--ink2);font-size:13px;line-height:1.65}
+.kv{display:flex;justify-content:space-between;font-size:13px;padding:6px 0}
+.kv+.kv{border-top:1px solid var(--line)}
+.kv span{color:var(--ink2)}
+.log{font-size:13px;line-height:1.7}
+.log .lbl{font-size:12px;font-weight:700;margin-top:8px}
+.log .lbl.a{color:#c2441a}.log .lbl.b{color:var(--ok)}
+.log ul{padding-left:16px;color:#3a3a3d}
+
+.toast{position:absolute;left:50%;bottom:22px;transform:translate(-50%,20px);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;
+  font-size:13px;opacity:0;transition:.3s;pointer-events:none;z-index:20;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+
+/* export sheet */
+.sheet-bg{position:absolute;inset:0;background:rgba(30,30,32,.18);display:none;z-index:10;align-items:flex-start;justify-content:center}
+.sheet-bg.on{display:flex}
+.sheet{width:620px;background:#fff;border-radius:0 0 14px 14px;box-shadow:0 20px 50px rgba(0,0,0,.2);padding:24px 26px;animation:drop .3s ease}
+@keyframes drop{from{transform:translateY(-30px);opacity:0}to{transform:none;opacity:1}}
+.sheet h3{font-size:18px}
+.sheet .grp{margin-top:18px}
+.sheet .grp>label{font-size:12px;font-weight:600;color:var(--ink2);display:block;margin-bottom:8px}
+.fmts{display:flex;gap:12px}
+.fmt{flex:1;border-radius:10px;box-shadow:inset 0 0 0 1px var(--line);padding:12px;display:flex;gap:12px;align-items:center;cursor:pointer;user-select:none}
+.fmt.on{box-shadow:inset 0 0 0 2px var(--ink)}
+.fmt .shape{background:#d9d9dc;border-radius:3px;flex:none}
+.fmt.on .shape{background:var(--ink)}
+.fmt b{font-size:14px}.fmt div div{font-size:12px;color:var(--ink2);margin-top:2px}
+.covers{display:flex;gap:10px}
+.cover{width:120px;border-radius:7px;overflow:hidden;box-shadow:0 0 0 1px var(--line);cursor:pointer}
+.cover.on{box-shadow:0 0 0 2px var(--ink)}
+.sheet input[type=text],.sheet textarea{width:100%;border:1px solid var(--line);border-radius:9px;padding:9px 11px;outline:none;font-size:14px}
+.sheet textarea{height:92px;resize:none;line-height:1.6;font-size:13px}
+.sheet .sf{display:flex;justify-content:flex-end;gap:10px;margin-top:22px;align-items:center}
+.sheet .sf .muted{margin-right:auto;font-size:12px}
+
+/* done */
+#s-done{align-items:center;justify-content:center}
+.donebox{width:540px}
+.donebox .ck{width:44px;height:44px;border-radius:50%;background:var(--ok);color:#fff;display:grid;place-items:center;font-size:20px}
+.donebox h2{font-size:24px;margin-top:16px}
+.donebox p{color:var(--ink2);margin-top:6px;line-height:1.65}
+.files{margin-top:20px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.file{display:flex;align-items:center;gap:14px;padding:12px 14px}
+.file+.file{border-top:1px solid var(--line)}
+.file .th{width:72px;border-radius:5px;overflow:hidden;flex:none}
+.file .th.v{width:40px;margin:0 16px}
+.file b{font-size:14px}.file .fd{font-size:12px;color:var(--ink2);margin-top:2px}
+.file .link{margin-left:auto}
+.donebox .ff{margin-top:22px;display:flex;gap:12px;align-items:center}
+
+/* ---------- frames (all sizes in em; root = 47.5em wide) ---------- */
+.fr{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:.5em;font-size:4px;line-height:1.3}
+.fr *{position:absolute}
+.f-title{display:flex;flex-direction:column;justify-content:center;padding:0 4em}
+.f-title .k,.f-title .b{position:static}
+.f-title .k{font-size:1.1em;opacity:.65;margin-bottom:.9em;letter-spacing:.08em}
+.f-title .b{font-size:2.7em;font-weight:700;line-height:1.3;max-width:15em}
+.f-code{background:#1c1d22}
+.f-code .tab{left:0;right:0;top:0;height:2em;background:#26272d}
+.f-code .tab span{left:2em;top:.55em;font-size:.8em;color:#9a9aa6;font-family:ui-monospace,Menlo,monospace;white-space:nowrap}
+.f-code .ln{left:3.6em;height:.7em;border-radius:.35em}
+.f-code .gut{left:1.4em;width:1.2em;height:.7em;border-radius:.35em;background:#3a3b42}
+.f-code .hl{left:0;right:0;height:1.5em}
+.f-code .badge{right:2.2em;bottom:2em;font-size:3.2em;font-weight:800;font-family:ui-monospace,Menlo,monospace}
+.f-app{background:linear-gradient(160deg,#dde5ee,#eceee6)}
+.f-app .mb{left:0;right:0;top:0;height:1.4em;background:rgba(255,255,255,.7)}
+.f-app .mb i{top:.4em;width:.6em;height:.6em;border-radius:.15em;background:#666}
+.win{background:#fff;border-radius:.8em;box-shadow:0 .4em 1.6em rgba(0,0,0,.18);overflow:hidden}
+.win .wh{left:0;right:0;top:0;height:1.8em;background:#f3f3f2;border-bottom:.08em solid #e3e3e3}
+.win .wh b{left:1.2em;top:.45em;font-size:.75em;font-weight:700;color:#444;white-space:nowrap}
+.win .l{height:.55em;border-radius:.3em;background:#e4e4e7}
+.win .h{height:.9em;border-radius:.3em;background:#c9c9ce}
+.win .mark{background:rgba(255,200,60,.35);border-radius:.2em}
+.pin{width:1.4em;height:1.4em;border-radius:50% 50% 50% 0;background:var(--accent);transform:rotate(-45deg)}
+.bub{background:#1d1d1f;color:#fff;font-size:.8em;padding:.5em .8em;border-radius:.5em;white-space:nowrap}
+.f-chart{background:#fff}
+.f-chart .num{left:3em;top:2.6em;font-size:5em;font-weight:800;letter-spacing:-.02em;color:#1d1d1f}
+.f-chart .lab{left:3.6em;top:9.6em;font-size:1em;color:#888}
+.f-chart .bar{bottom:3em;width:3.2em;border-radius:.5em .5em 0 0}
+.f-chart .bl{bottom:1.2em;font-size:.75em;color:#999;width:4.3em;text-align:center}
+.f-talk{background:#f2ebe0}
+.f-talk .av{left:5em;top:7.5em;width:10em;height:10em;border-radius:50%;background:#d9c8ad;display:grid;place-items:center}
+.f-talk .av span{position:static;font-size:3.6em;font-weight:700;color:#8a7350}
+.f-talk .wv{width:.7em;border-radius:.35em;background:#b89f78}
+.f-talk .tg{left:19em;top:7.5em;font-size:1em;color:#8a7350;white-space:nowrap}
+.f-grid{background:#ebebee}
+.f-grid .tile{background:#fff;border-radius:.6em;box-shadow:0 .1em .4em rgba(0,0,0,.08)}
+.f-grid .tile .dot{left:.9em;top:.9em;width:1.3em;height:1.3em;border-radius:50%}
+.f-grid .tile .tt{left:2.8em;top:.95em;font-size:.75em;white-space:nowrap;color:#333;font-weight:600}
+.f-grid .tile .l{height:.5em;border-radius:.25em;background:#e6e6e9;left:.9em}
+.f-grid .ring{border:.3em solid var(--accent);border-radius:.8em}
+.f-term{background:#0f1012}
+.f-term .tl{left:3em;font-family:ui-monospace,Menlo,monospace;font-size:1.25em;white-space:nowrap}
+.f-bug{background:#fbf3f1}
+.f-bug .doc{width:15em;height:17em;background:#fff;border-radius:.7em;box-shadow:0 .3em 1.2em rgba(0,0,0,.1)}
+.f-bug .doc .l{height:.55em;border-radius:.3em;background:#e6e6e9;left:1.4em}
+.f-bug .vs{left:50%;top:50%;transform:translate(-50%,-50%);background:#e5484d;color:#fff;font-weight:800;font-size:1.4em;padding:.4em .9em;border-radius:.5em;white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="window">
+  <div class="titlebar">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <div class="ttl" id="ttl">拾帧</div>
+    <div class="right" id="tbRight"></div>
+  </div>
+  <div class="content">
+
+    <!-- 1 welcome -->
+    <section class="screen on" id="s-welcome">
+      <div class="welcome">
+        <h1>先让我看看你这周做了什么</h1>
+        <p class="lead">我从里面挑几件值得讲的事，各剪一段 15 秒给你看。你不用想提示词，也不用先准备素材。</p>
+        <div class="sources" id="srcList"></div>
+        <div class="foot">
+          <button class="btn" id="btnScan">看看</button>
+          <span class="note">只在这台 Mac 上读，不上传，也不会替你发任何东西。</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2 scanning -->
+    <section class="screen" id="s-scan">
+      <div class="scan">
+        <h2 id="scanTitle">正在看你这周做了什么…</h2>
+        <div class="sub">12 月 5 日 – 12 月 11 日</div>
+        <div class="found" id="found"></div>
+        <div class="done" id="scanDone">
+          <div class="t">找到 3 件值得讲的事</div>
+          <span style="flex:1"></span>
+          <button class="btn" id="btnSeeStories">看看是哪几件</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3 stories -->
+    <section class="screen" id="s-stories">
+      <div class="st-head">
+        <h2 id="stTitle">这周你有 3 件事值得讲</h2>
+        <p id="stSub">每件都先剪了 15 秒，点画面就能看。喜欢哪个，我就把它做成完整的片子。</p>
+      </div>
+      <div class="cards" id="cards"></div>
+    </section>
+
+    <!-- 4 workspace -->
+    <section class="screen" id="s-work">
+      <div class="stage">
+        <div class="w-head">
+          <h2 id="wTitle"></h2>
+          <span class="ver" id="ver">v1</span>
+          <span class="meta" id="wMeta"></span>
+          <span class="sp"></span>
+          <button class="btn ghost sm" id="btnBack">换一个故事</button>
+          <button class="btn sm" id="btnExport" disabled>导出</button>
+        </div>
+        <div class="preview-wrap">
+          <div class="player paused" id="player">
+            <div id="pFrame"></div>
+            <div class="sub"><span id="pSub"></span></div>
+            <div class="hint" id="pHint">停在镜头 1 · 右边可以说哪里不对</div>
+            <div class="big-pl" id="bigPl"><span>▶</span></div>
+          </div>
+          <div class="compare" id="compare">
+            <div class="ch"><b id="cmpTitle"></b><span id="cmpSub"></span></div>
+            <div class="alts" id="alts"></div>
+            <div class="cf">
+              <button class="link" id="btnMore">两个都不要，再换两个</button>
+              <button class="link" id="btnCancel">算了，保持原样</button>
+            </div>
+          </div>
+          <div class="building" id="building">
+            <div class="t">正在把粗剪做成完整的片子</div>
+            <div class="d" id="bDesc"></div>
+            <div class="pb"><i id="bBar"></i></div>
+          </div>
+        </div>
+        <div class="controls">
+          <button class="pp" id="pp">▶</button>
+          <div class="segs" id="segs"></div>
+          <div class="tm" id="tm">0:00 / 0:45</div>
+        </div>
+        <div class="strip" id="strip"></div>
+      </div>
+      <aside class="insp" id="insp"></aside>
+    </section>
+
+    <!-- 5 done -->
+    <section class="screen" id="s-done">
+      <div class="donebox">
+        <div class="ck">✓</div>
+        <h2>导好了</h2>
+        <p id="doneDesc"></p>
+        <div class="files" id="files"></div>
+        <div class="ff">
+          <button class="btn" id="btnNext">看看剩下的两件事</button>
+          <button class="link" id="btnReopen">回到这条片子</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="sheet-bg" id="sheetBg">
+      <div class="sheet">
+        <h3>导出这条片子</h3>
+        <div class="grp">
+          <label>尺寸（可以都选）</label>
+          <div class="fmts">
+            <div class="fmt on" data-f="v"><div class="shape" style="width:18px;height:32px"></div><div><b>竖版 9:16</b><div>视频号、抖音、小红书</div></div></div>
+            <div class="fmt" data-f="h"><div class="shape" style="width:36px;height:20px"></div><div><b>横版 16:9</b><div>B 站、YouTube、官网</div></div></div>
+          </div>
+        </div>
+        <div class="grp">
+          <label>封面</label>
+          <div class="covers" id="covers"></div>
+        </div>
+        <div class="grp">
+          <label>标题</label>
+          <input type="text" id="exTitle">
+        </div>
+        <div class="grp">
+          <label>文案草稿（照你平时发帖的口气写的，可以直接改）</label>
+          <textarea id="exText"></textarea>
+        </div>
+        <div class="sf">
+          <span class="muted">只导出到本地，不会替你发布。</span>
+          <button class="btn ghost" id="btnSheetCancel">取消</button>
+          <button class="btn" id="btnDoExport">导出</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+  </div>
+</div>
+
+<script>
+/* ================= frames ================= */
+const C = {ink:'#1d1d1f'};
+function lines(n, opt){ // deterministic pseudo-random line widths
+  let s = opt.seed||7, out='';
+  const rnd=()=>{s=(s*9301+49297)%233280;return s/233280};
+  for(let i=0;i<n;i++){
+    const top = opt.top + i*opt.gap, w = opt.min + rnd()*(opt.max-opt.min), x = opt.left + (opt.indent? Math.floor(rnd()*3)*1.6:0);
+    const col = opt.colors? opt.colors[Math.floor(rnd()*opt.colors.length)] : '';
+    out += opt.fn(top, w, x, col, i);
+  }
+  return out;
+}
+function F(f){
+  switch(f.k){
+  case 'title':
+    return `<div class="fr f-title" style="background:${f.bg||'#1d1d1f'};color:${f.fg||'#fff'}"><div class="k">${f.kick||''}</div><div class="b">${f.t}</div></div>`;
+  case 'code': {
+    const hl = (f.hl||[]).map(([i,c])=>`<div class="hl" style="top:${3+i*1.5-0.4}em;background:${c}"></div>`).join('');
+    const ls = lines(15,{top:3,gap:1.5,min:6,max:24,left:3.6,indent:true,seed:f.seed||3,
+      colors:['#7aa2f7','#bb9af7','#9ece6a','#c0caf5','#e0af68','#565f89'],
+      fn:(t,w,x,c)=>`<div class="gut" style="top:${t}em"></div><div class="ln" style="top:${t}em;left:${x}em;width:${w}em;background:${c}"></div>`});
+    return `<div class="fr f-code"><div class="tab"><span>${f.file||'Sources/Peek/Sync.swift'}</span></div>${hl}${ls}${f.badge?`<div class="badge" style="color:${f.bc||'#9ece6a'}">${f.badge}</div>`:''}</div>`;
+  }
+  case 'app': {
+    const mb = `<div class="mb">${[40,42,44].map(x=>`<i style="left:${x}em"></i>`).join('')}</div>`;
+    if(f.v==='sync'){
+      const w=(x,lbl)=>`<div class="win" style="left:${x}em;top:4.5em;width:17em;height:17em"><div class="wh"><b>${lbl}</b></div>
+        <div class="h" style="left:1.4em;top:3em;width:9em"></div>
+        ${lines(7,{top:5.2,gap:1.3,min:8,max:14,left:1.4,seed:11,fn:(t,ww,xx)=>`<div class="l" style="left:${xx}em;top:${t}em;width:${ww}em"></div>`})}
+        <div class="mark" style="left:1.2em;top:7.6em;width:12em;height:1.1em"></div>
+        <div class="pin" style="left:13.8em;top:7.3em"></div></div>`;
+      return `<div class="fr f-app">${mb}${w(4.5,'MacBook · Peek')}${w(26,'iMac · Peek')}
+        <div style="left:21.6em;top:12em;font-size:1.8em;color:#2e9d5b;font-weight:800">⇄</div>
+        <div class="bub" style="left:17.5em;top:23em;background:#2e9d5b">两边一致 ✓</div></div>`;
+    }
+    if(f.v==='push'){
+      return `<div class="fr f-app">${mb}
+        <div class="win" style="left:3em;top:5em;width:17em;height:12em;background:#151515"><div class="wh" style="background:#222;border:0"><b style="color:#aaa">终端 · claude</b></div>
+          <div style="left:1.2em;top:3em;font:1em ui-monospace,Menlo;color:#9ece6a;white-space:nowrap">peek preview report.md</div>
+          <div style="left:1.2em;top:4.8em;font:1em ui-monospace,Menlo;color:#888;white-space:nowrap">→ 已发到 Peek</div></div>
+        <div style="left:21.5em;top:9.5em;font-size:2em;color:#888">→</div>
+        <div class="win" style="left:26em;top:3.4em;width:18em;height:20em"><div class="wh"><b>Peek · 本周报告</b></div>
+          <div class="h" style="left:1.4em;top:3em;width:11em"></div>
+          ${lines(8,{top:5.2,gap:1.3,min:9,max:15,left:1.4,seed:5,fn:(t,ww,xx)=>`<div class="l" style="left:${xx}em;top:${t}em;width:${ww}em"></div>`})}
+          <div style="left:1.4em;top:15.6em;width:15em;height:3em;border-radius:.4em;background:#eef3ff"></div></div></div>`;
+    }
+    return `<div class="fr f-app">${mb}
+      <div class="win" style="left:12em;top:3em;width:23.5em;height:21em"><div class="wh"><b>Peek · 方案对比.md</b></div>
+        <div class="h" style="left:1.6em;top:3.2em;width:12em"></div>
+        ${lines(10,{top:5.6,gap:1.35,min:12,max:20,left:1.6,seed:f.seed||9,fn:(t,ww,xx)=>`<div class="l" style="left:${xx}em;top:${t}em;width:${ww}em"></div>`})}
+        <div class="mark" style="left:1.4em;top:9.6em;width:17em;height:1.2em"></div>
+        <div class="pin" style="left:19.6em;top:9.3em"></div>
+        ${f.bub!==false?`<div class="bub" style="left:12.5em;top:11.6em">${f.bub||'这段再说清楚点'}</div>`:''}</div></div>`;
+  }
+  case 'chart': {
+    const v=[2,5,9,18,40,130,312], max=312;
+    const bars=v.map((x,i)=>`<div class="bar" style="left:${17+i*4.3}em;height:${Math.max(.6,x/max*15)}em;background:${i===6?'#ff6a3d':'#d6d6db'}"></div><div class="bl" style="left:${16.5+i*4.3}em">第${i+1}天</div>`).join('');
+    return `<div class="fr f-chart"><div class="num">312</div><div class="lab">${f.lab||'个用户 · 上线第 7 天'}</div>${bars}</div>`;
+  }
+  case 'talk': {
+    let wv=''; for(let i=0;i<26;i++){const h=1+Math.abs(Math.sin(i*1.7+(f.seed||1)))*6.5; wv+=`<div class="wv" style="left:${19+i*1.05}em;top:${13.5-h/2}em;height:${h}em"></div>`}
+    return `<div class="fr f-talk"><div class="av"><span>我</span></div><div class="tg">${f.tag||'语音备忘 · 周三 22:40'}</div>${wv}</div>`;
+  }
+  case 'grid': {
+    const items=f.items||['能加个编辑功能吗？','希望能直接改 md','Peek 能当编辑器用吗','求一个导出 PDF','暗色模式好评','批注能同步吗'];
+    const cols=['#ffb37a','#8ec5ff','#b5e48c','#f4a3c0','#c9b6ff','#ffd56b'];
+    const tiles=items.map((t,i)=>{const x=3+(i%3)*14.2,y=3+Math.floor(i/3)*11.3;
+      return `<div class="tile" style="left:${x}em;top:${y}em;width:13em;height:10em"><div class="dot" style="background:${cols[i]}"></div><div class="tt">${t}</div>
+      <div class="l" style="top:3.5em;width:10em"></div><div class="l" style="top:4.7em;width:8em"></div><div class="l" style="top:5.9em;width:9.5em"></div></div>`}).join('');
+    const ring=(f.ring||[]).map(i=>{const x=3+(i%3)*14.2,y=3+Math.floor(i/3)*11.3;return `<div class="ring" style="left:${x-.5}em;top:${y-.5}em;width:14em;height:11em"></div>`}).join('');
+    return `<div class="fr f-grid">${tiles}${ring}</div>`;
+  }
+  case 'term': {
+    const ls=(f.lines||[]).map((l,i)=>`<div class="tl" style="top:${3+i*2.1}em;color:${l[1]||'#c8c8c8'}">${l[0]}</div>`).join('');
+    return `<div class="fr f-term">${ls}</div>`;
+  }
+  case 'bug': {
+    const d=(x,r,pin)=>`<div class="doc" style="left:${x}em;top:4.5em;transform:rotate(${r}deg)">
+      ${lines(9,{top:2,gap:1.4,min:8,max:12,left:1.4,seed:4,fn:(t,w)=>`<div class="l" style="top:${t}em;width:${w}em"></div>`})}
+      <div class="pin" style="left:${pin[0]}em;top:${pin[1]}em"></div></div>`;
+    return `<div class="fr f-bug">${d(7,-4,[11,4])}${d(25.5,4,[3,11])}<div class="vs">批注冲突</div></div>`;
+  }
+  }
+  return `<div class="fr" style="background:#ddd"></div>`;
+}
+function fit(root){ (root||document).querySelectorAll('.fr').forEach(e=>{const w=e.clientWidth; if(w) e.style.fontSize=(w/47.5)+'px'}); }
+window.addEventListener('resize',()=>fit());
+
+/* ================= data ================= */
+const SRC_ICON = {
+  repo:['⌘','#eef2ff'], shot:['▣','#fff4e5'], photo:['◐','#ecf8f0'], voice:['〰','#fbeef3'], term:['›_','#f1f1f3'], web:['◎','#eef7ff'], note:['✎','#f6f3ea']
+};
+const SOURCES = [
+  {id:'repo', nm:'代码仓库 · peek', pt:'~/code/peek，只看提交记录和 issue'},
+  {id:'shot', nm:'截图文件夹', pt:'~/Desktop/截图'},
+  {id:'photo', nm:'手机相册', pt:'最近 7 天的照片和录屏'},
+  {id:'voice', nm:'语音备忘', pt:'最近 7 天'},
+];
+const FOUND = [
+  {s:'repo', b:'代码仓库 peek：12 次提交', d:'改了 31 个文件，周四一次删了 842 行'},
+  {s:'repo', b:'3 个 issue 都在问能不能加编辑功能', d:'#41、#47、#52，你都回复了，没答应'},
+  {s:'shot', b:'截图文件夹：34 张', d:'8 张是后台数据，6 张是同步出错时截的'},
+  {s:'photo', b:'手机相册：6 段录屏、1 张白板照片', d:'白板上画的是新的同步方案'},
+  {s:'voice', b:'语音备忘：2 段，共 1 分 54 秒', d:'周三晚上那段在讲为什么不做编辑器'},
+  {s:'repo', b:'V2EX 上那条帖子带来了 200 多个用户', d:'从提交里的发布记录和截图对上的'},
+];
+
+const STORIES = [
+ { id:'editor', title:'为什么我不给 Peek 做编辑器',
+   why:'这周有 3 个人在 issue 里要编辑功能，你都拒了，而且理由说得很清楚。一个独立开发者敢说「不做」，本身就值得讲。',
+   who:'做工具的独立开发者、在挑预览工具的人', chips:['3 个 issue','周三语音 1:12','5 次提交'],
+   quote:'Peek 只管让你看清楚、说清楚，改还是交给你自己的编辑器。',
+   plain:'说实话，做编辑器我做不过 VS Code。',
+   exTitle:'我为什么拒绝给 Peek 加编辑器',
+   exText:'这周第三次有人问 Peek 能不能直接改文档。\n我想了挺久，还是没做。Peek 就干一件事：AI 写完的东西，让你看清楚、圈出来、说一句改哪里。改，交给你自己的编辑器。\n省下来的时间修了 12 个预览的 bug。',
+   shots:[
+    {f:{k:'grid',ring:[0,1,3]}, cap:'这周第三次有人问我：Peek 能不能直接改文档？', dur:7, src:'issue #41 #47 #52', st:'repo', pk:'GitHub issue', pv:'#41「能加个编辑功能吗？」、#47、#52，周一到周四', q:'能不能直接在 Peek 里改？每次还要切回编辑器有点烦。—— #47'},
+    {f:{k:'talk',seed:2}, cap:'我想了挺久，还是没做。', dur:5, src:'语音原话 01:12', st:'voice', pk:'语音备忘', pv:'周三 22:40 录的，第 1 分 12 秒开始', q:'我想了挺久，还是没做。做编辑器是个无底洞。'},
+    {f:{k:'app'}, cap:'Peek 就干一件事：让 AI 写的东西看得清楚。', dur:9, src:'演示录屏 · 周一', st:'photo', pk:'手机录屏', pv:'周一 15:20 你在 Mac 上演示 Peek 的那段，用的是假数据'},
+    {f:{k:'app',bub:'改成三条结论',seed:13}, cap:'圈出来，说一句改哪里，剩下的交给 Agent。', dur:8, src:'提交 a3f9 · 批注功能', st:'repo', pk:'提交记录', pv:'周二提交 a3f9「批注支持一句话回复」'},
+    {f:{k:'code',badge:'12 个 bug',bc:'#e0af68',hl:[[3,'rgba(158,206,106,.15)'],[7,'rgba(158,206,106,.15)'],[10,'rgba(247,118,142,.15)']],file:'Sources/Peek/Preview.swift'}, cap:'省下来的时间，我修了 12 个预览的 bug。', dur:9, src:'本周 12 次提交', st:'repo', pk:'提交记录', pv:'12 月 5 日到 11 日，12 次提交里 9 次是 fix'},
+    {f:{k:'title',kick:'PEEK',t:'看清楚，说清楚。<br>改，交给你的编辑器。',bg:'#f2efe9',fg:'#1d1d1f'}, cap:'', dur:7, src:'README 第一句', st:'note', pk:'你写过的话', pv:'peek/README.md 第一行，你自己写的'},
+   ]},
+ { id:'sync', title:'一个 bug 让我重写了同步',
+   why:'周二到周四有 9 次提交在修同一个同步问题，最后整段删掉重写。有起伏，有结果，开发者最爱看这种。',
+   who:'写 Mac 应用、做本地优先的开发者', chips:['9 次提交','6 张出错截图','白板照片'],
+   quote:'补了三次都不行，那就别补了，换个思路。', plain:'补丁打到第三个，我就知道不对了。',
+   exTitle:'删掉 842 行，是我这周最值的一次提交',
+   exText:'周二早上两台 Mac 上的批注打架了。\n补了三次，第四次我把同步整个删了：不同步文件，只同步操作。\n删了 842 行，到现在一次没丢过。',
+   shots:[
+    {f:{k:'bug'}, cap:'周二早上，两台 Mac 上的批注打架了。', dur:7, src:'截图 周二 09:14', st:'shot', pk:'截图', pv:'周二 09:14 到 09:30 截的 6 张，两边批注位置对不上'},
+    {f:{k:'term',lines:[['$ git log --oneline','#888'],['7c21 fix: 批注偶尔丢失'],['8e04 fix: 再修一次冲突'],['91ab fix: 加锁（应该能好了）'],['a0c3 fix: 还是不行','#f7768e']]}, cap:'先打了三个补丁，都没用。', dur:7, src:'提交 7c21 · 8e04 · 91ab', st:'repo', pk:'提交记录', pv:'周二到周三的 4 次 fix 提交，提交说明是你自己写的'},
+    {f:{k:'code',badge:'−842',bc:'#f7768e',hl:[[2,'rgba(247,118,142,.18)'],[3,'rgba(247,118,142,.18)'],[4,'rgba(247,118,142,.18)'],[5,'rgba(247,118,142,.18)'],[6,'rgba(247,118,142,.18)']]}, cap:'第四次，我把同步整个删了。', dur:7, src:'提交 d5e2', st:'repo', pk:'提交记录', pv:'周四 01:10 提交 d5e2，删 842 行，加 196 行'},
+    {f:{k:'talk',seed:5,tag:'语音备忘 · 周四 01:30'}, cap:'不同步文件了，只同步「谁在哪儿画了一笔」。', dur:8, src:'语音原话 00:31', st:'voice', pk:'语音备忘', pv:'周四 01:30 录的，第 31 秒', q:'不同步文件了，只同步操作，谁在哪儿画了一笔。'},
+    {f:{k:'app',v:'sync'}, cap:'现在两台 Mac 同时批注，一次没丢过。', dur:8, src:'演示录屏 · 周五', st:'photo', pk:'手机录屏', pv:'周五用两台 Mac 对着拍的那段'},
+    {f:{k:'title',kick:'本周最值的一次提交',t:'删掉 842 行',bg:'#1c1d22'}, cap:'', dur:6, src:'提交统计', st:'repo', pk:'提交记录', pv:'本周净删除 646 行'},
+   ]},
+ { id:'users', title:'从 0 到 300 个用户的第一周',
+   why:'上线第 7 天正好 312 个用户，你截了好几张后台图。数字自己会说话，而且大部分人是从一条帖子来的。',
+   who:'也在做冷启动的独立开发者', chips:['8 张后台截图','V2EX 帖子','周五语音 0:42'],
+   quote:'我本来只想发给几个朋友试试。', plain:'说真的，我没想到会有 300 个人。',
+   exTitle:'Peek 上线第一周：312 个用户',
+   exText:'上线第 7 天，312 个用户。\n大部分是从 V2EX 那条帖子来的，本来只想发给几个朋友试试。\n下周先把留言里提得最多的三件事做掉。',
+   shots:[
+    {f:{k:'title',kick:'PEEK · 上线第 7 天',t:'本来只想发给几个朋友',bg:'#2b4c7e'}, cap:'上线第 7 天。', dur:6, src:'发布记录', st:'repo', pk:'提交记录', pv:'v0.1.0 tag，12 月 5 日'},
+    {f:{k:'chart'}, cap:'312 个用户，前四天加起来才 18 个。', dur:8, src:'后台截图 周日', st:'shot', pk:'截图', pv:'12 月 11 日 23:02 截的后台总览'},
+    {f:{k:'grid',items:['V2EX · 做了个预览工具','回复 86','这个想法好','Claude 用户狂喜','求 Windows 版','已装，好用'],ring:[0]}, cap:'第五天发了一条 V2EX，200 多个人是从那来的。', dur:8, src:'V2EX 帖子 + 截图', st:'web', pk:'网页', pv:'v2ex.com 上你发的帖子，86 条回复'},
+    {f:{k:'talk',seed:8,tag:'语音备忘 · 周五 23:10'}, cap:'我本来只想发给几个朋友试试。', dur:6, src:'语音原话 00:42', st:'voice', pk:'语音备忘', pv:'周五 23:10，第 42 秒', q:'我本来只想发给几个朋友试试，结果一晚上来了一百多个。'},
+    {f:{k:'app',v:'push'}, cap:'大家用得最多的：从 Claude 推一份报告过来看。', dur:9, src:'使用记录', st:'shot', pk:'截图', pv:'后台「最常用操作」那张截图'},
+    {f:{k:'title',kick:'下周',t:'把留言里提得最多的三件事做掉',bg:'#f2efe9',fg:'#1d1d1f'}, cap:'', dur:6, src:'反馈汇总', st:'web', pk:'网页', pv:'V2EX 回复和 issue 里出现最多的三个需求'},
+   ]},
+];
+
+/* ================= helpers ================= */
+const $=s=>document.querySelector(s);
+const fmt=t=>{t=Math.max(0,Math.floor(t));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};
+function show(id, title){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on', s.id===id));
+  $('#ttl').textContent = title||'拾帧';
+  requestAnimationFrame(()=>fit());
+}
+let toastT; function toast(msg){ const t=$('#toast'); t.innerHTML=msg; t.classList.add('on'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('on'),3800); }
+
+/* mini player: seq [{f,cap,dur}] */
+function mini(el, seq, opt={}){
+  const total = seq.reduce((a,b)=>a+b.dur,0);
+  el.classList.add('mini');
+  el.innerHTML = `<div class="mf"></div><div class="cap"></div><div class="bar"><i></i></div><div class="pl"><span>▶</span></div>${opt.len?`<div class="len">${opt.len}</div>`:''}`;
+  let t=0, idx=-1, timer=null;
+  const draw=()=>{ let acc=0,i=0; for(;i<seq.length;i++){ if(t<acc+seq[i].dur) break; acc+=seq[i].dur; } i=Math.min(i,seq.length-1);
+    if(i!==idx){ idx=i; el.querySelector('.mf').innerHTML=F(seq[i].f); el.querySelector('.cap').textContent=seq[i].cap||''; fit(el); }
+    el.querySelector('.bar i').style.width=(t/total*100)+'%'; };
+  const stop=()=>{ clearInterval(timer); timer=null; el.classList.remove('playing'); };
+  el.addEventListener('click',()=>{ if(timer){stop();return;} if(t>=total) t=0; el.classList.add('playing'); el.querySelector('.cap').textContent=seq[Math.max(0,idx)].cap||'';
+    timer=setInterval(()=>{ t+=0.1; if(t>=total){ t=total; draw(); stop(); t=0; return;} draw(); },100); });
+  t=0; draw(); el.querySelector('.cap').textContent='';
+  return {stop};
+}
+
+/* ================= 1 welcome ================= */
+const srcOn = new Set(SOURCES.map(s=>s.id));
+$('#srcList').innerHTML = SOURCES.map(s=>`<div class="src on" data-id="${s.id}"><div class="ic" style="background:${SRC_ICON[s.id][1]}">${SRC_ICON[s.id][0]}</div>
+  <div><div class="nm">${s.nm}</div><div class="pt">${s.pt}</div></div><div class="tg"></div></div>`).join('');
+$('#srcList').addEventListener('click',e=>{ const r=e.target.closest('.src'); if(!r) return; const id=r.dataset.id;
+  srcOn.has(id)?srcOn.delete(id):srcOn.add(id); r.classList.toggle('on'); $('#btnScan').disabled = srcOn.size===0; });
+
+/* ================= 2 scan ================= */
+$('#btnScan').onclick=()=>{
+  show('s-scan','拾帧');
+  const rows = FOUND.filter(r=>srcOn.has(r.s) || (r.s==='repo' && srcOn.has('repo')));
+  const box=$('#found'); box.innerHTML = rows.map(r=>`<div class="row"><div class="ic" style="background:${SRC_ICON[r.s][1]}">${SRC_ICON[r.s][0]}</div><div><b>${r.b}</b><div class="d">${r.d}</div></div></div>`).join('');
+  $('#scanDone').classList.remove('on'); $('#scanTitle').textContent='正在看你这周做了什么…';
+  [...box.children].forEach((el,i)=>setTimeout(()=>el.classList.add('in'), 500+i*650));
+  setTimeout(()=>{ $('#scanTitle').textContent='看完了'; $('#scanDone').classList.add('on'); }, 600+rows.length*650);
+};
+$('#btnSeeStories').onclick=()=>{ renderCards(); show('s-stories','拾帧'); };
+
+/* ================= 3 stories ================= */
+const made = new Set(); let minis=[];
+function renderCards(){
+  minis.forEach(m=>m.stop()); minis=[];
+  const rest = STORIES.filter(s=>!made.has(s.id)).length;
+  $('#stTitle').textContent = made.size? `还有 ${rest} 件事可以讲` : '这周你有 3 件事值得讲';
+  $('#stSub').textContent = made.size? '做好的那条放在最后了。' : '每件都先剪了 15 秒，点画面就能看。喜欢哪个，我就把它做成完整的片子。';
+  const order = [...STORIES.filter(s=>!made.has(s.id)), ...STORIES.filter(s=>made.has(s.id))];
+  $('#cards').innerHTML = order.map(s=>`<div class="card ${made.has(s.id)?'made':''}"><div class="pv" data-id="${s.id}"></div><div class="body">
+    <h3>${s.title}</h3><div class="why">${s.why}</div><div class="who">给谁看：<b>${s.who}</b></div>
+    <div class="chips">${s.chips.map(c=>`<span class="chip">${c}</span>`).join('')}</div>
+    <div class="act">${made.has(s.id)?'<span class="done-tag">✓ 已经做好了</span><button class="btn ghost sm" data-go="'+s.id+'">打开</button>':'<span class="muted" style="font-size:12px">粗剪 15 秒</span><button class="btn sm" data-go="'+s.id+'">就做这条</button>'}</div></div></div>`).join('');
+  document.querySelectorAll('.card .pv').forEach(el=>{
+    const s=STORIES.find(x=>x.id===el.dataset.id);
+    const seq=s.shots.slice(0,4).map(x=>({f:x.f,cap:x.cap||s.title,dur:3.75}));
+    minis.push(mini(el, seq, {len:'0:15'}));
+  });
+  requestAnimationFrame(()=>fit());
+}
+$('#cards').addEventListener('click',e=>{ const b=e.target.closest('[data-go]'); if(!b) return; openWork(b.dataset.go, made.has(b.dataset.go)); });
+
+/* ================= 4 workspace ================= */
+let W=null; // {story, shots, history, ver, t, playing, sel, mode}
+let tick=null;
+function total(){ return W.shots.reduce((a,b)=>a+b.dur,0); }
+function openWork(id, reopen){
+  minis.forEach(m=>m.stop());
+  const s=STORIES.find(x=>x.id===id);
+  if(!W || W.story.id!==id){
+    W={story:s, shots:s.shots.map(x=>({...x})), history:[], ver:1, t:0, playing:false, sel:-1, mode:'view', changes:[], fb:null};
+  }
+  show('s-work', s.title+' · 拾帧');
+  $('#wTitle').textContent=s.title; $('#ver').textContent='v'+W.ver;
+  renderStrip(); renderSegs(); drawPlayer(true); renderInsp();
+  if(!reopen && W.ver===1 && !W.built){ build(); } else { $('#building').style.display='none'; $('#btnExport').disabled=false; document.querySelectorAll('.shot').forEach(e=>e.classList.add('in')); }
+}
+function build(){
+  const b=$('#building'); b.style.display='flex'; $('#btnExport').disabled=true;
+  const steps=['读你周三那段语音，挑出能直接用的原话','从录屏里剪出 Peek 的实际操作','对齐 12 次提交和画面','配字幕，按你说话的节奏卡点','加一段很轻的背景音','检查每个镜头的出处'];
+  const st=W.story.shots; let i=0;
+  const next=()=>{ if(i<st.length){ $('#bDesc').textContent=`镜头 ${i+1}/${st.length}：${steps[i]}`; $('#bBar').style.width=((i+1)/st.length*100)+'%';
+      document.querySelectorAll('.shot')[i]?.classList.add('in'); i++; setTimeout(next,480); }
+    else { setTimeout(()=>{ b.style.display='none'; W.built=true; $('#btnExport').disabled=false; renderInsp(); toast('做好了，45 秒。看一遍，哪里不对就停下来说。'); },350); } };
+  next();
+}
+function renderStrip(){
+  const strip=$('#strip'); let acc=0;
+  strip.innerHTML = W.shots.map((s,i)=>{const a=acc; acc+=s.dur; return `<div class="shot ${W.built?'in':''} ${s.changed?'changed':''}" data-i="${i}"><div class="th">${F(s.f)}</div>
+    <div class="row"><span class="no">镜头 ${i+1}</span><span class="du">${s.dur} 秒</span></div><div class="sr">${s.src}</div><div class="lock">🔒</div><div class="new">新</div></div>`}).join('');
+  strip.classList.toggle('locked', W.mode==='compare');
+  markStrip(); requestAnimationFrame(()=>fit(strip));
+}
+function renderSegs(){
+  const T=total();
+  $('#segs').innerHTML = W.shots.map((s,i)=>`<div class="sg" data-i="${i}" style="flex:${s.dur/T}"><i></i></div>`).join('');
+  markStrip();
+}
+function curIdx(){ let acc=0; for(let i=0;i<W.shots.length;i++){ if(W.t<acc+W.shots[i].dur) return i; acc+=W.shots[i].dur; } return W.shots.length-1; }
+function startOf(i){ return W.shots.slice(0,i).reduce((a,b)=>a+b.dur,0); }
+let lastIdx=-1;
+function drawPlayer(force){
+  const i=curIdx();
+  if(force || i!==lastIdx){ lastIdx=i; $('#pFrame').innerHTML=F(W.shots[i].f); const c=W.shots[i].cap; $('#pSub').textContent=c; $('#pSub').style.display=c?'inline-block':'none'; fit($('#player')); }
+  $('#tm').textContent=fmt(W.t)+' / '+fmt(total());
+  let acc=0; document.querySelectorAll('#segs .sg').forEach((el,k)=>{ const d=W.shots[k].dur; const p=Math.min(1,Math.max(0,(W.t-acc)/d)); el.querySelector('i').style.width=(p*100)+'%'; acc+=d; });
+  $('#pHint').textContent=`停在镜头 ${i+1} · 右边可以说哪里不对`;
+  markStrip();
+}
+function markStrip(){
+  if(!W) return; const i=curIdx();
+  document.querySelectorAll('.shot').forEach((el,k)=>{ el.classList.toggle('cur', k===i && W.sel<0); el.classList.toggle('sel', k===W.sel); });
+  document.querySelectorAll('#segs .sg').forEach((el,k)=>el.classList.toggle('sel', k===W.sel));
+}
+function play(){ if(W.mode==='compare') return; if(W.t>=total()-0.05) W.t=0; W.playing=true; W.sel=-1; $('#player').classList.add('playing'); $('#player').classList.remove('paused'); $('#pp').textContent='❚❚';
+  clearInterval(tick); tick=setInterval(()=>{ W.t+=0.1; if(W.t>=total()){ W.t=total()-0.01; pause(false); } drawPlayer(); },100); renderInsp(); }
+function pause(select=true){ W.playing=false; clearInterval(tick); $('#player').classList.remove('playing'); $('#player').classList.add('paused'); $('#pp').textContent='▶';
+  if(select){ W.sel=curIdx(); } renderInsp(); markStrip(); }
+$('#pp').onclick=()=>W.playing?pause():play();
+$('#bigPl').onclick=()=>W.playing?pause():play();
+$('#segs').addEventListener('click',e=>{ const s=e.target.closest('.sg'); if(!s||W.mode==='compare') return; const i=+s.dataset.i; W.t=startOf(i)+0.01; if(W.playing){drawPlayer();} else { W.sel=i; drawPlayer(true); renderInsp(); } });
+$('#strip').addEventListener('click',e=>{ const s=e.target.closest('.shot'); if(!s||W.mode==='compare') return; const i=+s.dataset.i;
+  if(W.playing) pause(false); W.t=startOf(i)+0.01; W.sel=i; W.fb=null; drawPlayer(true); renderInsp(); });
+
+/* inspector */
+const FB = [
+  {id:'notme', t:'这里不像我'},{id:'ad', t:'太像广告了'},{id:'long', t:'太长了'},{id:'visual', t:'换个画面'}
+];
+function renderInsp(){
+  const el=$('#insp'); if(!W) return;
+  if(W.mode==='compare'){ el.innerHTML=`<h4>正在改镜头 ${W.sel+1}</h4><div class="panel"><div class="pt">左边两个改法，选一个</div>
+    <div class="pd">只换这一个镜头。其它 ${W.shots.length-1} 个镜头、配乐、字幕样式都锁着，不会动。</div></div>
+    <div class="panel"><div class="kv"><span>你说的</span><b>${W.fbText}</b></div><div class="kv"><span>原来的镜头</span><b>${W.shots[W.sel].dur} 秒 · ${W.shots[W.sel].src}</b></div><div style="margin-top:8px">${F(W.shots[W.sel].f)}</div><div class="muted" style="font-size:12px;margin-top:6px">原来的字幕：${W.shots[W.sel].cap||'（无）'}</div></div>`; requestAnimationFrame(()=>fit(el)); return; }
+  if(W.sel<0){
+    const n=W.shots.length;
+    el.innerHTML=`<h4>这条片子</h4><div class="panel"><div class="pt">${W.story.title}</div>
+      <div class="kv" style="margin-top:8px"><span>长度</span><b>${fmt(total())}</b></div><div class="kv"><span>镜头</span><b>${n} 个</b></div>
+      <div class="kv"><span>素材</span><b>全部来自你这周</b></div><div class="kv"><span>版本</span><b>v${W.ver}</b></div></div>
+      ${W.changes.length?changeLog():''}
+      <div class="muted">${W.built?'看到哪里不对，就停下来，或者直接点下面的镜头。我只改你指的那一段。':'正在做…'}</div>`;
+    return;
+  }
+  const s=W.shots[W.sel], ic=SRC_ICON[s.st]||SRC_ICON.note, a=startOf(W.sel);
+  el.innerHTML=`<h4>镜头 ${W.sel+1} · ${fmt(a)}–${fmt(a+s.dur)}</h4>
+    <div class="panel"><div class="pt" style="font-size:14px">这个镜头从哪来</div>
+      <div class="prov"><div class="ic" style="background:${ic[1]}">${ic[0]}</div><div><div class="k">${s.pk}</div><div class="v">${s.pv}</div></div></div>
+      ${s.q?`<div class="quote">${s.q}</div>`:''}
+      ${s.changed?`<div class="muted" style="margin-top:8px;font-size:12px">v${W.ver} 新换的</div>`:''}
+    </div>
+    <div class="panel"><div class="pt" style="font-size:14px">这段哪里不对？</div>
+      <div class="fb-chips">${FB.map(f=>`<button data-fb="${f.id}" class="${W.fb===f.id?'on':''}">${f.t}</button>`).join('')}</div>
+      <textarea id="fbText" placeholder="或者直接说，比如「别配音，用我自己的声音」"></textarea>
+      <button class="btn go" id="btnAlts" ${W.fb?'':'disabled'}>给我两个改法</button>
+    </div>
+    ${W.changes.length?changeLog():''}
+    <button class="link" id="btnDesel" style="align-self:flex-start">取消选中，接着看</button>`;
+  el.querySelectorAll('[data-fb]').forEach(b=>b.onclick=()=>{ W.fb=b.dataset.fb; renderInsp(); });
+  const ta=$('#fbText'); ta.oninput=()=>{ $('#btnAlts').disabled = !(ta.value.trim()||W.fb); };
+  $('#btnAlts').onclick=()=>{ const txt=ta.value.trim(); openCompare(txt? 'custom':W.fb, txt); };
+  $('#btnDesel').onclick=()=>{ W.sel=-1; W.fb=null; renderInsp(); markStrip(); };
+}
+function changeLog(){
+  return `<div class="panel log"><div class="pt" style="font-size:14px">v${W.ver} 改了什么</div>
+    <div class="lbl a">改了</div><ul>${W.changes.map(c=>`<li>${c}</li>`).join('')}</ul>
+    <div class="lbl b">没动</div><ul><li>其它 ${W.shots.length-changedCount()} 个镜头</li><li>配乐、字幕样式、开头和结尾</li></ul>
+    <button class="link" id="btnUndo" style="margin-top:8px" onclick="undo()">退回 v${W.ver-1}</button></div>`;
+}
+
+/* compare */
+function altsFor(kind, shot, txt){
+  const s=W.story;
+  const talk={k:'talk',seed:9,tag:'语音备忘 · 你的原话'}, appF={k:'app',bub:false,seed:21};
+  switch(kind){
+   case 'notme': return [
+     {l:'用你自己的原话', d:'不用配音，换成你语音里那句，声音是你的。', seq:[{f:talk,cap:s.quote,dur:6}], src:'语音原话', pk:'语音备忘', pv:'你这周录的语音里挑的原话', q:s.quote, st:'voice'},
+     {l:'少说一点', d:'去掉这句旁白，只留画面和一行很短的字。', seq:[{f:shot.f,cap:shot.cap.replace(/[，。].*$/,'').slice(0,12)||'……',dur:Math.max(4,shot.dur-3)}], src:shot.src+'（精简）'} ];
+   case 'ad': return [
+     {l:'换成真实操作', d:'用你录屏里的实际操作，不加特效，不加音效。', seq:[{f:appF,cap:'就是这样用的，没剪。',dur:shot.dur}], src:'演示录屏 · 原样', pk:'手机录屏', pv:'你这周录的演示，原速，没加任何效果', st:'photo'},
+     {l:'换成大白话', d:'像跟朋友聊天那样说，不喊口号。', seq:[{f:{k:'title',t:s.plain,bg:'#2b2b2e'},cap:'',dur:Math.max(4,shot.dur-2)}], src:'改写的旁白'} ];
+   case 'long': return [
+     {l:'剪到 3 秒', d:'只留最关键的那一下。', seq:[{f:shot.f,cap:shot.cap,dur:3}], src:shot.src+'（剪短）'},
+     {l:'和下一个镜头合并', d:'这句话放到下个画面上说，省掉一个镜头的时间。', seq:[{f:(W.shots[W.sel+1]||shot).f,cap:shot.cap,dur:Math.max(3,Math.round(shot.dur/2))}], src:'和下一镜合并'} ];
+   case 'visual': return [
+     {l:'换成截图', d:'用你这周截的图，更像真实工作现场。', seq:[{f:{k:'grid',ring:[4]},cap:shot.cap,dur:shot.dur}], src:'截图文件夹', pk:'截图', pv:'从你这周的 34 张截图里挑的', st:'shot'},
+     {l:'换成代码', d:'直接给看相关的那次提交。', seq:[{f:{k:'code',seed:17,hl:[[5,'rgba(158,206,106,.15)']]},cap:shot.cap,dur:shot.dur}], src:'相关提交', pk:'提交记录', pv:'和这句话对应的那次提交', st:'repo'} ];
+   default: return [
+     {l:'按你说的，改得保守一点', d:`「${txt}」——只动这一句，画面不换。`, seq:[{f:shot.f,cap:txt.length<22?txt:shot.cap,dur:shot.dur}], src:shot.src+'（按你说的改）'},
+     {l:'按你说的，大胆一点', d:`「${txt}」——画面和这句话一起换。`, seq:[{f:talk,cap:s.quote,dur:Math.max(4,shot.dur-1)}], src:'语音原话', pk:'语音备忘', pv:'你这周录的语音', q:s.quote, st:'voice'} ];
+  }
+}
+let altMinis=[], curAlts=[], altRound=0;
+function openCompare(kind, txt){
+  if(W.playing) pause(false);
+  W.mode='compare'; W.kind=kind; W.fbText = txt || FB.find(f=>f.id===kind).t;
+  const shot=W.shots[W.sel];
+  curAlts = altsFor(kind, shot, txt);
+  if(altRound%2===1){ curAlts = curAlts.map(a=>({...a, l:a.l+'（再换一种）', seq:a.seq.map(x=>({...x,f:{...x.f,seed:(x.f.seed||1)+5}}))})); }
+  $('#cmpTitle').textContent=`镜头 ${W.sel+1} 的两个改法`;
+  $('#cmpSub').textContent=`你说「${W.fbText}」。点画面播放，各自 ${curAlts.map(a=>a.seq[0].dur+' 秒').join(' / ')}。`;
+  $('#alts').innerHTML = curAlts.map((a,i)=>`<div class="alt"><div class="am"></div><div class="ab"><b>${i?'B':'A'} · ${a.l}</b><div class="ad">${a.d}</div>
+    <div class="af"><span class="src2">出处：${a.src}</span><button class="btn sm" data-pick="${i}">用这个</button></div></div></div>`).join('');
+  altMinis.forEach(m=>m.stop()); altMinis=[];
+  document.querySelectorAll('#alts .am').forEach((el,i)=>altMinis.push(mini(el, curAlts[i].seq)));
+  $('#compare').classList.add('on');
+  renderStrip(); renderInsp(); requestAnimationFrame(()=>fit());
+}
+function closeCompare(){ altMinis.forEach(m=>m.stop()); $('#compare').classList.remove('on'); W.mode='view'; renderStrip(); renderInsp(); }
+$('#btnCancel').onclick=()=>{ closeCompare(); };
+$('#btnMore').onclick=()=>{ altRound++; openCompare(W.kind, W.kind==='custom'?W.fbText:''); };
+$('#alts').addEventListener('click',e=>{ const b=e.target.closest('[data-pick]'); if(!b) return; e.stopPropagation(); pick(+b.dataset.pick); });
+function pick(i){
+  const a=curAlts[i], old=W.shots[W.sel];
+  W.history.push({shots:W.shots.map(x=>({...x})), changes:[...W.changes]});
+  const n={...old, f:a.seq[0].f, cap:a.seq[0].cap, dur:a.seq[0].dur, src:a.src, changed:true,
+    pk:a.pk||old.pk, pv:a.pv||old.pv, q:a.q||(a.pk?undefined:old.q), st:a.st||old.st};
+  W.shots[W.sel]=n; W.ver++;
+  W.changes.push(`镜头 ${W.sel+1}：${a.l.replace('（再换一种）','')}${old.dur!==n.dur?`（${old.dur} 秒 → ${n.dur} 秒）`:''}`); W.fb=null;
+  closeCompare();
+  const v=$('#ver'); v.textContent='v'+W.ver; v.classList.add('bump'); setTimeout(()=>v.classList.remove('bump'),1200);
+  $('#wMeta').textContent=`${fmt(total())} · 改过 ${W.changes.length} 处`;
+  W.t=startOf(W.sel)+0.01; renderSegs(); renderStrip(); drawPlayer(true); renderInsp();
+  toast(`v${W.ver}：只换了镜头 ${W.sel+1}，其它 ${W.shots.length-1} 个镜头没动。`);
+}
+function undo(){ if(!W.history.length) return; const h=W.history.pop(); W.shots=h.shots; W.changes=h.changes; W.ver--; $('#ver').textContent='v'+W.ver;
+  $('#wMeta').textContent=W.changes.length?`${fmt(total())} · 改过 ${W.changes.length} 处`:''; W.t=Math.min(W.t,total()-0.01); renderSegs(); renderStrip(); drawPlayer(true); renderInsp(); toast(`退回到 v${W.ver}`); }
+function changedCount(){ return W.shots.filter(s=>s.changed).length; }
+$('#btnBack').onclick=()=>{ if(W.playing) pause(false); renderCards(); show('s-stories','拾帧'); };
+
+/* ================= 5 export ================= */
+let coverIdx=0; const fmtSel=new Set(['v']);
+$('#btnExport').onclick=()=>{
+  if(W.playing) pause(false);
+  const s=W.story; $('#exTitle').value=s.exTitle; $('#exText').value=s.exText;
+  const picks=[0,2,W.shots.length-1];
+  $('#covers').innerHTML=picks.map((k,i)=>`<div class="cover ${i===coverIdx?'on':''}" data-c="${i}">${F(W.shots[k].f)}</div>`).join('');
+  $('#sheetBg').classList.add('on'); requestAnimationFrame(()=>fit($('#sheetBg')));
+};
+$('#covers').addEventListener('click',e=>{ const c=e.target.closest('.cover'); if(!c) return; coverIdx=+c.dataset.c; document.querySelectorAll('.cover').forEach(x=>x.classList.toggle('on',x===c)); });
+document.querySelectorAll('.fmt').forEach(f=>f.onclick=()=>{ const k=f.dataset.f; if(fmtSel.has(k)&&fmtSel.size===1) return; fmtSel.has(k)?fmtSel.delete(k):fmtSel.add(k); f.classList.toggle('on'); });
+$('#btnSheetCancel').onclick=()=>$('#sheetBg').classList.remove('on');
+$('#btnDoExport').onclick=()=>{
+  const b=$('#btnDoExport'); b.disabled=true; b.textContent='正在导出…';
+  setTimeout(()=>{ b.disabled=false; b.textContent='导出'; $('#sheetBg').classList.remove('on'); made.add(W.story.id);
+    const name=$('#exTitle').value.trim()||W.story.title; const T=total();
+    $('#doneDesc').textContent=`「${name}」，${fmt(T)}，v${W.ver}。文件在「影片 / 拾帧」里，文案已经复制好了，发不发、发哪里你自己定。`;
+    const cov=W.shots[[0,2,W.shots.length-1][coverIdx]].f;
+    $('#files').innerHTML=[...fmtSel].map(k=>`<div class="file"><div class="th ${k==='v'?'v':''}" style="position:relative;${k==='v'?'height:71px;':''}">${k==='v'?`<div style="position:absolute;left:-43px;top:0;width:126px">${F(cov)}</div>`:F(cov)}</div>
+      <div><b>${name}_${k==='v'?'9x16':'16x9'}.mp4</b><div class="fd">${fmt(T)} · ${k==='v'?'1080×1920':'1920×1080'} · ${k==='v'?'41':'38'} MB</div></div><button class="link">在访达中显示</button></div>`).join('')
+      + `<div class="file"><div class="th" style="display:grid;place-items:center;height:40px;background:var(--soft);font-size:16px">✎</div><div><b>文案.txt</b><div class="fd">标题和正文，已复制到剪贴板</div></div><button class="link">打开</button></div>`;
+    show('s-done','拾帧'); fit($('#files'));
+    $('#btnNext').textContent = STORIES.some(s=>!made.has(s.id)) ? `看看剩下的 ${STORIES.filter(s=>!made.has(s.id)).length} 件事` : '回到故事列表';
+  }, 1400);
+};
+$('#btnNext').onclick=()=>{ renderCards(); show('s-stories','拾帧'); };
+$('#btnReopen').onclick=()=>openWork(W.story.id, true);
+
+requestAnimationFrame(()=>fit());
+</script>
+</body>
+</html>

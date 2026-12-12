@@ -1,0 +1,66 @@
+<svg viewBox="0 0 1080 1080" width="1080" height="1080" fill="none" xmlns="http://www.w3.org/2000/svg"><g id="face" fill="#ffffff">
+    <!-- Generator: Sketch 63.1 (92452) - https://sketch.com -->
+    
+    <desc>Created with Sketch.</desc>
+    <g id="Face/-15" stroke="none" stroke-width="1" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M532,379 C664.54834,379 772,486.45166 772,619 C772,642.160109 793.234546,666.244677 787.453024,688.979248 C773.583554,743.517917 768.701879,951.343666 608,919 C549.618945,907.249936 481,900 453,878 C425,856 342.170039,758.772836 320.189513,718.584987 C317.498129,718.859681 314.765451,719 312,719 C267.81722,719 232,683.18278 232,639 C232,599.134956 261.158843,566.080325 299.312086,560.00055 C325.599297,455.979213 419.809919,379 532,379 Z M295.858895,624.545187 L304.141105,655.454813" id="Path" stroke="#000000" stroke-width="24"></path>
+    </g>
+</g><g id="nose">
+    
+    <g id="Nose/-2" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M692.893232,627.725033 C673.627879,639.855074 659.236623,647.263498 649.719463,649.950306 C640.202303,652.637114 625.722036,653.379465 606.278663,652.177361" id="Line" stroke="#000000" stroke-width="16" transform="translate(649.585948, 640.229885) rotate(-89.234993) translate(-649.585948, -640.229885) "></path>
+    </g>
+</g><g id="mouth">
+<g id="Mouth/ 13">
+<g id="Group">
+<path id="Path" d="M528 765C528 765 599.931 769.393 623.066 764.87C646.202 760.346 687 744 687 744" stroke="black" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+<path id="Path_2" d="M668 756C668 756 668 785.043 638.943 793.34C609.886 801.638 555 768.447 555 768.447" stroke="black" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+<path id="Path_3" d="M505.348 782.386C505.348 782.386 499.053 772.522 503.446 759.4C507.839 746.278 519.439 740.299 519.439 740.299" stroke="black" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<path id="Path_4" d="M711.499 747.668C711.499 747.668 714.478 743.128 712.342 737.053C710.205 730.977 704.647 728.182 704.647 728.182" stroke="black" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g>
+
+</g><g id="eyes">
+    
+    <g id="Eyes/-1" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <g id="Group" transform="translate(546.000000, 509.000000)">
+            <path d="M24,7 C37.254834,7 48,17.745166 48,31 C48,44.254834 37.254834,55 24,55 C10.745166,55 0,44.254834 0,31 C0,17.745166 10.745166,7 24,7 Z M162,7 C175.254834,7 186,17.745166 186,31 C186,44.254834 175.254834,55 162,55 C148.745166,55 138,44.254834 138,31 C138,17.745166 148.745166,7 162,7 Z" id="Combined-Shape" fill="#000000"></path>
+            <g id="Path" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-width="4">
+                <path d="M0,7 C8,2.33333333 16,0 24,0 C32,0 40,2.33333333 48,7"></path>
+                <path d="M138,7 C146,2.33333333 154,0 162,0 C170,0 178,2.33333333 186,7"></path>
+            </g>
+        </g>
+    </g>
+</g><g id="eyebrows">
+<g id="Eyebrows/ 15">
+<g id="Group">
+<path id="Path" fill-rule="evenodd" clip-rule="evenodd" d="M622.289 506.124C622.289 506.124 622.95 493.517 619.376 491.698C615.802 489.88 558.683 477.099 542.118 478.134C525.552 479.169 502.752 494.15 502.752 494.15C502.752 494.15 526.26 485.069 547.179 487.167C568.098 489.265 622.289 506.124 622.289 506.124Z" fill="black" stroke="black" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path id="Path_2" fill-rule="evenodd" clip-rule="evenodd" d="M654.711 506.124C654.711 506.124 654.05 493.517 657.624 491.698C661.198 489.88 718.317 477.099 734.882 478.134C751.448 479.169 774.248 494.15 774.248 494.15C774.248 494.15 750.74 485.069 729.821 487.167C708.902 489.265 654.711 506.124 654.711 506.124Z" fill="black" stroke="black" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g>
+
+</g><g id="glasses">
+    
+    <g id="Glasses/-0" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd"></g>
+</g><g id="hair">
+<g id="Hairstyle/ 56">
+<path id="Path" fill-rule="evenodd" clip-rule="evenodd" d="M459 252C314 281 243.651 409.553 213 483C182.349 556.447 182 710 182 836C182 962 62 1080 62 1080H352C352 1080 451.049 866.694 420 836C388.951 805.306 312 719 312 719C312 719 232 705 232 639C232 573 286 566 311 566C336 566 380 447 487 399C594 351 687.325 439.865 708 461C753 507 764 568 764 639C764 675.67 758.252 722.763 741 804C736.416 825.585 643 1080 643 1080H781C781 1080 777.56 1048.95 781 1038C793.31 998.814 813.378 973.044 819 945C833.588 872.231 807.322 755.18 807 738C805.177 640.781 832.688 633.08 819 540C813.343 501.531 808.535 437.476 758 374C707.465 310.523 664 316 664 316C664 316 604 223 459 252Z" fill="black" stroke="black" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+
+</g><g id="accessories">
+    
+    <g id="Accessories/-4" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+        <polygon id="Path-2" stroke="#000000" stroke-width="12" fill="#FFFFFF" points="300 691 250 761 300 831 350 761"></polygon>
+        <polygon id="Path-2" stroke="#000000" stroke-width="12" fill="#FFFFFF" points="300 726 275 761 300 796 325 761"></polygon>
+        <line x1="300" y1="726" x2="300" y2="691" id="Path-3" stroke="#000000" stroke-width="12" fill="#FFFFFF"></line>
+        <line x1="300" y1="831" x2="300" y2="796" id="Path-3" stroke="#000000" stroke-width="12" fill="#FFFFFF"></line>
+        <line x1="325" y1="761" x2="350" y2="761" id="Path-4" stroke="#000000" stroke-width="12" fill="#FFFFFF"></line>
+        <line x1="250" y1="761" x2="275" y2="761" id="Path-4" stroke="#000000" stroke-width="12" fill="#FFFFFF"></line>
+    </g>
+</g><g id="details">
+    
+    <g id="Details/-0" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd"></g>
+</g><g id="beard">
+    
+    <g id="Beard/-0" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd"></g>
+</g></svg>

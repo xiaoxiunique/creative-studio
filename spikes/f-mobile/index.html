@@ -1,0 +1,1066 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>拾帧 · 手机端</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{
+  --ink:#1d1d1f; --ink2:#6e6e73; --ink3:#a1a1a6; --line:#e5e5e7; --soft:#f2f2f4;
+  --bg:#f5f5f3; --card:#fff; --desk:#e7e5e1; --accent:#ff6a3d; --accent-soft:#fff1eb; --ok:#2e9d5b; --warn:#d9822b; --blue:#0a7aff;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;background:var(--desk);
+  color:var(--ink);-webkit-font-smoothing:antialiased;overflow:hidden;display:flex;align-items:center;justify-content:center}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+input,textarea{font:inherit;color:inherit;border:0;outline:0;background:none}
+img{display:block}
+
+/* ---------- page around the phone ---------- */
+.aside{position:fixed;left:32px;bottom:28px;font-size:12px;color:#8a8780;line-height:1.7}
+.aside b{color:#5d5a54;font-weight:600}
+.sim{position:fixed;right:32px;bottom:28px;display:flex;align-items:center;gap:10px;font-size:12px;color:#5d5a54;
+  background:rgba(255,255,255,.55);padding:8px 12px;border-radius:10px;box-shadow:0 0 0 .5px rgba(0,0,0,.08)}
+.toggle{width:38px;height:22px;border-radius:11px;background:#cfcdc8;position:relative;transition:background .2s}
+.toggle::after{content:"";position:absolute;left:2px;top:2px;width:18px;height:18px;border-radius:50%;background:#fff;
+  box-shadow:0 1px 2px rgba(0,0,0,.2);transition:transform .2s}
+.toggle.on{background:var(--warn)}.toggle.on::after{transform:translateX(16px)}
+
+/* ---------- phone ---------- */
+.phone{width:417px;height:876px;border-radius:66px;background:#1c1c1e;padding:12px;position:relative;
+  box-shadow:0 0 0 1.5px #3a3a3c inset,0 0 0 1px #0b0b0c,0 40px 80px rgba(0,0,0,.22),0 8px 20px rgba(0,0,0,.12);transform-origin:center}
+.screen{width:393px;height:852px;border-radius:55px;overflow:hidden;position:relative;background:var(--bg)}
+.island{position:absolute;top:11px;left:50%;transform:translateX(-50%);width:124px;height:36px;border-radius:20px;background:#000;z-index:60}
+.status{position:absolute;top:0;left:0;right:0;height:54px;display:flex;align-items:center;justify-content:space-between;
+  padding:4px 34px 0 46px;font-size:16px;font-weight:600;z-index:55;pointer-events:none}
+.status .icons{display:flex;gap:6px;align-items:center}
+.status.dark{color:#fff}
+.homebar{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:138px;height:5px;border-radius:3px;background:#111;z-index:70;opacity:.85}
+.homebar.light{background:#fff}
+
+/* ---------- app frame ---------- */
+.view{position:absolute;inset:0;background:var(--bg);overflow:hidden;display:flex;flex-direction:column}
+#review,#publish{z-index:45}
+.view.push-in{animation:pushIn .38s cubic-bezier(.2,.8,.2,1)}
+.view.push-out{animation:pushOut .3s ease forwards}
+@keyframes pushIn{from{transform:translateX(100%);box-shadow:-20px 0 40px rgba(0,0,0,.08)}to{transform:none}}
+@keyframes pushOut{to{transform:translateX(100%)}}
+.statusbg{position:absolute;top:0;left:0;right:0;height:54px;background:rgba(245,245,243,.82);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);z-index:30;pointer-events:none}
+.scroll{flex:1;overflow-y:auto;padding:54px 0 120px;scrollbar-width:none}
+.scroll::-webkit-scrollbar{display:none}
+.navbar{height:44px;display:flex;align-items:center;padding:0 12px;flex:none;margin-top:54px;position:relative}
+.navbar .back{display:flex;align-items:center;gap:2px;color:var(--blue);font-size:17px;padding:6px 4px}
+.navbar .title{position:absolute;left:0;right:0;text-align:center;font-weight:600;font-size:17px;pointer-events:none}
+.navbar .act{margin-left:auto;color:var(--blue);font-size:17px;padding:6px 6px}
+.large{padding:6px 20px 4px;display:flex;align-items:flex-end;justify-content:space-between}
+.large h1{font-size:34px;font-weight:700;letter-spacing:.2px}
+.projbtn{display:inline-flex;align-items:center;gap:6px;margin:6px 20px 0;padding:6px 10px 6px 8px;border-radius:10px;
+  background:#fff;box-shadow:0 0 0 .5px rgba(0,0,0,.08);font-size:14px;font-weight:600}
+.projbtn .dot{width:20px;height:20px;border-radius:6px;display:grid;place-items:center;color:#fff;font-size:11px;font-weight:700}
+.projbtn .chev{color:var(--ink3)}
+.tag{font-size:11px;font-weight:600;padding:2px 6px;border-radius:5px;background:var(--soft);color:var(--ink2)}
+.conn{margin:10px 20px 0;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink2)}
+.conn i{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px rgba(46,157,91,.15)}
+.offline-banner{margin:12px 16px 0;border-radius:14px;background:#fff6ec;color:#8a4f12;padding:12px 14px;font-size:14px;line-height:1.45;
+  display:flex;gap:10px;align-items:flex-start;animation:pop .3s ease}
+.offline-banner b{display:block;font-weight:600;color:#6d3d0b}
+@keyframes pop{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
+.sec{margin:22px 20px 8px;display:flex;align-items:baseline;justify-content:space-between}
+.sec h2{font-size:20px;font-weight:700}
+.sec span{font-size:13px;color:var(--ink3)}
+.card{margin:0 16px 10px;background:var(--card);border-radius:16px;padding:14px;box-shadow:0 0 0 .5px rgba(0,0,0,.05),0 1px 2px rgba(0,0,0,.03)}
+.card h3{font-size:16px;font-weight:600;line-height:1.35}
+.card p{font-size:14px;color:var(--ink2);line-height:1.5;margin-top:4px}
+.thumbs{display:flex;gap:6px;margin-top:10px}
+.thumbs img,.thumbs .vn{width:44px;height:58px;border-radius:7px;object-fit:cover;object-position:top;background:var(--soft)}
+.thumbs .vn{display:grid;place-items:center;font-size:10px;color:var(--ink2);text-align:center;line-height:1.2}
+.row{display:flex;gap:8px;margin-top:12px}
+.pill{height:34px;padding:0 14px;border-radius:17px;font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:6px;
+  background:var(--soft);transition:transform .1s}
+.pill:active{transform:scale(.97)}
+.pill.primary{background:var(--ink);color:#fff}
+.pill.accent{background:var(--accent);color:#fff}
+.pill.blue{background:var(--blue);color:#fff}
+.kicker{font-size:12px;font-weight:600;color:var(--accent);margin-bottom:4px;display:flex;align-items:center;gap:6px}
+.kicker.gray{color:var(--ink3)}
+.task .bar{height:6px;border-radius:3px;background:var(--soft);margin-top:10px;overflow:hidden;display:flex;gap:2px}
+.task .bar i{flex:1;background:#e3e3e6;border-radius:2px;transition:background .4s}
+.task .bar i.done{background:var(--ok)}
+.task .bar i.doing{background:linear-gradient(90deg,var(--ok),#8fd3a8);animation:pulse 1.2s ease infinite}
+@keyframes pulse{50%{opacity:.55}}
+.task .log{font-size:13px;color:var(--ink2);margin-top:8px;display:flex;justify-content:space-between}
+.task.paused .bar i.doing{animation:none;background:#e9c9a5}
+.list{margin:0 16px;background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 0 0 .5px rgba(0,0,0,.05)}
+.li{display:flex;align-items:center;gap:12px;padding:12px 14px;position:relative}
+.li+.li::before{content:"";position:absolute;top:0;left:14px;right:0;height:.5px;background:var(--line)}
+.li .ic{width:36px;height:36px;border-radius:9px;display:grid;place-items:center;flex:none}
+.li .tx{flex:1;min-width:0}
+.li .tx b{font-weight:600;font-size:15px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.li .tx small{font-size:13px;color:var(--ink2)}
+.li .rt{font-size:13px;color:var(--ink3)}
+
+/* ---------- project header ---------- */
+.phead{display:flex;align-items:center;gap:12px;padding:8px 16px 6px 18px}
+.phead .who{display:flex;align-items:center;gap:12px;flex:1;min-width:0;text-align:left;padding:4px 0;border-radius:14px;transition:opacity .15s}
+.phead .who:active{opacity:.6}
+.av{position:relative;flex:none;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700}
+.av.lg{width:50px;height:50px;font-size:20px}.av.md{width:46px;height:46px;font-size:18px}
+.av .bd{position:absolute;right:-3px;bottom:-3px;width:20px;height:20px;border-radius:50%;box-shadow:0 0 0 2px var(--bg);display:grid;place-items:center;
+  font-size:10px;font-weight:800;color:#fff}
+.sheet .av .bd{box-shadow:0 0 0 2px #fff}
+.phead .nm{min-width:0}
+.phead .nm b{display:flex;align-items:center;gap:6px;font-size:23px;font-weight:700;letter-spacing:.2px;white-space:nowrap}
+.phead .nm b span{overflow:hidden;text-overflow:ellipsis}
+.phead .nm b svg{flex:none;color:var(--ink3)}
+.phead .nm small{display:block;font-size:13.5px;color:var(--ink2);margin-top:2px}
+.phead .tools{display:flex;align-items:center;gap:6px}
+.phead .tools button{width:38px;height:38px;border-radius:19px;display:grid;place-items:center;color:var(--ink)}
+.phead .tools .net{position:relative}
+.phead .tools .net i{position:absolute;right:8px;top:8px;width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 2px var(--bg)}
+.phead .tools .net.off i{background:var(--warn)}
+.pagetitle{font-size:28px;font-weight:700;padding:14px 20px 0}
+.swap{animation:swapIn .38s cubic-bezier(.2,.8,.2,1)}
+@keyframes swapIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+/* project switch sheet */
+.psheet{display:flex;flex-direction:column;min-height:0}
+.psheet .phd{display:flex;align-items:center;justify-content:space-between;padding:4px 16px 12px}
+.psheet .phd h3{font-size:17px;font-weight:600}
+.rbtn{width:36px;height:36px;border-radius:18px;background:#ebebed;display:grid;place-items:center;color:var(--ink)}
+.pgroup{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--ink2);padding:12px 20px 8px}
+.pgroup span{width:22px;height:22px;border-radius:6px;background:#ebebed;display:grid;place-items:center}
+.prow{display:flex;align-items:center;gap:12px;width:calc(100% - 32px);margin:0 16px 8px;padding:12px 14px;border-radius:16px;background:#fff;text-align:left;
+  box-shadow:0 0 0 .5px rgba(0,0,0,.06);transition:transform .1s}
+.prow:active{transform:scale(.98)}
+.prow.on{box-shadow:0 0 0 1.5px var(--ink)}
+.prow .tx{flex:1;min-width:0}.prow .tx b{display:block;font-size:16px;font-weight:600}.prow .tx small{font-size:13px;color:var(--ink2)}
+.prow .ok{width:24px;height:24px;border-radius:12px;background:var(--ink);display:none;place-items:center}
+.prow.on .ok{display:grid}
+.padd{display:flex;align-items:center;justify-content:center;gap:6px;width:calc(100% - 32px);margin:10px 16px 4px;height:56px;border-radius:16px;
+  border:1.5px dashed #c7c7cc;color:var(--ink2);font-size:15px;font-weight:600}
+
+/* ---------- tab bar ---------- */
+.tabbar{position:absolute;left:0;right:0;bottom:0;height:88px;padding-bottom:26px;display:flex;align-items:center;justify-content:space-around;
+  background:rgba(250,250,249,.86);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-top:.5px solid rgba(0,0,0,.1);z-index:40}
+.tab{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;font-weight:500;color:var(--ink3);width:64px}
+.tab.on{color:var(--ink)}
+.tab .badge{position:absolute;margin-left:22px;margin-top:-2px;min-width:16px;height:16px;border-radius:8px;background:var(--warn);color:#fff;
+  font-size:10px;font-weight:700;display:grid;place-items:center;padding:0 4px}
+.plus{width:54px;height:54px;border-radius:27px;background:var(--ink);color:#fff;display:grid;place-items:center;margin-top:-6px;
+  box-shadow:0 6px 16px rgba(0,0,0,.18);transition:transform .15s}
+.plus:active{transform:scale(.94)}
+
+/* ---------- sheets ---------- */
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.28);z-index:80;opacity:0;transition:opacity .3s;pointer-events:none}
+.dim.on{opacity:1;pointer-events:auto}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#f7f7f6;border-radius:14px 14px 0 0;z-index:90;transform:translateY(105%);
+  transition:transform .42s cubic-bezier(.2,.85,.25,1);padding:8px 0 34px;max-height:92%;display:flex;flex-direction:column}
+.sheet.on{transform:none}
+.sheet .grab{width:36px;height:5px;border-radius:3px;background:#c9c9cc;margin:0 auto 6px}
+.sheet .sh{display:flex;align-items:center;padding:6px 16px 10px}
+.sheet .sh h3{font-size:17px;font-weight:600;flex:1;text-align:center}
+.sheet .sh button{color:var(--blue);font-size:17px;min-width:44px}
+.sheet .sh button.bold{font-weight:600}
+.sheet .body{overflow-y:auto;padding:0 0 4px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:4px 16px}
+.cap{background:#fff;border-radius:16px;padding:16px 14px;text-align:left;box-shadow:0 0 0 .5px rgba(0,0,0,.05);transition:transform .1s}
+.cap:active{transform:scale(.97)}
+.cap .ci{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;margin-bottom:10px}
+.cap b{display:block;font-size:15px;font-weight:600}
+.cap small{font-size:12.5px;color:var(--ink2);line-height:1.4;display:block;margin-top:2px}
+.cap.wide{grid-column:span 2;display:flex;align-items:center;gap:12px}
+.cap.wide .ci{margin:0}
+.field{margin:4px 16px;background:#fff;border-radius:12px;padding:12px 14px;box-shadow:0 0 0 .5px rgba(0,0,0,.05)}
+.field textarea{width:100%;height:96px;resize:none;font-size:16px;line-height:1.5}
+.field input{width:100%;font-size:16px}
+.hint{font-size:12.5px;color:var(--ink3);padding:6px 20px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;padding:4px 16px}
+.chip{height:32px;padding:0 12px;border-radius:16px;background:#fff;font-size:14px;box-shadow:0 0 0 .5px rgba(0,0,0,.08)}
+.chip.on{background:var(--ink);color:#fff;box-shadow:none}
+.opt{display:flex;align-items:center;gap:12px;padding:12px 14px;background:#fff;position:relative;width:100%;text-align:left}
+.opt+.opt::before{content:"";position:absolute;top:0;left:60px;right:0;height:.5px;background:var(--line)}
+.opt img{width:32px;height:32px;border-radius:8px}
+.opt .tx{flex:1}.opt .tx b{font-size:15px;font-weight:600;display:block}.opt .tx small{font-size:12.5px;color:var(--ink2)}
+.opt .ck{color:var(--blue);opacity:0}.opt.on .ck{opacity:1}
+.group{margin:4px 16px;border-radius:12px;overflow:hidden;box-shadow:0 0 0 .5px rgba(0,0,0,.05)}
+.glabel{font-size:12.5px;color:var(--ink2);padding:12px 32px 4px;text-transform:none}
+
+/* ---------- toast ---------- */
+.toast{position:absolute;top:58px;left:50%;transform:translate(-50%,-140%);background:rgba(30,30,32,.92);color:#fff;font-size:14px;font-weight:500;
+  padding:10px 16px;border-radius:22px;z-index:120;opacity:0;transition:transform .4s cubic-bezier(.2,.9,.3,1.2),opacity .25s;white-space:nowrap;display:flex;gap:8px;align-items:center}
+.toast.on{transform:translate(-50%,0);opacity:1}
+
+/* ---------- pairing ---------- */
+.pair{position:absolute;inset:0;background:#0d0d0f;color:#fff;z-index:50;display:flex;flex-direction:column;align-items:center;padding:110px 28px 60px;text-align:center}
+.pair .logo{width:64px;height:64px;border-radius:16px;background:linear-gradient(140deg,#ff8a5c,#ff5a2d);display:grid;place-items:center;font-weight:800;font-size:26px}
+.pair h2{font-size:26px;font-weight:700;margin-top:20px}
+.pair p{font-size:15px;color:#a1a1a6;line-height:1.55;margin-top:10px}
+.finder{width:250px;height:250px;margin-top:34px;position:relative;border-radius:22px;overflow:hidden;
+  background:radial-gradient(circle at 50% 40%,#3a3a40,#16161a 70%)}
+.finder .qr{position:absolute;inset:58px;background:#fff;border-radius:8px;padding:10px;opacity:.92;transform:perspective(500px) rotateX(14deg) rotateZ(-4deg)}
+.finder .qr svg{width:100%;height:100%}
+.finder .corner{position:absolute;width:40px;height:40px;border:4px solid #fff;border-radius:6px}
+.finder .c1{top:16px;left:16px;border-right:0;border-bottom:0}.finder .c2{top:16px;right:16px;border-left:0;border-bottom:0}
+.finder .c3{bottom:16px;left:16px;border-right:0;border-top:0}.finder .c4{bottom:16px;right:16px;border-left:0;border-top:0}
+.finder.scanning .corner{animation:breathe 1s ease infinite}
+@keyframes breathe{50%{transform:scale(.9)}}
+.finder .line{position:absolute;left:24px;right:24px;height:2px;background:linear-gradient(90deg,transparent,#ff8a5c,transparent);top:30px;opacity:0}
+.finder.scanning .line{opacity:1;animation:scan 1.4s ease-in-out infinite}
+@keyframes scan{50%{top:216px}}
+.finder .okmark{position:absolute;inset:0;display:grid;place-items:center;background:rgba(46,157,91,.85);opacity:0;transition:opacity .3s}
+.finder.done .okmark{opacity:1}
+.pair .btn{margin-top:auto;height:52px;width:100%;border-radius:14px;background:#fff;color:#000;font-size:17px;font-weight:600}
+.pair small{font-size:13px;color:#6e6e73;margin-top:14px}
+
+/* ---------- onboarding ---------- */
+.ob{position:absolute;inset:0;background:var(--bg);z-index:50;display:flex;flex-direction:column}
+.ob .skip{position:absolute;top:58px;right:20px;font-size:15px;color:var(--ink2);padding:6px 4px;z-index:2}
+.ob .pages{flex:1;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.ob .pages::-webkit-scrollbar{display:none}
+.ob .pg{flex:0 0 100%;scroll-snap-align:center;display:flex;flex-direction:column;align-items:center;padding:132px 34px 0;text-align:center}
+.ob .art{width:250px;height:250px;border-radius:44px;background:#fff;box-shadow:0 1px 0 rgba(0,0,0,.04),0 18px 40px rgba(0,0,0,.06);display:grid;place-items:center}
+.ob .art svg{width:210px;height:210px}
+.ob h2{font-size:27px;font-weight:700;letter-spacing:-.02em;margin-top:42px}
+.ob p{font-size:16px;color:var(--ink2);line-height:1.55;margin-top:12px}
+.ob .foot{padding:0 24px 58px;display:flex;flex-direction:column;align-items:center;gap:22px}
+.ob .dots{display:flex;gap:7px}
+.ob .dots i{width:7px;height:7px;border-radius:4px;background:#d1d1d6;transition:.25s}
+.ob .dots i.on{width:20px;background:var(--ink)}
+.ob .btn,.perm .btn{height:52px;width:100%;border-radius:14px;background:var(--ink);color:#fff;font-size:17px;font-weight:600}
+.perm{position:absolute;inset:0;background:var(--bg);z-index:50;display:flex;flex-direction:column;padding:96px 20px 58px}
+.perm h2{font-size:28px;font-weight:700;letter-spacing:-.02em;padding:0 6px}
+.perm > p{font-size:15px;color:var(--ink2);line-height:1.5;margin:8px 6px 22px}
+.perm .grp{background:#fff;border-radius:14px;overflow:hidden}
+.perm .row{display:flex;align-items:center;gap:13px;padding:13px 14px;border-top:.5px solid var(--line)}
+.perm .row:first-child{border-top:0}
+.perm .row .pic{width:36px;height:36px;border-radius:9px;display:grid;place-items:center;color:#fff;flex:none}
+.perm .row b{font-size:16px;font-weight:600;display:block}
+.perm .row small{font-size:13px;color:var(--ink2)}
+.perm .row .act{margin-left:auto;flex:none;height:30px;padding:0 14px;border-radius:15px;background:var(--soft);color:var(--blue);font-size:14px;font-weight:600}
+.perm .row .st{margin-left:auto;flex:none;font-size:13px;font-weight:600}
+.perm .row .st.ok{color:var(--ok)}.perm .row .st.no{color:var(--ink3);font-weight:500;text-align:right;line-height:1.3}
+.perm .later{margin-top:14px;font-size:16px;color:var(--blue);text-align:center;padding:6px}
+.perm .note{font-size:12.5px;color:var(--ink3);text-align:center;margin-top:auto;margin-bottom:16px;line-height:1.5}
+.ialert-dim{position:absolute;inset:0;background:rgba(0,0,0,.28);z-index:130;display:grid;place-items:center;animation:fadein .2s}
+.ialert{width:270px;border-radius:14px;background:rgba(242,242,247,.96);backdrop-filter:blur(20px);text-align:center;overflow:hidden;animation:alertin .25s cubic-bezier(.2,.9,.3,1.15)}
+.ialert .bd{padding:19px 16px 15px}
+.ialert b{font-size:17px;font-weight:600;line-height:1.3;display:block}
+.ialert span{font-size:13px;line-height:1.4;display:block;margin-top:4px;color:#1d1d1f}
+.ialert .bt{display:flex;border-top:.5px solid rgba(60,60,67,.29)}
+.ialert .bt button{flex:1;height:44px;font-size:17px;color:var(--blue)}
+.ialert .bt button+button{border-left:.5px solid rgba(60,60,67,.29);font-weight:600}
+@keyframes fadein{from{opacity:0}}
+@keyframes alertin{from{transform:scale(1.15);opacity:0}}
+
+/* ---------- teleprompter ---------- */
+.tp{position:absolute;inset:0;background:#000;z-index:50;color:#fff;overflow:hidden}
+.tp .cam{position:absolute;inset:0;background:radial-gradient(120% 80% at 50% 70%,#6b5a4c 0%,#3b322d 45%,#16120f 100%)}
+.tp .cam svg{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:440px;opacity:.9}
+.tp .script{position:absolute;top:100px;left:0;right:0;height:320px;overflow:hidden;
+  -webkit-mask-image:linear-gradient(transparent,#000 18%,#000 70%,transparent);mask-image:linear-gradient(transparent,#000 18%,#000 70%,transparent)}
+.tp .script .txt{padding:150px 26px 300px;font-size:27px;line-height:1.55;font-weight:600;text-shadow:0 2px 12px rgba(0,0,0,.6)}
+.tp .script .txt span{opacity:.45;transition:opacity .3s}
+.tp .script .txt span.read{opacity:1}
+.tp .top{position:absolute;top:54px;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:0 18px;z-index:3}
+.tp .top button{width:34px;height:34px;border-radius:17px;background:rgba(255,255,255,.16);display:grid;place-items:center;backdrop-filter:blur(10px)}
+.tp .timer{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;padding:5px 10px;border-radius:8px;background:rgba(0,0,0,.35)}
+.tp .timer.live{background:#e5372b}
+.tp .controls{position:absolute;left:0;right:0;bottom:34px;padding:0 24px;z-index:3}
+.tp .speed{display:flex;align-items:center;gap:10px;font-size:13px;color:#ddd;margin-bottom:20px;background:rgba(0,0,0,.35);padding:10px 14px;border-radius:14px;backdrop-filter:blur(10px)}
+.tp input[type=range]{flex:1;accent-color:#fff}
+.tp .btns{display:flex;align-items:center;justify-content:space-between}
+.tp .side{width:64px;height:44px;border-radius:22px;background:rgba(255,255,255,.16);font-size:14px;font-weight:600;backdrop-filter:blur(10px)}
+.tp .side[disabled]{opacity:.35}
+.rec{width:78px;height:78px;border-radius:50%;border:4px solid #fff;display:grid;place-items:center}
+.rec i{width:60px;height:60px;border-radius:30px;background:#ff3b30;transition:all .25s}
+.rec.on i{width:30px;height:30px;border-radius:8px}
+.tp .done{position:absolute;left:16px;right:16px;bottom:34px;background:rgba(28,28,30,.92);border-radius:22px;padding:18px;z-index:4;
+  backdrop-filter:blur(20px);transform:translateY(130%);transition:transform .4s cubic-bezier(.2,.85,.25,1)}
+.tp .done.on{transform:none}
+.tp .done b{font-size:18px}.tp .done p{font-size:14px;color:#a1a1a6;margin-top:6px;line-height:1.5}
+.tp .done .row .pill{background:rgba(255,255,255,.14);color:#fff}
+.tp .done .row .pill.primary{background:#fff;color:#000;flex:1;justify-content:center}
+
+/* ---------- review ---------- */
+.player{margin:4px 16px 0;border-radius:18px;overflow:hidden;position:relative;height:420px;background:#111}
+.frame{position:absolute;inset:0;overflow:hidden}
+.frame img.full{width:100%;height:100%;object-fit:cover;object-position:top;animation:kb 9s ease-in-out infinite alternate}
+.frame img.wide{position:absolute;top:50%;left:50%;height:100%;width:auto;max-width:none;transform:translate(-50%,-50%);animation:kbw 9s ease-in-out infinite alternate}
+@keyframes kb{from{transform:scale(1.02)}to{transform:scale(1.12) translateY(-3%)}}
+@keyframes kbw{from{transform:translate(-38%,-50%) scale(1)}to{transform:translate(-62%,-50%) scale(1.08)}}
+.paused .frame img{animation-play-state:paused}
+.face{position:absolute;inset:0;background:radial-gradient(120% 80% at 50% 75%,#7a6655 0%,#43382f 50%,#1b1612 100%)}
+.face svg{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:300px}
+.pip{position:absolute;right:12px;bottom:70px;width:92px;height:122px;border-radius:12px;overflow:hidden;box-shadow:0 0 0 2px #fff,0 6px 16px rgba(0,0,0,.3)}
+.pip .face svg{width:110px}
+.subtitle{position:absolute;left:14px;right:14px;bottom:22px;text-align:center;font-size:18px;font-weight:700;color:#fff;line-height:1.4;
+  text-shadow:0 0 3px #000,0 1px 2px #000,0 0 12px rgba(0,0,0,.6)}
+.ver{position:absolute;top:12px;left:12px;font-size:12px;font-weight:600;background:rgba(0,0,0,.45);color:#fff;padding:4px 8px;border-radius:7px;backdrop-filter:blur(8px)}
+.playbtn{position:absolute;inset:0;display:grid;place-items:center}
+.playbtn span{width:64px;height:64px;border-radius:32px;background:rgba(255,255,255,.88);display:grid;place-items:center;transition:opacity .25s}
+.playing .playbtn span{opacity:0}
+.segbar{display:flex;gap:3px;margin:12px 16px 0;height:28px;align-items:center}
+.segbar button{height:6px;border-radius:3px;background:#dcdcdf;position:relative;overflow:hidden;transition:height .2s}
+.segbar button.sel{height:10px;box-shadow:0 0 0 2px var(--accent)}
+.segbar button i{position:absolute;inset:0;width:0;background:var(--ink)}
+.segbar button.redo{background:repeating-linear-gradient(45deg,#ffd9c9,#ffd9c9 4px,#ffeee6 4px,#ffeee6 8px)}
+.timeinfo{display:flex;justify-content:space-between;margin:2px 18px 0;font-size:12px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.segs{display:flex;gap:8px;overflow-x:auto;padding:12px 16px 4px;scrollbar-width:none}
+.segs::-webkit-scrollbar{display:none}
+.seg{flex:none;width:96px;text-align:left;border-radius:12px;background:#fff;padding:6px;box-shadow:0 0 0 .5px rgba(0,0,0,.06);position:relative;transition:box-shadow .2s}
+.seg.sel{box-shadow:0 0 0 2px var(--accent)}
+.seg .sth{height:64px;border-radius:8px;overflow:hidden;position:relative;background:#222}
+.seg .sth img{width:100%;height:100%;object-fit:cover;object-position:top}
+.seg .sth .face svg{width:90px}
+.seg b{display:block;font-size:12px;margin-top:5px}
+.seg small{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--ink2);margin-top:2px}
+.seg small img{width:12px;height:12px;border-radius:3px}
+.seg .lock{position:absolute;inset:0;border-radius:12px;background:rgba(245,245,243,.6);display:none;place-items:center;color:var(--ink3)}
+.locking .seg:not(.sel) .lock{display:grid}
+.seg .redoing{position:absolute;inset:6px 6px auto;height:64px;border-radius:8px;background:rgba(255,106,61,.82);color:#fff;font-size:11px;font-weight:600;
+  display:none;place-items:center;text-align:center;line-height:1.3}
+.seg.busy .redoing{display:grid}
+.seg .new{position:absolute;top:2px;right:2px;font-size:10px;font-weight:700;background:var(--accent);color:#fff;border-radius:6px;padding:1px 5px}
+.actions{display:flex;gap:8px;padding:12px 16px 0}
+.actions .pill{flex:1;justify-content:center;height:40px;border-radius:12px;background:#fff;box-shadow:0 0 0 .5px rgba(0,0,0,.08)}
+.actions .pill.primary{background:var(--ink);color:#fff;box-shadow:none}
+.banner{margin:12px 16px 0;border-radius:14px;background:var(--accent-soft);padding:12px 14px;font-size:14px;line-height:1.5;color:#7a3417;animation:pop .3s ease}
+.banner b{color:#5a230c}
+.banner .row{margin-top:8px}
+.banner .pill{height:30px;font-size:13px;background:#fff}
+.comment{display:flex;gap:10px;align-items:flex-start}
+.comment .at{font-size:12px;font-weight:700;color:var(--accent);background:var(--accent-soft);padding:3px 7px;border-radius:6px;font-variant-numeric:tabular-nums}
+
+/* compare */
+.cmp{margin:4px 16px;height:400px;border-radius:16px;overflow:hidden;position:relative;background:#111;touch-action:none}
+.cmp .side{position:absolute;inset:0}
+.cmp .right{clip-path:inset(0 0 0 50%)}
+.cmp .handle{position:absolute;top:0;bottom:0;left:50%;width:2px;background:#fff;transform:translateX(-1px);box-shadow:0 0 8px rgba(0,0,0,.4)}
+.cmp .handle i{position:absolute;top:50%;left:50%;width:36px;height:36px;border-radius:18px;background:#fff;transform:translate(-50%,-50%);
+  display:grid;place-items:center;box-shadow:0 2px 8px rgba(0,0,0,.25);color:#333;font-size:13px;font-weight:700}
+.cmp .lab{position:absolute;top:12px;font-size:12px;font-weight:700;color:#fff;background:rgba(0,0,0,.5);padding:4px 8px;border-radius:7px}
+.cmp .lab.l{left:12px}.cmp .lab.r{right:12px}
+
+/* publish */
+.cover{margin:6px 16px 0;height:300px;border-radius:16px;overflow:hidden;position:relative;background:#111}
+.cover .ttl{position:absolute;left:16px;right:16px;top:22px;font-size:28px;font-weight:800;color:#fff;line-height:1.25;text-shadow:0 2px 14px rgba(0,0,0,.55)}
+.cover .ttl em{font-style:normal;background:var(--accent);padding:0 6px;border-radius:5px}
+.copy{margin:10px 16px 0;background:#fff;border-radius:14px;padding:14px;font-size:15px;line-height:1.6;box-shadow:0 0 0 .5px rgba(0,0,0,.05)}
+.copy h4{font-size:17px;font-weight:700;margin-bottom:6px}
+.copy .tags{margin-top:8px;color:#2f5fb3;font-size:14px}
+.pubbtns{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px 16px 0}
+.pubbtns .pill{height:46px;border-radius:13px;justify-content:center;background:#fff;box-shadow:0 0 0 .5px rgba(0,0,0,.08);font-size:15px}
+.pubbtns .pill.xhs{grid-column:span 2;background:#ff2442;color:#fff;box-shadow:none}
+.pubbtns .pill.ok{color:var(--ok)}
+
+/* materials */
+.mgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:0 16px}
+.mi{aspect-ratio:3/4;border-radius:10px;overflow:hidden;position:relative;background:#fff;box-shadow:0 0 0 .5px rgba(0,0,0,.05)}
+.mi img{width:100%;height:100%;object-fit:cover;object-position:top}
+.mi .note{word-break:break-all;padding:10px;font-size:12.5px;line-height:1.45;color:var(--ink);height:100%;background:#fffbea}
+.mi .note.link{background:#eef4ff}
+.mi .k{position:absolute;left:6px;bottom:6px;font-size:10px;font-weight:600;color:#fff;background:rgba(0,0,0,.5);padding:2px 6px;border-radius:5px}
+.mi .q{position:absolute;inset:0;background:rgba(255,255,255,.55);display:flex;flex-direction:column;justify-content:flex-end;padding:6px}
+.mi .q span{font-size:10.5px;font-weight:700;color:#8a4f12;background:#fff1de;padding:2px 6px;border-radius:5px;align-self:flex-start}
+.mi .prog{position:absolute;left:6px;right:6px;bottom:6px;height:4px;border-radius:2px;background:rgba(255,255,255,.7);overflow:hidden}
+.mi .prog i{display:block;height:100%;background:var(--blue);width:0;transition:width .25s linear}
+.mi .used{position:absolute;right:6px;top:6px;font-size:10px;font-weight:600;background:rgba(255,255,255,.9);padding:2px 6px;border-radius:5px}
+.daylabel{font-size:13px;font-weight:600;color:var(--ink2);padding:16px 20px 8px}
+.seg-control{display:flex;margin:10px 16px 0;background:#e9e9eb;border-radius:9px;padding:2px}
+.seg-control button{flex:1;height:30px;border-radius:7px;font-size:13px;font-weight:600;color:var(--ink2)}
+.seg-control button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.1)}
+</style>
+</head>
+<body>
+
+<div class="aside"><b>拾帧 · 手机端原型</b><br>手机负责收素材、录口播、看片、拍板；剪辑都在电脑上跑。<br>视频生成与发布为模拟。</div>
+<div class="sim"><span>模拟：电脑离线</span><button class="toggle" id="offToggle" aria-label="模拟电脑离线"></button></div>
+
+<div class="phone" id="phone">
+  <div class="screen" id="screen">
+    <div class="island"></div>
+    <div class="status" id="status"><span>9:41</span><span class="icons">
+      <svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5" width="3" height="7" rx="1" fill="currentColor"/><rect x="10" y="2.5" width="3" height="9.5" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg>
+      <svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 2.6c2.2 0 4.2.9 5.7 2.3l1.1-1.1A9.6 9.6 0 0 0 8 1 9.6 9.6 0 0 0 1.2 3.8l1.1 1.1A8 8 0 0 1 8 2.6Zm0 3.2c1.3 0 2.5.5 3.4 1.3l1.1-1.1A6.4 6.4 0 0 0 8 4.2 6.4 6.4 0 0 0 3.5 6l1.1 1.1A4.8 4.8 0 0 1 8 5.8Zm0 3.2c.5 0 .9.2 1.2.5L8 10.7 6.8 9.5c.3-.3.7-.5 1.2-.5Z" fill="currentColor"/></svg>
+      <svg width="27" height="13" viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="18" height="9" rx="2" fill="currentColor"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" fill="currentColor" opacity=".45"/></svg>
+    </span></div>
+
+    <div id="app"></div>
+
+    <div class="dim" id="dim"></div>
+    <div class="sheet" id="sheet"></div>
+    <div class="toast" id="toast"></div>
+    <div class="homebar" id="homebar"></div>
+  </div>
+</div>
+
+<script>
+/* ================= data ================= */
+const A = 'assets/';
+const PROJECTS = [
+  {id:'xhs', name:'小修的小红书', type:'个人 IP', color:'#ff6a3d', grad:'linear-gradient(140deg,#ffb38f,#ff6a3d)', letter:'修',
+    sub:'个人 IP · 小红书', info:'小红书号 1068…3352', badge:{t:'书', bg:'#ff2442'}},
+  {id:'hot', name:'AI 热点追踪', type:'热点追踪', color:'#0a7aff', grad:'linear-gradient(140deg,#8cc4ff,#0a7aff)', letter:'热',
+    sub:'热点追踪 · 抖音', info:'每 2 小时扫一次 · 12 个来源', badge:{icon:'spark', bg:'#111'}},
+  {id:'zzs', name:'全占说', type:'媒体号', color:'#2e9d5b', grad:'linear-gradient(140deg,#9fdcb4,#2e9d5b)', letter:'全',
+    sub:'媒体号 · 视频号 + 抖音', info:'每天 9:00 出 4 条', badge:{t:'视', bg:'#fa9d3b'}},
+  {id:'aero', name:'AERO 01 运动鞋广告', type:'广告片', color:'#5b5bd6', grad:'linear-gradient(140deg,#b9b9f5,#5b5bd6)', letter:'A',
+    sub:'广告片 · 导出成片', info:'30 秒 · 8 个镜头 · 白模阶段', badge:{icon:'film', bg:'#1d1d1f'}},
+];
+const GROUPS = [
+  {type:'个人 IP', icon:'me'}, {type:'热点追踪', icon:'spark'}, {type:'媒体号', icon:'layers'}, {type:'广告片', icon:'film'},
+];
+const AGENTS = [
+  {id:'claude', name:'Claude', model:'claude-opus-5-5', icon:'agent-claude.png', note:'项目默认'},
+  {id:'codex', name:'Codex', model:'astra-6.3', icon:'agent-codex.png', note:'画面和节奏判断比较稳'},
+  {id:'bp', name:'bp', model:'deepseek-v4.1', icon:'agent-bp.png', note:'便宜、快，适合小改'},
+];
+const FACE = `<div class="face"><svg viewBox="0 0 300 330"><defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9b79c"/><stop offset="1" stop-color="#b58e72"/></linearGradient></defs>
+  <path d="M30 330c6-62 52-96 120-96s114 34 120 96Z" fill="#2c2a2e"/><path d="M118 214h64v34c0 14-14 24-32 24s-32-10-32-24Z" fill="#b58e72"/>
+  <ellipse cx="150" cy="150" rx="62" ry="76" fill="url(#sk)"/><path d="M86 140c-4-58 30-90 66-90 40 0 70 30 64 88-8-26-26-40-64-42-30 0-56 14-66 44Z" fill="#1f1b19"/></svg></div>`;
+
+// 作品片段：v1
+const SEGS_V1 = [
+  {id:'s1', dur:7, kind:'shot', img:'peek-stack.jpg', wide:true, pip:true, cap:'有人问我：Peek 为什么不加个编辑功能？', src:'issue #42 · 截图', by:'claude'},
+  {id:'s2', dur:5, kind:'face', cap:'我想了挺久，答案是：不加。', src:'口播 0:00–0:05', by:'claude'},
+  {id:'s3', dur:9, kind:'shot', img:'peek-push.jpg', wide:true, pip:true, cap:'Peek 就干一件事：让 AI 写的东西看得清楚。', src:'Peek 录屏 · 周一', by:'claude'},
+  {id:'s4', dur:8, kind:'shot', img:'scr-term.jpg', pip:true, cap:'要改东西，交给写它的那个 AI 去改。', src:'手机截图 · 周三', by:'claude'},
+  {id:'s5', dur:9, kind:'shot', img:'scr-switch.jpg', pip:true, cap:'你只要指着说「这里不对」，它就会改。', src:'手机截图 · 周四', by:'claude'},
+  {id:'s6', dur:7, kind:'face', cap:'看清楚，说清楚，改交给 AI。', src:'口播 0:41–0:48', by:'claude'},
+];
+const S3_V2 = {id:'s3b', dur:8, kind:'shot', img:'peek-stack.jpg', pos:'90% 40%', pip:true, cap:'比如这样：AI 一口气推来三份方案，我挨个看，哪份不对就指出来。', src:'Peek 录屏 · 周二', by:'codex', isNew:true};
+
+const TODAY = {
+  xhs: {
+    decide:[
+      {kind:'topic', title:'我把 7 个 AI 编程助手装进了手机', why:'你这周在 OPC 里切了 40 多次 Agent，还存了 9 张截图，正好讲讲为什么要把它们放一起。', thumbs:['scr-sessions.jpg','scr-switch.jpg','scr-term.jpg'], voice:'语音 0:48'},
+      {kind:'topic', title:'一个 bug 让我重写了同步', why:'周四删了 842 行，语音里说「早该这么做」，有故事。', thumbs:['scr-settings.jpg','opc-store-2.jpg']},
+    ],
+    tasks:[{name:'一分钟认识 Peek', steps:['转写','去停顿','配素材','加字幕','渲染'], at:2, by:'claude'}],
+  },
+  hot: {
+    decide:[
+      {kind:'news', title:'Codex 发布 Astra 6.3', why:'你关注的三个账号都在转，2 小时内跟进最好。', meta:'3 个来源 · 40 分钟前'},
+      {kind:'news', title:'Apple 开放端侧模型给第三方', why:'和你上周那条「手机跑模型」能接上。', meta:'2 个来源 · 1 小时前'},
+    ],
+    tasks:[{name:'DeepSeek V4.1 发布 · 一分钟速览', steps:['核实来源','写稿','配画面','配音','渲染'], at:1, by:'codex'}],
+  },
+  zzs: {
+    decide:[{kind:'check', title:'今晚 20:00 那条要你过一眼', why:'讲柏林墙的那条，标题里有个年份 AI 不太确定。', meta:'待确认 · v1'}],
+    tasks:[
+      {name:'今天第 3 条 · 美联储降息', steps:['选题','写稿','配图','配音','渲染'], at:4, by:'bp'},
+      {name:'今天第 4 条 · 黄金创新高', steps:['选题','写稿','配图','配音','渲染'], at:1, by:'bp'},
+    ],
+  },
+  aero: {
+    decide:[{kind:'check', title:'白模动态预览好了', why:'8 个镜头的动作都出来了，确认后再进终渲（约 162 积分）。', meta:'检查点 · 只花了 20 积分'}],
+    tasks:[{name:'AERO 01 · 30 秒', steps:['分镜','白模','动画','材质','合成'], at:2, by:'claude'}],
+  },
+};
+
+const WORKS = [
+  {id:'w1', title:'为什么我不给 Peek 做编辑器', proj:'xhs', img:'peek-stack.jpg', status:'v1 等你看', dur:'0:45'},
+  {id:'w0', title:'一分钟认识 Peek', proj:'xhs', img:'peek-push.jpg', status:'正在剪', dur:'—'},
+  {id:'w9', title:'我为什么开始用手机管 AI', proj:'xhs', img:'scr-sessions.jpg', status:'已发布 · 12/10', dur:'0:52'},
+];
+
+let MATERIALS = [
+  {id:'m1', day:'今天', kind:'截图', img:'scr-term.jpg', used:1},
+  {id:'m2', day:'今天', kind:'想法', note:'编辑器这事，说到底是「谁来改」的问题，不是能不能改。'},
+  {id:'m3', day:'今天', kind:'截图', img:'scr-switch.jpg', used:1},
+  {id:'m4', day:'昨天', kind:'录屏', img:'peek-push.jpg', wide:true, used:2},
+  {id:'m5', day:'昨天', kind:'链接', note:'github.com/xiaoxiunique/peek/issues/42', link:true},
+  {id:'m6', day:'昨天', kind:'截图', img:'scr-sessions.jpg'},
+  {id:'m7', day:'周二', kind:'录屏', img:'peek-stack.jpg', wide:true, used:1},
+  {id:'m8', day:'周二', kind:'截图', img:'scr-settings.jpg'},
+];
+
+const SCRIPT = '我电脑上同时跑着七个 AI 编程助手，以前每个都得开个终端盯着。后来我干脆做了个手机 App，叫 OPC。哪个在干活，哪个卡住了，躺着就能看到。卡住的那个，点进去就能接着跟它说。说白了，我不想再守着电脑等 AI 了。';
+
+/* ================= state ================= */
+const S = {ob:'intro', paired:false, tab:'today', proj:'xhs', offline:false, stack:[], ver:1, versions:[{n:1, by:'claude', note:'首版 · claude 剪的', changed:'全部 6 段'}],
+  segs:SEGS_V1.slice(), selSeg:'s3', playing:false, t:0, comments:[], redoing:null, queued:0, uploads:[], newTopicsUsed:false, taskTimers:[]};
+const app = document.getElementById('app');
+
+/* ================= helpers ================= */
+const $ = (s, r=document) => r.querySelector(s);
+const proj = () => PROJECTS.find(p => p.id === S.proj);
+const agent = id => AGENTS.find(a => a.id === id);
+const fmt = s => `${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
+function ic(name, size=22, color='currentColor'){
+  const p = {
+    today:'<path d="M4 9.5 12 4l8 5.5V19a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1Z"/>',
+    photo:'<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-4.5 3.5 3 3-2.5L20 17"/>',
+    film:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 4v16M16 4v16M4 9h4M4 15h4M16 9h4M16 15h4"/>',
+    me:'<circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c1.2-3.6 4-5.3 7-5.3s5.8 1.7 7 5.3"/>',
+    plus:'<path d="M12 5v14M5 12h14"/>',
+    camera:'<path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2h6l1.5 2h2A1.5 1.5 0 0 1 20 8.5V18a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18Z"/><circle cx="12" cy="13" r="3.5"/>',
+    album:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m4 16 4.5-4 4 3.5L15 13l5 4"/><circle cx="15.5" cy="8.5" r="1.5"/>',
+    pen:'<path d="M5 19l1-4L16 5l3 3L9 18Z"/><path d="M14 7l3 3"/>',
+    link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+    mic:'<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M6 11.5a6 6 0 0 0 12 0M12 17.5V20"/>',
+    back:'<path d="M15 5l-7 7 7 7"/>',
+    chev:'<path d="m7 10 5 5 5-5"/>',
+    right:'<path d="m9 6 6 6-6 6"/>',
+    close:'<path d="M6 6l12 12M18 6 6 18"/>',
+    check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+    lock:'<rect x="6" y="11" width="12" height="9" rx="2"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/>',
+    play:'<path d="M8 5.5v13l11-6.5Z" fill="currentColor"/>',
+    pause:'<path d="M8 5h3v14H8zM13 5h3v14h-3z" fill="currentColor"/>',
+    flip:'<path d="M4 8h12l-3-3M20 16H8l3 3"/>',
+    layers:'<path d="m12 4 8 4-8 4-8-4Z"/><path d="m4 12 8 4 8-4M4 16l8 4 8-4"/>',
+    share:'<path d="M12 4v11M7.5 8.5 12 4l4.5 4.5"/><path d="M6 12v6.5A1.5 1.5 0 0 0 7.5 20h9a1.5 1.5 0 0 0 1.5-1.5V12"/>',
+    copy:'<rect x="8" y="8" width="11" height="11" rx="2"/><path d="M16 8V6.5A1.5 1.5 0 0 0 14.5 5h-8A1.5 1.5 0 0 0 5 6.5v8A1.5 1.5 0 0 0 6.5 16H8"/>',
+    download:'<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M5 19h14"/>',
+    wifi:'<path d="M3 9a13 13 0 0 1 18 0M6 12.5a8.5 8.5 0 0 1 12 0M9 16a4 4 0 0 1 6 0"/><circle cx="12" cy="19" r=".8" fill="currentColor"/>',
+    laptop:'<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M3 18.5h18"/>',
+    swap:'<path d="M5 9h13l-3.5-3.5M19 15H6l3.5 3.5"/>',
+    gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/>',
+    spark:'<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
+  }[name] || '';
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+}
+let toastTimer;
+function toast(msg, icon='check'){
+  const t = $('#toast'); t.innerHTML = `${ic(icon,16)}<span>${msg}</span>`; t.classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 2200);
+}
+function setDarkStatus(dark){ $('#status').classList.toggle('dark', dark); $('#homebar').classList.toggle('light', dark); }
+
+/* ================= sheets ================= */
+function openSheet(html, onMount){
+  const sh = $('#sheet'); sh.innerHTML = `<div class="grab"></div>${html}`;
+  $('#dim').classList.add('on'); requestAnimationFrame(() => sh.classList.add('on'));
+  onMount && onMount(sh);
+}
+function closeSheet(){ $('#sheet').classList.remove('on'); $('#dim').classList.remove('on'); }
+$('#dim').onclick = closeSheet;
+
+/* ================= pairing ================= */
+function qrSvg(){
+  let r = ''; const n = 21; let seed = 7;
+  const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  for (let y=0;y<n;y++) for (let x=0;x<n;x++){
+    const inEye = (x<7&&y<7)||(x>13&&y<7)||(x<7&&y>13);
+    if (inEye) continue;
+    if (rnd() > .52) r += `<rect x="${x}" y="${y}" width="1" height="1"/>`;
+  }
+  const eye = (x,y) => `<rect x="${x}" y="${y}" width="7" height="7" fill="none" stroke="#000" stroke-width="1" transform="translate(.5 .5) scale(.857)" /><rect x="${x+2}" y="${y+2}" width="3" height="3"/>`;
+  return `<svg viewBox="0 0 21 21" shape-rendering="crispEdges"><g fill="#000">${r}${eye(0,0)}${eye(14,0)}${eye(0,14)}</g></svg>`;
+}
+function renderPair(){
+  setDarkStatus(true);
+  app.innerHTML = `<div class="pair">
+    <div class="logo">拾</div>
+    <h2>连上你的电脑</h2>
+    <p>在电脑上打开 拾帧 → 设置 → 手机配对，<br>把屏幕上的码放进框里。</p>
+    <div class="finder" id="finder"><div class="qr">${qrSvg()}</div>
+      <i class="corner c1"></i><i class="corner c2"></i><i class="corner c3"></i><i class="corner c4"></i><i class="line"></i>
+      <div class="okmark">${ic('check',64,'#fff')}</div></div>
+    <p id="pairMsg" style="min-height:48px"></p>
+    <button class="btn" id="pairBtn">开始扫码</button>
+    <small>只连你自己的电脑，素材不经过任何服务器</small>
+  </div>`;
+  $('#pairBtn').onclick = () => {
+    const f = $('#finder'), b = $('#pairBtn'), m = $('#pairMsg');
+    if (f.classList.contains('done')) { S.paired = true; setDarkStatus(false); if (S.ob === 'pair') { S.ob = 'perm'; render(); } else { render(); startTasks(); } return; }
+    f.classList.add('scanning'); b.disabled = true; b.textContent = '正在找码…';
+    setTimeout(() => {
+      f.classList.remove('scanning'); f.classList.add('done');
+      m.innerHTML = `<b style="color:#fff;font-size:17px">已连上小修的 MacBook</b><br>以后同一个 Wi-Fi 或 Tailscale 里会自动连上`;
+      b.disabled = false; b.textContent = S.ob === 'pair' ? '下一步' : '开始用';
+    }, 1700);
+  };
+}
+
+
+/* ================= onboarding ================= */
+const OB_PAGES = [
+  {t:'随手收，随时录', d:'看到好内容、冒出一句想法，拍下来或说出来就行。口播对着提词器录，不用背稿。',
+   art:`<svg viewBox="0 0 210 210" fill="none"><rect x="62" y="22" width="86" height="166" rx="18" fill="#f5f5f3" stroke="#1d1d1f" stroke-width="3"/><rect x="88" y="30" width="34" height="8" rx="4" fill="#1d1d1f"/>
+     <rect x="74" y="52" width="28" height="28" rx="6" fill="#ffd9c9"/><rect x="108" y="52" width="28" height="28" rx="6" fill="#d7e8ff"/><rect x="74" y="86" width="28" height="28" rx="6" fill="#dff3e6"/><rect x="108" y="86" width="28" height="28" rx="6" fill="#fde9b8"/>
+     <circle cx="105" cy="152" r="16" fill="#ff6a3d"/><rect x="100" y="142" width="10" height="16" rx="5" fill="#fff"/><path d="M96 152a9 9 0 0 0 18 0" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+     <path d="M30 70l14 6M28 100h15M32 130l13-6" stroke="#ff6a3d" stroke-width="3" stroke-linecap="round"/><path d="M180 70l-14 6M182 100h-15M178 130l-13-6" stroke="#0a7aff" stroke-width="3" stroke-linecap="round"/></svg>`},
+  {t:'剪辑都交给电脑', d:'素材和口播传到你自己的电脑上，那边的 Agent 负责剪。手机上看进度、看成片就好。',
+   art:`<svg viewBox="0 0 210 210" fill="none"><rect x="18" y="70" width="44" height="80" rx="10" fill="#f5f5f3" stroke="#1d1d1f" stroke-width="3"/><rect x="28" y="84" width="24" height="16" rx="3" fill="#ffd9c9"/><rect x="28" y="106" width="24" height="16" rx="3" fill="#d7e8ff"/>
+     <path d="M74 110h34" stroke="#a1a1a6" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 8"/><path d="M104 102l9 8-9 8" stroke="#1d1d1f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+     <rect x="122" y="66" width="74" height="54" rx="7" fill="#f5f5f3" stroke="#1d1d1f" stroke-width="3"/><path d="M112 132h94" stroke="#1d1d1f" stroke-width="3" stroke-linecap="round"/>
+     <rect x="131" y="96" width="16" height="10" rx="2" fill="#ff6a3d"/><rect x="149" y="96" width="22" height="10" rx="2" fill="#0a7aff"/><rect x="173" y="96" width="14" height="10" rx="2" fill="#2e9d5b"/><rect x="131" y="76" width="56" height="14" rx="3" fill="#e5e5e7"/></svg>`},
+  {t:'你只管拍板', d:'哪里不对，指着那一秒说一句。<br>发不发你定，拾帧不会替你发任何东西。',
+   art:`<svg viewBox="0 0 210 210" fill="none"><rect x="46" y="34" width="118" height="142" rx="18" fill="#f5f5f3" stroke="#1d1d1f" stroke-width="3"/><rect x="60" y="50" width="90" height="62" rx="9" fill="#ffd9c9"/><path d="M98 70v22l18-11z" fill="#fff"/>
+     <rect x="60" y="122" width="22" height="6" rx="3" fill="#1d1d1f"/><rect x="85" y="122" width="22" height="6" rx="3" fill="#ff6a3d"/><rect x="110" y="122" width="40" height="6" rx="3" fill="#1d1d1f"/>
+     <rect x="60" y="142" width="90" height="22" rx="11" fill="#1d1d1f"/><path d="M95 153l5 5 10-10" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+     <circle cx="164" cy="44" r="18" fill="#2e9d5b"/><path d="M156 44l6 6 10-11" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`},
+];
+function renderIntro(){
+  setDarkStatus(false);
+  app.innerHTML = `<div class="ob"><button class="skip" id="obSkip">跳过</button>
+    <div class="pages" id="obPages">${OB_PAGES.map(p=>`<div class="pg"><div class="art">${p.art}</div><h2>${p.t}</h2><p>${p.d}</p></div>`).join('')}</div>
+    <div class="foot"><div class="dots" id="obDots">${OB_PAGES.map((_,i)=>`<i class="${i?'':'on'}"></i>`).join('')}</div>
+    <button class="btn" id="obNext">下一步</button></div></div>`;
+  const pages = $('#obPages'), next = $('#obNext');
+  const idx = () => Math.round(pages.scrollLeft / pages.clientWidth);
+  const sync = () => { const i = idx(); [...$('#obDots').children].forEach((d,k)=>d.classList.toggle('on', k===i)); next.textContent = i === OB_PAGES.length-1 ? '连上电脑' : '下一步'; };
+  pages.addEventListener('scroll', sync, {passive:true});
+  const toPair = () => { S.ob = 'pair'; render(); };
+  next.onclick = () => { const i = idx(); if (i >= OB_PAGES.length-1) return toPair(); pages.scrollTo({left:(i+1)*pages.clientWidth, behavior:'smooth'}); };
+  $('#obSkip').onclick = toPair;
+}
+const PERMS = [
+  {k:'camera', name:'相机', why:'拍素材、录口播的画面', ic:'camera', bg:'#1d1d1f', ask:'“拾帧”想访问你的相机', msg:'拍素材和录口播时要用到相机。'},
+  {k:'mic', name:'麦克风', why:'录口播和语音想法', ic:'mic', bg:'#ff6a3d', ask:'“拾帧”想访问你的麦克风', msg:'录口播和记语音想法时要用到麦克风。'},
+  {k:'photos', name:'照片', why:'从相册里挑截图和录屏', ic:'album', bg:'#0a7aff', ask:'“拾帧”想访问你的照片', msg:'从相册里挑截图和录屏当素材，成片也会存回相册。'},
+];
+function renderPerm(){
+  setDarkStatus(false);
+  S.perm = S.perm || {};
+  const row = p => { const v = S.perm[p.k];
+    const right = v === 'ok' ? `<span class="st ok">已允许</span>` : v === 'no' ? `<span class="st no">没开<br>可在设置里改</span>` : `<button class="act" data-k="${p.k}">允许</button>`;
+    return `<div class="row"><div class="pic" style="background:${p.bg}">${ic(p.ic,20,'#fff')}</div><div><b>${p.name}</b><small>${p.why}</small></div>${right}</div>`; };
+  const done = PERMS.every(p => S.perm[p.k]);
+  app.innerHTML = `<div class="perm"><h2>还差三个权限</h2><p>用到的时候也会再问你，现在一次开好比较省事。</p>
+    <div class="grp">${PERMS.map(row).join('')}</div>
+    <div class="note">素材只传到你自己的电脑，不经过任何服务器。</div>
+    <button class="btn" id="permGo">${done ? '开始用' : '全部允许'}</button>
+    <button class="later" id="permLater">以后再说</button></div>`;
+  app.querySelectorAll('.act').forEach(b => b.onclick = () => askPerm(PERMS.find(p => p.k === b.dataset.k)));
+  $('#permGo').onclick = () => { const next = PERMS.find(p => !S.perm[p.k]); if (next) askPerm(next, true); else finishOnboarding(); };
+  $('#permLater').onclick = finishOnboarding;
+}
+function askPerm(p, chain){
+  const d = document.createElement('div'); d.className = 'ialert-dim';
+  d.innerHTML = `<div class="ialert"><div class="bd"><b>${p.ask}</b><span>${p.msg}</span></div><div class="bt"><button data-a="no">不允许</button><button data-a="ok">好</button></div></div>`;
+  $('#screen').appendChild(d);
+  d.querySelectorAll('button').forEach(b => b.onclick = () => {
+    S.perm[p.k] = b.dataset.a; d.remove(); renderPerm();
+    if (chain) { const next = PERMS.find(q => !S.perm[q.k]); if (next) setTimeout(() => askPerm(next, true), 280); }
+  });
+}
+function finishOnboarding(){ S.ob = 'done'; render(); startTasks(); toast('好了，开始吧'); }
+
+/* ================= tabs & root ================= */
+function tabbar(){
+  const t = (id, label, icon) => `<button class="tab ${S.tab===id?'on':''}" data-tab="${id}">${ic(icon,25)}<span>${label}</span>${id==='materials'&&S.queued?`<span class="badge">${S.queued}</span>`:''}</button>`;
+  return `<div class="tabbar">${t('today','今天','today')}${t('materials','素材','photo')}
+    <button class="plus" id="plusBtn" aria-label="收素材">${ic('plus',26,'#fff')}</button>
+    ${t('works','作品','film')}${t('me','我','me')}</div>`;
+}
+function render(){
+  if (S.ob === 'intro') return renderIntro();
+  if (!S.paired) return renderPair();
+  if (S.ob === 'perm') return renderPerm();
+  if (S.stack.length) return; // pushed views manage themselves
+  const body = {today:renderToday, materials:renderMaterials, works:renderWorks, me:renderMe}[S.tab]();
+  app.innerHTML = `<div class="view" id="root"><div class="statusbg"></div><div class="scroll ${S.swap?'swap':''}">${body}</div>${tabbar()}</div>`;
+  app.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; render(); });
+  $('#plusBtn').onclick = openCapture;
+  bindRoot();
+}
+function avatar(p, size='lg'){
+  const b = p.badge;
+  return `<span class="av ${size}" style="background:${p.grad}">${p.letter}<span class="bd" style="background:${b.bg}">${b.t || ic(b.icon,11,'#fff')}</span></span>`;
+}
+function projHeader(){
+  const p = proj();
+  return `<div class="phead"><button class="who" id="projBtn" aria-label="切换项目">${avatar(p)}<span class="nm"><b><span>${p.name}</span>${ic('swap',20)}</b><small>${p.sub}</small></span></button>
+    <span class="tools"><button class="net ${S.offline?'off':''}" id="netBtn" aria-label="电脑连接">${ic('laptop',22)}<i></i></button><button id="gearBtn" aria-label="设置">${ic('gear',22)}</button></span></div>`;
+}
+function connLine(){
+  if (S.offline) return `<div class="offline-banner">${ic('laptop',20,'#b8681c')}<div><b>电脑没连上，素材先存在手机里</b>${S.queued?`有 ${S.queued} 条等着上传，`:''}连上后自动补传。电脑上的任务也暂停了，不是在偷偷做。</div></div>`;
+  return '';
+}
+
+/* ================= today ================= */
+function renderToday(){
+  const d = TODAY[S.proj];
+  const decide = d.decide.filter(x => !(x.kind==='topic' && x.used));
+  const cards = decide.map((x,i) => {
+    if (x.kind === 'topic') return `<div class="card"><div class="kicker">${ic('spark',14)}新选题</div><h3>${x.title}</h3><p>${x.why}</p>
+      <div class="thumbs">${x.thumbs.map(t=>`<img src="${A+t}" alt="">`).join('')}${x.voice?`<div class="vn">${ic("mic",16,"#6e6e73")}<br>${x.voice}</div>`:''}</div>
+      <div class="row"><button class="pill primary" data-topic="${i}">就做这条</button><button class="pill" data-dismiss="${i}">先不做</button></div></div>`;
+    if (x.kind === 'news') return `<div class="card"><div class="kicker" style="color:var(--blue)">${ic('spark',14)}新热点 · ${x.meta}</div><h3>${x.title}</h3><p>${x.why}</p>
+      <div class="row"><button class="pill blue" data-follow="${i}">跟</button><button class="pill" data-dismiss="${i}">不跟</button></div></div>`;
+    return `<div class="card"><div class="kicker gray">${x.meta}</div><h3>${x.title}</h3><p>${x.why}</p>
+      <div class="row"><button class="pill primary" data-check="${i}">去看看</button></div></div>`;
+  }).join('');
+  const reviewCard = S.proj==='xhs' ? `<div class="card"><div class="kicker">${ic('film',14)}片子做好了</div>
+      <div style="display:flex;gap:12px;align-items:center;margin-top:4px"><img src="${A}peek-stack.jpg" style="width:56px;height:74px;border-radius:9px;object-fit:cover;object-position:left"><div style="flex:1"><h3>为什么我不给 Peek 做编辑器</h3><p>v${S.ver} · 0:45 · ${S.ver>1?'第 3 段换 codex 重做了':'claude 剪的'}</p></div></div>
+      <div class="row"><button class="pill primary" id="goReview">看片</button></div></div>` : '';
+  const tasks = d.tasks.map((t,i) => `<div class="card task ${S.offline?'paused':''}" data-task="${i}"><div style="display:flex;justify-content:space-between;align-items:center">
+      <h3>${t.name}</h3><span class="tag" style="display:flex;gap:4px;align-items:center"><img src="${A+agent(t.by).icon}" style="width:12px;height:12px;border-radius:3px">${agent(t.by).name}</span></div>
+      <div class="bar">${t.steps.map((s,j)=>`<i class="${j<t.at?'done':j===t.at?'doing':''}"></i>`).join('')}</div>
+      <div class="log"><span>${S.offline?'电脑离线，暂停在':'正在'}「${t.steps[Math.min(t.at,t.steps.length-1)]}」</span><span>${Math.min(t.at,t.steps.length)}/${t.steps.length}</span></div></div>`).join('');
+  return `${projHeader()}${connLine()}
+    <div class="sec"><h2>等你决定</h2><span>${decide.length + (S.proj==='xhs'?1:0)} 件，只有你能定</span></div>${reviewCard}${cards || '<p class="hint">没有要你拍板的事。</p>'}
+    <div class="sec"><h2>正在做</h2><span>在电脑上跑</span></div>${tasks}`;
+}
+function bindRoot(){
+  const pb = $('#projBtn'); if (pb) pb.onclick = openProjects;
+  const nb = $('#netBtn'); if (nb) nb.onclick = () => toast(S.offline ? '电脑没连上，素材先存手机' : '小修的 MacBook · 已连接', 'laptop');
+  const gb = $('#gearBtn'); if (gb) gb.onclick = () => { S.tab = 'me'; render(); };
+  app.querySelectorAll('[data-topic]').forEach(b => b.onclick = () => openScriptReady(+b.dataset.topic));
+  app.querySelectorAll('[data-dismiss]').forEach(b => b.onclick = () => { TODAY[S.proj].decide.splice(+b.dataset.dismiss,1); toast('好，这条先放着'); render(); });
+  app.querySelectorAll('[data-follow]').forEach(b => b.onclick = () => { const x = TODAY.hot.decide.splice(+b.dataset.follow,1)[0];
+    TODAY.hot.tasks.unshift({name:x.title+' · 速览', steps:['核实来源','写稿','配画面','配音','渲染'], at:0, by:'codex'}); toast('交给电脑了，做好叫你'); render(); });
+  app.querySelectorAll('[data-check]').forEach(b => b.onclick = () => toast('这个项目的审片和小红书那条一样，原型里先只做了那条', 'film'));
+  const gr = $('#goReview'); if (gr) gr.onclick = () => pushReview();
+  const wl = app.querySelectorAll('[data-work]'); wl.forEach(b => b.onclick = () => b.dataset.work==='w1' ? pushReview() : toast(b.dataset.work==='w0'?'还在剪，好了会提醒你':'这条已经发出去了', 'film'));
+  const sc = app.querySelectorAll('[data-mfilter]'); sc.forEach(b => b.onclick = () => { S.mAll = b.dataset.mfilter==='all'; render(); });
+  const rp = $('#repair'); if (rp) rp.onclick = () => { S.paired = false; render(); };
+}
+
+/* live task progress */
+function startTasks(){
+  S.taskTimers.forEach(clearInterval);
+  S.taskTimers = [setInterval(() => {
+    if (S.offline) return;
+    Object.values(TODAY).forEach(d => d.tasks.forEach(t => { if (Math.random() < .5 && t.at < t.steps.length) t.at++; }));
+    Object.values(TODAY).forEach(d => d.tasks.forEach(t => { if (t.at >= t.steps.length) t.at = 0; }));
+    if (!S.stack.length && S.tab === 'today') {
+      const sc = app.querySelector('.scroll'); const top = sc ? sc.scrollTop : 0; render(); const s2 = app.querySelector('.scroll'); if (s2) s2.scrollTop = top;
+    }
+  }, 2600)];
+}
+
+/* ================= projects sheet ================= */
+function openProjects(){
+  const groups = GROUPS.map(g => {
+    const ps = PROJECTS.filter(p => p.type === g.type);
+    return `<div class="pgroup"><span>${ic(g.icon,13)}</span>${g.type}</div>` + ps.map(p => `<button class="prow ${p.id===S.proj?'on':''}" data-p="${p.id}">${avatar(p,'md')}
+      <span class="tx"><b>${p.name}</b><small>${p.info}</small></span><span class="ok">${ic('check',15,'#fff')}</span></button>`).join('');
+  }).join('');
+  openSheet(`<div class="psheet"><div class="phd"><button class="rbtn" id="shClose" aria-label="收起">${ic('chev',20)}</button><h3>切换项目</h3>
+    <button class="rbtn" id="shAdd" aria-label="新建项目">${ic('plus',20)}</button></div>
+    <div class="body">${groups}<button class="padd" id="newProj">${ic('plus',18)}新建项目</button></div></div>`, sh => {
+    sh.querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
+      const changed = b.dataset.p !== S.proj; S.proj = b.dataset.p; closeSheet();
+      if (changed) { S.swap = true; setTimeout(() => { render(); S.swap = false; }, 180); }
+    });
+    $('#shClose').onclick = closeSheet;
+    $('#shAdd').onclick = () => openNewProject();
+    $('#newProj').onclick = () => openNewProject();
+  });
+}
+function openNewProject(){
+  openSheet(`<div class="sh"><button id="npCancel">取消</button><h3>新建项目</h3><button class="bold" id="npGo">下一步</button></div><div class="body">
+    <p class="glabel">这个项目想做什么？</p><div class="field"><textarea id="npText" placeholder="比如：以后我每天传看房视频，每套房做一条，发之前给我看"></textarea></div>
+    <p class="hint">电脑上的 Agent 会搭好来源、触发、谁来做、发到哪，你确认就行。</p></div>`, sh => {
+    $('#npCancel').onclick = closeSheet;
+    $('#npGo').onclick = () => { closeSheet(); toast('电脑在搭这个项目，好了叫你', 'laptop'); };
+  });
+}
+
+/* ================= capture ================= */
+function openCapture(){
+  const caps = [
+    {k:'photo', t:'拍照', s:'拍下现场', icon:'camera', c:'#ff6a3d'},
+    {k:'album', t:'相册 / 录屏', s:'选几张，或刚录的屏', icon:'album', c:'#0a7aff'},
+    {k:'note', t:'写一句想法', s:'也可以按住说', icon:'pen', c:'#d9a300'},
+    {k:'link', t:'贴链接', s:'看到的好内容', icon:'link', c:'#5b5bd6'},
+  ];
+  openSheet(`<div class="sh"><button></button><h3>收进「${proj().name}」</h3><button id="capClose">${ic('close',20,'#8e8e93')}</button></div><div class="body">
+    <div class="grid2">${caps.map(c => `<button class="cap" data-cap="${c.k}"><div class="ci" style="background:${c.c}1a;color:${c.c}">${ic(c.icon,22,c.c)}</div><b>${c.t}</b><small>${c.s}</small></button>`).join('')}
+    <button class="cap wide" data-cap="rec"><div class="ci" style="background:#ff3b301a">${ic('mic',22,'#ff3b30')}</div><div><b>录口播</b><small>提词器跟着你的稿子走，录完交给电脑剪</small></div></button></div>
+    <p class="hint">${S.offline?'电脑没连上：收的东西先存手机，连上自动传。':'收进来的东西会马上传到电脑，进素材库。'}</p></div>`, sh => {
+    $('#capClose').onclick = closeSheet;
+    sh.querySelectorAll('[data-cap]').forEach(b => b.onclick = () => {
+      const k = b.dataset.cap;
+      if (k === 'rec') { closeSheet(); setTimeout(() => openTeleprompter(), 250); return; }
+      if (k === 'note' || k === 'link') return openTextCapture(k);
+      closeSheet(); addMaterials(k === 'photo' ? [{kind:'照片', img:'scr-settings.jpg'}] : [{kind:'截图', img:'scr-sessions.jpg'},{kind:'录屏', img:'peek-push.jpg', wide:true}]);
+    });
+  });
+}
+function openTextCapture(k){
+  const isLink = k === 'link';
+  openSheet(`<div class="sh"><button id="tcCancel">取消</button><h3>${isLink?'贴链接':'写一句想法'}</h3><button class="bold" id="tcSave">存下</button></div><div class="body">
+    <div class="field">${isLink?'<input id="tcText" placeholder="粘贴链接" value="https://x.com/OpenAI/status/1867">':'<textarea id="tcText" placeholder="想到什么写什么，不用写完整">与其做编辑器，不如把「指着说」做到极致。</textarea>'}</div>
+    <p class="hint">${isLink?'电脑会去抓标题和要点，判断能不能用。':'写给自己看的就行，选题时 Agent 会用到。'}</p></div>`, sh => {
+    $('#tcCancel').onclick = closeSheet;
+    $('#tcSave').onclick = () => { const v = $('#tcText').value.trim(); closeSheet(); addMaterials([{kind:isLink?'链接':'想法', note:v, link:isLink}]); };
+  });
+}
+function addMaterials(items){
+  items.forEach(it => {
+    const m = {id:'n'+Math.random().toString(36).slice(2,7), day:'今天', ...it, fresh:true};
+    if (S.offline) { m.queued = true; S.queued++; } else { m.progress = 0; }
+    MATERIALS.unshift(m);
+  });
+  S.tab = 'materials'; render();
+  if (S.offline) toast(`存在手机里了，${S.queued} 条待上传`, 'download'); else { toast('正在传到电脑…', 'share'); runUploads(); }
+}
+function runUploads(){
+  const pending = MATERIALS.filter(m => m.progress !== undefined && m.progress < 100);
+  if (!pending.length) return;
+  const iv = setInterval(() => {
+    let left = 0;
+    pending.forEach(m => { m.progress = Math.min(100, m.progress + 12 + Math.random()*14); if (m.progress < 100) left++; });
+    app.querySelectorAll('[data-mid]').forEach(el => { const m = MATERIALS.find(x => x.id === el.dataset.mid); const bar = el.querySelector('.prog i'); if (m && bar) bar.style.width = m.progress + '%'; });
+    if (!left) { clearInterval(iv); pending.forEach(m => delete m.progress); if (S.tab === 'materials' && !S.stack.length) render(); toast('传好了，电脑在看能不能出选题', 'check'); }
+  }, 220);
+}
+
+/* ================= materials ================= */
+function renderMaterials(){
+  const days = [...new Set(MATERIALS.map(m => m.day))];
+  const cell = m => {
+    const inner = m.img ? `<img src="${A+m.img}" alt="" ${m.wide?'style="object-position:left"':''}>` : `<div class="note ${m.link?'link':''}">${m.note}</div>`;
+    const extra = m.queued ? `<div class="q"><span>待上传</span></div>` : m.progress !== undefined ? `<div class="prog"><i style="width:${m.progress}%"></i></div>` : (m.used?`<span class="used">用在 ${m.used} 处</span>`:'');
+    return `<div class="mi" data-mid="${m.id}">${inner}<span class="k">${m.kind}</span>${extra}</div>`;
+  };
+  return `${projHeader()}<div class="pagetitle">素材</div>
+    <div class="seg-control"><button class="${S.mAll?'':'on'}" data-mfilter="proj">这个项目</button><button class="${S.mAll?'on':''}" data-mfilter="all">全部</button></div>
+    ${S.offline && S.queued ? `<div class="offline-banner">${ic('download',20,'#b8681c')}<div><b>${S.queued} 条存在手机里</b>电脑连上就补传，同一条不会传两次。</div></div>`:''}
+    ${S.proj!=='xhs' && !S.mAll ? `<p class="hint" style="padding-top:18px">这个项目的素材都在电脑上自动收，原型里只放了「小修的小红书」的。点「全部」看所有项目的素材。</p>` : days.map(d => `<div class="daylabel">${d}</div><div class="mgrid">${MATERIALS.filter(m=>m.day===d).map(cell).join('')}</div>`).join('')}`;
+}
+
+/* ================= works & me ================= */
+function renderWorks(){
+  return `${projHeader()}<div class="sec" style="margin-top:14px"><h2 style="font-size:28px">作品</h2><span>${S.proj==='xhs'?WORKS.length:0} 条</span></div>
+    ${S.proj==='xhs' ? `<div class="list">${WORKS.map(w => `<button class="li" data-work="${w.id}" style="width:100%;text-align:left">
+      <img src="${A+w.img}" style="width:46px;height:60px;border-radius:8px;object-fit:cover;object-position:left"><span class="tx"><b>${w.title}</b><small>${w.id==='w1'?`v${S.ver} 等你看`:w.status} · ${w.dur}</small></span><span class="rt">${ic('right',16,'#c7c7cc')}</span></button>`).join('')}</div>`
+    : `<p class="hint">这个项目的作品在电脑上，原型里先只放了小红书那几条。</p>`}`;
+}
+function renderMe(){
+  return `<div class="large"><h1>我</h1></div>
+    <p class="glabel">连接</p><div class="list"><div class="li"><div class="ic" style="background:${S.offline?'#fff1de':'#e8f6ee'}">${ic('laptop',20,S.offline?'#b8681c':'#2e9d5b')}</div><span class="tx"><b>小修的 MacBook</b><small>${S.offline?'没连上 · 素材先存手机':'已连接 · 192.168.1.8 · Tailscale 备用'}</small></span></div>
+    <button class="li" id="repair" style="width:100%;text-align:left"><div class="ic" style="background:var(--soft)">${ic('wifi',20)}</div><span class="tx"><b>重新配对</b><small>换电脑或口令失效时用</small></span></button></div>
+    <p class="glabel">默认谁来做</p><div class="list">${AGENTS.map(a => `<div class="li"><img src="${A+a.icon}" style="width:32px;height:32px;border-radius:8px"><span class="tx"><b>${a.name} · ${a.model}</b><small>${a.note}</small></span></div>`).join('')}</div>
+    <p class="hint">每个项目可以单独设，审片时某一段也能临时换。</p>`;
+}
+
+/* ================= script → teleprompter ================= */
+function openScriptReady(i){
+  const x = TODAY.xhs.decide[i];
+  openSheet(`<div class="sh"><button id="srClose">稍后</button><h3>稿子写好了</h3><button class="bold" id="srGo">去录</button></div><div class="body">
+    <div class="copy" style="margin-top:0"><h4>${x.title}</h4><div style="color:var(--ink2);font-size:15px">${SCRIPT}</div></div>
+    <p class="hint">约 40 秒 · 全是你语音里说过的意思，Agent 只理顺了顺序。哪句不像你，录的时候直接换着说。</p></div>`, sh => {
+    $('#srClose').onclick = closeSheet;
+    $('#srGo').onclick = () => { x.used = true; S.recTitle = x.title; closeSheet(); setTimeout(() => openTeleprompter(), 250); };
+  });
+}
+let tpTimer = null;
+function openTeleprompter(){
+  setDarkStatus(true);
+  const words = SCRIPT.split(/(?<=[，。])/);
+  const el = document.createElement('div'); el.className = 'tp'; el.id = 'tp';
+  el.innerHTML = `<div class="cam">${FACE.replace('class="face"','class="face" style="background:none"')}</div>
+    <div class="top"><button id="tpClose">${ic('close',18,'#fff')}</button><span class="timer" id="tpTime">0:00</span><button id="tpFlip">${ic('flip',18,'#fff')}</button></div>
+    <div class="script"><div class="txt" id="tpTxt">${words.map(w=>`<span>${w}</span>`).join('')}</div></div>
+    <div class="controls" id="tpCtl"><div class="speed"><span>慢</span><input type="range" id="tpSpeed" min="1" max="10" value="5" aria-label="滚动速度"><span>快</span></div>
+      <div class="btns"><button class="side" id="tpRedo" disabled>重录</button><button class="rec" id="tpRec" aria-label="开始录制"><i></i></button><button class="side" id="tpPause" disabled>暂停</button></div></div>
+    <div class="done" id="tpDone"><b>录好了 · <span id="tpLen">0:48</span></b><p>交给电脑去剪：转写、去掉停顿和口误、配上素材库里的截图和录屏、加字幕。大概 3 分钟，好了叫你。</p>
+      <div class="row"><button class="pill" id="tpAgain">再录一遍</button><button class="pill primary" id="tpSend">交给电脑去剪</button></div></div>`;
+  $('#screen').insertBefore(el, $('#dim'));
+  let sec = 0, recording = false, pos = 0;
+  const txt = $('#tpTxt'), spans = [...txt.children];
+  const tick = () => {
+    sec += .1; pos += +$('#tpSpeed').value * .36;
+    txt.style.transform = `translateY(${-pos}px)`;
+    const line = 150 + pos + 40;
+    spans.forEach(s => s.classList.toggle('read', s.offsetTop < line));
+    $('#tpTime').textContent = fmt(sec);
+    if (pos > txt.scrollHeight - 420) stop(true);
+  };
+  const start = () => { recording = true; $('#tpRec').classList.add('on'); $('#tpTime').classList.add('live'); $('#tpRedo').disabled = false; $('#tpPause').disabled = false; $('#tpPause').textContent = '暂停'; tpTimer = setInterval(tick, 100); };
+  const pause = () => { recording = false; clearInterval(tpTimer); $('#tpPause').textContent = '继续'; $('#tpRec').classList.remove('on'); };
+  const stop = finished => { clearInterval(tpTimer); recording = false; $('#tpRec').classList.remove('on'); $('#tpTime').classList.remove('live');
+    $('#tpLen').textContent = fmt(sec); $('#tpCtl').style.opacity = 0; $('#tpDone').classList.add('on'); };
+  const reset = () => { clearInterval(tpTimer); sec = 0; pos = 0; txt.style.transform = ''; spans.forEach(s=>s.classList.remove('read')); $('#tpTime').textContent = '0:00';
+    $('#tpTime').classList.remove('live'); $('#tpRec').classList.remove('on'); $('#tpRedo').disabled = true; $('#tpPause').disabled = true; $('#tpCtl').style.opacity = 1; $('#tpDone').classList.remove('on'); recording = false; };
+  $('#tpRec').onclick = () => recording ? stop(false) : (sec > 0 ? start() : start());
+  $('#tpPause').onclick = () => recording ? pause() : start();
+  $('#tpRedo').onclick = reset;
+  $('#tpAgain').onclick = reset;
+  $('#tpFlip').onclick = () => toast('前置 / 后置切换', 'flip');
+  const close = () => { clearInterval(tpTimer); el.remove(); setDarkStatus(false); };
+  $('#tpClose').onclick = close;
+  $('#tpSend').onclick = () => {
+    close();
+    TODAY.xhs.tasks.unshift({name:S.recTitle || '新口播', steps:['上传','转写','去停顿','配素材','渲染'], at: S.offline ? 0 : 1, by:'claude'});
+    S.tab = 'today'; render();
+    toast(S.offline ? '存在手机里了，电脑连上就开始剪' : '交给电脑了，好了叫你', S.offline ? 'download' : 'laptop');
+  };
+}
+
+/* ================= review ================= */
+let playTimer = null;
+const totalDur = () => S.segs.reduce((a,s)=>a+s.dur,0);
+const segAt = t => { let acc = 0; for (const s of S.segs){ if (t < acc + s.dur) return {s, start:acc}; acc += s.dur; } const l = S.segs[S.segs.length-1]; return {s:l, start:totalDur()-l.dur}; };
+const segStart = id => { let acc = 0; for (const s of S.segs){ if (s.id === id) return acc; acc += s.dur; } return 0; };
+function frameHtml(s){
+  if (s.kind === 'face') return `<div class="frame">${FACE}</div>`;
+  return `<div class="frame"><img class="${s.wide?'wide':'full'}" src="${A+s.img}" alt="" ${s.pos?`style="object-position:${s.pos}"`:''}>${s.pip?`<div class="pip">${FACE}</div>`:''}</div>`;
+}
+function pushReview(){
+  S.stack.push('review'); S.t = segStart(S.selSeg) + 1;
+  const v = document.createElement('div'); v.className = 'view push-in'; v.id = 'review'; app.appendChild(v);
+  drawReview();
+}
+function popView(id){
+  const v = document.getElementById(id); clearInterval(playTimer); S.playing = false;
+  v.classList.add('push-out'); setTimeout(() => { v.remove(); S.stack.pop(); render(); }, 280);
+}
+function drawReview(){
+  const v = $('#review'); if (!v) return;
+  const {s:cur} = segAt(S.t);
+  const tot = totalDur();
+  const sel = S.segs.find(s => s.id === S.selSeg) || S.segs[0];
+  v.innerHTML = `<div class="navbar"><button class="back" id="rvBack">${ic('back',22,'var(--blue)')}今天</button><div class="title">审片</div><button class="act" id="rvVers">v${S.ver}</button></div>
+  <div class="scroll" style="padding-top:0">
+    <div class="player ${S.playing?'playing':'paused'}" id="player">${frameHtml(cur)}<div class="subtitle">${cur.cap}</div><span class="ver">v${S.ver}</span>
+      <button class="playbtn" id="playBtn" aria-label="播放"><span>${ic(S.playing?'pause':'play',26,'#111')}</span></button></div>
+    <div class="segbar" id="segbar">${S.segs.map(s => { const st = segStart(s.id); const pct = Math.max(0, Math.min(1, (S.t - st)/s.dur))*100;
+      return `<button style="flex:${s.dur}" class="${s.id===S.selSeg?'sel':''} ${S.redoing===s.id?'redo':''}" data-seek="${s.id}"><i style="width:${pct}%"></i></button>`; }).join('')}</div>
+    <div class="timeinfo"><span>${fmt(S.t)}</span><span>${fmt(tot)}</span></div>
+    <div class="segs ${S.redoing?'locking':''}">${S.segs.map((s,i) => `<button class="seg ${s.id===S.selSeg?'sel':''} ${S.redoing===s.id?'busy':''}" data-seg="${s.id}">
+      <div class="sth">${s.kind==='face'?FACE:`<img src="${A+s.img}" alt="" style="object-position:${s.pos||(s.wide?'left':'top')}">`}</div>
+      <b>第 ${i+1} 段 · ${s.dur}s</b><small><img src="${A+agent(s.by).icon}">${agent(s.by).name}</small>
+      ${s.isNew?'<span class="new">新</span>':''}<div class="lock">${ic('lock',18)}</div><div class="redoing">重做中<br>${agent(S.redoAgent||'codex').name}</div></button>`).join('')}</div>
+    ${S.banner ? `<div class="banner"><b>${S.banner}</b><div class="row"><button class="pill" id="bnCompare">对比 v${S.ver-1} / v${S.ver}</button><button class="pill" id="bnVers">版本</button></div></div>`:''}
+    <div class="card" style="margin-top:12px"><div class="kicker gray">第 ${S.segs.indexOf(sel)+1} 段 · 出处</div><p style="margin-top:0;color:var(--ink)">「${sel.cap}」</p><p>${sel.src} · ${agent(sel.by).name} ${sel.by==='codex'?'astra-6.3':''} 做的</p></div>
+    <div class="actions"><button class="pill" id="rvWrong">这里不对</button><button class="pill" id="rvRedo">换个 Agent 重做</button></div>
+    ${S.comments.length?`<div class="sec"><h2 style="font-size:17px">批注</h2><span>${S.comments.length} 条</span></div><div class="list">${S.comments.map(c=>`<div class="li comment"><span class="at">${fmt(c.at)}</span><span class="tx"><b style="font-weight:500;white-space:normal">${c.text}</b><small>${c.status}</small></span></div>`).join('')}</div>`:''}
+    <div class="actions"><button class="pill primary" id="rvPublish">这版可以，准备发布</button></div>
+  </div>`;
+  $('#rvBack').onclick = () => popView('review');
+  $('#rvVers').onclick = openVersions;
+  $('#playBtn').onclick = togglePlay;
+  v.querySelectorAll('[data-seek]').forEach(b => b.onclick = () => { S.selSeg = b.dataset.seek; S.t = segStart(S.selSeg) + .5; drawReview(); });
+  v.querySelectorAll('[data-seg]').forEach(b => b.onclick = () => { if (S.redoing) return; S.selSeg = b.dataset.seg; S.t = segStart(S.selSeg) + .5; drawReview(); });
+  $('#rvWrong').onclick = openComment;
+  $('#rvRedo').onclick = () => openAgentPick(null);
+  $('#rvPublish').onclick = pushPublish;
+  const bc = $('#bnCompare'); if (bc) bc.onclick = openCompare;
+  const bv = $('#bnVers'); if (bv) bv.onclick = openVersions;
+}
+function togglePlay(){
+  S.playing = !S.playing;
+  clearInterval(playTimer);
+  if (S.playing) playTimer = setInterval(() => {
+    const before = segAt(S.t).s.id;
+    S.t += .25; if (S.t >= totalDur()) { S.t = 0; S.playing = false; clearInterval(playTimer); }
+    const now = segAt(S.t).s.id;
+    if (now !== before || !S.playing) { S.selSeg = now; drawReview(); }
+    else { // light update
+      const tb = $('.timeinfo span'); if (tb) tb.textContent = fmt(S.t);
+      $('#segbar').querySelectorAll('button').forEach((b,i) => { const s = S.segs[i]; const st = segStart(s.id); b.firstChild.style.width = Math.max(0,Math.min(1,(S.t-st)/s.dur))*100 + '%'; });
+    }
+  }, 250);
+  drawReview();
+}
+function openComment(){
+  if (S.playing) togglePlay();
+  const idx = S.segs.findIndex(s => s.id === S.selSeg);
+  const quick = ['太像广告了','这里不像我','太长了','换成实际操作'];
+  openSheet(`<div class="sh"><button id="cmCancel">取消</button><h3>${fmt(S.t)} · 第 ${idx+1} 段</h3><button class="bold" id="cmSend">交给电脑</button></div><div class="body">
+    <div class="chips" id="cmChips">${quick.map((q,i)=>`<button class="chip ${i===0?'on':''}">${q}</button>`).join('')}</div>
+    <div class="field" style="margin-top:8px"><textarea id="cmText" style="height:70px">太像广告了，换成我实际怎么用的</textarea></div>
+    <p class="glabel">谁来改这一段</p><div class="group" id="cmAgents">${AGENTS.map(a => `<button class="opt ${a.id==='codex'?'on':''}" data-ag="${a.id}"><img src="${A+a.icon}"><span class="tx"><b>${a.name} · ${a.model}</b><small>${a.note}</small></span><span class="ck">${ic('check',20)}</span></button>`).join('')}</div>
+    <p class="hint">只重做第 ${idx+1} 段，其余 ${S.segs.length-1} 段锁住不动。</p></div>`, sh => {
+    let ag = 'codex';
+    sh.querySelectorAll('.chip').forEach(c => c.onclick = () => { sh.querySelectorAll('.chip').forEach(x=>x.classList.remove('on')); c.classList.add('on'); $('#cmText').value = c.textContent; });
+    sh.querySelectorAll('[data-ag]').forEach(b => b.onclick = () => { sh.querySelectorAll('[data-ag]').forEach(x=>x.classList.remove('on')); b.classList.add('on'); ag = b.dataset.ag; });
+    $('#cmCancel').onclick = closeSheet;
+    $('#cmSend').onclick = () => { const text = $('#cmText').value.trim(); closeSheet(); S.comments.push({at:S.t, text, status:`交给 ${agent(ag).name} 改第 ${idx+1} 段`}); startRedo(ag); };
+  });
+}
+function openAgentPick(){
+  if (S.playing) togglePlay();
+  const idx = S.segs.findIndex(s => s.id === S.selSeg); const cur = S.segs[idx];
+  openSheet(`<div class="sh"><button id="apCancel">取消</button><h3>换个 Agent 重做第 ${idx+1} 段</h3><button class="bold" id="apGo">重做</button></div><div class="body">
+    <p class="glabel">现在这段是 ${agent(cur.by).name} 做的</p><div class="group">${AGENTS.map(a => `<button class="opt ${a.id===(cur.by==='codex'?'bp':'codex')?'on':''}" data-ag="${a.id}" ${a.id===cur.by?'disabled style="opacity:.4"':''}><img src="${A+a.icon}"><span class="tx"><b>${a.name} · ${a.model}</b><small>${a.id===cur.by?'就是它做的':a.note}</small></span><span class="ck">${ic('check',20)}</span></button>`).join('')}</div>
+    <p class="hint">做出来是这段的一个新版本，可以和原来的左右对比，选哪个用哪个。</p></div>`, sh => {
+    let ag = cur.by === 'codex' ? 'bp' : 'codex';
+    sh.querySelectorAll('[data-ag]').forEach(b => b.onclick = () => { if (b.disabled) return; sh.querySelectorAll('[data-ag]').forEach(x=>x.classList.remove('on')); b.classList.add('on'); ag = b.dataset.ag; });
+    $('#apCancel').onclick = closeSheet;
+    $('#apGo').onclick = () => { closeSheet(); startRedo(ag); };
+  });
+}
+function startRedo(ag){
+  if (S.offline) { toast('电脑没连上，批注先存着，连上再改', 'laptop'); drawReview(); return; }
+  S.redoing = S.selSeg; S.redoAgent = ag; S.banner = null; drawReview();
+  setTimeout(() => {
+    const i = S.segs.findIndex(s => s.id === S.redoing); const old = S.segs[i];
+    const neu = old.id === 's3' ? {...S3_V2, by:ag} : {...old, id:old.id+'x', by:ag, isNew:true, cap:old.cap.replace('。','') + '，就这样。'};
+    S.prevSegs = S.segs.slice(); S.prevVer = S.ver;
+    S.segs = S.segs.map(s => ({...s, isNew:false})); S.segs[i] = neu;
+    S.ver++; S.versions.push({n:S.ver, by:ag, note:`第 ${i+1} 段 · ${agent(ag).name} 重做`, changed:`第 ${i+1} 段`});
+    S.selSeg = neu.id; S.redoing = null; S.t = segStart(neu.id) + .5;
+    S.comments.forEach(c => c.status = c.status.replace('交给','已由').replace('改第','改好第'));
+    S.banner = `v${S.ver} 好了：第 ${i+1} 段换 ${agent(ag).name} 重做 · 其余 ${S.segs.length-1} 段没动`;
+    drawReview(); toast(`v${S.ver} 做好了`, 'check');
+  }, 3200);
+}
+function openVersions(){
+  openSheet(`<div class="sh"><button></button><h3>版本</h3><button class="bold" id="vsDone">完成</button></div><div class="body">
+    <div class="group">${S.versions.slice().reverse().map(v => `<button class="opt ${v.n===S.ver?'on':''}" data-v="${v.n}"><img src="${A+agent(v.by).icon}"><span class="tx"><b>v${v.n} · ${v.note}</b><small>改了：${v.changed}</small></span><span class="ck">${ic('check',20)}</span></button>`).join('')}</div>
+    <p class="hint">旧版本都留着。切到哪版，发布就用哪版。</p></div>`, sh => {
+    $('#vsDone').onclick = closeSheet;
+    sh.querySelectorAll('[data-v]').forEach(b => b.onclick = () => {
+      const n = +b.dataset.v;
+      if (n !== S.ver && S.prevSegs) { const tmp = S.segs; S.segs = S.prevSegs; S.prevSegs = tmp; const pv = S.ver; S.ver = n; S.prevVer = pv; S.selSeg = S.segs[2].id; S.banner = null; }
+      closeSheet(); drawReview(); toast(`用 v${n}`, 'check');
+    });
+  });
+}
+function openCompare(){
+  const i = S.segs.findIndex(s => s.isNew); const a = S.prevSegs[i], b = S.segs[i];
+  openSheet(`<div class="sh"><button></button><h3>第 ${i+1} 段 · v${S.ver-1} / v${S.ver}</h3><button class="bold" id="cpDone">完成</button></div><div class="body">
+    <div class="cmp" id="cmp"><div class="side">${frameHtml(a)}</div>
+      <div class="side right" id="cmpR">${frameHtml(b)}</div>
+      <span class="lab l">v${S.ver-1} · ${agent(a.by).name}</span><span class="lab r">v${S.ver} · ${agent(b.by).name}</span>
+      <div class="handle" id="cmpH"><i>⟷</i></div></div>
+    <div class="list" style="margin-top:10px"><div class="li"><span class="tag">v${S.ver-1}</span><span class="tx"><small style="color:var(--ink)">${a.cap}</small></span></div><div class="li"><span class="tag" style="background:var(--accent-soft);color:var(--accent)">v${S.ver}</span><span class="tx"><small style="color:var(--ink)">${b.cap}</small></span></div></div>
+    <div class="actions"><button class="pill" id="cpOld">用 v${S.ver-1}</button><button class="pill primary" id="cpNew">用 v${S.ver}</button></div>
+    <p class="hint">左右拖动看差别。其余 5 段两版一模一样。</p></div>`, sh => {
+    const box = $('#cmp'), r = $('#cmpR'), h = $('#cmpH');
+    const set = x => { const rc = box.getBoundingClientRect(); const p = Math.max(.04, Math.min(.96, (x - rc.left)/rc.width)); r.style.clipPath = `inset(0 0 0 ${p*100}%)`; h.style.left = p*100 + '%'; };
+    let drag = false;
+    box.addEventListener('pointerdown', e => { drag = true; box.setPointerCapture(e.pointerId); set(e.clientX); });
+    box.addEventListener('pointermove', e => drag && set(e.clientX));
+    box.addEventListener('pointerup', () => drag = false);
+    $('#cpDone').onclick = closeSheet;
+    $('#cpNew').onclick = () => { closeSheet(); toast(`用 v${S.ver}`); };
+    $('#cpOld').onclick = () => { closeSheet(); const tmp = S.segs; S.segs = S.prevSegs; S.prevSegs = tmp; const n = S.ver - 1; S.ver = n; S.banner = null; S.selSeg = S.segs[i].id; drawReview(); toast(`退回 v${n}，v${n+1} 还留着`); };
+  });
+}
+
+/* ================= publish ================= */
+function pushPublish(){
+  if (S.playing) togglePlay();
+  S.stack.push('publish');
+  const v = document.createElement('div'); v.className = 'view push-in'; v.id = 'publish'; app.appendChild(v);
+  v.innerHTML = `<div class="navbar"><button class="back" id="pbBack">${ic('back',22,'var(--blue)')}审片</button><div class="title">发布包</div></div>
+  <div class="scroll" style="padding-top:0">
+    <div class="cover"><div class="frame"><img class="wide" src="${A}peek-stack.jpg" style="animation:none;transform:translate(-40%,-50%)"></div><div class="pip" style="bottom:20px;width:110px;height:146px">${FACE}</div>
+      <div class="ttl">为什么我<br><em>不给 Peek</em><br>做编辑器</div></div>
+    <div class="copy"><h4>为什么我不给 Peek 做编辑器</h4>
+      这周好几个人问我 Peek 能不能加编辑。想了挺久，决定不加。<br>Peek 就干一件事：让 AI 写的东西看得清楚。要改，交给写它的那个 AI，你只要指着说哪里不对。<br>你觉得工具该不该「什么都能干」？评论区聊聊。
+      <div class="tags">#独立开发 #AI编程 #产品思考 #Mac工具</div></div>
+    <p class="hint">v${S.ver} · 0:45 · 竖版 1080×1920。拾帧不替你发，最后一下你自己点。</p>
+    <div class="pubbtns"><button class="pill" id="pbSave">${ic('download',18)}存到相册</button><button class="pill" id="pbCopy">${ic('copy',18)}复制文案</button>
+      <button class="pill xhs" id="pbOpen">打开小红书</button></div>
+  </div>`;
+  $('#pbBack').onclick = () => { v.classList.add('push-out'); setTimeout(() => { v.remove(); S.stack.pop(); drawReview(); }, 280); };
+  $('#pbSave').onclick = e => { const b = e.currentTarget; b.innerHTML = `${ic('check',18)}视频和封面已存`; b.classList.add('ok'); toast('已存到相册：视频 + 封面'); };
+  $('#pbCopy').onclick = e => { const b = e.currentTarget; b.innerHTML = `${ic('check',18)}已复制`; b.classList.add('ok'); toast('标题、正文和话题都复制好了'); };
+  $('#pbOpen').onclick = () => toast('正在打开小红书…发完回来点一下「已发布」', 'share');
+}
+
+/* ================= offline toggle & scale ================= */
+$('#offToggle').onclick = () => {
+  S.offline = !S.offline; $('#offToggle').classList.toggle('on', S.offline);
+  if (!S.offline && S.queued) {
+    MATERIALS.forEach(m => { if (m.queued) { delete m.queued; m.progress = 0; } });
+    const n = S.queued; S.queued = 0; setTimeout(() => toast(`连上了，补传 ${n} 条`, 'share'), 200); runUploads();
+  } else if (S.paired) toast(S.offline ? '电脑断开了' : '电脑连上了', 'laptop');
+  if (S.paired && !S.stack.length) render();
+};
+function fit(){ const s = Math.min(1, (innerHeight - 24) / 876, (innerWidth - 24) / 417); $('#phone').style.transform = `scale(${s})`; }
+addEventListener('resize', fit); fit();
+render();
+</script>
+</body>
+</html>

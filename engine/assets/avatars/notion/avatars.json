@@ -1,0 +1,22 @@
+{
+  "_parts": "part index per layer, 0 = none for glasses / accessories / details / beard; see tools/notion-avatar.mjs",
+  "momo":    { "face": 0,  "nose": 1,  "mouth": 9,  "eyes": 4, "eyebrows": 2, "glasses": 0,  "hair": 54, "accessories": 1, "details": 0, "beard": 0 },
+  "friend":  { "face": 5,  "nose": 3,  "mouth": 1,  "eyes": 2, "eyebrows": 4, "glasses": 2,  "hair": 20, "accessories": 0, "details": 0, "beard": 0 },
+  "ruby":    { "face": 1,  "nose": 2,  "mouth": 10, "eyes": 6, "eyebrows": 1, "glasses": 0,  "hair": 23, "accessories": 3, "details": 0, "beard": 0 },
+  "xiaolu":  { "face": 2,  "nose": 0,  "mouth": 2,  "eyes": 1, "eyebrows": 3, "glasses": 0,  "hair": 21, "accessories": 0, "details": 0, "beard": 0 },
+  "ajie":    { "face": 6,  "nose": 4,  "mouth": 0,  "eyes": 7, "eyebrows": 5, "glasses": 0,  "hair": 2,  "accessories": 0, "details": 0, "beard": 6 },
+  "miao":    { "face": 3,  "nose": 5,  "mouth": 12, "eyes": 8, "eyebrows": 6, "glasses": 4,  "hair": 52, "accessories": 0, "details": 0, "beard": 0 },
+  "leo":     { "face": 8,  "nose": 6,  "mouth": 11, "eyes": 4, "eyebrows": 7, "glasses": 0,  "hair": 31, "accessories": 12,"details": 0, "beard": 0 },
+  "xiaoyu":  { "face": 4,  "nose": 7,  "mouth": 13, "eyes": 2, "eyebrows": 8, "glasses": 1,  "hair": 33, "accessories": 0, "details": 0, "beard": 0 },
+  "yuki":    { "face": 7,  "nose": 8,  "mouth": 9,  "eyes": 6, "eyebrows": 2, "glasses": 0,  "hair": 57, "accessories": 8, "details": 0, "beard": 0 },
+  "juzi":    { "face": 9,  "nose": 9,  "mouth": 1,  "eyes": 1, "eyebrows": 9, "glasses": 0,  "hair": 50, "accessories": 0, "details": 0, "beard": 0 },
+  "shuchong":{ "face": 10, "nose": 10, "mouth": 0,  "eyes": 7, "eyebrows": 10,"glasses": 3,  "hair": 37, "accessories": 0, "details": 0, "beard": 0 },
+  "duoduo":  { "face": 11, "nose": 11, "mouth": 10, "eyes": 8, "eyebrows": 11,"glasses": 0,  "hair": 25, "accessories": 2, "details": 0, "beard": 0 },
+  "ken":     { "face": 12, "nose": 12, "mouth": 2,  "eyes": 4, "eyebrows": 12,"glasses": 0,  "hair": 45, "accessories": 0, "details": 0, "beard": 12 },
+  "yezi":    { "face": 13, "nose": 0,  "mouth": 11, "eyes": 2, "eyebrows": 13,"glasses": 14, "hair": 28, "accessories": 0, "details": 0, "beard": 0 },
+  "mianbao": { "face": 14, "nose": 1,  "mouth": 12, "eyes": 6, "eyebrows": 14,"glasses": 0,  "hair": 11, "accessories": 11,"details": 0, "beard": 3 },
+  "wanfeng": { "face": 15, "nose": 2,  "mouth": 13, "eyes": 1, "eyebrows": 15,"glasses": 0,  "hair": 56, "accessories": 4, "details": 0, "beard": 0 },
+  "shangan": { "face": 3,  "nose": 3,  "mouth": 9,  "eyes": 7, "eyebrows": 1, "glasses": 6,  "hair": 40, "accessories": 0, "details": 0, "beard": 0 },
+  "gushi":   { "face": 2,  "nose": 3,  "mouth": 2,  "eyes": 4, "eyebrows": 4, "glasses": 0,  "hair": 5,  "accessories": 0, "details": 0, "beard": 0 },
+  "gushi-talk": { "face": 2, "nose": 3, "mouth": 10, "eyes": 4, "eyebrows": 4, "glasses": 0, "hair": 5, "accessories": 0, "details": 0, "beard": 0 }
+}

@@ -7,4 +7,10 @@ mobile/*.xcodeproj/
 desktop/node_modules/
 desktop/ui/dist/
 desktop/ui/node_modules/
+shizhen.sqlite
+shizhen.sqlite-*
 .superpowers/
+
+ios/*.xcodeproj/
+ios/build/
+ios/Shizhen/Info.plist

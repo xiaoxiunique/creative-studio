@@ -47,6 +47,7 @@ test('publish validates lengths', async () => {
   const agent = fakeAgent({ answer: () => JSON.stringify({ title: '一二三四五六七八九十一二三四五六七八九十多出来的', body: '正文', tags: ['#独立开发', 'AI编程'] }) });
   let coverAt = -1;
   const pub = await generatePublish('wrk_p', { agent, cover: async (_v, at) => { coverAt = at; } });
+  expect(stores.works.get('wrk_p')?.preparedVersion).toBe(1);
   expect(pub.title.length).toBe(20);
   expect(pub.tags).toEqual(['独立开发', 'AI编程']);
   expect(coverAt).toBe(2);
@@ -70,6 +71,18 @@ test('material trigger debounces', async () => {
   await Bun.sleep(120);
   stop();
   expect(calls).toEqual([p.id]);
+});
+
+test('turning off automatic topics cancels a pending material trigger', async () => {
+  const { p } = projectWithMaterials();
+  const calls: string[] = [];
+  const stop = startTriggers({ debounceMs: 20, generate: async id => { calls.push(id); } });
+  stores.materials.put({ id: 'mx', projectId: p.id, kind: 'note', text: 'x', capturedAt: now, createdAt: now });
+  emit({ type: 'material', id: 'mx' });
+  stores.projects.update(p.id, old => ({ ...old, settings: { ...old.settings, triggers: [{ kind: 'manual' }] } }));
+  await Bun.sleep(60);
+  stop();
+  expect(calls).toEqual([]);
 });
 
 test('no trigger without setting', async () => {

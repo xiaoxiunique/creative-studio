@@ -2,6 +2,7 @@ import { beforeEach, expect, test } from 'bun:test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { onEvent, recoverJobs, waitForJob } from '../server/production/jobs';
+import { linesForVoice } from '../server/production/narrate';
 import { attachTake, produceFirstVersion } from '../server/production/produce';
 import { applyManualEdit, reviseSegments } from '../server/production/revise';
 import { createProject } from '../server/projects';
@@ -116,4 +117,33 @@ test('events emitted', async () => {
   await produceFirstVersion('wrk_t', deps());
   off();
   expect(seen).toContainEqual({ type: 'work', id: 'wrk_t' });
+});
+
+test('global styling leaves the source intact, survives local edits and rolls back', async () => {
+  const { restyle, setCurrent } = await import('../server/production/revise');
+  const { styles } = await import('../server/media/style');
+  const v1 = await withV1();
+  const v2 = await restyle('wrk_t', 1, styles[1], deps());
+  expect(v2.parent).toBe(1);
+  expect(v2.edit.segments).toEqual(v1.segments);
+  expect(v2.changedSegmentIds).toEqual(v1.segments.map(s => s.id));
+  expect(v1.style).toBeUndefined();
+  const v3 = await applyManualEdit('wrk_t', { versionN: 2, segments: [{ ...v1.segments[0], caption: '改字幕' }] }, deps());
+  expect(v3.edit.style).toEqual(styles[1]);
+  const v4 = await reviseSegments('wrk_t', { versionN: 3, segmentIds: [v1.segments[0].id], instruction: '快一点' }, deps());
+  expect(v4.edit.style).toEqual(styles[1]);
+  expect(setCurrent('wrk_t', 1).currentVersion).toBe(1);
+  await expect(restyle('wrk_t', 4, styles[2], deps())).rejects.toThrow('版本已变化');
+  await expect(restyle('wrk_t', 1, styles[0], { ...deps(), render: async () => { throw new Error('failed'); } })).rejects.toThrow('failed');
+  expect(stores.works.get('wrk_t')!.currentVersion).toBe(1);
+  expect(stores.works.get('wrk_t')!.versions).toHaveLength(4);
+});
+
+test('narration keeps English terms whole and avoids isolated short clauses', () => {
+  const script = '这次我改的是 iOS 和 Android 两端的 Bridge。以前，封禁账号在 Bridge 这一层就被拦住了。';
+  const lines = linesForVoice(script);
+  expect(lines.join('').replaceAll(' ', '')).toBe(script.replaceAll(' ', ''));
+  expect(lines.filter(line => line.includes('Bridge'))).toHaveLength(2);
+  expect(lines.every(line => line.length >= 5)).toBe(true);
+  expect(linesForVoice('最后，测试通过了。')).toEqual(['最后，测试通过了。']);
 });

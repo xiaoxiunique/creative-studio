@@ -1,0 +1,64 @@
+{
+  "voices": [
+    {
+      "id": "manbo",
+      "title": "曼波",
+      "summary": "Fish Audio",
+      "spec": "Fish Audio 曼波，`voice: { engine: 'fish', voice: '21b8a92b344b4ea5bb843e2c4afe8959', lufs: -11, duck: 'threshold=0.05:ratio=2:attack=60:release=800:makeup=1' }`"
+    },
+    {
+      "id": "podcast",
+      "title": "真人播客女",
+      "summary": "Fish Audio",
+      "spec": "Fish Audio 真人播客女，`voice: { engine: 'fish', voice: '253a9a0eab08494090306509ddf03962', lufs: -11, duck: 'threshold=0.05:ratio=2:attack=60:release=800:makeup=1' }`"
+    },
+    {
+      "id": "adxuejie",
+      "title": "AD学姐",
+      "summary": "Fish Audio",
+      "spec": "Fish Audio AD学姐，`voice: { engine: 'fish', voice: '7f92f8afb8ec43bf81429cc1c9199cb1', lufs: -11, duck: 'threshold=0.05:ratio=2:attack=60:release=800:makeup=1' }`"
+    },
+    {
+      "id": "xuezhang",
+      "title": "高效学习学长",
+      "summary": "Fish Audio",
+      "spec": "Fish Audio 高效学习学长，`voice: { engine: 'fish', voice: '2214a1f16c494b62adf195a21dfdeab2', lufs: -11, duck: 'threshold=0.05:ratio=2:attack=60:release=800:makeup=1' }`"
+    },
+    {
+      "id": "jihe",
+      "title": "几何女声",
+      "summary": "Fish Audio",
+      "spec": "Fish Audio 几何女声，`voice: { engine: 'fish', voice: 'cf71d823861b4e0eadff1672d646da36', lufs: -11, duck: 'threshold=0.05:ratio=2:attack=60:release=800:makeup=1' }`"
+    },
+    {
+      "id": "dengziqi",
+      "title": "邓紫琪",
+      "summary": "Fish Audio",
+      "spec": "Fish Audio 邓紫琪，`voice: { engine: 'fish', voice: '3b55b3d84d2f453a98d8ca9bb24182d6', lufs: -11, duck: 'threshold=0.05:ratio=2:attack=60:release=800:makeup=1' }`"
+    },
+    {
+      "id": "danzifeidudu",
+      "title": "胆子肥嘟嘟",
+      "summary": "Fish Audio",
+      "spec": "Fish Audio 胆子肥嘟嘟，`voice: { engine: 'fish', voice: '0af63cd2216440499e5f75579ee9c8b2', lufs: -11, duck: 'threshold=0.05:ratio=2:attack=60:release=800:makeup=1' }`"
+    },
+    {
+      "id": "xiaoxiao",
+      "title": "晓晓（女）",
+      "summary": "edge-tts",
+      "spec": "edge-tts 晓晓（女声），`voice: { voice: 'zh-CN-XiaoxiaoNeural', rate: '+10%' }`"
+    },
+    {
+      "id": "yunxi",
+      "title": "云希（男）",
+      "summary": "edge-tts",
+      "spec": "edge-tts 云希（男声），`voice: { voice: 'zh-CN-YunxiNeural', rate: '+8%' }`"
+    },
+    {
+      "id": "none",
+      "title": "不要配音",
+      "summary": "只有配乐和音效",
+      "spec": "不要配音：片段里不写 voice 台词，只有配乐和音效，要说的话写在画面上"
+    }
+  ]
+}

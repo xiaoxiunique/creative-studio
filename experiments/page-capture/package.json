@@ -1,0 +1,14 @@
+{
+  "name": "archived-page-capture",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "experiment": "electron ."
+  },
+  "devDependencies": {
+    "electron": "45.1.0"
+  },
+  "trustedDependencies": [
+    "electron"
+  ]
+}

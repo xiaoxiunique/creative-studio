@@ -4,9 +4,13 @@
   "type": "module",
   "scripts": {
     "test": "bun test",
-    "server": "bun run server/index.ts"
+    "app": "bun run build:ui && bunx electron electron/main.cjs",
+    "server": "bun run server/index.ts",
+    "build:ui": "cd ui && bun run build",
+    "dev:ui": "cd ui && bun run dev"
   },
   "devDependencies": {
-    "bun-types": "^1.4.5"
+    "bun-types": "^1.4.5",
+    "electron": "^45.7.0"
   }
 }

@@ -8,6 +8,7 @@ import { draftEdit, parseEdit } from '../media/edit';
 import { probeDuration, renderEdit } from '../media/render';
 import { transcribe } from '../media/transcribe';
 import { workDir } from '../paths';
+import { creativeSpace } from '../freeplay';
 import { stores } from '../store';
 import type { AgentChoice, Edit, Job, Maker, Project, Version, Work } from '../types';
 import { enqueue, waitForJob } from './jobs';
@@ -19,6 +20,7 @@ export interface ProductionDeps {
   render?: typeof renderEdit;
   probe?: typeof probeDuration;
   log?: (l: string) => void;
+  signal?: AbortSignal;
 }
 
 let overrides: ProductionDeps = {};
@@ -29,7 +31,7 @@ export const withDefaults = (d: ProductionDeps): ProductionDeps => ({ ...overrid
 export function loadWork(workId: string): { work: Work; project: Project } {
   const work = stores.works.get(workId);
   if (!work) throw new Error(`未找到作品 ${workId}`);
-  const project = stores.projects.get(work.projectId);
+  const project = creativeSpace(work.projectId);
   if (!project) throw new Error(`未找到项目 ${work.projectId}`);
   return { work, project };
 }
@@ -56,7 +58,7 @@ export async function runEditAgent(opts: {
   writeFileSync(join(dir, 'task.md'), opts.prompt);
   const agent = deps.agent ?? getAgent(opts.choice);
   deps.log?.(`交给 ${opts.choice.agent}${opts.choice.model ? ` · ${opts.choice.model}` : ''}`);
-  await agent.run({ cwd: dir, prompt: opts.prompt, model: opts.choice.model, onLog: deps.log });
+  await agent.run({ cwd: dir, prompt: opts.prompt, model: opts.choice.model, onLog: deps.log, signal: deps.signal });
   let raw: unknown;
   try { raw = JSON.parse(readFileSync(join(dir, 'edit.json'), 'utf8')); } catch {
     throw new Error('Agent 写出的 edit.json 不是合法的 JSON');
@@ -64,15 +66,20 @@ export async function runEditAgent(opts: {
   return parseEdit(raw, { takeDuration: opts.takeDuration, materialIds: new Set(files.keys()) });
 }
 
-export async function renderVersion(work: Work, n: number, edit: Edit, deps: ProductionDeps): Promise<string> {
-  const out = join(workDir(work.id), `v${n}.mp4`);
+export function versionTake(work: Work, dub?: Version['dub']) {
+  return dub ? join(workDir(work.id), 'narration-v' + dub.n + '.mp4') : work.takeFile!;
+}
+
+export async function renderVersion(work: Work, n: number, edit: Edit, deps: ProductionDeps, dub?: Version['dub'],
+  out = join(workDir(work.id), `v${n}.mp4`)): Promise<string> {
   deps.log?.('渲染成片');
-  await (deps.render ?? renderEdit)({ edit, takePath: work.takeFile!, materials: materialFiles(work.projectId), outPath: out });
+  await (deps.render ?? renderEdit)({ edit, title: work.title, narrated: work.takeFile?.endsWith('/narration.mp4'),
+    takePath: versionTake(work, dub), signal: deps.signal, materials: materialFiles(work.projectId), outPath: out });
   return out;
 }
 
 export function addVersion(workId: string, v: Version): Version {
-  stores.works.update(workId, (w) => ({ ...w, versions: [...w.versions, v], currentVersion: v.n }));
+  stores.works.appendVersion(workId, v);
   emit({ type: 'work', id: workId });
   return v;
 }
@@ -106,7 +113,7 @@ export async function attachTake(workId: string, bytes: Uint8Array, filename: st
   Promise<{ job: Job; created: boolean }> {
   const { work } = loadWork(workId);
   if (work.takeClientId === clientId) {
-    const job = stores.jobs.all().filter((j) => j.workId === workId && j.kind === 'produce').at(-1);
+    const job = stores.jobs.latestProduce(workId);
     if (job) return { job, created: false };
   }
   const takeFile = join(workDir(workId), `take${extname(filename).toLowerCase() || '.mp4'}`);

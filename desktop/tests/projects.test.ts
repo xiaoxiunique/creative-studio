@@ -24,3 +24,21 @@ test('planProject rejects unknown type', async () => {
   await expect(planProject('做播客', agent)).rejects.toThrow('项目类型');
   expect(stores.projects.all().length).toBe(0);
 });
+
+import { updateProject } from '../server/projects';
+
+test('updateProject can change type', () => {
+  const p = createProject({ name: 'x', type: 'personal-ip' });
+  expect(updateProject(p.id, { type: 'ad' }).type).toBe('ad');
+  expect(() => updateProject(p.id, { type: 'podcast' as never })).toThrow('项目类型');
+});
+
+test('malformed project data does not break native decoding or overwrite valid settings', async () => {
+  const agent = fakeAgent({ answer: () => '{"name":"坏数据","type":"media","settings":{"avoid":"不是数组"}}' });
+  await expect(planProject('测试', agent)).rejects.toThrow('项目设置');
+  expect(stores.projects.all()).toHaveLength(0);
+  const p = createProject({ name: '手动', type: 'media' });
+  expect(p.settings.triggers).toEqual([{ kind: 'manual' }]);
+  expect(() => updateProject(p.id, { settings: { destination: 'unknown' as never } })).toThrow('项目设置');
+  expect(stores.projects.get(p.id)).toEqual(p);
+});

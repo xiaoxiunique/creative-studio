@@ -1,0 +1,16 @@
+{
+  "name": "shizhen-engine",
+  "type": "module",
+  "private": true,
+  "description": "拾帧的程序化动效引擎，复制自 video 仓库的 lib/、质检工具、通用 kits 和素材",
+  "dependencies": {
+    "@napi-rs/canvas": "^1.0.13"
+  },
+  "scripts": {
+    "preview": "bun lib/build.mjs preview",
+    "build": "bun lib/build.mjs build",
+    "qc": "bun tools/qc.mjs",
+    "copy-qc": "bun tools/copy-qc.mjs",
+    "polyphone-qc": "bun tools/polyphone-qc.mjs"
+  }
+}

@@ -6,7 +6,7 @@ export class CodexAdapter extends CliAdapter {
   constructor(bin = ['codex']) { super(bin); }
   protected args(o: AgentRunOptions) {
     return ['exec', '--json', '-s', 'workspace-write', '--skip-git-repo-check', '-C', o.cwd,
-      ...(o.model ? ['-m', o.model] : []), o.prompt];
+      ...(o.model ? ['-m', o.model] : []), ...(o.images ?? []).flatMap(file => ['--image', file]), o.prompt];
   }
   protected finalText(events: any[]) {
     return events.filter((e) => e.type === 'item.completed' && e.item?.type === 'agent_message').at(-1)?.item.text;

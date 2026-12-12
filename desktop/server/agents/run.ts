@@ -6,11 +6,19 @@ import type { AgentAdapter, AgentRunOptions } from './types';
 
 export const DEFAULT_TIMEOUT = 20 * 60 * 1000;
 
-export async function runCommand(argv: string[], cwd: string, timeoutMs: number, onLog?: (l: string) => void):
+export async function runCommand(argv: string[], cwd: string, timeoutMs: number, onLog?: (l: string) => void, signal?: AbortSignal):
   Promise<{ code: number; stdout: string; stderr: string }> {
-  const proc = Bun.spawn(argv, { cwd, env: { ...process.env }, stdout: 'pipe', stderr: 'pipe', stdin: 'ignore' });
+  signal?.throwIfAborted();
+  const proc = Bun.spawn(argv, { cwd, detached: !!signal, env: { ...process.env }, stdout: 'pipe', stderr: 'pipe', stdin: 'ignore' });
+  // Cancellable commands get their own process group, including render workers and ffmpeg.
+  const stop = () => {
+    if (!signal) return proc.kill();
+    try { process.kill(-proc.pid, 'SIGKILL'); }
+    catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ESRCH') proc.kill(); }
+  };
+  signal?.addEventListener('abort', stop, { once: true });
   let timedOut = false;
-  const timer = setTimeout(() => { timedOut = true; proc.kill(); }, timeoutMs);
+  const timer = setTimeout(() => { timedOut = true; stop(); }, timeoutMs);
   const readLines = async (stream: ReadableStream<Uint8Array>, log: boolean) => {
     let all = '', buf = '';
     const dec = new TextDecoder();
@@ -27,9 +35,9 @@ export async function runCommand(argv: string[], cwd: string, timeoutMs: number,
     if (log && onLog && buf) onLog(buf);
     return all;
   };
-  const [stdout, stderr] = await Promise.all([readLines(proc.stdout, true), readLines(proc.stderr, false)]);
-  const code = await proc.exited;
-  clearTimeout(timer);
+  const [stdout, stderr, code] = await Promise.all([readLines(proc.stdout, true), readLines(proc.stderr, false), proc.exited])
+    .finally(() => { clearTimeout(timer); signal?.removeEventListener('abort', stop); });
+  signal?.throwIfAborted();
   const name = argv[0];
   if (timedOut) throw new Error(`${name} 超过 ${Math.round(timeoutMs / 60000 * 10) / 10} 分钟没有完成`);
   if (code !== 0) throw new Error(`${name} 退出码 ${code}：${(stderr || stdout).slice(-500)}`);
@@ -46,7 +54,7 @@ export abstract class CliAdapter implements AgentAdapter {
   command(opts: AgentRunOptions): string[] { return [...this.bin, ...this.args(opts)]; }
 
   async run(opts: AgentRunOptions): Promise<{ text: string }> {
-    const { stdout } = await runCommand(this.command(opts), opts.cwd, opts.timeoutMs ?? DEFAULT_TIMEOUT, opts.onLog);
+    const { stdout } = await runCommand(this.command(opts), opts.cwd, opts.timeoutMs ?? DEFAULT_TIMEOUT, opts.onLog, opts.signal);
     const events = stdout.split('\n').flatMap((l) => {
       try { return [JSON.parse(l)]; } catch { return []; }
     });

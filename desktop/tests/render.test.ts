@@ -54,3 +54,14 @@ test.skipIf(!hasFfmpeg)('extractCover', async () => {
   expect(existsSync(out)).toBe(true);
   expect(await probeSize(out)).toEqual({ w: 1080, h: 1440 });
 }, 60000);
+
+test.skipIf(!hasFfmpeg)('restyle preserves camera and overlay timing', async () => {
+  const { styles } = await import('../server/media/style');
+  const edit: Edit = { style: styles[1], segments: [
+    seg('a', 0, 1, { caption: '开头' }),
+    seg('b', 1, 3, { caption: '最后一段', overlays: [{ materialId: 'pic', from: 0, to: 2, layout: 'full' }] }),
+  ] };
+  const out = join(dir, 'style.mp4');
+  await renderEdit({ edit, takePath: fx.take, materials: new Map([['pic', fx.image]]), outPath: out });
+  expect(Math.abs((await probeDuration(out)) - 3)).toBeLessThan(0.15);
+}, 120000);

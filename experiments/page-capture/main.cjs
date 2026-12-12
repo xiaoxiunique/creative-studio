@@ -1,0 +1,10 @@
+const {app}=require('electron')
+const path=require('node:path')
+const {list,render}=require('./render.cjs')
+app.setPath('userData',path.join(__dirname,'.cache','studio'))
+app.on('window-all-closed',()=>{})
+app.whenReady().then(async()=>{
+  const last=(await list()).at(-1)
+  await render(last?.id??null,last?2:null,console.log)
+  app.quit()
+}).catch(e=>{console.error(e);app.exit(1)})

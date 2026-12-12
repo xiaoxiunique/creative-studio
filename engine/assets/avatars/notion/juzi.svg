@@ -1,0 +1,52 @@
+<svg viewBox="0 0 1080 1080" width="1080" height="1080" fill="none" xmlns="http://www.w3.org/2000/svg"><g id="face" fill="#ffffff">
+    
+    <g id="Face/-9" stroke="none" stroke-width="1"  fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M532,379 C664.54834,379 772,486.45166 772,619 C772,751.54834 704.54834,919 592,919 C506.683174,919 378.324367,822.776611 321.205121,718.475443 C318.188736,718.821948 315.115161,719 312,719 C267.81722,719 232,683.18278 232,639 C232,599.134956 261.158843,566.080325 299.312086,560.00055 C325.599297,455.979213 419.809919,379 532,379 Z M295.858895,624.545187 L304.141105,655.454813" id="Path" stroke="#000000" stroke-width="24"></path>
+    </g>
+</g><g id="nose">
+    
+    <g id="Nose/-9" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M631,694.380659 C663.848549,704.811956 684.630284,697.576454 693.345205,672.674154 C706.417587,635.320703 637.033407,606.392531 660.161467,579" id="Path" stroke="#000000" stroke-width="16"></path>
+    </g>
+</g><g id="mouth">
+    
+    <g id="Mouth/-1" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M549,759 C575.12979,773.666667 603.12979,781 633,781 C662.87021,781 682.87021,773.666667 693,759" id="Path" stroke="#000000" stroke-width="16"></path>
+    </g>
+</g><g id="eyes">
+    
+    <g id="Eyes/-1" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <g id="Group" transform="translate(546.000000, 509.000000)">
+            <path d="M24,7 C37.254834,7 48,17.745166 48,31 C48,44.254834 37.254834,55 24,55 C10.745166,55 0,44.254834 0,31 C0,17.745166 10.745166,7 24,7 Z M162,7 C175.254834,7 186,17.745166 186,31 C186,44.254834 175.254834,55 162,55 C148.745166,55 138,44.254834 138,31 C138,17.745166 148.745166,7 162,7 Z" id="Combined-Shape" fill="#000000"></path>
+            <g id="Path" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-width="4">
+                <path d="M0,7 C8,2.33333333 16,0 24,0 C32,0 40,2.33333333 48,7"></path>
+                <path d="M138,7 C146,2.33333333 154,0 162,0 C170,0 178,2.33333333 186,7"></path>
+            </g>
+        </g>
+    </g>
+</g><g id="eyebrows">
+    
+    <g id="Eyebrows/-9" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+        <g id="Group" transform="translate(502.000000, 462.000000)" stroke="#000000" stroke-width="24">
+            <path d="M0,0 C0,0 23.2233275,2.61265093 76,22 C79.9624314,23.4555871 87.2957648,28.1222537 98,36" id="Path"></path>
+            <path d="M176,0 C176,0 199.223328,2.61265093 252,22 C255.962431,23.4555871 263.295765,28.1222537 274,36" id="Path" transform="translate(225.000000, 18.000000) scale(-1, 1) translate(-225.000000, -18.000000) "></path>
+        </g>
+    </g>
+</g><g id="glasses">
+    
+    <g id="Glasses/-0" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd"></g>
+</g><g id="hair">
+<g id="Hairstyle/ 50">
+<path id="Path" fill-rule="evenodd" clip-rule="evenodd" d="M426.002 229C503.002 222 539.359 228.22 582.002 263C595.099 257.68 669.002 242 732.002 323C795.002 404 778.755 491.067 767.002 540C764.235 551.516 752.002 499 698.002 458C644.002 417 582.002 389 582.002 389C582.002 389 492.002 462 480.002 526C478.356 534.775 498.002 400 498.002 400C498.002 400 474.473 456.878 470.002 478C461.746 516.997 467.94 523.932 452.002 553C436.064 582.068 398.904 601.544 379.002 625L376.719 620.336L374.832 616.519C366.738 600.231 361.128 590.058 358.002 586C352.545 578.918 333.322 563.08 300.002 567C277.335 569.667 229.002 608 242.002 653C247.838 673.204 261.234 689.023 282.189 700.458C292.349 706.003 318.002 714 318.002 714C318.002 714 307.002 716 299.002 716C291.002 716 281.002 713 281.002 713C281.002 713 232.002 771 176.002 766C120.002 761 107.002 703 126.002 666C145.002 629 220.424 645.247 219.002 640C172.122 646.624 162.819 622.4 126.002 617C167.993 609.839 181.265 627.383 219.002 617C218.549 614.903 176.949 589.737 148.002 586C180.091 580.029 184.391 596.95 213.002 589C203.216 527.783 211.515 462.93 242.002 389C282.002 292 349.002 236 426.002 229Z" fill="black" stroke="black" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+
+</g><g id="accessories">
+    
+    <g id="Accessories/-0" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd"></g>
+</g><g id="details">
+    
+    <g id="Details/-0" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd"></g>
+</g><g id="beard">
+    
+    <g id="Beard/-0" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd"></g>
+</g></svg>

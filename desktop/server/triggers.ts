@@ -22,7 +22,12 @@ export function startTriggers(opts: { debounceMs?: number; generate?: (projectId
     const p = m.projectId ? stores.projects.get(m.projectId) : undefined;
     if (!p?.settings.triggers.some((t) => t.kind === 'material')) return;
     clearTimeout(timers.get(p.id));
-    timers.set(p.id, setTimeout(() => { timers.delete(p.id); generate(p.id).catch((err) => console.error('自动出选题失败', err)); }, wait));
+    timers.set(p.id, setTimeout(() => {
+      timers.delete(p.id);
+      if (!stores.projects.get(p.id)?.settings.triggers.some(t => t.kind === 'material')) return;
+      if (stores.jobs.active().some(j => j.projectId === p.id && j.kind === 'topics')) return;
+      generate(p.id).catch((err) => console.error('自动出选题失败', err));
+    }, wait));
   });
   return () => { off(); timers.forEach(clearTimeout); timers.clear(); };
 }

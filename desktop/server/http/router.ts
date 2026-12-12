@@ -26,7 +26,7 @@ export function serveFile(path: string, req: Request, type?: string): Response {
   const headers: Record<string, string> = { 'Accept-Ranges': 'bytes', ...(type ? { 'Content-Type': type } : {}) };
   const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get('range') ?? '');
   if (!m) return new Response(file, { headers: { ...headers, 'Content-Length': String(size) } });
-  let start = m[1] ? Number(m[1]) : size - Number(m[2]);
+  const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
   let end = m[1] && m[2] ? Number(m[2]) : size - 1;
   end = Math.min(end, size - 1);
   if (start < 0 || start > end) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } });

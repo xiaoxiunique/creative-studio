@@ -1,7 +1,10 @@
 import type { AgentId } from '../types';
 
 export interface AgentRunOptions {
+  images?: string[];
+  allowCommands?: boolean;
   cwd: string; prompt: string; model?: string; timeoutMs?: number; onLog?: (line: string) => void;
+  signal?: AbortSignal;
 }
 
 export interface AgentAdapter {
