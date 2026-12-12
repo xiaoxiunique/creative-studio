@@ -28,12 +28,11 @@ interface Session {
 }
 
 const sessions = new Map<string, Session>();
-let toolbarToken = '';
-let toolbarOrigin = '';
+let loginPreload = '';
 
-export function setLoginToolbar(origin: string, token: string) { toolbarOrigin = origin; toolbarToken = token; }
+export function setLoginPreload(path: string) { loginPreload = path; }
 
-function toolbarHtml(session: Session, token: string): string {
+function toolbarHtml(session: Session): string {
   const label = {
     xiaohongshu: '小红书', douyin: '抖音', channels: '视频号', kuaishou: '快手', weibo: '微博', bilibili: '哔哩哔哩',
   }[session.platform];
@@ -62,31 +61,22 @@ function toolbarHtml(session: Session, token: string): string {
     <p id="hint">在下方网页里登录。视频号、快手、微博支持微信扫码；电脑微信开着时也可以点「微信快捷登录」，再在微信里点「允许」。</p>
     <div class="pane" id="pane-paste"><textarea id="cookies" placeholder="name=value; name2=value2，或浏览器扩展导出的 JSON 数组"></textarea><button id="import">导入</button></div>
     <script>
-      const sid = ${JSON.stringify(session.id)};
-      const token = ${JSON.stringify(token)};
-      const base = ${JSON.stringify(toolbarOrigin)};
-      const url = (p) => base + p + '?session=' + encodeURIComponent(sid) + '&token=' + encodeURIComponent(token);
       const tabs = document.querySelectorAll('[data-tab]'); const pane = document.getElementById('pane-paste');
       tabs.forEach(t => t.onclick = () => {
         tabs.forEach(x => x.classList.toggle('on', x === t));
         pane.classList.toggle('on', t.dataset.tab === 'paste');
       });
       document.getElementById('wechat').onclick = async () => {
-        const r = await fetch(url('/login/wechat'), { method: 'POST' });
-        const d = await r.json().catch(() => ({}));
+        const d = await window.loginBridge.wechat();
         if (d.error) document.getElementById('state').textContent = d.error;
       };
       document.getElementById('import').onclick = async () => {
-        const text = document.getElementById('cookies').value;
-        const r = await fetch(url('/login/paste'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) });
-        const d = await r.json().catch(() => ({}));
+        const d = await window.loginBridge.paste(document.getElementById('cookies').value);
         document.getElementById('state').textContent = d.error || d.message || '已导入';
       };
       async function tick() {
         try {
-          const r = await fetch(url('/login/state'));
-          if (!r.ok) return;
-          const d = await r.json();
+          const d = await window.loginBridge.state();
           if (d.message) document.getElementById('state').textContent = d.message;
         } catch (_) {}
       }
@@ -97,11 +87,16 @@ function toolbarHtml(session: Session, token: string): string {
 
 export function presentLogin(platform: PlatformId, relogin: AccountRef | null | undefined): Promise<LoginResult | null> {
   const partition = relogin?.partition ?? newPartition();
+  const id = randomUUID();
   preparePartition(partition);
   const window = new BrowserWindow({
     width: 1180, height: 860, title: relogin ? `重新登录 · ${relogin.nickname}` : '添加账号',
     titleBarStyle: 'hiddenInset', backgroundColor: '#f6f6f5',
-    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+    webPreferences: {
+      sandbox: true, contextIsolation: true, nodeIntegration: false,
+      preload: loginPreload,
+      additionalArguments: ['--accounts-login-session=' + id],
+    },
   });
   const view = new WebContentsView({ webPreferences: { partition, sandbox: true, contextIsolation: true } });
   window.contentView.addChildView(view);
@@ -110,7 +105,6 @@ export function presentLogin(platform: PlatformId, relogin: AccountRef | null | 
     view.setBounds({ x: 0, y: 124, width, height: Math.max(0, height - 124) });
   };
   window.on('resize', layout);
-  const id = randomUUID();
   let resolve!: (value: LoginResult | null) => void;
   const result = new Promise<LoginResult | null>(r => { resolve = r; });
   const session: Session = {
@@ -119,8 +113,7 @@ export function presentLogin(platform: PlatformId, relogin: AccountRef | null | 
     poll: setInterval(() => void checkLogin(session), 2_000),
   };
   sessions.set(id, session);
-  const token = toolbarToken || '';
-  void window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(toolbarHtml(session, token))}`);
+  void window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(toolbarHtml(session))}`);
   layout();
   void view.webContents.loadURL(LOGIN_URL[platform]).catch(() => {});
   window.on('closed', () => {

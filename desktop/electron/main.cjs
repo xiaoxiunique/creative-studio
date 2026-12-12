@@ -16,7 +16,6 @@ let child, window, token, accounts;
 app.setPath('userData', home);
 // Playwright (publish adapters) attaches to this Chromium over CDP. Loopback only.
 app.commandLine.appendSwitch('remote-debugging-port', String(cdpPort));
-app.commandLine.appendSwitch('remote-allow-origins', '*');
 
 async function healthy() {
   const response = await fetch(origin + '/api/health', { signal: AbortSignal.timeout(1200), redirect: 'error' })
@@ -50,7 +49,10 @@ async function connect() {
   // Account login, checks and publishing need Electron's partitions and windows.
   const { startHost } = require('./dist/accounts.cjs');
   const shushuHome = process.env.SHUSHU_HOME || join(app.getPath('appData'), 'shushu-desktop');
-  accounts = startHost({ home, resources: join(__dirname, 'resources'), cdpPort, shushuHome });
+  accounts = startHost({
+    home, resources: join(__dirname, 'resources'), cdpPort, shushuHome,
+    loginPreload: join(__dirname, 'accounts', 'login-preload.cjs'),
+  });
 }
 
 function openWindow() {

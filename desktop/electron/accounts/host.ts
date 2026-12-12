@@ -2,10 +2,11 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs';
 import { cp, mkdir } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { ipcMain } from 'electron';
 import { join, relative, sep } from 'node:path';
 import { clearPartition, closeWorker } from './ports';
 import { setCdpPort } from './browser';
-import { loginState, pasteLogin, presentLogin, setLoginToolbar, wechatLogin } from './login';
+import { loginState, pasteLogin, presentLogin, setLoginPreload, wechatLogin } from './login';
 import { setKuaishouResources } from './platforms/kuaishou';
 import { checkXhs, publishXhs } from './platforms/xhs';
 import { checkDouyin, publishDouyin } from './platforms/douyin';
@@ -25,6 +26,7 @@ interface HostConfig {
   resources: string;
   cdpPort: number;
   shushuHome: string;
+  loginPreload: string;
 }
 
 let infoFile = '';
@@ -72,12 +74,6 @@ function send(res: ServerResponse, status: number, data: unknown) {
   res.end(body);
 }
 
-function cors(res: ServerResponse) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Headers', 'content-type, authorization');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-}
-
 const SKIP_DIRS = new Set([
   'Cache', 'Code Cache', 'GPUCache', 'DawnGraphiteCache', 'DawnWebGPUCache', 'GrShaderCache',
   'GraphiteDawnCache', 'ShaderCache', 'VideoDecodeStats',
@@ -100,30 +96,19 @@ async function copyPartition(source: string, destination: string) {
 export function startHost(config: HostConfig): { close(): void } {
   setCdpPort(config.cdpPort);
   setKuaishouResources(config.resources);
+  setLoginPreload(config.loginPreload);
   const token = randomBytes(32).toString('hex');
   const server = createServer(async (req, res) => {
-    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
-    const path = url.pathname;
-    cors(res);
-    if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
+    const path = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
     const auth = req.headers.authorization;
-    const allowed = auth === `Bearer ${token}` || url.searchParams.get('token') === token;
-    if (!allowed) return send(res, 401, { error: '口令不对' });
+    if (auth !== `Bearer ${token}`) return send(res, 401, { error: '口令不对' });
     try {
       if (path === '/health') return send(res, 200, { ok: true });
-      if (path === '/login/state') return send(res, 200, await loginState(String(url.searchParams.get('session') ?? '')));
       if (path === '/login' && req.method === 'POST') {
         const body = await readBody(req);
         const result = await presentLogin(platformOf(body.platform), body.relogin ?? null);
         if (!result) return send(res, 409, { error: '登录窗口已关闭，没有添加账号' });
         return send(res, 200, result);
-      }
-      if (path === '/login/paste' && req.method === 'POST') {
-        const body = await readBody(req);
-        return send(res, 200, await pasteLogin(String(url.searchParams.get('session') ?? ''), String(body.text ?? '')));
-      }
-      if (path === '/login/wechat' && req.method === 'POST') {
-        return send(res, 200, await wechatLogin(String(url.searchParams.get('session') ?? '')));
       }
       if (path === '/accounts/import' && req.method === 'POST') {
         const body = await readBody(req);
@@ -189,11 +174,16 @@ export function startHost(config: HostConfig): { close(): void } {
   server.requestTimeout = 0;
   server.timeout = 0;
   server.headersTimeout = 0;
+  const loginHandlers = {
+    'accounts:login-state': (_event: Electron.IpcMainInvokeEvent, session: string) => loginState(String(session)),
+    'accounts:login-paste': (_event: Electron.IpcMainInvokeEvent, session: string, text: string) => pasteLogin(String(session), String(text)),
+    'accounts:login-wechat': (_event: Electron.IpcMainInvokeEvent, session: string) => wechatLogin(String(session)),
+  };
+  for (const [channel, handler] of Object.entries(loginHandlers)) ipcMain.handle(channel, handler);
   server.listen(0, '127.0.0.1', () => {
     const address = server.address();
     const port = typeof address === 'object' && address ? address.port : 0;
     infoFile = join(config.home, 'publish-bridge.json');
-    setLoginToolbar(`http://127.0.0.1:${port}`, token);
     writeFileSync(infoFile, JSON.stringify({ port, token, pid: process.pid }), { mode: 0o600 });
     chmodSync(infoFile, 0o600);
     console.log(`[accounts] 本机账号服务 http://127.0.0.1:${port}`);
@@ -201,6 +191,7 @@ export function startHost(config: HostConfig): { close(): void } {
   return {
     close() {
       server.close();
+      for (const channel of Object.keys(loginHandlers)) ipcMain.removeHandler(channel);
       try { unlinkSync(infoFile); } catch { /* already gone */ }
     },
   };
