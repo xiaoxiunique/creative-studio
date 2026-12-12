@@ -54,7 +54,8 @@ export async function draftProject(sentence: string, agent: AgentAdapter, choice
 function checked(s: ProjectSettings): ProjectSettings {
   if (![s.goal, s.audience, s.review].every(v => typeof v === 'string')
     || ![s.sources, s.avoid].every(a => Array.isArray(a) && a.every(v => typeof v === 'string'))
-    || !['xiaohongshu', 'douyin', 'channels', 'export'].includes(s.destination)
+    || !['xiaohongshu', 'douyin', 'channels', 'kuaishou', 'weibo', 'bilibili', 'export'].includes(s.destination)
+    || (s.autoPublishAccounts !== undefined && (!Array.isArray(s.autoPublishAccounts) || s.autoPublishAccounts.some(id => typeof id !== 'string')))
     || !AGENT_IDS.includes(s.production?.agent)
     || (s.production.model !== undefined && typeof s.production.model !== 'string')
     || !Array.isArray(s.triggers) || !s.triggers.every(t => ['manual', 'material', 'schedule'].includes(t?.kind)

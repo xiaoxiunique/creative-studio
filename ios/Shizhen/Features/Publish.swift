@@ -1,14 +1,38 @@
 import Photos
 import SwiftUI
 
+private struct AccountsPayload: Decodable {
+  struct Bridge: Decodable {
+    let available: Bool
+    let reason: String?
+  }
+  let accounts: [Account]
+  let bridge: Bridge
+}
+private struct PublishRequest: Encodable {
+  let versionN: Int
+  let accountIds: [String]
+  let retryUncertain: Bool
+}
+private struct PublishResponse: Decodable {
+  let publications: [Publication]
+}
+
 struct PublishView: View {
   @Environment(Studio.self) var studio
   @Environment(\.dismiss) var dismiss
   let work: Work
   @State private var package: PublishPackage?
+  @State private var accounts: [Account] = []
+  @State private var publications: [Publication] = []
+  @State private var bridgeReason: String?
+  @State private var selected = Set<String>()
+  @State private var defaulted = false
   @State private var loading = true
   @State private var message = ""
   @State private var saving = false
+  @State private var publishing = false
+  @State private var retryable = false
 
   var body: some View {
     NavigationStack {
@@ -18,30 +42,14 @@ struct PublishView: View {
             ProgressView("正在整理发布包…").frame(maxWidth: .infinity)
           } else if let package {
             RemoteImage(path: package.coverUrl).aspectRatio(0.75, contentMode: .fit).frame(
-              maxHeight: 260
+              maxHeight: 220
             )
             .clipShape(RoundedRectangle(cornerRadius: 14)).frame(maxWidth: .infinity)
             Text(package.caption).textSelection(.enabled).card()
             Button(saving ? "保存中…" : "把视频和封面存到相册") { Task { await save(package) } }
               .buttonStyle(Primary()).disabled(saving)
-            HStack {
-              Button("复制文案") {
-                UIPasteboard.general.string = package.caption
-                message = "已复制标题、正文和话题"
-              }
-              Spacer()
-              if package.destination == "xiaohongshu" {
-                Button("去小红书") {
-                  Task {
-                    if !(await UIApplication.shared.open(URL(string: "xhsdiscover://")!)) {
-                      message = "没有找到小红书，请手动打开。"
-                    }
-                  }
-                }
-              } else if package.destination == "douyin" || package.destination == "channels" {
-                Text(package.destination == "douyin" ? "请到抖音发布" : "请到视频号发布").foregroundStyle(.secondary)
-              }
-            }
+            publishSection
+            if !publications.isEmpty { publicationList }
           } else {
             Button("重新生成") { Task { await load(rebuild: true) } }
           }
@@ -50,6 +58,68 @@ struct PublishView: View {
       }.background(Color.canvas).navigationTitle("发布包").navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("完成") { dismiss() } }
     }.task { await load() }
+  }
+
+  private var publishable: [Account] {
+    accounts.filter { ["ok", "unchecked"].contains($0.status) }
+  }
+
+  @ViewBuilder private var publishSection: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      Text("发布到").font(.headline)
+      if let bridgeReason {
+        Text(bridgeReason).font(.footnote).foregroundStyle(.orange)
+      } else if publishable.isEmpty {
+        Text("还没有有效账号。到「我」页查看登录状态，登录只能在 Mac 上做。")
+          .font(.footnote).foregroundStyle(.secondary)
+      } else {
+        ForEach(publishable) { account in
+          Toggle(isOn: Binding(
+            get: { selected.contains(account.id) },
+            set: { on in
+              if on { selected.insert(account.id) } else { selected.remove(account.id) }
+            })) {
+              VStack(alignment: .leading, spacing: 2) {
+                Text("\(account.nickname) · \(account.platformLabel)")
+                Text(account.statusLabel).font(.caption).foregroundStyle(.secondary)
+              }
+            }.tint(Color.ember)
+        }
+        Button(publishing ? "发布中…" : "发布到已选账号") { Task { await publish(retryUncertain: false) } }
+          .buttonStyle(Primary()).disabled(publishing || selected.isEmpty)
+        if retryable {
+          Button("我已到平台核对，继续重试") { Task { await publish(retryUncertain: true) } }
+            .buttonStyle(.bordered).disabled(publishing)
+        }
+      }
+      Text("由 Mac 用对应账号上传视频、封面和文案。同一版本、同一账号不会重复发布。")
+        .font(.caption).foregroundStyle(.secondary)
+    }
+  }
+
+  @ViewBuilder private var publicationList: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      Text("发布记录").font(.headline)
+      ForEach(publications) { p in
+        HStack(alignment: .top) {
+          VStack(alignment: .leading, spacing: 3) {
+            Text("\(platformLabel(p.platform)) · \(p.statusLabel)").font(.subheadline)
+            if let error = p.error, p.status != "success" {
+              Text(error).font(.caption).foregroundStyle(.secondary)
+            }
+          }
+          Spacer()
+          if let url = p.url, let link = URL(string: url) {
+            Link("打开", destination: link).font(.subheadline)
+          }
+        }.card()
+      }
+    }
+  }
+
+  private func platformLabel(_ platform: String) -> String {
+    ["xiaohongshu": "小红书", "douyin": "抖音", "channels": "视频号", "kuaishou": "快手", "weibo": "微博",
+     "bilibili": "哔哩哔哩"][platform] ?? platform
   }
 
   private func load(rebuild: Bool = false) async {
@@ -70,8 +140,56 @@ struct PublishView: View {
         throw StudioError.message("版本已经变化，请返回作品查看最新版本。")
       }
       package = result
+      await loadAccounts(api, destination: result.destination)
+      await loadPublications(api, versionN: n)
     } catch { message = error.localizedDescription }
   }
+
+  private func loadAccounts(_ api: APIClient, destination: String?) async {
+    do {
+      let payload: AccountsPayload = try await api.get("/api/accounts")
+      accounts = payload.accounts
+      bridgeReason = payload.bridge.available ? nil : (payload.bridge.reason ?? "发布需要打开桌面客户端")
+      if !defaulted {
+        selected = Set(payload.accounts.filter {
+          $0.platform == destination && ["ok", "unchecked"].contains($0.status)
+        }.map(\.id))
+        defaulted = true
+      }
+    } catch {
+      bridgeReason = error.localizedDescription
+    }
+  }
+
+  private func loadPublications(_ api: APIClient, versionN: Int) async {
+    do {
+      let all: [Publication] = try await api.get("/api/works/\(work.id)/publications")
+      publications = all.filter { $0.versionN == versionN }
+    } catch { /* the message above already tells the user what failed */ }
+  }
+
+  private func publish(retryUncertain: Bool) async {
+    guard let api = studio.api, let n = work.currentVersion else { return }
+    publishing = true
+    retryable = false
+    message = ""
+    defer { publishing = false }
+    do {
+      let response: PublishResponse = try await api.post(work.path("publish-to"), PublishRequest(
+        versionN: n, accountIds: Array(selected), retryUncertain: retryUncertain))
+      message = "已提交 \(response.publications.count) 个平台的发布"
+      await loadPublications(api, versionN: n)
+      for _ in 0..<60 {
+        if !publications.contains(where: { $0.status == "queued" || $0.status == "publishing" }) { break }
+        try? await Task.sleep(for: .seconds(2))
+        await loadPublications(api, versionN: n)
+      }
+    } catch {
+      message = error.localizedDescription
+      retryable = message.contains("不确定")
+    }
+  }
+
   private func save(_ pkg: PublishPackage) async {
     guard let api = studio.api else { return }
     saving = true

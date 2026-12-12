@@ -99,7 +99,32 @@ function conversationStore(db: Database) {
   `);
 }
 
-const migrations = [initialSchema, workHistory, materialIndex, conversationStore];
+/** Per-account browser partitions stay in Electron; only the account row and publish history live here. */
+function accountsAndPublications(db: Database) {
+  db.exec(`
+    CREATE TABLE accounts (
+      seq INTEGER PRIMARY KEY,
+      data TEXT NOT NULL CHECK(json_valid(data)),
+      id TEXT AS (json_extract(data, '$.id')) STORED NOT NULL UNIQUE
+        CHECK(json_type(data, '$.id') = 'text' AND length(id) > 0),
+      platform TEXT AS (json_extract(data, '$.platform')) STORED NOT NULL
+    );
+    CREATE INDEX accounts_platform ON accounts(platform, seq);
+    CREATE TABLE publications (
+      seq INTEGER PRIMARY KEY,
+      data TEXT NOT NULL CHECK(json_valid(data)),
+      id TEXT AS (json_extract(data, '$.id')) STORED NOT NULL UNIQUE,
+      work_id TEXT AS (json_extract(data, '$.workId')) STORED NOT NULL,
+      account_id TEXT AS (json_extract(data, '$.accountId')) STORED NOT NULL,
+      version_n INTEGER AS (json_extract(data, '$.versionN')) STORED NOT NULL,
+      status TEXT AS (json_extract(data, '$.status')) STORED NOT NULL
+    );
+    CREATE INDEX publications_work ON publications(work_id, seq);
+    CREATE INDEX publications_dedupe ON publications(work_id, version_n, account_id, status);
+  `);
+}
+
+const migrations = [initialSchema, workHistory, materialIndex, conversationStore, accountsAndPublications];
 let connection: Database | undefined;
 
 export function database(): Database {

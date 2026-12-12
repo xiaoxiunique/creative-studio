@@ -244,6 +244,12 @@ struct Feedback: Encodable {
       if !motion.passed { return "v\(n) · 画面待修正" }
       if motion.draft { return "草稿 v\(n) · 等你确认定稿" }
     }
+    let published = (work.publications ?? []).filter { $0.versionN == n && $0.status == "success" }
+    if !published.isEmpty {
+      let names = published.map { ["xiaohongshu": "小红书", "douyin": "抖音", "channels": "视频号",
+        "kuaishou": "快手", "weibo": "微博", "bilibili": "哔哩哔哩"][$0.platform] ?? $0.platform }
+      return "v\(n) · 已发布 " + names.joined(separator: "、")
+    }
     return "v\(n) · " + (work.preparedVersion == n ? "发布包已就绪" : "等你看片")
   }
 }

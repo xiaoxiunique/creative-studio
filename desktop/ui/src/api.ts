@@ -22,6 +22,7 @@ export const api = {
   post: <T>(p: string, b: unknown = {}) => call<T>('POST', p, b),
   preview: (p: string, b: object, signal: AbortSignal) => call<Blob>('POST', p, b, undefined, signal),
   patch: <T>(p: string, b: unknown) => call<T>('PATCH', p, b),
+  delete: <T>(p: string) => call<T>('DELETE', p),
   upload: <T>(p: string, form: FormData) => call<T>('POST', p, undefined, form),
 };
 

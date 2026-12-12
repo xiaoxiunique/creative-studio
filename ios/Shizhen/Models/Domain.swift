@@ -180,9 +180,28 @@ struct WorkConversation: Decodable, Sendable {
   }
 }
 
+struct Account: Codable, Identifiable, Hashable {
+  let id, platform, nickname, status: String
+  let detail, checkedAt, avatarUrl: String?
+  var platformLabel: String {
+    ["xiaohongshu": "小红书", "douyin": "抖音", "channels": "视频号", "kuaishou": "快手", "weibo": "微博", "bilibili": "哔哩哔哩"][platform] ?? platform
+  }
+  var statusLabel: String {
+    ["ok": "有效", "expired": "失效", "verify": "需验证", "banned": "受限", "error": "检测出错", "unchecked": "待检测"][status] ?? status
+  }
+}
+struct Publication: Codable, Identifiable, Hashable {
+  let id, workId, accountId, platform, status, title: String
+  let versionN: Int
+  let url, error: String?
+  var statusLabel: String {
+    ["queued": "排队中", "publishing": "上传中", "success": "已发出", "failed": "失败", "uncertain": "待核对"][status] ?? status
+  }
+}
 struct Work: Codable, Identifiable, Hashable {
   var scriptLines: [String]?
   var createdAt: String?
+  var publications: [Publication]? = nil
   let id, projectId, title, script: String
   let topicId, takeFile: String?
   let currentVersion, preparedVersion: Int?

@@ -3,7 +3,11 @@ import type { AgentId, ProjectType, Maker, Version } from '../../server/types';
 export const TYPE_LABEL: Record<ProjectType, string> = { 'personal-ip': '个人 IP', 'hot-news': '热点追踪', media: '媒体号', ad: '广告片' };
 export const TYPE_BADGE: Record<ProjectType, string> = { 'personal-ip': '人', 'hot-news': '热', media: '媒', ad: '广' };
 export const TYPE_COLOR: Record<ProjectType, string> = { 'personal-ip': '#ff2442', 'hot-news': '#ff9f0a', media: '#07c160', ad: '#5e5ce6' };
-export const DEST_LABEL: Record<string, string> = { xiaohongshu: '小红书', douyin: '抖音', channels: '视频号', export: '导出成片' };
+export const platformLabel = (platform: string) => DEST_LABEL[platform] ?? platform;
+
+export const DEST_LABEL: Record<string, string> = {
+  xiaohongshu: '小红书', douyin: '抖音', channels: '视频号', kuaishou: '快手', weibo: '微博', bilibili: '哔哩哔哩', export: '导出成片',
+};
 export const AGENT_NAME: Record<AgentId | 'manual' | 'narration', string> = { claude: 'Claude Code', codex: 'Codex', bp: 'bp', manual: '手动', narration: 'Mac 配音' };
 
 export const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;

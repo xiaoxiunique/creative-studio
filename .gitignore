@@ -14,3 +14,4 @@ shizhen.sqlite-*
 ios/*.xcodeproj/
 ios/build/
 ios/Shizhen/Info.plist
+desktop/electron/dist/

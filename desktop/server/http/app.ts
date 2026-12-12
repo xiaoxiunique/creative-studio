@@ -9,6 +9,7 @@ import { agentRoutes } from './routes/agents';
 import { materialRoutes } from './routes/materials';
 import { projectRoutes } from './routes/projects';
 import { workRoutes } from './routes/works';
+import { publishRoutes } from '../publish/routes';
 
 const VERSION = '0.1.0';
 const UI_DIST = join(import.meta.dir, '..', '..', 'ui', 'dist');
@@ -28,7 +29,7 @@ export function isTailnetIP(address: string): boolean {
 
 const routes: Route[] = [
   route('GET', '/api/health', () => json({ name: 'shizhen', version: VERSION })),
-  ...projectRoutes, ...materialRoutes, ...workRoutes, ...agentRoutes,
+  ...projectRoutes, ...materialRoutes, ...workRoutes, ...publishRoutes, ...agentRoutes,
 ];
 const OPEN = new Set(['/api/health']);
 
@@ -71,7 +72,7 @@ export function startServer(opts: { port: number; hostname?: string; phoneAddres
         const base = `http://${address}:${server.port}`;
         return json({ urls: [base], token, link: `shizhen://pair?url=${encodeURIComponent(base)}&token=${token}` });
       }
-      if (path === '/api/projects/draft' || path.endsWith('/style-preview') || path.endsWith('/assets/preview') || path.endsWith('/footage') || path.endsWith('/chat')) server.timeout(req, 0);
+      if (path === '/api/projects/draft' || path === '/api/accounts/login' || path === '/api/accounts/import' || path.endsWith('/style-preview') || path.endsWith('/assets/preview') || path.endsWith('/footage') || path.endsWith('/chat')) server.timeout(req, 0);
       for (const r of routes) {
         if (r.method !== req.method) continue;
         const m = r.pattern.exec(path);
