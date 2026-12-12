@@ -60,6 +60,9 @@ export interface PublishOptions {
   visibility?: PublishVisibility;
 }
 
+const active = new Set<string>();
+const activeKey = (workId: string, versionN: number, accountId: string) => `${workId}:${versionN}:${accountId}`;
+
 function latestFor(workId: string, versionN: number, accountId: string): Publication | undefined {
   return listPublications(workId).filter(p => p.versionN === versionN && p.accountId === accountId).at(-1);
 }
@@ -68,6 +71,11 @@ function start(publication: Publication, account: Account, pkg: {
   workTitle: string; versionN: number; title: string; body: string; tags: string[]; video: string; cover?: string | null;
   visibility?: PublishVisibility;
 }) {
+  const key = activeKey(publication.workId, publication.versionN, publication.accountId);
+  active.add(key);
+  const heartbeat = setInterval(() => {
+    try { setPublicationStatus(publication.id, { status: 'publishing' }); } catch { /* already finished */ }
+  }, 60_000);
   const task = (async () => {
     setPublicationStatus(publication.id, { status: 'publishing' });
     try {
@@ -89,7 +97,11 @@ function start(publication: Publication, account: Account, pkg: {
     }
   })();
   running.add(task);
-  void task.finally(() => running.delete(task));
+  void task.finally(() => {
+    clearInterval(heartbeat);
+    active.delete(key);
+    running.delete(task);
+  });
 }
 
 const running = new Set<Promise<void>>();
@@ -118,6 +130,10 @@ export function requestPublish(workId: string, versionN: number, accountIds: str
     if (!account) throw new HttpError(404, `未找到账号 ${id}`);
     if (!['ok', 'unchecked'].includes(account.status)) {
       skipped.push({ accountId: id, reason: `${account.nickname} 的登录${account.status === 'expired' ? '已失效' : '状态异常'}，请先重新登录` });
+      continue;
+    }
+    if (active.has(activeKey(workId, versionN, id))) {
+      skipped.push({ accountId: id, reason: `${account.nickname} 正在发布这一版` });
       continue;
     }
     const previous = latestFor(workId, versionN, id);

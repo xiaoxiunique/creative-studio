@@ -291,3 +291,27 @@ test('私密发布不能混选只支持公开的平台', async () => {
   await waitForPublishes();
   expect(bridge.calls).toHaveLength(0);
 });
+
+test('长视频上传中即使记录已旧也不会并发重发', async () => {
+  const bridge = fakeBridge();
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  bridge.publish = async (account, pkg) => {
+    bridge.calls.push({ platform: account.platform, title: pkg.title, video: pkg.video, visibility: pkg.visibility });
+    await gate;
+    return { url: 'https://example.test/late' };
+  };
+  setPublishBridgeForTest(bridge);
+  const work = formalWork();
+  const a = account('douyin');
+  requestPublish(work.id, 1, [a.id]);
+  const record = (await (await api(`/api/works/${work.id}/publications`)).json() as Publication[])[0];
+  database().query(`UPDATE publications SET data = json_set(data, '$.updatedAt', ?) WHERE id = ?`)
+    .run(new Date(Date.now() - 20 * 60_000).toISOString(), record.id);
+  let error = '';
+  try { requestPublish(work.id, 1, [a.id]); } catch (e) { error = (e as Error).message; }
+  expect(error).toContain('正在发布');
+  expect(bridge.calls).toHaveLength(1);
+  release();
+  await waitForPublishes();
+});
