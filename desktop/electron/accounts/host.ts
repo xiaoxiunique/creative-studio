@@ -1,7 +1,8 @@
-import { randomBytes } from 'node:crypto';
-import { chmodSync, existsSync, unlinkSync, writeFileSync } from 'node:fs';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { chmodSync, existsSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs';
+import { cp, mkdir } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { clearPartition, closeWorker } from './ports';
 import { setCdpPort } from './browser';
 import { loginState, pasteLogin, presentLogin, setLoginToolbar, wechatLogin } from './login';
@@ -23,6 +24,7 @@ interface HostConfig {
   home: string;
   resources: string;
   cdpPort: number;
+  shushuHome: string;
 }
 
 let infoFile = '';
@@ -76,6 +78,25 @@ function cors(res: ServerResponse) {
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
 }
 
+const SKIP_DIRS = new Set([
+  'Cache', 'Code Cache', 'GPUCache', 'DawnGraphiteCache', 'DawnWebGPUCache', 'GrShaderCache',
+  'GraphiteDawnCache', 'ShaderCache', 'VideoDecodeStats',
+]);
+
+/** 只读复制薯薯的整个账号分区；Cache 之类的可再生目录跳过。 */
+async function copyPartition(source: string, destination: string) {
+  const root = realpathSync(source);
+  await mkdir(destination, { recursive: true });
+  await cp(root, destination, {
+    recursive: true, preserveTimestamps: true,
+    filter: (path) => {
+      const rel = relative(root, path);
+      return !rel || !SKIP_DIRS.has(rel.split(sep)[0]);
+    },
+  });
+  chmodSync(destination, 0o700);
+}
+
 export function startHost(config: HostConfig): { close(): void } {
   setCdpPort(config.cdpPort);
   setKuaishouResources(config.resources);
@@ -103,6 +124,27 @@ export function startHost(config: HostConfig): { close(): void } {
       }
       if (path === '/login/wechat' && req.method === 'POST') {
         return send(res, 200, await wechatLogin(String(url.searchParams.get('session') ?? '')));
+      }
+      if (path === '/accounts/import' && req.method === 'POST') {
+        const body = await readBody(req);
+        const sourcePartition = String(body.sourcePartition ?? '');
+        const name = sourcePartition.replace(/^persist:/, '');
+        if (!sourcePartition.startsWith('persist:acct-') || !/^acct-[A-Za-z0-9-]+$/.test(name))
+          return send(res, 400, { error: '不是薯薯的账号分区' });
+        const root = join(config.shushuHome, 'Partitions');
+        const source = join(root, name);
+        if (!existsSync(source)) return send(res, 404, { error: '薯薯的分区已经不存在，可能需要重新登录' });
+        try {
+          const realRoot = realpathSync(root);
+          const realSource = realpathSync(source);
+          if (!realSource.startsWith(realRoot + sep)) return send(res, 400, { error: '分区路径不在薯薯目录里' });
+          const destinationName = `acct-${randomUUID()}`;
+          await copyPartition(realSource, join(config.home, 'Partitions', destinationName));
+          console.log(`[accounts] 已导入薯薯分区 ${name} → ${destinationName}`);
+          return send(res, 200, { partition: `persist:${destinationName}` });
+        } catch (e) {
+          return send(res, 500, { error: `复制分区失败：${errorMessage(e)}` });
+        }
       }
       if (path === '/accounts/check' && req.method === 'POST') {
         const body = await readBody(req);

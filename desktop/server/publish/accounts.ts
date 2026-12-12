@@ -2,8 +2,9 @@ import { HttpError } from '../http/router';
 import type { Account, PublishPlatform } from '../types';
 import { bridge, BridgeUnavailable, type BridgeAccount, type BridgeProfile } from './bridge';
 import {
-  getAccount, listAccounts, listPublications, removeAccount, saveAccount, updateAccountStatus,
+  accountByPlatformUid, getAccount, listAccounts, listPublications, removeAccount, saveAccount, updateAccountStatus,
 } from './store';
+import { listImportable } from './import';
 
 const checking = new Set<string>();
 export const isChecking = (id: string) => checking.has(id);
@@ -45,6 +46,44 @@ export async function loginAccount(platform: PublishPlatform, accountId?: string
   });
   try { await checkAccount(account.id); } catch { /* keep the account; the list shows unchecked */ }
   return getAccount(account.id) ?? account;
+}
+
+export interface ImportResult {
+  accounts: Account[];
+  errors: Array<{ id: string; nickname?: string; error: string }>;
+}
+
+/** 从薯薯导入：只读读元数据，Electron 复制分区，然后按导入的分区重新检测。 */
+export async function importFromShushu(ids: string[]): Promise<ImportResult> {
+  const catalog = listImportable();
+  if (!catalog.available) throw new HttpError(503, catalog.reason ?? '没有找到薯薯的数据');
+  const wanted = new Set(ids);
+  const result: ImportResult = { accounts: [], errors: [] };
+  for (const id of wanted) {
+    const source = catalog.accounts.find(a => a.id === id);
+    if (!source) {
+      result.errors.push({ id, error: '薯薯里没有这个账号' });
+      continue;
+    }
+    if (accountByPlatformUid(source.platform, source.uid)) {
+      result.errors.push({ id, nickname: source.nickname, error: '拾帧里已经有这个账号' });
+      continue;
+    }
+    try {
+      const { partition } = await bridge().importAccount({
+        sourcePartition: source.partition, platform: source.platform, uid: source.uid,
+      });
+      const account = saveAccount({
+        platform: source.platform, uid: source.uid, nickname: source.nickname,
+        handle: source.handle, avatarUrl: source.avatarUrl, partition,
+      });
+      try { await checkAccount(account.id); } catch { /* 保留账号，列表会显示待检测 */ }
+      result.accounts.push(getAccount(account.id) ?? account);
+    } catch (e) {
+      result.errors.push({ id, nickname: source.nickname, error: (e as Error).message });
+    }
+  }
+  return result;
 }
 
 export async function checkAccount(id: string): Promise<Account> {

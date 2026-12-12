@@ -6,7 +6,7 @@ import { HttpError } from '../http/router';
 import { creativeSpace } from '../freeplay';
 import { workDir } from '../paths';
 import { stores } from '../store';
-import type { Account, Publication, PublishPlatform, Work } from '../types';
+import type { Account, Publication, PublishPlatform, PublishVisibility, Work } from '../types';
 import { generatePublish } from '../writing';
 import { bridge, BridgeError, BridgeUnavailable, bridgeStatus, type PublishBridge } from './bridge';
 import { draftFor } from './targets';
@@ -56,6 +56,8 @@ export interface PublishSelection {
 export interface PublishOptions {
   /** The user checked the platform after an interrupted attempt. */
   retryUncertain?: boolean;
+  /** Douyin uses this; other adapters keep their own default (public). */
+  visibility?: PublishVisibility;
 }
 
 function latestFor(workId: string, versionN: number, accountId: string): Publication | undefined {
@@ -64,6 +66,7 @@ function latestFor(workId: string, versionN: number, accountId: string): Publica
 
 function start(publication: Publication, account: Account, pkg: {
   workTitle: string; versionN: number; title: string; body: string; tags: string[]; video: string; cover?: string | null;
+  visibility?: PublishVisibility;
 }) {
   const task = (async () => {
     setPublicationStatus(publication.id, { status: 'publishing' });
@@ -132,13 +135,14 @@ export function requestPublish(workId: string, versionN: number, accountIds: str
       setPublicationStatus(previous.id, { status: 'failed', error: '已核对，确认重新发布' });
     }
     const draft = draftFor(account.platform, pkg);
+    const visibility = options.visibility ?? 'public';
     const record = savePublication({
-      workId, versionN, accountId: id, platform: account.platform, title: draft.title || draft.body.slice(0, 20),
+      workId, versionN, accountId: id, platform: account.platform, title: draft.title || draft.body.slice(0, 20), visibility,
     });
     records.push(record);
     start(record, account, {
       workTitle: w.title, versionN, title: draft.title, body: draft.body, tags: draft.tags,
-      video: pkg.video, cover: pkg.cover,
+      video: pkg.video, cover: pkg.cover, visibility,
     });
   }
   if (!records.length) {

@@ -20,6 +20,8 @@ export interface AccountRef {
   handle?: string | null;
 }
 
+export type PublishVisibility = 'public' | 'private';
+
 export interface PackageInput {
   workTitle: string;
   versionN: number;
@@ -28,6 +30,7 @@ export interface PackageInput {
   tags: string[];
   video: string;
   cover?: string | null;
+  visibility?: PublishVisibility;
 }
 
 export interface PublishOutcome {

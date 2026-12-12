@@ -2,7 +2,7 @@ import { database } from '../db';
 import { emit } from '../events';
 import { newId } from '../ids';
 import { transaction } from '../store';
-import type { Account, AccountStatus, Publication, PublicationStatus, PublishPlatform } from '../types';
+import type { Account, AccountStatus, Publication, PublicationStatus, PublishPlatform, PublishVisibility } from '../types';
 
 // Accounts and publications are plain JSON rows like the other collections, but they are not
 // project-scoped, so they get their own tiny store instead of the generic Collection<Table>.
@@ -89,7 +89,7 @@ export function getPublication(id: string): Publication | undefined {
 }
 
 export function savePublication(input: {
-  workId: string; versionN: number; accountId: string; platform: PublishPlatform; title: string;
+  workId: string; versionN: number; accountId: string; platform: PublishPlatform; title: string; visibility?: PublishVisibility;
 }): Publication {
   const now = new Date().toISOString();
   const publication: Publication = {

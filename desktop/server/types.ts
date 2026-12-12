@@ -11,6 +11,7 @@ export type PublishPlatform = 'xiaohongshu' | 'douyin' | 'channels' | 'kuaishou'
 export const PUBLISH_PLATFORMS: PublishPlatform[] = ['xiaohongshu', 'douyin', 'channels', 'kuaishou', 'weibo', 'bilibili'];
 export type AccountStatus = 'unchecked' | 'ok' | 'expired' | 'verify' | 'banned' | 'error';
 export type PublicationStatus = 'queued' | 'publishing' | 'success' | 'failed' | 'uncertain';
+export type PublishVisibility = 'public' | 'private';
 export interface Account {
   id: string; platform: PublishPlatform; uid: string; nickname: string; handle?: string | null;
   avatarUrl?: string | null; partition: string; status: AccountStatus; detail?: string;
@@ -18,7 +19,7 @@ export interface Account {
 }
 export interface Publication {
   id: string; workId: string; versionN: number; accountId: string; platform: PublishPlatform;
-  status: PublicationStatus; title: string; url?: string | null; error?: string;
+  status: PublicationStatus; title: string; url?: string | null; error?: string; visibility?: PublishVisibility;
   createdAt: string; updatedAt: string;
 }
 export interface ProjectSettings {

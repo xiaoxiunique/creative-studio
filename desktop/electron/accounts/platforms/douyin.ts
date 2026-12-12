@@ -63,7 +63,7 @@ export async function publishDouyin(account: AccountRef, pkg: PackageInput): Pro
     const browser = await connectToApp();
     try {
       const page = await pageByTargetId(browser, targetId);
-      return await runVideo(page, account, draft, pkg.video);
+      return await runVideo(page, account, { ...draft, visibility: pkg.visibility }, pkg.video);
     } finally {
       showWorker(account.id, false);
       await browser.close().catch(() => {});
@@ -71,7 +71,7 @@ export async function publishDouyin(account: AccountRef, pkg: PackageInput): Pro
   });
 }
 
-async function runVideo(page: Page, account: AccountRef, draft: { title: string; body: string }, video: string): Promise<PublishOutcome> {
+async function runVideo(page: Page, account: AccountRef, draft: { title: string; body: string; visibility?: 'public' | 'private' }, video: string): Promise<PublishOutcome> {
   let step = '打开发布页';
   try {
     await page.goto('https://creator.douyin.com/creator-micro/content/upload', { waitUntil: 'domcontentloaded' });
@@ -90,9 +90,11 @@ async function runVideo(page: Page, account: AccountRef, draft: { title: string;
       await page.getByText(`${[...draft.body].length} / 1000`).waitFor({ timeout: 10_000 });
     }
     step = '选可见范围';
-    const option = page.getByRole('checkbox', { name: '公开', exact: true });
+    const visibility = draft.visibility === 'private' ? '仅自己可见' : '公开';
+    const option = page.getByRole('checkbox', { name: visibility, exact: true });
+    await option.waitFor({ timeout: 15_000 });
     await option.click();
-    if (!(await option.isChecked())) throw new Error('「公开」没有选上');
+    if (!(await option.isChecked())) throw new Error(`「${visibility}」没有选上`);
     step = '等视频上传完';
     await page.getByText('上传过程中请不要删除').first().waitFor({ state: 'detached', timeout: UPLOAD_LIMIT_MS });
     await page.getByText('重新上传', { exact: true }).first().waitFor({ timeout: 60_000 });

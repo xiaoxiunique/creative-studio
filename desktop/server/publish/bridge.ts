@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dataFile } from '../paths';
-import type { AccountStatus, PublishPlatform } from '../types';
+import type { AccountStatus, PublishPlatform, PublishVisibility } from '../types';
 
 /** The Electron main process owns browser partitions, so all account and publish work
  *  runs there. This module is the only Bun-side caller; tests replace it with fakes. */
@@ -15,14 +15,18 @@ export interface BridgeAccount {
 export interface BridgePackage {
   workTitle: string; versionN: number; title: string; body: string; tags: string[];
   video: string; cover?: string | null;
+  visibility?: PublishVisibility;
 }
 
 export interface BridgeLoginResult { profile: BridgeProfile; partition: string }
 export interface BridgeCheckResult { status: AccountStatus; detail?: string; profile?: BridgeProfile }
 export interface BridgePublishResult { id?: string | null; url?: string | null }
 
+export interface BridgeImportResult { partition: string }
+
 export interface PublishBridge {
   login(input: { platform: PublishPlatform; relogin?: BridgeAccount | null }): Promise<BridgeLoginResult | null>;
+  importAccount(input: { sourcePartition: string; platform: PublishPlatform; uid: string }): Promise<BridgeImportResult>;
   check(account: BridgeAccount): Promise<BridgeCheckResult>;
   publish(account: BridgeAccount, pkg: BridgePackage): Promise<BridgePublishResult>;
   remove(partition: string, accountId?: string): Promise<void>;
@@ -68,6 +72,7 @@ async function request<T>(path: string, body?: unknown, timeoutMs = 30_000): Pro
 
 export const liveBridge: PublishBridge = {
   login: input => request('/login', input, 15 * 60_000),
+  importAccount: input => request('/accounts/import', input, 30 * 60_000),
   check: account => request('/accounts/check', { account }),
   publish: (account, pkg) => request('/publish', { account, pkg }, 65 * 60_000),
   remove: async (partition, accountId) => { await request('/accounts/remove', { partition, accountId }); },

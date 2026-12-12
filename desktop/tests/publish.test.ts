@@ -1,5 +1,7 @@
 import { beforeEach, afterEach, expect, test } from 'bun:test';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { Database } from 'bun:sqlite';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startServer } from '../server/http/app';
 import { workDir } from '../server/paths';
@@ -22,16 +24,19 @@ const api = (path: string, init: RequestInit = {}) =>
 const PLATFORMS: PublishPlatform[] = ['xiaohongshu', 'douyin', 'channels', 'kuaishou', 'weibo', 'bilibili'];
 
 function fakeBridge() {
-  const calls: Array<{ platform: PublishPlatform; title: string; video: string }> = [];
+  const calls: Array<{ platform: PublishPlatform; title: string; video: string; visibility?: string }> = [];
   const bridge: PublishBridge & { calls: typeof calls; next: null | 'timeout' | 'loginRequired' } = {
     calls, next: null,
     async login() { return { profile: { uid: 'u', nickname: '测试号' }, partition: 'persist:acct-test' }; },
     async check() { return { status: 'ok', detail: '正常', profile: { uid: 'u', nickname: '测试号' } }; },
     async publish(account, pkg) {
-      calls.push({ platform: account.platform, title: pkg.title, video: pkg.video });
+      calls.push({ platform: account.platform, title: pkg.title, video: pkg.video, visibility: pkg.visibility });
       if (bridge.next === 'timeout') { bridge.next = null; throw new BridgeError('超时', 'timeout'); }
       if (bridge.next === 'loginRequired') { bridge.next = null; throw new BridgeError('登录已失效', 'loginRequired'); }
       return { url: `https://example.test/${account.platform}/1` };
+    },
+    async importAccount(input) {
+      return { partition: `persist:acct-imported-${input.uid}` };
     },
     async remove() {},
   };
@@ -76,6 +81,7 @@ beforeEach(() => {
 afterEach(() => {
   srv.stop();
   setPublishBridgeForTest(null);
+  delete process.env.SHUSHU_HOME;
 });
 
 test('draftFor 覆盖六个平台的标题与正文规则', () => {
@@ -189,4 +195,56 @@ test('账号检测结果写回列表，登录失效标成 expired', async () => 
   const list = await (await api('/api/accounts')).json();
   expect(list.accounts[0].status).toBe('expired');
   expect(list.bridge.available).toBe(true);
+});
+
+
+test('抖音可见范围会传到上传器并记录在发布记录里', async () => {
+  const bridge = fakeBridge();
+  setPublishBridgeForTest(bridge);
+  const work = formalWork();
+  const a = account('douyin');
+  requestPublish(work.id, 1, [a.id], { visibility: 'private' });
+  await waitForPublishes();
+  expect(bridge.calls[0].visibility).toBe('private');
+  const records = await (await api(`/api/works/${work.id}/publications`)).json() as Publication[];
+  expect(records[0].visibility).toBe('private');
+});
+
+test('从薯薯只读列出并导入账号，源分区不被修改', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'shushu-'));
+  process.env.SHUSHU_HOME = root;
+  const partition = 'acct-11111111-2222-3333-4444-555555555555';
+  mkdirSync(join(root, 'Partitions', partition), { recursive: true });
+  const marker = join(root, 'Partitions', partition, 'Cookies');
+  writeFileSync(marker, 'original-cookie-db');
+  const db = new Database(join(root, 'shushu.sqlite'), { create: true });
+  db.exec(`
+    CREATE TABLE account (id TEXT PRIMARY KEY, platform TEXT, uid TEXT, nickname TEXT, handle TEXT, avatarUrl TEXT,
+      partition TEXT, extra TEXT DEFAULT '{}', createdAt INTEGER, updatedAt INTEGER);
+    CREATE TABLE session_check (id INTEGER PRIMARY KEY, accountId TEXT, checkedAt INTEGER, result TEXT, method TEXT,
+      detail TEXT, durationMs INTEGER, trigger TEXT);
+  `);
+  db.query('INSERT INTO account VALUES (?,?,?,?,?,?,?,?,?,?)')
+    .run('weibo:42', 'weibo', '42', '导入测试号', '42', null, `persist:${partition}`, '{}', 1, 2);
+  db.query('INSERT INTO session_check(accountId, checkedAt, result, method, detail, durationMs, trigger) VALUES (?,?,?,?,?,?,?)')
+    .run('weibo:42', 3, 'ok', 'profile', '微博接口可访问', 1, 'login');
+  db.close();
+
+  setPublishBridgeForTest(fakeBridge());
+  const listed = await (await api('/api/accounts/importable')).json();
+  expect(listed.available).toBe(true);
+  expect(listed.accounts).toHaveLength(1);
+  expect(listed.accounts[0]).toMatchObject({ id: 'weibo:42', nickname: '导入测试号', sourceStatus: 'ok' });
+
+  const imported = await api('/api/accounts/import', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids: ['weibo:42'] }),
+  });
+  expect(imported.status).toBe(200);
+  const result = await imported.json();
+  expect(result.accounts).toHaveLength(1);
+  expect(result.accounts[0]).toMatchObject({ platform: 'weibo', status: 'ok' });
+  expect(result.accounts[0].partition).toContain('acct-imported-42');
+  expect(readFileSync(marker, 'utf8')).toBe('original-cookie-db');
+  const accounts = await (await api('/api/accounts')).json();
+  expect(accounts.accounts).toHaveLength(1);
 });

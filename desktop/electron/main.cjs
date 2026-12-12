@@ -49,7 +49,8 @@ async function connect() {
   if (!jobs.ok) throw new Error(mismatch);
   // Account login, checks and publishing need Electron's partitions and windows.
   const { startHost } = require('./dist/accounts.cjs');
-  accounts = startHost({ home, resources: join(__dirname, 'resources'), cdpPort });
+  const shushuHome = process.env.SHUSHU_HOME || join(app.getPath('appData'), 'shushu-desktop');
+  accounts = startHost({ home, resources: join(__dirname, 'resources'), cdpPort, shushuHome });
 }
 
 function openWindow() {
