@@ -23,6 +23,19 @@ import Testing
   }
 #endif
 
+@Test func publicationSummary() throws {
+  let raw = #"{"id":"pub_1","workId":"wrk_1","accountId":"acc_1","platform":"xiaohongshu","status":"success","title":"标题","versionN":2,"url":"https://example.test/1","error":null}"#
+  let publication = try JSONDecoder().decode(Publication.self, from: Data(raw.utf8))
+  #expect(publication.status == "success")
+  #expect(publication.statusLabel == "已发出")
+  #expect(publication.versionN == 2)
+  let account = try JSONDecoder().decode(
+    Account.self,
+    from: Data(#"{"id":"acc_1","platform":"bilibili","nickname":"号","status":"expired"}"#.utf8))
+  #expect(account.platformLabel == "哔哩哔哩")
+  #expect(account.statusLabel == "失效")
+}
+
 @Test func pairingAndAuth() throws {
   let p = try Pairing(
     link: #require(URL(string: "shizhen://pair?url=http%3A%2F%2F100.64.0.10%3A4411&token=test")))

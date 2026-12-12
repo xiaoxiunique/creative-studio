@@ -160,9 +160,17 @@ private struct NewProject: View {
     }
   }
 }
+private struct ProfileAccounts: Decodable {
+  struct Bridge: Decodable { let available: Bool; let reason: String? }
+  let accounts: [Account]
+  let bridge: Bridge
+}
+
 struct Profile: View {
   @Environment(Studio.self) var studio
   @State private var confirm = false
+  @State private var accounts: [Account] = []
+  @State private var bridgeReason: String?
   var body: some View {
     List {
       Section("连接的电脑") {
@@ -185,12 +193,47 @@ struct Profile: View {
         LabeledContent("待同步", value: "\(studio.queue.items.count) 条")
       }
       Section {
+        if let bridgeReason {
+          Text(bridgeReason).font(.footnote).foregroundStyle(.orange)
+        }
+        if accounts.isEmpty {
+          Text("还没有登录账号。登录只能在 Mac 上的「账号」页完成。").font(.footnote).foregroundStyle(.secondary)
+        }
+        ForEach(accounts) { account in
+          HStack {
+            VStack(alignment: .leading, spacing: 3) {
+              Text("\(account.nickname) · \(account.platformLabel)")
+              if let detail = account.detail {
+                Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+              }
+            }
+            Spacer()
+            Text(account.statusLabel).font(.caption).foregroundStyle(
+              account.status == "ok" ? Color.green : Color.secondary)
+          }
+        }
+        Button("刷新登录状态") { Task { await loadAccounts() } }
+      } header: {
+        Text("发布账号")
+      } footer: {
+        Text("作品准备好后，可以在作品页选择账号，由 Mac 上传发布。")
+      }
+      Section {
         Link("管理相机、麦克风和照片权限", destination: URL(string: UIApplication.openSettingsURLString)!)
       } footer: {
         Text("拾帧 · 在 Mac 上制作，由你决定是否发布。")
       }
     }.confirmationDialog("断开当前电脑？待同步素材会保留。", isPresented: $confirm) {
       Button("断开并重新配对", role: .destructive) { studio.disconnect() }
-    }
+    }.task { await loadAccounts() }
+  }
+
+  private func loadAccounts() async {
+    guard let api = studio.api else { return }
+    do {
+      let payload: ProfileAccounts = try await api.get("/api/accounts")
+      accounts = payload.accounts
+      bridgeReason = payload.bridge.available ? nil : (payload.bridge.reason ?? "发布需要打开桌面客户端")
+    } catch { bridgeReason = error.localizedDescription }
   }
 }
