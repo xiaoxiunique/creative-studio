@@ -55,7 +55,9 @@ export function Publish({ data, close }: { data: Package; close(): void }) {
   }, [publications, load]);
 
   const publishable = useMemo(() => (accounts?.accounts ?? []).filter(a => ['ok', 'unchecked'].includes(a.status)), [accounts]);
-  const hasDouyin = selected.some(id => accounts?.accounts.find(a => a.id === id)?.platform === 'douyin');
+  const selectedPlatforms = selected.map(id => accounts?.accounts.find(a => a.id === id)?.platform);
+  const privateEligible = selected.length > 0 && selectedPlatforms.every(platform => platform === 'douyin');
+  const effectiveVisibility = privateEligible ? visibility : 'public';
   const latest = useMemo(() => {
     const map = new Map<string, Publication>();
     for (const p of publications) map.set(p.accountId, p);
@@ -71,7 +73,7 @@ export function Publish({ data, close }: { data: Package; close(): void }) {
     try {
       const result = await api.post<{ publications: Publication[] }>(`/api/works/${data.workId}/publish-to`, {
         versionN: data.versionN, accountIds: selected, retryUncertain,
-        ...(hasDouyin ? { visibility } : {}),
+        ...(privateEligible ? { visibility: effectiveVisibility } : {}),
       });
       toast(`已提交 ${result.publications.length} 个平台的发布`);
       await load();
@@ -95,7 +97,7 @@ export function Publish({ data, close }: { data: Package; close(): void }) {
         : <div className="muted" style={{ color: 'var(--warn)' }}>{accounts.bridge.reason ?? '发布需要打开桌面客户端'}</div>}
       {accounts && accounts.bridge.available && publishable.length === 0 &&
         <div className="muted">还没有有效账号。到「账号」页添加并检测登录状态后就能直接发布。</div>}
-      {hasDouyin && <div className="agr" style={{ marginTop: 8 }}>
+      {privateEligible && <div className="agr" style={{ marginTop: 8 }}>
         <div style={{ flex: 1 }}><div className="an">抖音可见范围</div>
           <div className="am">只影响这次发到抖音的作品</div></div>
         <select className="fsel" value={visibility} onChange={e => setVisibility(e.target.value as 'public' | 'private')}>

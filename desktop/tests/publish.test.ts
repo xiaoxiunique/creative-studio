@@ -275,3 +275,19 @@ test('addVersion 不会给非定稿编辑触发自动发布', async () => {
   expect(bridge.calls).toHaveLength(0);
   expect((await api(`/api/works/${work.id}/publications`).then(r => r.json()) as Publication[])).toHaveLength(0);
 });
+
+test('私密发布不能混选只支持公开的平台', async () => {
+  const bridge = fakeBridge();
+  setPublishBridgeForTest(bridge);
+  const work = formalWork();
+  const douyin = account('douyin');
+  const bili = account('bilibili');
+  const response = await api(`/api/works/${work.id}/publish-to`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ versionN: 1, accountIds: [douyin.id, bili.id], visibility: 'private' }),
+  });
+  expect(response.status).toBe(400);
+  expect((await response.json()).error).toContain('仅自己可见');
+  await waitForPublishes();
+  expect(bridge.calls).toHaveLength(0);
+});

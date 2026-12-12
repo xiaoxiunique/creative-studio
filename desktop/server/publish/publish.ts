@@ -9,7 +9,7 @@ import { stores } from '../store';
 import type { Account, Publication, PublishPlatform, PublishVisibility, Work } from '../types';
 import { generatePublish } from '../writing';
 import { bridge, BridgeError, BridgeUnavailable, bridgeStatus, type PublishBridge } from './bridge';
-import { draftFor } from './targets';
+import { draftFor, PRIVATE_PLATFORMS } from './targets';
 import {
   getAccount, listPublications, publicationsForWork, savePublication, setPublicationStatus, updateAccountStatus,
 } from './store';
@@ -107,6 +107,10 @@ export function requestPublish(workId: string, versionN: number, accountIds: str
   if (version.motion?.draft) throw new HttpError(409, '草稿视频不能发布，请先确认定稿');
   const pkg = currentPackage(w);
   if (!pkg) throw new HttpError(409, '请为当前版本和平台重新准备发布包');
+  const requested = options.visibility ?? 'public';
+  const chosen = [...new Set(accountIds)].map(id => getAccount(id));
+  if (requested === 'private' && chosen.some(a => a && !PRIVATE_PLATFORMS.includes(a.platform)))
+    throw new HttpError(400, '「仅自己可见」目前只支持抖音，请取消其他平台或改为公开');
   const records: Publication[] = [];
   const skipped: PublishSelection['skipped'] = [];
   for (const id of [...new Set(accountIds)]) {
@@ -135,7 +139,7 @@ export function requestPublish(workId: string, versionN: number, accountIds: str
       setPublicationStatus(previous.id, { status: 'failed', error: '已核对，确认重新发布' });
     }
     const draft = draftFor(account.platform, pkg);
-    const visibility = options.visibility ?? 'public';
+    const visibility = requested === 'private' && PRIVATE_PLATFORMS.includes(account.platform) ? 'private' : 'public';
     const record = savePublication({
       workId, versionN, accountId: id, platform: account.platform, title: draft.title || draft.body.slice(0, 20), visibility,
     });
