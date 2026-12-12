@@ -8,7 +8,15 @@ const root = join(__dirname, '..');
 const port = Number(process.env.SHIZHEN_PORT || 4410);
 const origin = 'http://127.0.0.1:' + port;
 const home = process.env.SHIZHEN_HOME || join(app.getPath('appData'), 'Shizhen');
-let child, window, token;
+// Different ports for different SHIZHEN_PORT instances; 4410 → 9235, 4420 → 9245.
+const cdpPort = Number(process.env.SHIZHEN_CDP_PORT || port + 4825);
+let child, window, token, accounts;
+
+// Browser partitions live beside the SQLite data so the whole folder can be backed up or imported.
+app.setPath('userData', home);
+// Playwright (publish adapters) attaches to this Chromium over CDP. Loopback only.
+app.commandLine.appendSwitch('remote-debugging-port', String(cdpPort));
+app.commandLine.appendSwitch('remote-allow-origins', '*');
 
 async function healthy() {
   const response = await fetch(origin + '/api/health', { signal: AbortSignal.timeout(1200), redirect: 'error' })
@@ -39,6 +47,9 @@ async function connect() {
   try { token = readFileSync(join(home, 'token'), 'utf8').trim(); } catch { throw new Error(mismatch); }
   const jobs = await fetch(origin + '/api/jobs', { headers: { Authorization: 'Bearer ' + token }, redirect: 'error' });
   if (!jobs.ok) throw new Error(mismatch);
+  // Account login, checks and publishing need Electron's partitions and windows.
+  const { startHost } = require('./dist/accounts.cjs');
+  accounts = startHost({ home, resources: join(__dirname, 'resources'), cdpPort });
 }
 
 function openWindow() {
@@ -92,4 +103,4 @@ if (!app.requestSingleInstanceLock()) {
   });
 }
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
-app.on('before-quit', () => child?.kill());
+app.on('before-quit', () => { accounts?.close(); child?.kill(); });

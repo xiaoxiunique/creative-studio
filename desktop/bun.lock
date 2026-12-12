@@ -4,6 +4,9 @@
   "workspaces": {
     "": {
       "name": "shizhen-desktop",
+      "dependencies": {
+        "playwright-core": "^1.64.1",
+      },
       "devDependencies": {
         "bun-types": "^1.4.5",
         "electron": "^45.7.0",
@@ -28,6 +31,8 @@
     "graceful-fs": ["graceful-fs@4.2.12", "https://mirrors.huaweicloud.com/repository/npm/graceful-fs/-/graceful-fs-4.2.12.tgz", {}, "sha512-iuyGF2E4oafQfPsRrG2wtY2ILupMhvtdrhzrxB+0VcjsPpSPttpfYdjnGFGsTi5MaJFjI1jOKHPQ6UTbTj9TAw=="],
 
     "ms": ["ms@2.1.3", "https://mirrors.huaweicloud.com/repository/npm/ms/-/ms-2.1.3.tgz", {}, "sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA=="],
+
+    "playwright-core": ["playwright-core@1.66.0", "https://mirrors.huaweicloud.com/repository/npm/playwright-core/-/playwright-core-1.66.0.tgz", { "bin": { "playwright-core": "cli.js" } }, "sha512-VjAtmvoI0E5oNYeas7l4sVNybr2Q0fW67YLQGdXQgYvG4YV2DivtSDRaKnVuJuRYhqE6lBs/Mbq7B0FELupSjA=="],
 
     "progress": ["progress@2.0.3", "https://mirrors.huaweicloud.com/repository/npm/progress/-/progress-2.0.3.tgz", {}, "sha512-7PiHtLll5LdnKIMw100I+8xJXR5gW2QwWYkT6iJva0bXitZKa/XMrSbdmg3r2Xnaidz9Qumd0VPaMrZlF9V9sA=="],
 
