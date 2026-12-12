@@ -2,13 +2,25 @@ import type { PublishPlatform } from '../types';
 
 /** Platform-specific presentation rules for one package. The Electron adapters import
  *  the same helpers, so the phone, the desktop UI and the uploader agree on limits. */
+export const PRIVATE_PLATFORMS: PublishPlatform[] = ['douyin'];
+
 export const PLATFORM_LABEL: Record<PublishPlatform, string> = {
   xiaohongshu: '小红书', douyin: '抖音', channels: '视频号', kuaishou: '快手', weibo: '微博', bilibili: '哔哩哔哩',
 };
 
-export const PRIVATE_PLATFORMS: PublishPlatform[] = ['douyin'];
-
 export interface PackageText { title: string; body: string; tags: string[] }
+
+export function channelsAccountMismatch(
+  account: { nickname: string; handle?: string | null },
+  profile: { nickname: string; handle?: string | null },
+): string | undefined {
+  if (account.handle && profile.handle)
+    return account.handle === profile.handle ? undefined
+      : `当前视频号网页属于另一个视频号「${profile.nickname}」，不是「${account.nickname}」，请重新登录`;
+  const name = profile.nickname.trim();
+  if (!name || name === '视频号账号' || name === account.nickname.trim()) return undefined;
+  return `当前视频号网页属于另一个视频号「${name}」，不是「${account.nickname}」，请重新登录`;
+}
 
 const cut = (text: string, max: number) => [...text.trim()].slice(0, max).join('');
 

@@ -1,7 +1,7 @@
 /// 来源：薯薯桌面版 src/main/platforms/channels/{adapter,publish}.ts。
 import { existsSync } from 'node:fs';
 import type { Page } from 'playwright-core';
-import { checkPackage, draftFor } from '../../../server/publish/targets';
+import { channelsAccountMismatch, checkPackage, draftFor } from '../../../server/publish/targets';
 import { connectToApp, pageByTargetId, PublishStepError } from '../browser';
 import { cookies, evaluate, loadPage, withWorker, workerTargetId } from '../ports';
 import { PlatformError, sleep, type AccountRef, type PackageInput, type Profile, type PublishOutcome } from '../types';
@@ -12,6 +12,9 @@ import { PlatformError, sleep, type AccountRef, type PackageInput, type Profile,
 const HOME = 'https://channels.weixin.qq.com/platform/home';
 const CREATE = 'https://channels.weixin.qq.com/platform/post/create';
 const UPLOAD_LIMIT_MS = 60 * 60_000;
+/// 点了发表之后 120 秒一个接口都没调就算卡住；弹框 10 秒不变就报出来；没吞掉页面时 8 秒再点一次。
+const QUIET_LIMIT_MS = 120_000;
+const RECLICK_MS = 8_000;
 const NO_NAME = '视频号账号';
 
 export async function inspectChannels(contents: import('electron').WebContents, partition: string) {
@@ -60,7 +63,8 @@ export async function publishChannels(account: AccountRef, pkg: PackageInput): P
   const invalid = checkPackage('channels', draft);
   if (invalid) throw PlatformError.failed(invalid);
   if (!existsSync(pkg.video)) throw PlatformError.failed(`找不到视频：${pkg.video}`);
-  return withWorker(account, async () => {
+  return withWorker(account, async contents => {
+    await confirmAccount(contents, account);
     const targetId = workerTargetId(account.id);
     if (!targetId) throw PlatformError.failed('后台页没有准备好');
     const browser = await connectToApp();
@@ -72,6 +76,17 @@ export async function publishChannels(account: AccountRef, pkg: PackageInput): P
       await browser.close().catch(() => {});
     }
   });
+}
+
+/** 发之前先确认后台页登着的是这个视频号，避免电脑微信换号后续登录错号发错。 */
+async function confirmAccount(contents: import('electron').WebContents, account: AccountRef) {
+  await loadPage(contents, HOME, 30_000);
+  const state = await inspectChannels(contents, account.partition);
+  if (state.kind === 'signedOut') throw PlatformError.loginRequired();
+  if (state.kind === 'signedIn') {
+    const mismatch = channelsAccountMismatch(account, state.profile);
+    if (mismatch) throw PlatformError.failed(mismatch);
+  }
 }
 
 async function run(page: Page, draft: { video: string; desc: string; shortTitle: string | null }): Promise<PublishOutcome> {
@@ -100,16 +115,28 @@ async function run(page: Page, draft: { video: string; desc: string; shortTitle:
     const publishButton = page.getByRole('button', { name: '发表', exact: true });
     await waitUntilReady(page, publishButton);
     step = '发表';
+    const calls: string[] = [];
+    let lastCall = Date.now();
+    let sent = false;
+    const onRequest = (r: { url(): string }) => { if (r.url().includes('post/post_create')) sent = true; };
+    const record = (r: { url(): string; status(): number }) => {
+      const match = r.url().match(/mmfinderassistant-bin\/(post\/[a-z_]+)/);
+      if (match) { calls.push(`${match[1]} ${r.status()}`); lastCall = Date.now(); }
+    };
+    page.on('request', onRequest);
+    page.on('response', record);
     const created = page.waitForResponse(r => r.url().includes('post/post_create'), { timeout: UPLOAD_LIMIT_MS });
     await publishButton.click();
-    const direct = page.getByRole('button', { name: '直接发表', exact: true });
-    let done = false;
-    void created.then(() => { done = true; }, () => { done = true; });
-    while (!done) {
-      if (await direct.isVisible().catch(() => false)) await direct.click().catch(() => {});
-      await Promise.race([created.catch(() => {}), sleep(1_000)]);
-    }
-    const response = await created;
+    let lastClick = Date.now();
+    const reclick = async () => {
+      if (sent || Date.now() - lastClick < RECLICK_MS || !(await isReady(page, publishButton))) return;
+      lastClick = Date.now();
+      await publishButton.click().catch(() => {});
+    };
+    const response = await answerDialogsUntil(page, created, () => Date.now() - lastCall, reclick).finally(() => {
+      page.off('request', onRequest);
+      page.off('response', record);
+    });
     const body = await response.json().catch(() => ({} as Record<string, any>));
     if (!response.ok() || body.errCode !== 0)
       throw new Error(`发表接口返回 HTTP ${response.status()}，errCode ${body.errCode ?? '无'} ${body.errMsg ?? ''}`.trim());
@@ -119,6 +146,35 @@ async function run(page: Page, draft: { video: string; desc: string; shortTitle:
     if (error instanceof PlatformError) throw error;
     throw new PublishStepError(step, (error as Error).message.split('\n')[0]);
   }
+}
+
+/**
+ * 点了发表之后等 post_create：问要不要声明原创就选「直接发表」；
+ * 弹出别的框超过 10 秒没变，就把框里的话报出来；网页 120 秒没动静、也没弹框，就报超时；
+ * 没框的时候交给 reclick 看要不要再点一次。
+ */
+async function answerDialogsUntil<T>(page: Page, created: Promise<T>, quietFor: () => number, reclick: () => Promise<void>): Promise<T> {
+  let done = false;
+  const settled = created.finally(() => { done = true; });
+  const direct = page.getByRole('button', { name: '直接发表', exact: true });
+  const dialogs = page.locator('.weui-desktop-dialog:visible');
+  let shown = '';
+  let since = 0;
+  while (!done) {
+    if (await direct.isVisible().catch(() => false)) await direct.click().catch(() => {});
+    const text = (await dialogs.allInnerTexts().catch(() => []))
+      .map(t => t.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' | ');
+    if (text && text === shown) {
+      if (Date.now() - since > 10_000) throw new Error(`发表后弹出：${text.slice(0, 200)}`);
+    } else {
+      shown = text;
+      since = Date.now();
+    }
+    if (!text && !done) await reclick();
+    if (quietFor() > QUIET_LIMIT_MS) throw new Error(`发表后 ${QUIET_LIMIT_MS / 1000} 秒网页没有动静`);
+    await Promise.race([settled.catch(() => {}), sleep(1_000)]);
+  }
+  return settled;
 }
 
 async function isReady(page: Page, button: ReturnType<Page['getByRole']>) {
