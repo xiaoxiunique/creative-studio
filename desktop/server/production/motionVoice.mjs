@@ -2,6 +2,7 @@
 import { $ } from 'bun';
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { sayLine } from './sayLine';
 
 const dir = process.argv[2];
 const { prepareVoiceClips } = await import(join(process.cwd(), 'lib/voice.mjs'));
@@ -18,7 +19,7 @@ if (voice.rate === 'local') {
     if (existsSync(mp3)) continue;
     const input = join(cacheDir, 'line.txt'), audio = join(cacheDir, 'line.aiff');
     writeFileSync(input, text.replace(/\[\[|\]\]/g, ''));
-    await $`say -v ${voice.voice} -f ${input} -o ${audio}`;
+    sayLine(['say', '-v', voice.voice, '-f', input], audio);
     if (process.argv[3] === '--sample') {
       await $`ffmpeg -loglevel error -i ${audio} -t 10 -c:a aac ${join(dir, 'sample.m4a')}`;
       process.exit(0);

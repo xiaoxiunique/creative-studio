@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setAgentOverride } from '../server/agents/registry';
+import { sayLine } from '../server/production/sayLine';
 import { checkBoard, draftFile, pictureReport, sceneProgress, visibleJob } from '../server/production/motion';
 import { startServer } from '../server/http/app';
 import { onEvent, recoverJobs, waitForJob } from '../server/production/jobs';
@@ -19,6 +20,23 @@ const board = [
   { id: '02-end', caption: '再看到成片。', visual: '分镜组合成画面', seconds: 2 },
 ];
 const script = board.map(x => x.caption).join('');
+
+test('Mac narration retries a stalled line once without reusing partial audio', () => {
+  const audio = join(process.env.SHIZHEN_HOME!, 'line.aiff');
+  const fake = `
+    if [ ! -e "$2.log" ]; then
+      echo attempt > "$2.log"
+      echo partial > "$2"
+      exec sleep 5
+    fi
+    echo attempt >> "$2.log"
+    test ! -e "$2" || exit 2
+    echo complete > "$2"`;
+  sayLine(['/bin/sh', '-c', fake, 'say'], audio, 500);
+  expect(readFileSync(audio, 'utf8')).toBe('complete\n');
+  expect(readFileSync(audio + '.log', 'utf8')).toBe('attempt\nattempt\n');
+  expect(() => sayLine(['/bin/sh', '-c', 'exec sleep 5', 'say'], audio, 100)).toThrow('超时');
+});
 
 test('motion preserves script, rejects duplicate scenes and paths', () => {
   expect(checkBoard(board, script)).toEqual(board);
