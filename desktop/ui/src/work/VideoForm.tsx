@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FilmOptions } from '../../../server/filmFormat';
-import type { AgentChoice, Job, Version, Work } from '../../../server/types';
+import { videoInput, type CreationControls, type VideoSettings } from './videoInput';
+import type { AgentChoice, Job, Material, Original, Version, Work } from '../../../server/types';
 import { api } from '../api';
 import { fmt, maker } from '../meta';
 import { go, useStudio } from '../store';
@@ -65,58 +65,65 @@ export function VideoStatus({ progress, job, preview }: { progress: VideoProgres
   </div>;
 }
 
-export function VideoForm({ work, options, version, production, busy, generating, start, suggestion }: {
-  work: Work; options?: FilmOptions; version?: Version; production: AgentChoice; busy: boolean;
+export function ReferenceImages({ photos, images, originals = [], change }: {
+  photos: Material[]; images: string[]; originals?: Original[]; change(ids: string[]): void;
+}) {
+  return <div className="voice-images">{photos.map(m => {
+    const i = images.indexOf(m.id);
+    return <button key={m.id} aria-label={m.file} aria-pressed={i >= 0} disabled={originals.some(item => item.materialId === m.id) || (i < 0 && images.length >= 12)}
+      onClick={() => change(i < 0 ? [...images, m.id] : images.filter(id => id !== m.id))}>
+      <MaterialPreview m={m} />{i >= 0 && <span>{i + 1}</span>}</button>;
+  })}</div>;
+}
+
+export function VideoForm({ work, controls, version, production, busy, generating, start, suggestion }: {
+  work: Work; controls?: CreationControls; version?: Version; production: AgentChoice; busy: boolean;
   start(data: object): void; suggestion?: string; generating: boolean;
 }) {
   const { materials } = useStudio();
   const media = materials.filter(m => m.projectId === work.projectId && m.file && ['video', 'photo', 'screenshot'].includes(m.kind));
   const photos = media.filter(m => m.kind !== 'video');
-  const [originals, setOriginals] = useState(() => version?.edit.segments.flatMap(s => s.original ?? []) ?? []);
-  const opening = originals.filter(c => c.sentence == null);
-  const inserts = originals.filter(c => c.sentence != null);
   const lines = sentences(work.script);
   const prior = version?.motion;
   const [catalog, setCatalog] = useState<Catalog>();
   const [error, setError] = useState('');
-  const [voice, setVoice] = useState(options?.voice ?? prior?.voice ?? 'mac');
-  const [direction, setDirection] = useState(suggestion || options?.direction || prior?.direction || '');
-  const [images, setImages] = useState(() => prior?.images.filter(id => photos.some(m => m.id === id)) ?? []);
+  const [local, setLocal] = useState<VideoSettings>(() => ({
+    voice: prior?.voice ?? 'mac', direction: suggestion || prior?.direction || '',
+    images: prior?.images.filter(id => photos.some(m => m.id === id)) ?? [],
+    originals: version?.edit.segments.flatMap(s => s.original ?? []) ?? [],
+  }));
+  const { voice, direction, images, originals } = controls?.value ?? local;
+  const change = controls?.change ?? ((patch: Partial<VideoSettings>) => setLocal(prev => ({ ...prev, ...patch })));
   useEffect(() => {
     api.get<Catalog>('/api/motion').then(setCatalog).catch(e => setError(e.message));
   }, []);
   const sound = catalog?.voices.find(v => v.id === voice);
   const online = sound?.summary !== 'Mac 本地配音' && voice !== 'none';
   function choose(items: typeof originals) {
-    setOriginals(items);
-    setImages(images.filter(id => !items.some(item => item.materialId === id)));
+    change({ originals: items, images: images.filter(id => !items.some(item => item.materialId === id)) });
   }
   return <fieldset className="video-form" disabled={busy}>
-    {version && <label>想怎么改？<textarea rows={3} maxLength={800} value={direction} onChange={e => setDirection(e.target.value)}
+    {version && <label>想怎么改？<textarea rows={3} maxLength={800} value={direction} onChange={e => change({ direction: e.target.value })}
       placeholder="说说你想调整的画面、节奏或声音…" /></label>}
     {(media.length > 0 || materials.some(m => m.projectId === work.projectId && m.kind === 'note')) &&
       <Footage key={work.id + work.script} work={work} auto={!version} selected={originals} change={choose} />}
     <OpeningPicker media={media} selected={originals} lines={lines} change={choose} />
     <details>
       <summary>{version ? '旁白与参考图' : '补充要求、旁白与参考图'}{images.length > 0 && ' · 已选 ' + images.length + ' 张'}</summary>
-      {!version && <label>你最想让观众记住什么？<textarea rows={3} maxLength={800} value={direction} onChange={e => setDirection(e.target.value)}
+      {!version && <label>你最想让观众记住什么？<textarea rows={3} maxLength={800} value={direction} onChange={e => change({ direction: e.target.value })}
         placeholder="可留空，让助手根据脚本构思。" /></label>}
-      <label>旁白<select value={voice} onChange={e => setVoice(e.target.value)}>
+      <label>旁白<select value={voice} onChange={e => change({ voice: e.target.value })}>
         {catalog?.voices.map(v => <option key={v.id} value={v.id}>{v.title} · {v.summary}</option>)}
       </select></label>
       <small>仅供参考 · 助手自行决定是否使用，不保证出现在成片里。</small>
-      {photos.length ? <div className="voice-images">{photos.map(m => {
-        const i = images.indexOf(m.id);
-        return <button key={m.id} aria-label={m.file} aria-pressed={i >= 0} disabled={originals.some(item => item.materialId === m.id) || (i < 0 && images.length >= 12)}
-          onClick={() => setImages(i < 0 ? [...images, m.id] : images.filter(id => id !== m.id))}>
-          <MaterialPreview m={m} />{i >= 0 && <span>{i + 1}</span>}</button>;
-      })}</div> : <button className="btn ghost xs" onClick={() => go('#/lib')}>去素材库添加图片</button>}
+      {photos.length ? <ReferenceImages photos={photos} images={images} originals={originals} change={images => change({ images })} />
+        : <button className="btn ghost xs" onClick={() => go('#/lib')}>去素材库添加图片</button>}
     </details>
     {version && <small>按脚本重新生成画面和声音，原版本保留。</small>}
     {online && sound && <small>旁白文本将发送至 {sound.summary} 合成，可能产生费用。</small>}
     {error ? <p role="alert" className="render-status failed">{error}</p> : <div className="video-action">
       <small>{maker(production)} · {sound?.title ?? '正在读取音色…'}</small>
-      <button className="btn" disabled={busy || !sound} aria-busy={generating} onClick={() => start({ ...options, voice, images, opening, inserts, direction, script: work.script })}>
+      <button className="btn" disabled={busy || !sound} aria-busy={generating} onClick={controls?.submit ?? (() => start(videoInput(local, work.script)))}>
         {generating ? version ? '正在重做全片…' : '正在制作视频…' : version ? '重做全片' : '制作视频'}
       </button>
     </div>}

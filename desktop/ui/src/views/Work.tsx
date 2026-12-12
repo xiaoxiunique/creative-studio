@@ -9,6 +9,7 @@ import type { Mention } from '../../../server/reviewMentions';
 import { Player } from '../work/Player';
 import { OriginalLink } from '../work/Original';
 import { VideoForm, VideoStatus } from '../work/VideoForm';
+import type { CreationControls } from '../work/videoInput';
 import { videoProgress } from '../work/videoProgress';
 import { Provenance } from '../work/Provenance';
 import { Publish, type Package } from '../work/Publish';
@@ -19,7 +20,6 @@ import { StyleSheet } from '../work/FilmStyle';
 import { SegmentStrip } from '../work/SegmentStrip';
 import { VersionTimeline } from '../work/VersionTimeline';
 import { changeRange, indexAt, timeline } from '../work/timeline';
-import type { FilmOptions } from '../../../server/filmFormat';
 import { CreationChat } from '../work/CreationChat';
 import { CreationRecord } from './Production';
 import { DraftPreview } from '../work/DraftPreview';
@@ -78,7 +78,7 @@ export function WorkView({ id, t }: { id: string; t?: number }) {
     : failure && <p className="render-status failed" role="alert">{failure}</p>;
   const making = (videoJob?.videoAction === 'motion' && running && !s.route.version) || pending?.action === 'motion';
   const make = (data: object) => run('正在设计分镜…', () => start('motion', data), 'motion');
-  const scriptTools = (options?: FilmOptions) => <>
+  const scriptTools = (controls?: CreationControls) => <>
     <div className="panel"><div className="pt">视频脚本
       {draft ? <><button disabled={!!busy} className="r btn ghost xs" onClick={() => setDraft(undefined)}>取消</button>
         <button className="btn xs" disabled={!!busy || !draft.script.trim()} onClick={() => run('正在保存…', async () => {
@@ -92,11 +92,11 @@ export function WorkView({ id, t }: { id: string; t?: number }) {
         onChange={e => setDraft({ ...draft, script: e.target.value })} disabled={!!busy} />
         : <p className="copy-text">{work.script}</p>}
       <div hidden={!!draft}>
-        <VideoForm options={options} key={work.id + work.script + options?.voice + options?.direction} work={work} production={project.settings.production} busy={!!busy} generating={!!video}
+        <VideoForm controls={controls} key={work.id + work.script} work={work} production={project.settings.production} busy={!!busy} generating={!!video}
           start={make} />
       </div>
     </div>
-    {!options && status}
+    {!controls && status}
     {!draft && !busy && <label className="upl">{work.takeFile ? '重新上传口播视频' : '录好了口播？上传视频让助手剪辑 ›'}
           <input type="file" accept="video/*" onChange={e => {
             const file = e.target.files?.[0];

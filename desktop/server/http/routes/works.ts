@@ -13,7 +13,7 @@ import { cancelJob, enqueue, getJob } from '../../production/jobs';
 import { editAsset, previewAsset } from '../../production/assetEdit';
 import { narrate } from '../../production/narrate';
 import { renderCache } from '../../production/cache';
-import { draftFile, makeMotion, motionRequest, motionVoices, resumeMotion, visibleJob } from '../../production/motion';
+import { checkImages, draftFile, makeMotion, motionRequest, motionVoices, resumeMotion, visibleJob } from '../../production/motion';
 import { getAgent } from '../../agents/registry';
 import { runCommand } from '../../agents/run';
 import { extractJson } from '../../agents/json';
@@ -87,14 +87,15 @@ export const workRoutes = [
   route('POST', '/api/projects/:id/brief', async (req, { id }) => {
     const p = creativeSpace(id);
     if (!p) throw new HttpError(404, '未找到项目');
-    const { brief, chat } = await body(req);
+    const { brief, chat, images = [] } = await body(req);
     if (typeof brief !== 'string' || !brief.trim() || brief.length > 2000) throw new HttpError(400, '请用 1–2000 字描述视频');
+    checkImages(images, materialFiles(id));
     if (stores.jobs.active().some(j => j.projectId === id && j.kind === 'script')) {
       throw new HttpError(409, '这个项目正在写脚本');
     }
     return json(enqueue('script', { projectId: id }, async log => {
       const w = await writeScript({ id: newId('top'), projectId: id, title: brief.trim(),
-        why: p.settings.goal, materialIds: [], status: 'new', createdAt: new Date().toISOString() }, undefined, chat === true);
+        why: p.settings.goal, materialIds: images, status: 'new', createdAt: new Date().toISOString() }, undefined, chat === true);
       log('作品 ' + w.id);
       return { resultWorkId: w.id };
     }));

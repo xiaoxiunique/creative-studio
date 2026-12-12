@@ -44,6 +44,12 @@ export function motionVoices(): Voice[] {
   }
 }
 
+export function checkImages(images: string[], files: Map<string, string>) {
+  if (!Array.isArray(images) || images.length > 12 || images.some(id =>
+    !files.has(id) || !['photo', 'screenshot'].includes(stores.materials.get(id)?.kind ?? '')))
+    throw new HttpError(400, '最多选择当前项目的 12 张照片或截图');
+}
+
 export function motionRequest(w: Work, input: Request) {
   if ((input.versionN ?? null) !== w.currentVersion) throw new HttpError(409, '当前版本已变化，请刷新后再试');
   if (!w.script.trim() || w.script.length > 2000) throw new HttpError(400, '制作视频需要 1–2000 字脚本');
@@ -51,9 +57,7 @@ export function motionRequest(w: Work, input: Request) {
   if (!voice || typeof input.direction !== 'string' || input.direction.length > 800)
     throw new HttpError(400, '请选择旁白，补充想法限 800 字');
   const files = materialFiles(w.projectId);
-  if (!Array.isArray(input.images) || input.images.length > 12 || input.images.some(id =>
-    !files.has(id) || !['photo', 'screenshot'].includes(stores.materials.get(id)?.kind ?? '')))
-    throw new HttpError(400, '最多选择当前项目的 12 张照片或截图');
+  checkImages(input.images, files);
   const opening = checkOpening(input.opening, files, input.images);
   const inserts = checkInserts(input.inserts, w.script, files, input.images, opening);
   if ((input.ratio !== undefined && !isRatio(input.ratio)) || (input.music !== undefined && typeof input.music !== 'boolean'))

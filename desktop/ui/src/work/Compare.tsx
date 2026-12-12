@@ -3,6 +3,8 @@ import type { Version } from '../../../server/types';
 import { videoUrl } from '../api';
 import { changeRange, timeline } from './timeline';
 
+const ratio = (v: Version) => (v.motion?.ratio ?? '9:16').replace(':', '/');
+
 export function Compare({ id, parent, version, close, preview }: {
   id: string; parent: Version; version: Version; close(): void;
   preview?: { url: string; span?: number[]; apply(): void; saving: boolean };
@@ -35,9 +37,10 @@ export function Compare({ id, parent, version, close, preview }: {
       {preview && <button className="btn sm" disabled={preview.saving} onClick={preview.apply}>{preview.saving ? '正在保存…' : '应用为新版'}</button>}
     </div>
     <div className="sbox" ref={box}>
-      <div className={side ? 'duo' : 'cmp'} style={{ aspectRatio: (version.motion?.ratio ?? '9:16').replace(':','/') }}>
-        {[parent, version].map((v, i) => <div key={v.n} className={side ? 'pair' : 'ly'}
-          style={!side && i ? { clipPath: `inset(0 0 0 ${split}%)` } : undefined}>
+      <div className={side ? 'duo' : 'cmp'} style={side ? undefined : { aspectRatio: ratio(version) }}>
+        {[parent, version].map((v, i) => <div key={v.n} className={side ? 'sbs' : 'ly'}
+          style={side ? { aspectRatio: ratio(v), width: `calc(100cqh * ${ratio(v)})` }
+            : i ? { clipPath: `inset(0 0 0 ${split}%)` } : undefined}>
           <video muted={!i} playsInline src={i && preview ? preview.url : videoUrl(id, v.n)}
             onLoadedMetadata={(e) => { e.currentTarget.currentTime = (spans[i][0] + spans[i][1]) / 2; }}
             onTimeUpdate={e => {
@@ -45,9 +48,11 @@ export function Compare({ id, parent, version, close, preview }: {
               if (vid.currentTime >= spans[i][1]) vid.pause();
               if (box.current && players().every(x => x.paused)) setPlaying(false);
             }} />
+          {side && <span className="lb" style={{ left: 8 }}>{i && preview ? '预览' : 'v' + v.n}</span>}
         </div>)}
-        <span className="lb" style={{ left: 8 }}>v{parent.n}</span><span className="lb" style={{ right: 8 }}>{preview ? '预览' : 'v' + version.n}</span>
-        {!side && <><div className="dv" style={{ left: split + '%' }} />
+        {!side && <>
+          <span className="lb" style={{ left: 8 }}>v{parent.n}</span><span className="lb" style={{ right: 8 }}>{preview ? '预览' : 'v' + version.n}</span>
+          <div className="dv" style={{ left: split + '%' }} />
           <input type="range" aria-label="滑动对比新旧画面" value={split} onChange={e => setSplit(+e.target.value)} /></>}
       </div>
     </div>

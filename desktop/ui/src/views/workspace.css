@@ -16,6 +16,7 @@
 .composer textarea{width:100%;display:block;font:inherit;font-size:17px;line-height:1.65;border:none;outline:none;resize:vertical;min-height:96px;field-sizing:content;max-height:30vh;background:transparent}
 .composer textarea::placeholder{color:#97979d}
 .composer footer{margin-top:10px}
+.brief-images summary{cursor:pointer;font-size:13px;color:var(--ink2);width:fit-content;padding:6px 0}
 .composer .btn{height:40px;border-radius:12px}
 .composer .btn:disabled:not([aria-busy=true]){opacity:1;background:#ededee;color:#84848a}
 .composer .maker-link{padding:7px 11px;background:#f6f6f6;border-radius:9px;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}

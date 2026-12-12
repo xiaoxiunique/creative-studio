@@ -8,6 +8,7 @@ import { waitForJob } from '../server/production/jobs';
 import { createProject } from '../server/projects';
 import { stores } from '../server/store';
 import { filmOptions } from '../server/filmFormat';
+import { saveMaterialFile } from '../server/materials';
 
 let srv: ReturnType<typeof startServer>;
 beforeEach(() => { freshHome(); srv = startServer({ port: 0, hostname: '127.0.0.1' }); });
@@ -22,6 +23,24 @@ async function begin() {
   const job = await waitForJob(task.id);
   return stores.works.get(job.resultWorkId!)!;
 }
+
+test('a brief keeps only explicitly selected reference images in selection order for automatic creation', async () => {
+  const p = createProject({ name: '创作测试', type: 'personal-ip' });
+  const photo = async (clientId: string, projectId = p.id) => (await saveMaterialFile({
+    bytes: new Uint8Array([1]), filename: clientId + '.png', kind: 'screenshot',
+    projectId, capturedAt: new Date().toISOString(), clientId,
+  })).material.id;
+  const first = await photo('first'), second = await photo('second');
+  await photo('not-selected');
+  const path = 'projects/' + p.id + '/brief';
+  const input = { brief: '对比两张截图', chat: true, images: [second, first] };
+  setAgentOverride(fakeAgent({ answer: () => '{"title":"对比","script":"看看变化。"}' }));
+  const task = await (await post(path, input)).json();
+  const job = await waitForJob(task.id);
+  const w = stores.works.get(job.resultWorkId!)!;
+  expect(stores.topics.get(w.topicId!)!.materialIds).toEqual(input.images);
+  expect((await post(path, { ...input, images: [await photo('foreign', 'other')] })).status).toBe(400);
+});
 
 test('new conversation keeps the brief, revised script and explicit choices; no automatic online voice', async () => {
   const w = await begin();

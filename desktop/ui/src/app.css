@@ -71,10 +71,11 @@ body{display:block}
 .comment-form,.note-row{display:flex;align-items:center;gap:8px;margin-top:10px}
 .comment-form input[type=text]{margin:0;min-width:0;flex:1}
 .note-row button:first-child{flex:1;font-size:13px;line-height:1.5;text-align:left}
-.split .cmp,.duo{aspect-ratio:9/16;height:100%;max-width:100%}
+.split .cmp{aspect-ratio:9/16;height:100%;max-width:100%}
 .split video{width:100%;height:100%;object-fit:contain;display:block}
 .cmp input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:ew-resize;z-index:7}
-.duo{position:relative;display:flex;gap:8px;aspect-ratio:18/16}
-.pair{flex:1;min-width:0;overflow:hidden;border-radius:10px;background:#111}
+.duo{display:flex;gap:8px;width:100%;height:100%;align-items:center;justify-content:center;container-type:size}
+.duo .sbs{flex:none;max-width:calc(50% - 4px)}
+.duo video{position:absolute;inset:0}
 .sheet a.btn{text-decoration:none}
 @media(max-width:1150px){#v-film .insp{width:292px}#v-film .stage{padding-inline:16px}}

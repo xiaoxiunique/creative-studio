@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import type { Creation, Job, Work } from '../../../server/types';
-import type { FilmOptions, Ratio } from '../../../server/filmFormat';
+import type { Ratio } from '../../../server/filmFormat';
+import { videoInput, type CreationControls } from './videoInput';
 import { api } from '../api';
 import { go, useStudio } from '../store';
 import { CreationRecord } from '../views/Production';
@@ -47,10 +48,17 @@ export function CreationHistory({ work, complete = false }: { work: Work; comple
 const ratios: Ratio[] = ['9:16', '16:9', '1:1'];
 export function CreationChat({ work, busy, making, status, job, start, advanced }: {
   work: Work; busy: boolean; making: boolean; status: ReactNode; job?: Job;
-  start(input: object): void; advanced(options: FilmOptions): ReactNode;
+  start(input: object): void; advanced(controls: CreationControls): ReactNode;
 }) {
-  const { refresh } = useStudio();
-  const [options, setOptions] = useState(work.creation!.options);
+  const { refresh, topics } = useStudio();
+  const [options, setOptions] = useState<CreationControls['value']>(() => ({
+    ...work.creation!.options, images: topics.find(t => t.id === work.topicId)?.materialIds ?? [], originals: [],
+  }));
+  const [script, setScript] = useState(work.script);
+  if (script !== work.script) {
+    setScript(work.script);
+    setOptions({ ...options, originals: options.originals.filter(c => c.sentence == null) });
+  }
   const [more, setMore] = useState(false);
   const [seconds, setSeconds] = useState(() => sessionStorage.getItem('auto-film') === work.id && !busy ? 5 : 0);
   const [sending, setSending] = useState('');
@@ -61,7 +69,7 @@ export function CreationChat({ work, busy, making, status, job, start, advanced 
   const stop = () => setSeconds(0);
   const submit = () => {
     stop();
-    if (!busy && !sending) start({ ...options, images: [], script: work.script });
+    if (!busy && !sending) start(videoInput(options, work.script));
   };
   const tick = useEffectEvent(() => {
     if (seconds === 1) submit();
@@ -77,8 +85,8 @@ export function CreationChat({ work, busy, making, status, job, start, advanced 
     const el = stream.current;
     if (el && !more) el.scrollTop = el.scrollHeight;
   }, [work.creation!.turns.length, sending, making, more, error]);
-  function change(patch: Partial<FilmOptions>) {
-    stop(); setOptions({ ...options, ...patch });
+  function change(patch: Partial<typeof options>) {
+    stop(); setOptions(prev => ({ ...prev, ...patch }));
   }
   function write(value: string) {
     stop(); setMessage(value); sessionStorage.setItem(key, value);
@@ -87,8 +95,9 @@ export function CreationChat({ work, busy, making, status, job, start, advanced 
     if (!message.trim() || sending) return;
     setSending(message); setError(''); write('');
     try {
-      const creation = await api.post<Creation>('/api/works/' + work.id + '/creation-chat', { message, options });
-      setOptions(creation.options);
+      const { ratio, music, voice, direction } = options;
+      const creation = await api.post<Creation>('/api/works/' + work.id + '/creation-chat', { message, options: { ratio, music, voice, direction } });
+      change(creation.options);
       await refresh();
     } catch (e) { write(message); setError((e as Error).message); }
     finally { setSending(''); }
@@ -116,7 +125,10 @@ export function CreationChat({ work, busy, making, status, job, start, advanced 
             <div><span>配音</span>{[true,false].map(on => <button key={String(on)} aria-pressed={(options.voice !== 'none') === on}
               onClick={() => change({ voice: on ? 'mac' : 'none' })}>{on ? '普通话' : '不配音'}</button>)}</div>
           </fieldset>
-          {options.direction && <p>{options.direction}</p>}
+          {options.direction && !more && <p>{options.direction}</p>}
+          {!more && !!(options.images.length || options.originals.length) && <p>
+            参考图 {options.images.length} 张 · 指定画面 {options.originals.length} 处
+          </p>}
           <footer>
             <button disabled={busy} onClick={() => setMore(!more)}>{more ? '收起设置 ↑' : '查看脚本与素材 ↓'}</button>
             {!!seconds && <button className="creation-clock" onClick={stop} aria-label="暂停自动制作">
@@ -124,7 +136,7 @@ export function CreationChat({ work, busy, making, status, job, start, advanced 
               {seconds} 秒后自动制作 · 暂停</button>}
             {!more && <button className="btn sm" disabled={busy} onClick={submit}>立即制作</button>}
           </footer>
-          {more && <div className="script-page">{advanced(options)}</div>}
+          {more && <div className="script-page">{advanced({ value: options, change, submit })}</div>}
         </div>
         {status}
       </Answer>}

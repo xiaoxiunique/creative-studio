@@ -8,6 +8,7 @@ import { templates } from './projectTemplates';
 import { MaterialPreview } from './Materials';
 import { uploadFiles } from './uploadFiles';
 import { WaitingChat } from '../work/CreationChat';
+import { ReferenceImages } from '../work/VideoForm';
 import { FilmGrid } from './WorksList';
 import './workspace.css';
 
@@ -38,6 +39,7 @@ export function Workspace() {
   const template = templates.find(t => t.id === p.settings.templateId);
   const key = 'brief:' + p.id;
   const [brief, setBrief] = useState(() => sessionStorage.getItem(key) || '');
+  const [images, setImages] = useState<string[]>([]);
   const [busy, setBusy] = useState('');
   const [writing, setWriting] = useState(false);
   const [followup, setFollowup] = useState('');
@@ -49,6 +51,7 @@ export function Workspace() {
   const topics = s.topics.filter(t => t.projectId === p.id && t.status === 'new');
   const works = s.works.filter(w => w.projectId === p.id);
   const mats = s.materials.filter(m => m.projectId === p.id);
+  const photos = mats.filter(m => m.file && (m.kind === 'photo' || m.kind === 'screenshot'));
   const active = Object.values(s.jobs).find(j => j.projectId === p.id && ['running', 'queued'].includes(j.status));
   const pending = busy || (active && (active.kind === 'script' ? '正在写脚本' : '正在找选题'));
   const write = (value: string) => { setBrief(value); sessionStorage.setItem(key, value); };
@@ -60,7 +63,7 @@ export function Workspace() {
     if (pending) return;
     setBusy(label); setError(''); setWriting(direct);
     try {
-      const job = await api.post<Job>(url, direct ? { brief, chat: true } : {});
+      const job = await api.post<Job>(url, direct ? { brief, chat: true, images } : {});
       const { resultWorkId } = await waitJob(job.id);
       await s.refresh();
       if (direct) sessionStorage.removeItem(key);
@@ -102,6 +105,10 @@ export function Workspace() {
         onChange={e => write(e.target.value)} onKeyDown={e => {
           if (e.metaKey && e.key === 'Enter' && brief.trim() && brief.length <= 2000) start();
         }} />
+      {photos.length > 0 && <details className="brief-images">
+        <summary>参考图{images.length ? ' · 已选 ' + images.length + ' 张' : ' · 可选'}</summary>
+        <ReferenceImages photos={photos} images={images} change={setImages} />
+      </details>}
       <footer>
         {deck ? <span className="maker-link">{maker(p.settings.production)}</span> : <button className="maker-link" title="在项目设置中更换制作助手" onClick={() => setEditing(true)}>{maker(p.settings.production)} ﹀</button>}
         {brief.length > 1800 && <span>{brief.length}/2000</span>}
