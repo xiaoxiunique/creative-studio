@@ -2,15 +2,21 @@
 
 原生 SwiftUI 客户端，最低 iOS 18。手机收素材、录口播、审片，Mac 负责制作。手机通过 Tailscale 连接 Mac，不需要同一 Wi-Fi。当前 Mac 使用 `notmac-mini.tail73e096.ts.net`，沿用桌面服务端口。旧配对中的本机地址会自动迁移，其他电脑的配对不受影响。系统解析没有返回 Tailscale IPv4 时，App 向 Tailscale DNS 查询同一域名，仅采用其网段内的结果，不修改系统 DNS。
 
+## 构建前准备
+
+桌面端独立运行时可跳过本页。构建 iOS 端需安装完整 Xcode（仅命令行工具不够），首次打开完成组件安装；`xcode-select -p` 应指向 Xcode 内的 `Contents/Developer`。安装 XcodeGen 和配对工具：`brew install xcodegen jq`。终端命令从仓库的 `ios/` 目录执行。
+
+模拟器测试无需连接 Mac 服务或真机。先在 Xcode 安装 iOS 模拟器运行时，用 `xcrun simctl list devices available` 查看机型；若没有 iPhone 17，把下方命令中的名称替换为已安装的 iOS 18+ 机型。
+
 ## 真机快速试用
 
 Mac 和 iPhone 连接同一 Tailscale 网络，在 Mac 打开拾帧。首次用 Xcode 配对 iPhone 并启用开发者模式。解锁手机，从 `creative-studio/ios/` 执行：
 
 ```sh
-SHIZHEN_PORT=4411 ./scripts/run-device.sh "YOUR_IPHONE_UDID"
+./scripts/run-device.sh "YOUR_IPHONE_UDID"
 ```
 
-把 `YOUR_IPHONE_UDID` 替换为 Xcode「Devices and Simulators」里对应手机的 Identifier。需要 XcodeGen 和 jq。端口与桌面端一致，未指定时为 4410。
+把 `YOUR_IPHONE_UDID` 替换为 Xcode「Devices and Simulators」里对应手机的 Identifier。默认端口为 4410。如果桌面端使用了自定义端口或目录，先在配对终端中 `export SHIZHEN_PORT=4430 SHIZHEN_HOME=/tmp/shizhen-clone-home`（按实际值替换），模拟器配对也一样。
 
 脚本构建、签名并安装 Debug 版，通过开发设备连接把这台 Mac 的配对链接放入 App 私有临时目录。锁屏时解锁后点开拾帧即可。首次启动会把配对保存到本机钥匙串，删除临时文件。链接不写入工程或安装包。后续从桌面图标打开、Xcode 或 Agent Port 覆盖安装都会沿用配对。换电脑或端口后重新执行脚本即可。
 
