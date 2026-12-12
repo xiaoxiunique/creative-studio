@@ -1,6 +1,7 @@
 /// 来源：薯薯桌面版 src/main/platforms/douyin/publish.ts（选择器与发布流程按原实现移植）。
 import { existsSync } from 'node:fs';
 import type { Locator, Page, Response } from 'playwright-core';
+import { pollAfterVerify } from '../../../server/publish/douyinVerify';
 import { draftFor, checkPackage } from '../../../server/publish/targets';
 import { connectToApp, pageByTargetId, PublishStepError } from '../browser';
 import { evaluate, loadPage, showWorker, withWorker, workerTargetId } from '../ports';
@@ -130,18 +131,14 @@ async function submit(page: Page, account: AccountRef): Promise<string> {
   if (body.status_code !== 0 && await verify.waitFor({ timeout: 5_000 }).then(() => true, () => false)) {
     showWorker(account.id, true);
     const deadline = Date.now() + VERIFY_LIMIT_MS;
-    let retried = false;
-    while (Date.now() < deadline) {
-      response = await page.waitForResponse(isCreate, { timeout: Math.max(1_000, deadline - Date.now()) })
-        .catch(() => null as unknown as Response);
-      if (!response) break;
-      body = await response.json().catch(() => ({} as Record<string, any>));
-      if (body.status_code === 0) break;
-      if (!retried && !(await verify.isVisible().catch(() => false))) {
-        retried = true;
-        await publishButton.click().catch(() => {});
-      }
-    }
+    response = await pollAfterVerify<Response>({
+      now: Date.now,
+      deadline,
+      next: timeoutMs => page.waitForResponse(isCreate, { timeout: timeoutMs }).catch(() => null),
+      verifyVisible: () => verify.isVisible().catch(() => false),
+      reclick: async () => { await publishButton.click().catch(() => {}); },
+    });
+    body = await response.json().catch(() => ({} as Record<string, any>));
     if (body.status_code !== 0) throw new Error(`抖音要求短信验证（确认本人操作），${VERIFY_LIMIT_MS / 60_000} 分钟内没有完成，请验证后重发`);
   }
   if (response.status() !== 200 || body.status_code !== 0) {
