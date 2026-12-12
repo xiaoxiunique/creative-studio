@@ -19,8 +19,15 @@ test('claude argv', () => {
 test('codex argv', () => {
   expect(getAgent({ agent: 'codex' }).command({ cwd: '/w', prompt: 'p', model: 'm' })).toEqual(
     ['codex', 'exec', '--json', '-s', 'workspace-write', '--skip-git-repo-check', '-C', '/w', '-m', 'm', 'p']);
-  expect(new CodexAdapter().command({ cwd: '/w', prompt: 'compare', images: ['/w/a.jpg', '/w/b.jpg'] }).slice(-5))
-    .toEqual(['--image', '/w/a.jpg', '--image', '/w/b.jpg', 'compare']);
+});
+
+test('codex separates review prompt from images', () => {
+  const codex = new CodexAdapter();
+  const prompt = '@10.10秒·右侧 放大红圈里的「辰」字';
+  expect(codex.command({ cwd: '/w', prompt, images: ['/w/region.jpg'] }).slice(-4))
+    .toEqual(['--image', '/w/region.jpg', '--', prompt]);
+  expect(codex.command({ cwd: '/w', prompt, images: ['/w/a.jpg', '/w/b.jpg'], model: 'm' }).slice(-8))
+    .toEqual(['-m', 'm', '--image', '/w/a.jpg', '--image', '/w/b.jpg', '--', prompt]);
 });
 
 test('bp argv', () => {
