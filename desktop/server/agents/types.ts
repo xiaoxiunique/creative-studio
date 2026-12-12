@@ -1,0 +1,15 @@
+import type { AgentId } from '../types';
+
+export interface AgentRunOptions {
+  cwd: string; prompt: string; model?: string; timeoutMs?: number; onLog?: (line: string) => void;
+}
+
+export interface AgentAdapter {
+  id: AgentId;
+  /** full argv */
+  command(opts: AgentRunOptions): string[];
+  /** may modify files under cwd; resolves with the final answer text */
+  run(opts: AgentRunOptions): Promise<{ text: string }>;
+  /** plain question/answer in a scratch directory */
+  ask(prompt: string, opts?: { model?: string; timeoutMs?: number }): Promise<string>;
+}

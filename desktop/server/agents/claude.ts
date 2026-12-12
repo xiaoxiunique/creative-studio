@@ -1,0 +1,14 @@
+import { CliAdapter } from './run';
+import type { AgentRunOptions } from './types';
+
+export class ClaudeAdapter extends CliAdapter {
+  id = 'claude' as const;
+  constructor(bin = ['claude']) { super(bin); }
+  protected args(o: AgentRunOptions) {
+    return ['-p', o.prompt, '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits',
+      ...(o.model ? ['--model', o.model] : [])];
+  }
+  protected finalText(events: any[]) {
+    return events.filter((e) => e.type === 'result').at(-1)?.result;
+  }
+}

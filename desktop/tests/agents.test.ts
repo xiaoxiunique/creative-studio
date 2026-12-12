@@ -1,0 +1,71 @@
+import { expect, test } from 'bun:test';
+import { join } from 'node:path';
+import { extractJson } from '../server/agents/json';
+import { getAgent, runCommand } from '../server/agents/registry';
+import { ClaudeAdapter } from '../server/agents/claude';
+import { CodexAdapter } from '../server/agents/codex';
+import { BpAdapter } from '../server/agents/bp';
+
+test('claude argv', () => {
+  expect(getAgent({ agent: 'claude' }).command({ cwd: '/w', prompt: 'p', model: 'm' })).toEqual(
+    ['claude', '-p', 'p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', '--model', 'm']);
+});
+
+test('codex argv', () => {
+  expect(getAgent({ agent: 'codex' }).command({ cwd: '/w', prompt: 'p', model: 'm' })).toEqual(
+    ['codex', 'exec', '--json', '-s', 'workspace-write', '--skip-git-repo-check', '-C', '/w', '-m', 'm', 'p']);
+});
+
+test('bp argv', () => {
+  expect(getAgent({ agent: 'bp' }).command({ cwd: '/w', prompt: 'p', model: 'm' })).toEqual(
+    ['bp', '-p', 'p', '--json', '--model', 'm']);
+});
+
+test('extractJson prefers fenced block', () => {
+  expect(extractJson('x {"a":1} ```json\n{"b":2}\n```')).toEqual({ b: 2 });
+});
+
+test('extractJson balanced braces', () => {
+  expect(extractJson('答：{"a":{"b":"}"}} 完')).toEqual({ a: { b: '}' } });
+});
+
+test('extractJson throws readable', () => {
+  expect(() => extractJson('没有')).toThrow('可解析的 JSON');
+});
+
+test('runCommand timeout', async () => {
+  await expect(runCommand(['sleep', '5'], '/tmp', 200)).rejects.toThrow('超过');
+});
+
+test('runCommand nonzero', async () => {
+  const p = runCommand(['sh', '-c', 'echo bad >&2; exit 3'], '/tmp', 5000);
+  await expect(p).rejects.toThrow('退出码 3');
+  await expect(p).rejects.toThrow('bad');
+});
+
+const fake = ['bun', join(import.meta.dir, 'fixtures/fake-agent.ts')];
+function withLines<T>(lines: object[], fn: () => Promise<T>): Promise<T> {
+  process.env.FAKE_AGENT_LINES = lines.map((l) => JSON.stringify(l)).join('\n');
+  return fn();
+}
+
+test('claude parses stream result', async () => {
+  const r = await withLines([{ type: 'system' }, { type: 'result', result: '完成' }],
+    () => new ClaudeAdapter(fake).run({ cwd: '/tmp', prompt: 'x' }));
+  expect(r.text).toBe('完成');
+});
+
+test('codex parses last agent message', async () => {
+  const r = await withLines([
+    { type: 'item.completed', item: { type: 'agent_message', text: '先看看' } },
+    { type: 'item.completed', item: { type: 'agent_message', text: '好了' } },
+    { type: 'turn.completed' }], () => new CodexAdapter(fake).run({ cwd: '/tmp', prompt: 'x' }));
+  expect(r.text).toBe('好了');
+});
+
+test('bp parses last assistant message', async () => {
+  const r = await withLines([
+    { type: 'message_end', message: { role: 'assistant', parts: [{ type: 'text', text: '好' }, { type: 'text', text: '的' }] } },
+    { type: 'agent_end' }], () => new BpAdapter(fake).run({ cwd: '/tmp', prompt: 'x' }));
+  expect(r.text).toBe('好的');
+});
