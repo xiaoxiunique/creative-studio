@@ -3,3 +3,8 @@ output/
 .cache/
 mobile/build/
 mobile/*.xcodeproj/
+
+desktop/node_modules/
+desktop/ui/dist/
+desktop/ui/node_modules/
+.superpowers/

@@ -1,0 +1,12 @@
+{
+  "name": "shizhen-desktop",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "bun test",
+    "server": "bun run server/index.ts"
+  },
+  "devDependencies": {
+    "bun-types": "^1.4.5"
+  }
+}
