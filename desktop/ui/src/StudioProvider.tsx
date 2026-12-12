@@ -2,6 +2,7 @@ import { Ctx, parseHash, type Route } from './store';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Job, Material, Project, Topic, Work } from '../../server/types';
 import { api, subscribe } from './api';
+import { importReviews } from './work/importReviews';
 
 export function StudioProvider({ children }: { children: ReactNode }) {
   const [spaces, setProjects] = useState<Project[]>([]);
@@ -17,6 +18,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const revision = useRef(0);
+  const migration = useRef<Promise<void>>(undefined);
   const jobsRevision = useRef(0);
   const refreshJobs = useCallback(async () => {
     const request = ++jobsRevision.current;
@@ -29,6 +31,8 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     try {
       const [p, m, w] = await Promise.all([api.get<Project[]>('/api/spaces'), api.get<Material[]>('/api/materials'), api.get<Work[]>('/api/works'), refreshJobs()]);
       const t = (await Promise.all(p.map((x) => api.get<Topic[]>(`/api/projects/${x.id}/topics`)))).flat();
+      migration.current ??= importReviews(w);
+      await migration.current;
       if (request !== revision.current) return;
       setProjects(p); setMaterials(m); setWorks(w); setTopics(t); setError(null);
     } catch (e) {

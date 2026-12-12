@@ -7,7 +7,7 @@ import { startServer } from '../server/http/app';
 import { materialDir, workDir } from '../server/paths';
 import { loadWork, setProductionOverrides } from '../server/production/produce';
 import { createProject } from '../server/projects';
-import { stores } from '../server/store';
+import { resetStoresForTest, stores } from '../server/store';
 import type { AssetGroup, StudioEvent } from '../server/types';
 import { fakeAgent, freshHome } from './helpers';
 
@@ -405,6 +405,34 @@ function chat(data: object) {
   return api('/api/works/wrk_h/chat', { method: 'POST', body: JSON.stringify({ versionN: 1, message: '开头有点慢？', ...data }) });
 }
 
+const thread = async () => (await api('/api/works/wrk_h/conversation')).json();
+const postWork = (action: string, data: object) => api('/api/works/wrk_h/' + action, { method: 'POST', body: JSON.stringify(data) });
+
+test('one thread across imported review, new replies, plan dismissal, version switches and restart', async () => {
+  seedWork();
+  const legacy = { source: '1', turns: [null, { message: '以前', reply: '收到', at: 1, mentions: [{ name: '左上', at: 1 }] }] };
+  for (let i = 0; i < 2; i++) expect((await postWork('conversation/import', legacy)).status).toBe(200);
+  const plan = { kind: 'segments', shots: [2], instruction: '换开头' };
+  const agent = fakeAgent({ answer: () => JSON.stringify({ reply: '可以', plan }) });
+  setAgentOverride(agent);
+  expect((await chat({ shot: 2, at: 2.5 })).status).toBe(200);
+  expect(agent.prompts[0]).toContain('以前');
+  const { turns } = await thread();
+  expect(turns).toHaveLength(2);
+  expect(turns[0]).toMatchObject({ versionN: 1, message: '以前', mentions: [{ name: '左上', at: 1 }] });
+  expect(turns[1]).toMatchObject({ versionN: 1, shot: 2, at: 2.5, plan });
+  expect((await postWork('conversation/dismiss', { seq: turns[1].seq })).status).toBe(200);
+  const saved = await thread();
+  expect(saved.turns[1].plan).toBeUndefined();
+  stores.works.appendVersion('wrk_h', { ...stores.works.version('wrk_h', 1)!, n: 2, parent: 1 });
+  expect(await thread()).toEqual(saved);
+  expect((await postWork('current', { versionN: 1 })).status).toBe(200);
+  srv.stop();
+  resetStoresForTest();
+  srv = startServer({ port: 0, hostname: '127.0.0.1' });
+  expect(await thread()).toEqual(saved);
+});
+
 test('review chat discusses the selected version without editing or starting production', async () => {
   seedWork();
   const agent = fakeAgent({ answer: () => JSON.stringify({ reply: '第一句可以再紧凑点。', plan: null }) });
@@ -525,6 +553,12 @@ test.skipIf(!Bun.which('ffmpeg'))('review mentions attach selected frames, cover
   expect(await (await chat({ mentions: ['frame:100', 'region:4:100:200:300:400', 'range:10:100'] })).json())
     .toEqual({ reply: '可以比较' });
   expect(await Bun.file(join(dir, 'ref-1.jpg')).exists()).toBe(false);
+  resetStoresForTest();
+  const { turns } = await thread();
+  expect(turns[0].mentions.map((m: { id: string }) => m.id)).toEqual(['cover', 'shot:sb', 'material:mat_slide', 'frame:500']);
+  expect(turns[0].mentions[1]).toMatchObject({ at: 2, end: 4, name: '第2段' });
+  expect(turns[1].mentions[1]).toMatchObject({ kind: 'region', at: 4 / 30, box: [100, 200, 300, 400] });
+  expect(turns[1].mentions[2]).toMatchObject({ kind: 'range', at: 10 / 30, end: 100 / 30 });
   expect(stores.works.get(w.id)!.versions).toHaveLength(1);
 });
 

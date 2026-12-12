@@ -65,10 +65,69 @@ struct WorkDetail: View {
     }.background(Color.canvas).toolbar(.visible, for: .navigationBar)
       .navigationTitle("作品").navigationBarTitleDisplayMode(.inline)
       .toolbar {
+        NavigationLink("对话") { ConversationView(workID: id) }
         NavigationLink("创作记录") { CreationRecord(workID: id) }
       }
   }
 }
+private struct ConversationView: View {
+  @Environment(Studio.self) private var studio
+  let workID: String
+  @State private var conversation: WorkConversation?
+  @State private var issue: String?
+
+  var body: some View {
+    Group {
+      if let issue {
+        ContentUnavailableView {
+          Label("未能读取对话", systemImage: "bubble.left.and.exclamationmark.bubble.right")
+        } description: { Text(issue) } actions: {
+          Button("重试") { Task { await load() } }
+        }
+      } else if let conversation {
+        if conversation.brief == nil && conversation.turns.isEmpty {
+          ContentUnavailableView("这条作品还没有对话", systemImage: "bubble.left.and.bubble.right")
+        } else {
+          List {
+            if let brief = conversation.brief {
+              Section("最初的想法") { Text(brief) }
+            }
+            ForEach(conversation.turns) { turn in
+              Section(turn.versionN.map { "审片 · v\($0)" } ?? "创作") {
+                VStack(alignment: .leading, spacing: 6) {
+                  if let shot = turn.shot {
+                    Text("第 \(shot) 段" + (turn.at.map { " · " + clock($0) } ?? ""))
+                      .font(.caption).foregroundStyle(.secondary)
+                  } else if let mentions = turn.mentions {
+                    ForEach(mentions.indices, id: \.self) { i in
+                      Text("@" + mentions[i].name).font(.caption).foregroundStyle(.secondary)
+                        .accessibilityHint(mentions[i].detail ?? "")
+                    }
+                  }
+                  Text(turn.message)
+                }
+                Label(turn.reply, systemImage: "sparkles")
+              }
+            }
+          }.textSelection(.enabled).refreshable { await load() }
+        }
+      } else {
+        ProgressView("正在读取对话…")
+      }
+    }
+    .navigationTitle("创作对话").navigationBarTitleDisplayMode(.inline)
+    .task { await load() }
+  }
+
+  private func load() async {
+    issue = nil
+    do {
+      guard let api = studio.api else { throw StudioError.offline }
+      conversation = try await api.get("/api/works/\(workID)/conversation")
+    } catch { issue = error.localizedDescription }
+  }
+}
+
 private struct ReviewSheet: Identifiable {
   enum Kind { case note, revise, compare, publish, style, motion, assets }
   let id = UUID()

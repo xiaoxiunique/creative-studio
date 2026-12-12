@@ -92,9 +92,11 @@ export async function creationReply(id: string, message: string, options: FilmOp
     const creation = w.creation!;
     if (w.script !== work.script || creation.turns.length !== work.creation!.turns.length || (!readonly && (running() || w.currentVersion)))
       throw new HttpError(409, '作品已更新，请刷新后再试');
+    const turn = { message: message.trim(), reply: answer.reply.trim() };
+    stores.works.addTurn(id, turn);
     return { ...w, script: readonly ? w.script : answer.script?.trim() ?? w.script,
       creation: { ...creation, options: readonly ? creation.options : filmOptions(answer.options ?? {}, current),
-        turns: [...creation.turns, { message: message.trim(), reply: answer.reply.trim() }] } };
+        turns: [...creation.turns, turn] } };
   });
   emit({ type: 'work', id });
   return saved.creation;

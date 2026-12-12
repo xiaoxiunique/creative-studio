@@ -22,7 +22,7 @@ import { renderEdit } from '../../media/render';
 import { attachTake, materialFiles } from '../../production/produce';
 import { applyManualEdit, restyle, reviseSegments, setCurrent } from '../../production/revise';
 import { creativeSpace } from '../../freeplay';
-import { reviewChat } from '../../reviewChat';
+import { importReviews, reviewChat } from '../../reviewChat';
 import { stores } from '../../store';
 import type { Work } from '../../types';
 import { creationReply, createWorkFromTopic, generatePublish, generateTopics, writeScript } from '../../writing';
@@ -120,6 +120,19 @@ export const workRoutes = [
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(forClient).map(({ transcript, ...rest }) => rest));
   }),
   route('GET', '/api/works/:id', (_r, { id }) => json(forClient(work(id)))),
+  route('GET', '/api/works/:id/conversation', (_r, { id }) =>
+    json({ brief: work(id).creation?.brief, turns: stores.works.conversation(id) })),
+  route('POST', '/api/works/:id/conversation/import', async (req, { id }) => {
+    const { source, turns } = await body(req);
+    return json(importReviews(work(id), source, turns));
+  }),
+  route('POST', '/api/works/:id/conversation/dismiss', async (req, { id }) => {
+    const { seq } = await body(req);
+    if (!Number.isInteger(seq) || !stores.works.dismissPlan(id, seq))
+      throw new HttpError(409, '对话已更新，请重新打开作品');
+    emit({ type: 'work', id });
+    return json({ ok: true });
+  }),
   route('POST', '/api/works/:id/chat', async (req, { id }) => {
     const input = await body(req);
     const w = work(id);

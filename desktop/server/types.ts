@@ -1,4 +1,5 @@
 import type { FilmOptions, Ratio } from './filmFormat';
+import type { Mention } from './reviewMentions';
 
 export type ProjectType = 'personal-ip' | 'hot-news' | 'media' | 'ad';
 export const PROJECT_TYPES: ProjectType[] = ['personal-ip', 'hot-news', 'media', 'ad'];
@@ -60,6 +61,11 @@ export type ReviewPlan = { instruction: string } & (
   | { kind: 'segments'; shots: number[] }
 );
 export type ReviewReply = { reply: string; plan?: ReviewPlan };
+export type ConversationTurn = ReviewReply & {
+  message: string; versionN?: number; shot?: number; at?: number;
+  mentions?: (Mention | Pick<Mention, 'name' | 'at'>)[];
+};
+export type Conversation = { brief?: string; turns: (ConversationTurn & { seq: number })[] };
 export interface Comment { id: string; versionN: number; atSec: number; text: string; createdAt: string }
 export interface Creation {
   brief: string; options: FilmOptions;

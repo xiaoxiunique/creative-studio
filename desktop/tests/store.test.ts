@@ -72,6 +72,18 @@ test('newId format', () => {
   expect(newId('mat')).toMatch(/^mat_[0-9a-z]{12}$/);
 });
 
+test('migrate creation turns once, keep them out of works.data and cascade with the work', () => {
+  const turns = [{ message: '第一句', reply: '好' }, { message: '第二句', reply: '收到' }];
+  writeFileSync(dataFile('works.json'), JSON.stringify([{ id: 'w', versions: [], comments: [], creation: { brief: '想法', turns } }]));
+  expect(stores.works.get('w')?.creation?.turns).toEqual(turns);
+  stores.works.update('w', w => ({ ...w, title: '新标题' }));
+  expect(database().query("SELECT json_type(data, '$.creation.turns') AS embedded FROM works").get()).toEqual({ embedded: null });
+  resetStoresForTest();
+  expect(stores.works.conversation('w').map(({ message, reply }) => ({ message, reply }))).toEqual(turns);
+  stores.works.remove('w');
+  expect(stores.works.conversation('w')).toEqual([]);
+});
+
 test('legacy versions and comments move to separate rows, preserving order and selection', () => {
   const version = { n: 1, parent: null, createdAt: '', video: null, edit: { segments: [] }, by: { agent: 'manual' as const }, note: '', changedSegmentIds: [] };
   const work = { id: 'w', projectId: 'p', topicId: null, title: '标题', script: '脚本', createdAt: '',

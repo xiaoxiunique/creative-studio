@@ -4,15 +4,16 @@ import { join } from 'node:path';
 import { extractJson } from './agents/json';
 import { getAgent, runCommand } from './agents/registry';
 import { coverPath, takePath, versionAssets } from './assets';
+import { emit } from './events';
 import { creativeSpace } from './freeplay';
 import { HttpError } from './http/router';
 import { materialPath } from './materials';
 import { totalDuration } from './media/edit';
 import { frameMention, reviewMentions, selectedShots, selectionMention, type Mention } from './reviewMentions';
-import { stores } from './store';
-import type { ReviewPlan, ReviewReply, Version, Work } from './types';
+import { stores, transaction } from './store';
+import type { ConversationTurn, ReviewPlan, ReviewReply, Version, Work } from './types';
 
-type Question = { versionN: number; message: string; shot?: number; history?: string; mentions?: string[] };
+type Question = { versionN: number; message: string; shot?: number; at?: number; history?: string; mentions?: string[] };
 type Copy = { title: string; body: string; tags: string[] };
 
 function resolveMentions(w: Work, v: Version, ids: string[], copy?: Copy) {
@@ -83,16 +84,49 @@ export function readPlan(v: Version, plan?: ReviewPlan, refs: Mention[] = []): R
   throw new HttpError(422, '修改范围不明确，请换个说法再试。原片未变。');
 }
 
+// Old renderers stored up to 40 pairs per version or under a single "thread" key.
+export function importReviews(w: Work, source: string, turns: ConversationTurn[]) {
+  const fallback = source === 'thread' ? w.currentVersion : Number(source);
+  if (typeof source !== 'string' || (source !== 'thread' && source !== String(fallback)) ||
+      !w.versions.some(v => v.n === fallback) || !Array.isArray(turns) || turns.length > 40)
+    throw new HttpError(400, '旧对话格式不正确');
+  let added = 0;
+  transaction(() => {
+    turns.forEach((t, index) => {
+      if (typeof t?.message !== 'string' || !t.message.trim() || t.message.length > 2000 ||
+          typeof t.reply !== 'string' || !t.reply.trim()) return;
+      const version = w.versions.find(v => v.n === (t.versionN ?? fallback));
+      if (!version) return;
+      const turn: ConversationTurn = { versionN: version.n, message: t.message, reply: t.reply };
+      if (typeof t.at === 'number' && t.at >= 0 && t.at <= totalDuration(version.edit) + 1) turn.at = t.at;
+      if (t.shot && Number.isInteger(t.shot) && version.edit.segments[t.shot - 1]) turn.shot = t.shot;
+      if (Array.isArray(t.mentions)) turn.mentions = t.mentions.slice(0, 6)
+        .filter(m => typeof m?.name === 'string')
+        .map(m => ({ name: m.name, at: Number.isFinite(m.at) ? m.at : undefined }));
+      // Never revive an executable editing proposal from browser storage.
+      added += stores.works.addTurn(w.id, turn, source + ':' + index);
+    });
+  });
+  if (added) emit({ type: 'work', id: w.id });
+  return { added };
+}
+
 export async function reviewChat(w: Work, input: Question, copy?: Copy): Promise<ReviewReply> {
   const v = w.versions.find(item => item.n === input?.versionN && item.n === w.currentVersion);
   const settings = creativeSpace(w.projectId)?.settings;
   if (!v || !settings) throw new HttpError(409, '作品已变化，请打开当前版本再聊');
-  const { message, shot, history } = input;
+  const { message, shot, at } = input;
   if (typeof message !== 'string' || !message.trim() || message.length > 2000)
     throw new HttpError(400, '请输入 1–2000 字的想法');
   if (shot !== undefined && (!Number.isInteger(shot) || shot < 1 || shot > v.edit.segments.length))
     throw new HttpError(400, '引用的镜头不在这一版里');
   const mentions = resolveMentions(w, v, input.mentions ?? [], copy);
+  if (at !== undefined && (!Number.isFinite(at) || at < 0 || at > totalDuration(v.edit) + 1))
+    throw new HttpError(400, '播放时间无效');
+  const history = stores.works.conversation(w.id, 6).filter(t => t.versionN).map(t => ({
+    versionN: t.versionN, message: t.message, reference: t.shot, at: t.at,
+    mentions: t.mentions?.map(({ name, at }) => ({ name, at })), reply: t.reply, proposal: t.plan?.instruction,
+  }));
   const context = {
     versionN: v.n, creation: w.creation && { ...w.creation, turns: w.creation.turns.slice(-8) },
     title: w.title, goal: settings.goal, audience: settings.audience, script: w.script,
@@ -101,7 +135,8 @@ export async function reviewChat(w: Work, input: Question, copy?: Copy): Promise
       shot: i + 1, seconds: +(s.src.end - s.src.start).toFixed(2), caption: s.caption,
       visual: v.motion?.visuals[i], original: !!s.original,
     })),
-    history: typeof history === 'string' ? history.slice(-6000) : '', reference: shot, message,
+    history: history.length ? JSON.stringify(history).slice(-6000)
+      : typeof input.history === 'string' ? input.history.slice(-6000) : '', reference: shot, message,
   };
   const prompt = `你是拾帧的审片搭档。依据脚本、分镜描述和对话，用简短自然的中文回应最后的 message。你没有观看完整视频或听取音频。
 优先理解 mentions 内的 @引用。若同一位置有多个框，按顺序对应消息里的编号。shot 附图是片段中点，视频素材附图是首帧。仅依据提供的画面和文字判断，音频仅有说明。比较、讨论或选择封面不应触发重做。
@@ -138,5 +173,8 @@ ${v.motion ? `单个非原始镜头仅改画面，时长、台词和声音固定
   const plan = readPlan(v, result.plan, mentions);
   const frames = mentions.filter(m => m.kind === 'frame');
   if ((plan?.kind === 'shot' || plan?.kind === 'shots') && frames.length === 1) plan.referenceFrame = Math.floor(frames[0].at! * 30 + .015);
-  return { reply: result.reply.trim(), plan };
+  const reply = result.reply.trim();
+  stores.works.addTurn(w.id, { message: message.trim(), versionN: v.n, at, shot, mentions, reply, plan });
+  emit({ type: 'work', id: w.id });
+  return { reply, plan };
 }

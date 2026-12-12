@@ -161,6 +161,25 @@ struct Comment: Codable, Identifiable, Hashable {
   let versionN: Int
   let atSec: Double
 }
+struct WorkConversation: Decodable, Sendable {
+  let brief: String?
+  let turns: [Turn]
+
+  struct Turn: Decodable, Identifiable, Sendable {
+    let seq: Int
+    let message, reply: String
+    let versionN, shot: Int?
+    let at: Double?
+    let mentions: [Mention]?
+    var id: Int { seq }
+  }
+
+  struct Mention: Decodable, Sendable {
+    let name: String
+    let detail: String?
+  }
+}
+
 struct Work: Codable, Identifiable, Hashable {
   var scriptLines: [String]?
   var createdAt: String?

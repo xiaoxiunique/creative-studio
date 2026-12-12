@@ -57,6 +57,14 @@ test('new conversation keeps the brief, revised script and explicit choices; no 
   expect(current.creation?.options).toMatchObject({ music: false, ratio: '1:1' });
   expect(current.script).toBe('天亮了。');
   expect(current.versions).toHaveLength(0);
+  stores.works.appendVersion(w.id, { n: 1, parent: null, createdAt: '', video: null, by: { agent: 'manual' },
+    edit: { segments: [] }, note: '', changedSegmentIds: [] });
+  expect((await post('works/' + w.id + '/chat', { versionN: 1, message: '开场呢？' })).status).toBe(200);
+  const thread = await (await fetch(srv.url + '/api/works/' + w.id + '/conversation',
+    { headers: { Authorization: 'Bearer ' + srv.token } })).json();
+  expect(thread.brief).toBe('制作日出短片');
+  expect(thread.turns).toMatchObject([{ message: '开头更直接，不要配乐' }, { versionN: 1, message: '开场呢？' }]);
+  expect(stores.works.get(w.id)?.creation?.turns).toEqual(current.creation!.turns);
 });
 
 test.skipIf(!process.env.TEST_MOTION)('landscape, silent, no music → repair and preview → actual output and retained creation chat', async () => {

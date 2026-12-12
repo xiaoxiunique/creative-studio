@@ -81,7 +81,25 @@ function materialIndex(db: Database) {
   )`);
 }
 
-const migrations = [initialSchema, workHistory, materialIndex];
+function conversationStore(db: Database) {
+  db.exec(`
+    CREATE TABLE conversation_turns (
+      seq INTEGER PRIMARY KEY,
+      work_id TEXT NOT NULL REFERENCES works(id) ON DELETE CASCADE,
+      data TEXT NOT NULL CHECK(json_valid(data)),
+      legacy_key TEXT,
+      UNIQUE(work_id, legacy_key)
+    );
+    CREATE INDEX conversation_order ON conversation_turns(work_id, seq);
+    INSERT INTO conversation_turns(work_id, data)
+      SELECT w.id, t.value FROM works w, json_each(w.data, '$.creation.turns') t
+      WHERE t.type = 'object' ORDER BY w.seq, t.key;
+    UPDATE works SET data = json_remove(data, '$.creation.turns')
+      WHERE json_type(data, '$.creation.turns') IS NOT NULL;
+  `);
+}
+
+const migrations = [initialSchema, workHistory, materialIndex, conversationStore];
 let connection: Database | undefined;
 
 export function database(): Database {

@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, type Ref, useRef, useState, type ReactNode } from 'react';
-import type { ReviewPlan, ReviewReply, Version, Work } from '../../../server/types';
+import type { Conversation, ConversationTurn, ReviewPlan, Version, Work } from '../../../server/types';
 import { frameAt, frameMention, type Mention } from '../../../server/reviewMentions';
 import { LocalPreview } from './LocalPreview';
 import { CreationHistory } from './CreationChat';
@@ -8,11 +8,9 @@ import { api } from '../api';
 import { fmt } from '../meta';
 import './review-chat.css';
 
-type Turn = ReviewReply & { versionN?: number; message: string; shot?: number; at: number; mentions?: Pick<Mention, 'name' | 'at'>[] };
-
-function readTurns(key: string): Turn[] {
-  try { return JSON.parse(localStorage.getItem(key) || '[]'); }
-  catch { return []; }
+async function reviews(path: string) {
+  const { turns } = await api.get<Conversation>(path);
+  return turns.filter(t => t.versionN !== undefined);
 }
 
 function scope(plan: ReviewPlan) {
@@ -27,10 +25,11 @@ export function ReviewChat({ cite, position, work, version, active, at, agent, b
   work: Work; version: Version; active: number; at: number; agent: string; busy: boolean;
   pause(): void; seek(time: number): void; revise(action: string, data: object): Promise<void>; children: ReactNode;
 }) {
-  const key = 'review:' + work.id + ':' + (work.creation ? 'thread' : version.n);
+  const path = '/api/works/' + work.id + '/conversation';
   const old = work.currentVersion !== version.n;
-  const [tools, setTools] = useState(old);
-  const [turns, setTurns] = useState(() => readTurns(key));
+  const [tools, setTools] = useState(false);
+  const [turns, setTurns] = useState<Conversation['turns']>([]);
+  const [loading, setLoading] = useState(true);
   const creationDraft = 'creation-draft:' + work.id;
   const [draft, setDraft] = useState(() => !old && work.creation ? sessionStorage.getItem(creationDraft) || '' : '');
   useEffect(() => {
@@ -38,8 +37,15 @@ export function ReviewChat({ cite, position, work, version, active, at, agent, b
   }, [old, creationDraft, work.creation]);
   const [mentions, setMentions] = useState<Mention[]>([]);
   const [reference, setReference] = useState(true);
-  const [pending, setPending] = useState<Turn>();
+  const [pending, setPending] = useState<ConversationTurn>();
   const [error, setError] = useState('');
+  useEffect(() => {
+    let live = true;
+    reviews(path).then(data => { if (live) setTurns(data); })
+      .catch(e => { if (live) setError(e.message); })
+      .finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, [path]);
   const input = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const duration = version.edit.segments.reduce((n,s) => n + s.src.end - s.src.start, 0);
@@ -64,27 +70,26 @@ export function ReviewChat({ cite, position, work, version, active, at, agent, b
     if (!tools && log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [pending, turns, tools, error]);
 
-  function save(next: Turn[]) {
-    setTurns(next);
-    try { localStorage.setItem(key, JSON.stringify(next)); }
-    catch { setError('这次对话仅在当前页面保留。'); }
+  async function dismiss() {
+    if (!last) return;
+    try {
+      await api.post(path + '/dismiss', { seq: last.seq });
+      setTurns(prev => prev.map(t => t.seq === last.seq ? { ...t, plan: undefined } : t));
+    } catch (e) { setError((e as Error).message); }
   }
   async function send() {
-    if (!draft.trim() || pending || busy || old) return;
+    if (!draft.trim() || pending || busy || old || loading) return;
     pause();
     const now = position();
     const question = { versionN: version.n, message: draft.trim(), shot: !mentions.length && reference ? active + 1 : undefined, at: now,
-      mentions: mentions.map(({ name, at }) => ({ name, at })), reply: '' };
+      mentions, reply: '' };
     setPending(question); setDraft(''); setError('');
     try {
-      const history = turns.slice(-6).map(t => ({
-        versionN: t.versionN, message: t.message, reference: t.shot, mentions: t.mentions, reply: t.reply, proposal: t.plan?.instruction,
-      }));
-      const result = await api.post<ReviewReply>('/api/works/' + work.id + '/chat',
-        { versionN: version.n, message: question.message, shot: question.shot, history: JSON.stringify(history),
+      await api.post('/api/works/' + work.id + '/chat',
+        { versionN: version.n, message: question.message, shot: question.shot, at: now,
           mentions: question.shot ? [frameMention(Math.round(frameAt(now, duration) * 1000 / 30)).id] : mentions.map(m => m.id) });
       setMentions([]);
-      save([...turns.slice(-39), { ...question, ...result }]);
+      await reviews(path).then(setTurns).catch(() => setError('对话已保存，请重新打开作品查看。'));
     } catch (e) {
       setError((e as Error).message); setDraft(question.message);
       if (question.shot) seek(question.at);
@@ -109,8 +114,9 @@ export function ReviewChat({ cite, position, work, version, active, at, agent, b
     <div className="review-thread" hidden={tools}>
       <div className="review-log" ref={log} role="log" aria-label="审片对话">
         {work.creation && <div className="creation-history"><CreationHistory work={work} complete /></div>}
-        {!work.creation && !turns.length && !pending && <div className="review-welcome">
-          <h3>{old ? '这一版还没有对话' : '想聊聊这条片子吗？'}</h3>
+        {loading && <small role="status">正在读取对话…</small>}
+        {!loading && !error && !work.creation && !turns.length && !pending && <div className="review-welcome">
+          <h3>{old ? '这条作品还没有对话' : '想聊聊这条片子吗？'}</h3>
           {!old && <>
             <p>默认会带上当前画面。你也可以框选细节、拖选时间段，或用 @ 对比多个镜头。局部修改先预览，满意再保存。</p>
             {['开头能留住观众吗？', '哪几处节奏可以再快一点？', '我想让结尾更有余味'].map(q =>
@@ -119,10 +125,13 @@ export function ReviewChat({ cite, position, work, version, active, at, agent, b
         </div>}
         {(pending ? [...turns, pending] : turns).map((turn, i) => <div className="review-turn" key={i}>
           <div className="review-mine">
-            {turn.versionN && turn.versionN !== version.n && <small>v{turn.versionN} · </small>}
-            {turn.shot && (!turn.versionN || turn.versionN === version.n) && <button onClick={() => seek(turn.at)}>▶　第 {turn.shot} {unit} · {fmt(turn.at)}</button>}
-            {(!turn.versionN || turn.versionN === version.n) && turn.mentions?.map(m => m.at !== undefined &&
-              <button key={m.name} onClick={() => seek(m.at!)}>▶　{m.name} · {fmt(m.at)}</button>)}
+            {!turn.shot && turn.versionN !== version.n && <small>来自 v{turn.versionN} 　</small>}
+            {turn.shot && <button disabled={turn.versionN !== version.n || turn.at == null}
+              onClick={() => seek(turn.at!)}>{turn.versionN !== version.n ? 'v' + turn.versionN + ' · ' : '▶　'}
+              第 {turn.shot} {unit}{turn.at != null && ' · ' + turn.at.toFixed(2) + ' 秒'}</button>}
+            {!turn.shot && turn.mentions?.map((m, j) => <button key={j} disabled={turn.versionN !== version.n || m.at == null}
+              onClick={() => seek(m.at!)} title={'detail' in m ? m.detail : undefined}>
+              {m.at != null && turn.versionN === version.n && '▶　'}{m.name}{m.at != null && ' · ' + fmt(m.at)}</button>)}
             {turn.message}
           </div>
           <div className="review-answer"><span aria-hidden="true">✦</span>
@@ -141,8 +150,8 @@ export function ReviewChat({ cite, position, work, version, active, at, agent, b
             {plan.selections.some(s => s.startsWith('range:')) ? '只改选中时间，' : '按整镜时长修改，'}
             有框选的镜头只改框内。</small></p>}
           {plan.kind !== 'whole' ? <LocalPreview id={work.id} version={version} plan={plan} busy={busy} pause={pause}
-            dismiss={() => save([...turns.slice(0, -1), { ...last, plan: undefined }])} /> :
-          <div><button disabled={busy} onClick={() => save([...turns.slice(0, -1), { ...last, plan: undefined }])}>暂不改</button>
+            dismiss={dismiss} /> :
+          <div><button disabled={busy} onClick={dismiss}>暂不改</button>
             <button className="btn sm" disabled={busy} onClick={() => apply(plan)}>确认制作新版</button></div>}
         </div>}
         {error && <p role="alert">{error}</p>}
@@ -154,7 +163,7 @@ export function ReviewChat({ cite, position, work, version, active, at, agent, b
           <ReviewInput workId={work.id} version={version} at={at} input={input} draft={draft} change={setDraft}
             mentions={mentions} select={setMentions} pending={!!pending} send={send} />
           <footer><small title={agent}>{agent}</small>
-            <button aria-label="发送消息" title="回车发送，Shift + 回车换行" disabled={!draft.trim() || !!pending || busy}>↑</button>
+            <button aria-label="发送消息" title="回车发送，Shift + 回车换行" disabled={!draft.trim() || !!pending || busy || loading}>↑</button>
           </footer>
         </form>}
     </div>

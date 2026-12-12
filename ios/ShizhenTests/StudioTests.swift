@@ -49,6 +49,21 @@ import Testing
     #expect(throws: StudioError.self) { try Pairing(link: url) }
   }
 }
+@Test func workConversation() throws {
+  let raw = """
+    {"brief":"拍日出","turns":[
+      {"seq":1,"message":"不要音乐","reply":"好的"},
+      {"seq":3,"versionN":1,"message":"看这里","reply":"看到了","mentions":[{"name":"左上","detail":"橙框"},{"name":"照片"}]},
+      {"seq":5,"versionN":2,"shot":2,"at":2.5,"message":"更亮","reply":"好"}
+    ]}
+    """
+  let chat = try JSONDecoder().decode(WorkConversation.self, from: Data(raw.utf8))
+  #expect(chat.brief == "拍日出")
+  #expect(chat.turns.map(\.id) == [1, 3, 5])
+  #expect(chat.turns[1].mentions?.map(\.name) == ["左上", "照片"])
+  #expect(chat.turns.last?.at == 2.5)
+}
+
 @Test func timeBoundaries() throws {
   let raw =
     #"{"segments":[{"id":"a","src":{"start":3,"end":5},"caption":"第一段","by":{"agent":"manual"},"overlays":[]},{"id":"b","src":{"start":7,"end":10.5},"caption":"第二段","by":{"agent":"codex"},"overlays":[]}]}"#
