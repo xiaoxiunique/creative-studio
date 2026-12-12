@@ -4,6 +4,7 @@ import { api, fileUrl } from '../api';
 import { Sheet } from '../shell/Sheet';
 import { useStudio } from '../store';
 import type { Account, Publication } from '../../../server/types';
+import { latestByAccount } from './publicationStatus';
 
 export interface Package {
   workId: string; projectId: string; versionN: number;
@@ -58,11 +59,7 @@ export function Publish({ data, close }: { data: Package; close(): void }) {
   const selectedPlatforms = selected.map(id => accounts?.accounts.find(a => a.id === id)?.platform);
   const privateEligible = selected.length > 0 && selectedPlatforms.every(platform => platform === 'douyin');
   const effectiveVisibility = privateEligible ? visibility : 'public';
-  const latest = useMemo(() => {
-    const map = new Map<string, Publication>();
-    for (const p of publications) map.set(p.accountId, p);
-    return [...map.values()];
-  }, [publications]);
+  const latest = useMemo(() => latestByAccount(publications), [publications]);
   const toggle = (id: string) => {
     setTouched(true);
     setSelected(value => value.includes(id) ? value.filter(x => x !== id) : [...value, id]);
