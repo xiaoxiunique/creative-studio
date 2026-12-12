@@ -46,3 +46,34 @@ export function revisePrompt(segmentIds: string[], instruction: string): string 
 ${EDIT_RULES}
 只修改 edit.json。完成后用一句话说你改了什么。`;
 }
+
+export function topicsPrompt(project: { name: string; settings: { goal: string; audience: string; avoid: string[] } },
+  materials: { id: string; kind: string; text?: string; capturedAt: string }[]): string {
+  return `「${project.name}」这个项目的目标：${project.settings.goal || '（没写）'}；给谁看：${project.settings.audience || '（没写）'}；不要出现：${project.settings.avoid.join('、') || '（没写）'}。
+下面是最近收进来的素材（id、类型、内容、时间）：
+${materials.map((m) => `- ${m.id} [${m.kind}] ${m.text ?? '（文件）'} @ ${m.capturedAt}`).join('\n')}
+
+从里面挑最多 3 件值得做成一条短视频的事。每件写清楚标题（像小红书标题，口语）、为什么值得讲（一句话）、用到哪些素材 id（只能用上面列出的 id）。
+只输出一个 JSON 代码块：{"topics": [{"title": "...", "why": "...", "materialIds": ["..."]}]}`;
+}
+
+export function scriptPrompt(project: { name: string; settings: { audience: string; avoid: string[] } }, topic: { title: string; why: string },
+  materials: { text?: string; kind: string }[]): string {
+  return `给「${project.name}」写一段口播稿，本人对着镜头念。
+选题：${topic.title}（${topic.why}）
+给谁看：${project.settings.audience || '（没写）'}；不要出现：${project.settings.avoid.join('、') || '（没写）'}
+相关素材：
+${materials.map((m) => `- [${m.kind}] ${m.text ?? '（文件）'}`).join('\n') || '（无）'}
+
+要求：150–400 字，第一人称，口语，像跟朋友说话；开头一句就说重点；只写素材里有的事实，不编经历。
+只输出一个 JSON 代码块：{"title": "作品标题", "script": "口播稿"}`;
+}
+
+export function publishPrompt(work: { title: string; script: string }, captions: string[]): string {
+  return `这条视频要发小红书。标题：${work.title}
+口播稿：${work.script}
+成片字幕：${captions.join(' / ')}
+
+写发布文案：标题不超过 20 字；正文不超过 1000 字，口语，别用营销腔和一堆表情；3–8 个话题标签（不带 #）。
+只输出一个 JSON 代码块：{"title": "...", "body": "...", "tags": ["..."]}`;
+}

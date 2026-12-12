@@ -1,0 +1,28 @@
+import { onEvent } from './events';
+import { enqueue } from './production/jobs';
+import { stores } from './store';
+import { generateTopics, transcribeVoice } from './writing';
+
+const DEFAULT_DEBOUNCE = 300_000;
+
+/** New material in a project whose settings include a material trigger → one topics job per quiet period. */
+export function startTriggers(opts: { debounceMs?: number; generate?: (projectId: string) => Promise<unknown> } = {}): () => void {
+  const wait = opts.debounceMs ?? DEFAULT_DEBOUNCE;
+  const generate = opts.generate ?? ((projectId: string) =>
+    Promise.resolve(enqueue('topics', { projectId }, () => generateTopics(projectId).then(() => {}))));
+  const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  const off = onEvent((e) => {
+    if (e.type !== 'material') return;
+    const m = stores.materials.get(e.id);
+    if (!m) return;
+    if (m.kind === 'voice' && m.file && !m.text) {
+      transcribeVoice(m.id).catch((err) => console.error('语音转写失败', err));
+      return; // the transcription emits another material event
+    }
+    const p = m.projectId ? stores.projects.get(m.projectId) : undefined;
+    if (!p?.settings.triggers.some((t) => t.kind === 'material')) return;
+    clearTimeout(timers.get(p.id));
+    timers.set(p.id, setTimeout(() => { timers.delete(p.id); generate(p.id).catch((err) => console.error('自动出选题失败', err)); }, wait));
+  });
+  return () => { off(); timers.forEach(clearTimeout); timers.clear(); };
+}
