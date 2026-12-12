@@ -12,7 +12,6 @@ import { creativeSpace } from '../freeplay';
 import { stores } from '../store';
 import type { AgentChoice, Edit, Job, Maker, Project, Version, Work } from '../types';
 import { enqueue, waitForJob } from './jobs';
-import { autoPublishVersion } from '../publish/publish';
 import { producePrompt } from './prompts';
 
 export interface ProductionDeps {
@@ -82,8 +81,6 @@ export async function renderVersion(work: Work, n: number, edit: Edit, deps: Pro
 export function addVersion(workId: string, v: Version): Version {
   stores.works.appendVersion(workId, v);
   emit({ type: 'work', id: workId });
-  // 正式版一成功就按项目设置自动发布；草稿、没有选账号时这里什么都不做。
-  if (!v.motion?.draft) void autoPublishVersion(workId, v.n);
   return v;
 }
 

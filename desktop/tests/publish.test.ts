@@ -11,6 +11,7 @@ import { stores } from '../server/store';
 import { database } from '../server/db';
 import type { Publication, PublishPlatform, Version, Work } from '../server/types';
 import { autoPublishVersion, requestPublish, waitForPublishes } from '../server/publish/publish';
+import { addVersion } from '../server/production/produce';
 import { setPublishBridgeForTest, BridgeError, type PublishBridge } from '../server/publish/bridge';
 import { saveAccount, updateAccountStatus } from '../server/publish/store';
 import { draftFor, PLATFORM_LABEL } from '../server/publish/targets';
@@ -247,4 +248,30 @@ test('从薯薯只读列出并导入账号，源分区不被修改', async () =>
   expect(readFileSync(marker, 'utf8')).toBe('original-cookie-db');
   const accounts = await (await api('/api/accounts')).json();
   expect(accounts.accounts).toHaveLength(1);
+});
+
+function publishableVersionTwo(work: Work) {
+  const video = join(workDir(work.id), 'v2.mp4');
+  writeFileSync(video, 'video2');
+  writeFileSync(coverPath(work.id, 2), 'cover2');
+  writeFileSync(join(workDir(work.id), 'publish.json'), JSON.stringify({
+    title: '第二版标题', body: '第二版正文', tags: ['测试'], versionN: 2, destination: 'xiaohongshu',
+  }));
+  stores.works.update(work.id, w => ({ ...w, preparedVersion: 2 }));
+  return { n: 2, parent: 1, createdAt: new Date().toISOString(), video,
+    edit: { segments: [{ id: 'b', src: { start: 0, end: 1 }, caption: '第二句', overlays: [], by: { agent: 'manual' as const } }] },
+    by: { agent: 'manual' as const }, note: '改字幕', changedSegmentIds: ['b'] } satisfies Version;
+}
+
+test('addVersion 不会给非定稿编辑触发自动发布', async () => {
+  const bridge = fakeBridge();
+  setPublishBridgeForTest(bridge);
+  const work = formalWork();
+  const a = account('weibo');
+  updateProject(work.projectId, { settings: { autoPublishAccounts: [a.id] } });
+  const version = publishableVersionTwo(work);
+  addVersion(work.id, version);
+  await waitForPublishes();
+  expect(bridge.calls).toHaveLength(0);
+  expect((await api(`/api/works/${work.id}/publications`).then(r => r.json()) as Publication[])).toHaveLength(0);
 });
