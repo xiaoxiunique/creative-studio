@@ -23,3 +23,9 @@ test('登录栏通过 IPC 调用账号服务', () => {
   expect(host).toContain('accounts:login-paste');
   expect(host).toContain('accounts:login-wechat');
 });
+
+test('主窗口的 https 新窗口链接交给系统浏览器', () => {
+  const main = read('electron/main.cjs');
+  expect(main).toContain('shell.openExternal');
+  expect(main).toContain('setWindowOpenHandler');
+});
