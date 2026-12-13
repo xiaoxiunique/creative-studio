@@ -15,11 +15,12 @@ import { resolveMentions, snapshot } from '../reviewChat';
 import { frameAt, frameMention } from '../reviewMentions';
 import { stores, transaction } from '../store';
 import type { ProjectReply, Topic, Version, Work } from '../types';
+import { readSpeech } from '../media/speech';
 import { compareFilm } from '../media/compare';
 import { connectStudio } from './live';
 import { enqueue } from './jobs';
 
-type Shot = { start: number; end: number; description: string; narration?: string; subtitle?: string };
+type Shot = { start: number; end: number; description: string; sourceId?: string; narration?: string; subtitle?: string };
 type Request = { projectHistory?: ProjectReply[]; message: string; versionN?: number; materialIds?: string[]; mentions?: string[]; at?: number; shot?: number };
 const engine = resolve(import.meta.dir, '../../../engine');
 const json = (path: string, data: unknown) => writeFileSync(path, JSON.stringify(data, null, 2));
@@ -31,6 +32,15 @@ function materials(projectId: string, ids: string[]) {
     if (!m || m.projectId !== projectId || (m.file && !existsSync(materialPath(m)))) throw new HttpError(400, '素材缺失或不属于当前项目');
     return m;
   });
+}
+
+function materialEntry(m: ReturnType<typeof materials>[number], name: string, duration: number | null) {
+  const scan = m.file && database().query<{ data: string }, [string, string]>(
+    'SELECT data FROM material_scans WHERE material_id=? AND fingerprint=?').get(m.id, fingerprint(m));
+  return { id: m.id, file: 'materials/' + name, filename: m.filename ?? name,
+    kind: m.file && m.kind === 'note' ? 'document' : m.kind, duration, capturedAt: m.capturedAt,
+    text: m.text, transcript: ['voice', 'video'].includes(m.kind) ? m.text : undefined,
+    vision: scan ? JSON.parse(scan.data) : undefined };
 }
 
 export async function stageMaterials(root: string, projectId: string, ids: string[], signal?: AbortSignal) {
@@ -45,12 +55,8 @@ export async function stageMaterials(root: string, projectId: string, ids: strin
     const path = join(dir, name);
     if (m.file) await copyFile(materialPath(m), path, constants.COPYFILE_FICLONE);
     else writeFileSync(path, m.text ?? '');
-    const scan = m.file && database().query<{ data: string }, [string, string]>(
-      'SELECT data FROM material_scans WHERE material_id=? AND fingerprint=?').get(m.id, fingerprint(m));
     const duration = m.file && ['voice', 'video'].includes(m.kind) ? await probeDuration(path, signal) : null;
-    index.push({ id: m.id, file: 'materials/' + name, filename: m.filename ?? name, kind: m.file && m.kind === 'note' ? 'document' : m.kind, duration, capturedAt: m.capturedAt,
-      text: m.text, transcript: ['voice', 'video'].includes(m.kind) ? m.text : undefined,
-      vision: scan ? JSON.parse(scan.data) : undefined });
+    index.push(materialEntry(m, name, duration));
   }
   json(join(dir, 'index.json'), index);
 }
@@ -63,24 +69,30 @@ function appendFiles(root: string, projectId: string, selected: string[], delive
       !lstatSync(index, { throwIfNoEntry: false })?.isFile())
     throw new HttpError(409, '素材还未就绪，请稍后重新确认');
   const old = readFileSync(index);
-  const entries: { id: string; file: string; kind: string; filename?: string }[] = JSON.parse(old.toString());
+  const entries: ReturnType<typeof materialEntry>[] = JSON.parse(old.toString());
   const batch = materials(projectId, selected).map(m => {
-    if (!m.file || !lstatSync(materialPath(m)).isFile()) throw new HttpError(400, '请附加素材文件，文字请直接发送');
-    return { m, name: basename(m.file) };
+    if (m.file ? !lstatSync(materialPath(m)).isFile() : !m.text?.trim()) throw new HttpError(400, '请附加素材文件，文字请直接发送');
+    return { m, name: m.file ? basename(m.file) : m.id + '.txt' };
   });
   const added: string[] = [];
   const tmp = join(dir, crypto.randomUUID());
   let installed = false;
   try {
     const paths = batch.map(({ m, name }) => {
-      const file = 'materials/' + name;
-      if (!entries.some(e => e.id === m.id)) {
+      const existing = entries.findIndex(e => e.id === m.id);
+      const prior = entries[existing];
+      if (prior && !m.file && prior.text === m.text) return prior.file;
+      if (prior && !m.file) name = m.id + '-' + crypto.randomUUID() + '.txt';
+      if (!prior || !m.file) {
         const dest = join(dir, name);
-        copyFileSync(materialPath(m), dest, constants.COPYFILE_FICLONE | constants.COPYFILE_EXCL);
+        if (!m.file) writeFileSync(dest, m.text!, { flag: 'wx' });
+        else copyFileSync(materialPath(m), dest, constants.COPYFILE_FICLONE | constants.COPYFILE_EXCL);
         added.push(dest);
-        entries.push({ id: m.id, file, kind: m.kind === 'note' ? 'document' : m.kind, filename: m.filename });
       }
-      return file;
+      const entry = materialEntry(m, name, prior?.duration ?? null);
+      if (prior) entries[existing] = entry;
+      else entries.push(entry);
+      return entry.file;
     });
     writeFileSync(tmp, JSON.stringify(entries, null, 2), { flag: 'wx' });
     renameSync(tmp, index);
@@ -107,6 +119,7 @@ export function checkShots(input: unknown, duration: number): Shot[] {
         s.end <= cursor || s.end <= s.start || typeof s.description !== 'string' || !s.description.trim())
       throw Error('shots.json 第 ' + (i + 1) + ' 段的起止时间不连续或缺少描述');
     const shot = { start: cursor, end: s.end, description: s.description.trim(),
+      ...(typeof s.sourceId === 'string' && s.sourceId.length <= 100 && { sourceId: s.sourceId }),
       ...(typeof s.narration === 'string' && { narration: s.narration.trim() }),
       ...(typeof s.subtitle === 'string' && { subtitle: s.subtitle.trim() }) };
     cursor = s.end;
@@ -222,7 +235,7 @@ export function continueFilm(w: Work, input: Request) {
         base.edit.segments.forEach((s, i) => {
           const start = cursor;
           cursor += s.src.end - s.src.start;
-          timeline.push({ start, end: cursor, narration: s.narration, subtitle: s.subtitle, description: s.caption || base.motion?.visuals[i] || '第 ' + (i + 1) + ' 段' });
+          timeline.push({ start, end: cursor, sourceId: s.sourceId ?? ('v' + base.n + ':' + s.id), narration: s.narration, subtitle: s.subtitle, description: s.caption || base.motion?.visuals[i] || '第 ' + (i + 1) + ' 段' });
         });
         json(join(root, 'previous/shots.json'), timeline);
       }
@@ -244,8 +257,8 @@ export function continueFilm(w: Work, input: Request) {
         project: { ratio: project.settings.ratio, destination: project.settings.destination, goal: project.settings.goal, audience: project.settings.audience, avoid: project.settings.avoid } });
       log('正在思考 · ' + by.agent);
       signal.throwIfAborted();
-      const run = (prompt: string) => getAgent(by).run({ cwd: root, model: by.model, signal, allowCommands: true,
-        onLog: live.onLog, timeoutMs: 30 * 60_000, prompt });
+      const run = (message: string) => live.run(signal, (prompt, round) => getAgent(by).run({ cwd: root, model: by.model, signal: round, allowCommands: true,
+        onLog: live.onLog, timeoutMs: 30 * 60_000, prompt }), message);
       result = await run('你是这条作品的创作搭档。读 AGENTS.md、request.json 和 materials/index.json。自行判断是否制作。'
         + (base ? '本次以 previous/ 为准，局部修改请保留未指定的画面和声音。' : '')
         + '讨论只写 out/reply.txt；制作则交付 out/video.mp4、out/shots.json、out/title.txt 和依照最后成片、对话写的 out/publish.json（title、body 为字符串，tags 为字符串数组）。'
@@ -274,8 +287,9 @@ export function continueFilm(w: Work, input: Request) {
     const record = (reply: string, versionN?: number, discussion = false) => {
       const turns = [{ discussion, steps: stores.jobs.get(jobId)?.log, message: input.message, reply: '', versionN, at, shot, materialIds: extra, mentions: refs },
         ...live.turns.map(turn => ({ ...turn, discussion, versionN }))];
-      turns[0].reply = reply;
+      turns[0].reply = live.turns.length ? '收到，开始做。' : reply;
       for (const turn of turns) stores.works.addTurn(w.id, turn);
+      if (live.turns.length) stores.works.addTurn(w.id, { discussion, message: '', reply, versionN });
     };
     const answer = outputText('reply.txt');
     if (answer) {
@@ -291,9 +305,10 @@ export function continueFilm(w: Work, input: Request) {
     const { video, aspectRatio, shots } = await delivery(join(root, 'out'), signal);
     signal.throwIfAborted();
     const n = (w.versions.at(-1)?.n ?? 0) + 1;
-    const segments = shots.map(({ start, end, description, narration, subtitle }, i) => ({
-      id: 'shot-' + (i + 1), src: { start, end }, caption: description, narration, subtitle, overlays: [], by,
+    const segments = shots.map(({ start, end, description, sourceId, narration, subtitle }, i) => ({
+      id: 'shot-' + (i + 1), src: { start, end }, caption: description, sourceId: sourceId || crypto.randomUUID(), narration, subtitle, overlays: [], by,
     }));
+    await readSpeech(video, segments, log, signal);
     const scope = refs.slice();
     if (base && shot && !scope.some(r => r.at != null)) {
       const part = timeline[shot - 1];

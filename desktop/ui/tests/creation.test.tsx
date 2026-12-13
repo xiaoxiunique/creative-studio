@@ -158,16 +158,16 @@ test('shot picker starts on the current cut and submits just the three source ve
 });
 
 test('review distinguishes unchecked frames and shows the old and new words for the active shot', async () => {
-  const segments = [1,2].map(n => ({id:String(n),caption:'窗户',overlays:[],by:{agent:'codex'},src:{start:n-1,end:n}, narration:'十元',subtitle:'10元'}));
+  const segments = [1,2].map(n => ({id:String(n),caption:'窗户',overlays:[],by:{agent:'codex'},src:{start:n-1,end:n}, sourceId:'src'+n,speech:'十元',narration:'一元',subtitle:'10元'}));
   const base = {n:1,createdAt:new Date().toISOString(),by:{agent:'codex'},note:'',materialIds:[],edit:{segments},changedSegmentIds:[]};
   const v = {...base,n:2,parent:1,frameChecked:false,changedSegmentIds:['1'],uncheckedSegmentIds:['2'],
-    edit:{segments:[{...segments[0],narration:'五元',subtitle:'5元'},segments[1]]}};
+    edit:{segments:[{...segments[0],speech:'五元',narration:'零元',subtitle:'5元'},segments[1]]}};
   const data = {...studio, works:[{...work,currentVersion:2,versions:[base,v],comments:[]}]};
   await act(async () => root.render(<Ctx.Provider value={data as never}><WorkView id="w" /></Ctx.Provider>));
   expect(document.querySelectorAll('.changed-label')).toHaveLength(1);
   expect(document.body.textContent).toContain('第 2 段无法核实');
-  expect(document.querySelector('.spoken-lines')?.textContent).toContain('旁白十元 → 五元');
-  expect(document.querySelector('.spoken-lines')?.textContent).toContain('字幕10元 → 5元');
+  expect(document.querySelector('.spoken-lines')?.textContent).toContain('成片转写十元 → 五元');
+  expect(document.querySelector('.spoken-lines')?.textContent).toContain('助手标注，未核实旁白：零元 · 字幕：5元');
 });
 
 test('a running job accepts material-only interjections in selection order', async () => {
@@ -181,4 +181,41 @@ test('a running job accepts material-only interjections in selection order', asy
   for (const label of ['voice','video','photo','note']) await click(label);
   await click('发送');
   expect(sent).toEqual({message:'',materialIds:['2','1','0','3']});
+  expect(document.body.textContent).toContain('打断会停止当前操作');
+  await click('voice');
+  await click('打断并发送');
+  expect(sent).toEqual({message:'',materialIds:['2'],interrupt:true});
+});
+
+test('speech matching uses time and source, never segment position', async () => {
+  const { sourceMatch } = await import('../src/work/timeline');
+  const a = {id:'1',src:{start:0,end:1},sourceId:'A',speech:'原声',by:{agent:'manual' as const},caption:'',overlays:[]};
+  const b = {...a,id:'2',sourceId:'B',src:{start:1,end:2}};
+  expect(sourceMatch({...a,id:'3'},[b,a])).toBe(a);
+  expect(sourceMatch({...a,sourceId:'B'},[a,b])).toBeUndefined();
+  expect(sourceMatch({...a,src:b.src},[a,b])).toBeUndefined();
+  expect(sourceMatch(a,[a,a])).toBeUndefined();
+});
+
+test('retry after uncertain finalize keeps automatic A instead of manually selected B', async () => {
+  const { Publish } = await import('../src/work/Publish');
+  const calls: [string,unknown][] = [];
+  const host = document.createElement('div');
+  host.id = 's-app';
+  document.body.appendChild(host);
+  const data = { auto:['A'], snapshot:'original', workId:'w',versionN:1,projectId:'p',destination:'douyin',
+    title:'t',body:'b',tags:[],coverUrl:'/cover',videoUrl:'/video' };
+  spyOn(api,'get').mockImplementation(async path => path === '/api/accounts' ? {
+    accounts:[{id:'A',platform:'xiaohongshu',status:'ok',nickname:'账号A'},{id:'B',platform:'douyin',status:'ok',nickname:'账号B'}],
+    bridge:{available:true},
+  } : []);
+  spyOn(api,'post').mockImplementation(async (path,body) => { calls.push([path,body]); throw Error('结果不确定'); });
+  await act(async()=>root.render(<Ctx.Provider value={studio as never}><Publish data={data} close={()=>{}} /></Ctx.Provider>));
+  await act(async()=>{ jest.advanceTimersByTime(10); });
+  await click('确认定稿并公开发布');
+  await click('已核对，重试公开发布到 账号A');
+  expect(calls[1]).toEqual(['/api/works/w/finalize',{versionN:1,confirmed:true,snapshot:'original',retryUncertain:true}]);
+  const select = document.querySelector('select')!;
+  await act(async()=>{select.value='private'; select.dispatchEvent(new window.Event('change',{bubbles:true}));});
+  expect(document.body.textContent).not.toContain('已核对，重试');
 });

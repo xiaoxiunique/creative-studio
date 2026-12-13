@@ -62,10 +62,12 @@ export const workRoutes = [
     return json(renderCache(true));
   }),
   route('POST', '/api/jobs/:id/message', async (req, { id }) => {
-    const { message, materialIds = [] } = await body(req);
+    const { message, materialIds = [], workId, batchId, interrupt } = await body(req);
+    if (workId != null && getJob(id)?.workId !== workId) throw new HttpError(409, '制作任务已变化，请重新选择作品');
+    if (batchId != null && (typeof batchId !== 'string' || batchId.length > 128)) throw new HttpError(400, '无效批次');
     if (!Array.isArray(materialIds) || materialIds.some(item => typeof item !== 'string'))
       throw new HttpError(400, '请指定有效的素材');
-    interject(id, message, materialIds);
+    interject(id, message, materialIds, { batchId, interrupt: interrupt === true });
     return json({ ok: true });
   }),
   route('GET', '/api/works/:id/previews/:name', (req, { id, name }) => {
@@ -179,10 +181,10 @@ export const workRoutes = [
     return json({ ok: true, ...reviewSnapshot(work(id), currentPackage(work(id))!) });
   }),
   route('POST', '/api/works/:id/finalize', async (req, { id }) => {
-    const { versionN, confirmed, snapshot } = await body(req);
+    const { versionN, confirmed, snapshot, retryUncertain } = await body(req);
     requireIdle(id);
     if (confirmed !== true) throw new HttpError(400, '请确认定稿并发布');
-    return json({ publications: await autoPublishVersion(id, versionN, snapshot) });
+    return json({ publications: await autoPublishVersion(id, versionN, snapshot, retryUncertain === true) });
   }),
   route('GET', '/api/works/:id/publish', (_r, { id }) => {
     const w = work(id);

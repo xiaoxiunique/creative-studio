@@ -25,3 +25,13 @@ export function changeRange(before: Shot[], after: Shot[], changed: string[]) {
   };
   return { before: span(before), after: span(after) };
 }
+
+export function sourceMatch(shot: Segment, candidates: Segment[]) {
+  const hits = candidates.filter(old => {
+    if (Math.abs(old.src.start - shot.src.start) > .001 || Math.abs(old.src.end - shot.src.end) > .001) return false;
+    if (old.sourceId || shot.sourceId) return !!shot.sourceId && old.sourceId === shot.sourceId;
+    return !!shot.original && old.original?.materialId === shot.original.materialId &&
+      old.original.start === shot.original.start && old.original.end === shot.original.end;
+  });
+  return hits.length === 1 ? hits[0] : undefined;
+}

@@ -54,6 +54,7 @@ export interface PublishSelection {
 }
 
 export interface PublishOptions {
+  finalize?: boolean;
   snapshot?: string;
   /** The user checked the platform after an interrupted attempt. */
   retryUncertain?: boolean;
@@ -121,12 +122,15 @@ export function requestPublish(workId: string, versionN: number, accountIds: str
   const pkg = currentPackage(w);
   if (!pkg) throw new HttpError(409, '请为当前版本和平台重新准备发布包');
   const cover = readFileSync(pkg.cover);
-  if (options.snapshot != null && options.snapshot !== reviewSnapshot(w, pkg, cover).snapshot)
+  const reviewed = reviewSnapshot(w, pkg, cover).snapshot;
+  if (options.snapshot != null && options.snapshot !== reviewed)
     throw new HttpError(409, '发布包或账号有变，请重新打开确认');
   const requested = options.visibility ?? 'public';
   const chosen = [...new Set(accountIds)].map(id => getAccount(id));
   if (requested === 'private' && chosen.some(a => a && !PRIVATE_PLATFORMS.includes(a.platform)))
     throw new HttpError(400, '「仅自己可见」目前只支持抖音，请取消其他平台或改为公开');
+  const recipients = chosen.map(a => a && [a.id, a.uid, a.platform, a.partition]).sort();
+  const retryKey = createHash('sha256').update(JSON.stringify([reviewed, requested, !!options.finalize, recipients])).digest('hex');
   const records: Publication[] = [];
   const skipped: PublishSelection['skipped'] = [];
   const plan: { account: Account; retry?: string; draft: ReturnType<typeof draftFor> }[] = [];
@@ -142,6 +146,10 @@ export function requestPublish(workId: string, versionN: number, accountIds: str
       continue;
     }
     const previous = latestFor(workId, versionN, id);
+    if (options.retryUncertain && (!previous || !['uncertain', 'publishing'].includes(previous.status) ||
+        previous.retryKey !== retryKey)) {
+      throw new HttpError(409, '重试与原发布的账号、可见范围或发布包不一致，请重新确认');
+    }
     if (previous?.status === 'success') {
       skipped.push({ accountId: id, reason: `${account.nickname} 已经发过这一版` });
       continue;
@@ -168,7 +176,7 @@ export function requestPublish(workId: string, versionN: number, accountIds: str
     transaction(() => {
       for (const { account, draft, retry } of plan) {
         if (retry) setPublicationStatus(retry, { status: 'failed', error: '已核对，确认重新发布' });
-        const record = savePublication({ workId, versionN, accountId: account.id, platform: account.platform,
+        const record = savePublication({ retryKey, workId, versionN, accountId: account.id, platform: account.platform,
           title: draft.title || draft.body.slice(0, 20), visibility: requested });
         writeFileSync(frozen(record.id), cover, { flag: 'wx', mode: 0o400 });
         records.push(record);
@@ -201,7 +209,7 @@ export function reviewSnapshot(w: Work, pkg: CurrentPackage, cover = readFileSyn
 }
 
 /** Formal versions only. Drafts and projects without selected accounts never publish. */
-export async function autoPublishVersion(workId: string, versionN: number, snapshot: string): Promise<Publication[]> {
+export async function autoPublishVersion(workId: string, versionN: number, snapshot: string, retryUncertain = false): Promise<Publication[]> {
   if (!snapshot || !(await bridgeStatus()).available) throw new HttpError(409, '请打开桌面客户端并重新确认发布包');
   const w = stores.works.get(workId);
   if (!w) throw new HttpError(404, '作品不存在');
@@ -211,7 +219,7 @@ export async function autoPublishVersion(workId: string, versionN: number, snaps
   const { auto: ids, snapshot: current } = reviewSnapshot(w, pkg);
   if (current !== snapshot) throw new HttpError(409, '账号或发布包已变化，请重新打开发布包确认');
   if (!ids.length) throw new HttpError(409, '未配置自动发布账号');
-  return requestPublish(workId, versionN, ids, { snapshot }).publications;
+  return requestPublish(workId, versionN, ids, { snapshot, finalize: true, retryUncertain }).publications;
 }
 
 export function publicationsOf(workId: string): Publication[] {

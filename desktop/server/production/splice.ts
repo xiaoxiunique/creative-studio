@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { runCommand } from '../agents/run';
 import { emit } from '../events';
 import { HttpError } from '../http/router';
+import { readSpeech } from '../media/speech';
 import { compareFilm } from '../media/compare';
 import { probeMovie } from '../media/render';
 import { currentPackage } from '../publish/publish';
@@ -108,6 +109,7 @@ export function spliceFilm(w: Work, input: Parameters<typeof selectedShots>[1]) 
       log('正在拼接画面和声音');
       const { segments, aspectRatio } = await render(base, sources, video, signal);
       log('正在核对拼接结果');
+      await readSpeech(video, segments, log, signal);
       const changes = await compareFilm(base, video, segments, [], signal);
       signal.throwIfAborted();
       const pickedFrom = sources.map(v => v.n);

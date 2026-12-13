@@ -24,17 +24,17 @@ async function decode(file: string, dir: string, name: string, signal: AbortSign
 
 // Measure absolute differences BEFORE shrinking, so thin strokes cannot cancel
 // one another. Use both local (~6x6) peaks and area-wide changes, on every frame.
-async function visibleChanges(left: string, right: string, dir: string, signal: AbortSignal) {
-  const filter = '[0:v:0]settb=1/30,setpts=N[a];[1:v:0]settb=1/30,setpts=N[b];' +
+async function visibleChanges(left: string, right: string, dir: string, signal: AbortSignal, mask = '') {
+  const filter = '[0:v:0]settb=1/30,setpts=N' + mask + '[a];[1:v:0]settb=1/30,setpts=N' + mask + '[b];' +
     '[a][b]blend=all_mode=difference:shortest=1,format=yuv420p,' +
-    // Require high contrast at the same pixel across adjacent frames.
+    // Require persistent contrast at the same pixel across adjacent frames.
     // This catches thin strokes straddling grid cells without amplifying codec noise.
     'split[grid][ink];[ink]tblend=all_mode=darken,signalstats,metadata=mode=print:key=lavfi.signalstats.YMAX:file=ink.log,nullsink;' +
     '[grid]scale=ceil(iw/6):ceil(ih/6):flags=area:in_range=full:out_range=full,' +
     'signalstats,metadata=mode=print:file=delta.log';
   await runCommand(['ffmpeg', '-v', 'error', '-i', left, '-i', right, '-filter_complex', filter, '-an', '-f', 'null', '-'],
     dir, 600000, undefined, signal);
-  const ink = [...readFileSync(join(dir, 'ink.log'), 'utf8').matchAll(/YMAX=(\d+)/g)].map(m => +m[1] >= 96);
+  const ink = [...readFileSync(join(dir, 'ink.log'), 'utf8').matchAll(/YMAX=(\d+)/g)].map(m => +m[1] >= 60);
   return readFileSync(join(dir, 'delta.log'), 'utf8').split(/^frame:/m).slice(1).map((block, i) => {
     const values = [...block.matchAll(/signalstats\.([YUV])(MAX|AVG)=([^\n]+)/g)];
     return ink[i] || ink[i - 1] || values.length !== 6 || values.some(([, channel, metric, value]) =>
@@ -83,9 +83,33 @@ export async function compareFilm(base: Version, video: string, segments: Segmen
     const delta = prefix && a.frames.slice(0,prefix).some((f,i) => f !== b.frames[i])
       ? await visibleChanges(base.video!, video, dir, signal) : undefined;
     if (delta && delta.length !== common) prefix = 0;
+    // Mask the union of boxes on BOTH streams, only for the referenced shot.
+    // The same difference thresholds then test what is left outside the boxes.
+    const covered = new Set<string>();
+    const masks: string[] = [];
+    for (const ref of refs) {
+      if (ref.kind !== 'region' || ref.at == null || ref.box?.length !== 4) continue;
+      const s = segments.find(s => s.src.start <= ref.at! && ref.at! < s.src.end);
+      if (!s) continue;
+      const first = b.times.findIndex(t => t >= s.src.start);
+      const next = b.times.findIndex(t => t >= s.src.end);
+      const [x,y,w,h] = ref.box;
+      if (first < 0 || ![x,y,w,h].every(Number.isFinite)) continue;
+      covered.add(s.id);
+      masks.push(",drawbox=x=iw*" + x + "/1000:y=ih*" + y + "/1000:w=ceil(iw*" + w +
+        "/1000):h=ceil(ih*" + h + "/1000):color=black:t=fill:enable='between(n," + first + "," +
+        ((next < 0 ? b.times.length : next) - 1) + ")'");
+    }
+    const masked = masks.length && prefix && delta?.some(Boolean)
+      ? await visibleChanges(base.video!, video, dir, signal, masks.join('')) : undefined;
+    if (masked && masked.length !== common) prefix = 0;
+    const outsideBoxSegmentIds: string[] = [];
     const aligned = prefix > 0 && prefix === common;
     const uncertainFrom = aligned ? Infinity : Math.min(a.times[prefix] ?? 0, b.times[prefix] ?? 0);
-    const tail = aligned && a.times.length !== b.times.length ? (a.times[common] ?? b.times[common]) : Infinity;
+    const tail = aligned && b.times.length > common ? b.times[common] : Infinity;
+    const previousEnd = base.edit.segments.reduce((sum, s) => sum + s.src.end - s.src.start, 0);
+    const missing = previousEnd - (segments.at(-1)?.src.end ?? 0);
+    const missingTailSeconds = missing > .001 ? Math.round(missing * 1000) / 1000 : 0;
     const uncheckedSegmentIds: string[] = [];
     let frame = 0;
     const requested = refs.filter(r => r.at != null && ['shot', 'region', 'frame', 'range'].includes(r.kind));
@@ -96,19 +120,23 @@ export async function compareFilm(base: Version, video: string, segments: Segmen
       const old = base.edit.segments[i]?.src;
       const was = cursor;
       if (old) cursor += old.end - old.start;
-      const limit = i === segments.length - 1 ? Infinity : end;
+      const limit = end;
       const first = frame;
       while (frame < prefix && a.times[frame] < limit) frame++;
-      const visual = delta?.slice(first, frame).some(Boolean) || tail < limit;
+      const beyondBox = covered.has(s.id) && masked?.slice(first, frame).some(Boolean);
+      if (beyondBox) outsideBoxSegmentIds.push(s.id);
+      const visual = beyondBox || delta?.slice(first, frame).some(Boolean) || tail < limit;
       const unknown = end > uncertainFrom || (first === frame && !visual);
       if (!old || Math.abs(was - start) > .001 || Math.abs(cursor - end) > .001 ||
           visual ||
           !!a.audio !== !!b.audio || (pcm && different(pcm[0], pcm[1], Math.round(start * RATE), Math.round(end * RATE)))) {
         changed.push(s.id);
-        if (requested.length && !requested.some(r => r.at! < end && (r.end ?? r.at! + .0001) > start)) outside.push(s.id);
-      } else if (unknown) uncheckedSegmentIds.push(s.id);
+        if (beyondBox || (requested.length && !requested.some(r => r.at! < end && (r.end ?? r.at! + .0001) > start))) outside.push(s.id);
+      }
+      // A confirmed cut or audio edit does not verify an unaligned picture.
+      if (unknown) uncheckedSegmentIds.push(s.id);
     }
-    return { frameChecked: aligned && !uncheckedSegmentIds.length, uncheckedSegmentIds, changedSegmentIds: changed, outsideSegmentIds: outside, removedSegments: Math.max(0, base.edit.segments.length - segments.length) };
+    return { outsideBoxSegmentIds, missingTailSeconds, frameChecked: aligned && !uncheckedSegmentIds.length, uncheckedSegmentIds, changedSegmentIds: changed, outsideSegmentIds: outside, removedSegments: Math.max(0, base.edit.segments.length - segments.length) };
   } finally {
     files.forEach(fd => closeSync(fd));
     rmSync(dir, { recursive: true, force: true });

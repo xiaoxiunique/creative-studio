@@ -409,3 +409,42 @@ test('project assistant sees current duration, ratio and the prepared package wi
   stores.works.update(w.id, item => ({ ...item, preparedVersion: undefined }));
   expect((await ask()).publish.ready).toBe(false);
 });
+
+test('uncertain retry cannot change recipient, snapshot, or private visibility', async () => {
+  const bridge = fakeBridge();
+  setPublishBridgeForTest(bridge);
+  const work = formalWork(), a = account('douyin'), b = account('xiaohongshu');
+  const url = '/api/works/' + work.id;
+  const { snapshot } = await (await api(url + '/publish')).json();
+  bridge.next = 'timeout';
+  requestPublish(work.id, 1, [a.id], { visibility:'private', snapshot });
+  await waitForPublishes();
+  const retry = { retryUncertain:true, snapshot, visibility:'private' as const };
+  expect(() => requestPublish(work.id,1,[b.id], {...retry,visibility:'public'})).toThrow('重新确认');
+  expect(() => requestPublish(work.id,1,[a.id], {...retry,visibility:'public'})).toThrow('重新确认');
+  expect(() => requestPublish(work.id,1,[a.id], {...retry,snapshot:'other'})).toThrow('重新');
+  expect(bridge.calls).toHaveLength(1);
+  requestPublish(work.id,1,[a.id],retry);
+  await waitForPublishes();
+  expect(bridge.calls.map(p=>p.visibility)).toEqual(['private','private']);
+});
+
+test('automatic retry remains a finalize operation even with a different manual selection', async () => {
+  const bridge = fakeBridge();
+  setPublishBridgeForTest(bridge);
+  const work = formalWork(), a = account('douyin');
+  account('xiaohongshu');
+  updateProject(work.projectId,{settings:{ autoPublishAccounts:[a.id] }});
+  const url = '/api/works/' + work.id;
+  const { snapshot } = await (await api(url + '/publish')).json();
+  const confirm = (retryUncertain:boolean) => api(url + '/finalize',{method:'POST',
+    body: JSON.stringify({confirmed:true,versionN:1,snapshot,retryUncertain})});
+  bridge.next = 'timeout';
+  expect((await confirm(false)).ok).toBe(true);
+  await waitForPublishes();
+  expect((await confirm(false)).status).toBe(409);
+  expect(() => requestPublish(work.id,1,[a.id],{retryUncertain:true,snapshot})).toThrow('重新确认');
+  expect((await confirm(true)).ok).toBe(true);
+  await waitForPublishes();
+  expect(bridge.calls.map(p=>p.platform)).toEqual(['douyin','douyin']);
+});

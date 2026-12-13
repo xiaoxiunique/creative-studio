@@ -1,10 +1,10 @@
 import { useStudio } from '../store';
 import { MaterialPreview } from '../views/Materials';
 
-export function MaterialPicker({ projectId, ids, change, exclude, filesOnly }: {
-  projectId: string; ids: string[]; change(ids: string[]): void; exclude?: string[]; filesOnly?: boolean;
+export function MaterialPicker({ projectId, ids, change, exclude }: {
+  projectId: string; ids: string[]; change(ids: string[]): void; exclude?: string[];
 }) {
-  const items = useStudio().materials.filter(m => m.projectId === projectId && (!filesOnly || m.file) && !exclude?.includes(m.id));
+  const items = useStudio().materials.filter(m => m.projectId === projectId && !exclude?.includes(m.id));
   if (!items.length) return null;
   return <details className="film-picker">
     <summary>＋ 添加素材{ids.length ? ' · 已选 ' + ids.length + ' 份' : ''}</summary>

@@ -92,7 +92,7 @@ motion('two boundary pixels turn 0 into 8; added final frame and incompatible ge
   expect(unknown.uncheckedSegmentIds).toEqual(['0','1']);
 },30000);
 
-test('all four live file kinds roll back on mailbox failure and only the initial turn gets the summary', async () => {
+test('all four live file kinds roll back on mailbox failure and summary follows the interjection', async () => {
   const projectId = project();
   const ids: string[] = [];
   for (const kind of ['photo','video','voice','note'] as const) {
@@ -124,7 +124,7 @@ test('all four live file kinds roll back on mailbox failure and only the initial
     expect(JSON.parse(readFileSync(join(files,'index.json'),'utf8')).map((m:{kind:string})=>m.kind)).toEqual(['photo','video','voice','document']);
   } finally { finish.resolve(); await waitForJob(job.id); }
   const turns = stores.works.conversation(job.workId!);
-  expect(turns.map(t=>t.reply)).toEqual(['首轮总结','']);
+  expect(turns.map(t=>t.reply)).toEqual(['收到，开始做。','','首轮总结']);
   expect(turns[1].question).toBe('要补充什么？');
   expect(turns[1].materialIds).toEqual(ids);
 });

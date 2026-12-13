@@ -2,6 +2,14 @@ import SwiftUI
 import PhotosUI
 import UniformTypeIdentifiers
 
+struct LiveRequest: Encodable {
+  let message: String
+  let materialIds: [String]
+  let workId: String?
+  let batchId: String
+  let interrupt: Bool
+}
+
 struct FilmBrief: Encodable {
   let brief: String
   let materialIds: [String]
@@ -18,10 +26,9 @@ struct FilmMaterials: View {
   @Environment(Studio.self) private var studio
   let project: String
   @Binding var ids: [String]
-  var filesOnly = false
 
   var body: some View {
-    let items = studio.materials.filter { $0.projectId == project && (!filesOnly || $0.file != nil) }
+    let items = studio.materials.filter { $0.projectId == project }
     if !items.isEmpty {
       Section {
         DisclosureGroup("添加素材 · 已选 \(ids.count) 份") {
@@ -38,6 +45,7 @@ struct FilmMaterials: View {
                 }
                 VStack(alignment: .leading) {
                   Text(item.text ?? item.filename ?? item.kind.label).lineLimit(2)
+                  if (item.text?.count ?? 0) > 60 { Text("已截取").font(.caption) }
                   Text(item.capturedAt.prefix(16)).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -58,6 +66,19 @@ struct VideoTask: View {
   @State private var confirm = false
   @State private var cancelling = false
   @State private var attachments: [String] = []
+  @State private var files: [Take] = []
+
+  private func send(interrupt: Bool) {
+    do {
+      try studio.queue.enqueueMessage(project: work.projectId, text: message, files: files, ids: attachments,
+        workId: work.id, jobId: job.id, interrupt: interrupt)
+      for file in files { try? FileManager.default.removeItem(at: file.url) }
+      files = []
+      message = ""
+      attachments = []
+      Task { await studio.drain() }
+    } catch { studio.report(error) }
+  }
   @State private var message = ""
   @State private var sending = false
 
@@ -79,23 +100,27 @@ struct VideoTask: View {
               AssistantText(line).font(.footnote).foregroundStyle(.secondary)
             }
           }
-          FilmMaterials(project: work.projectId, ids: $attachments, filesOnly: true).disabled(sending)
-          LiveAttachments(project: work.projectId, ids: $attachments, busy: $sending)
+          FilmMaterials(project: work.projectId, ids: $attachments).disabled(sending)
+          LiveAttachments(files: $files, busy: $sending)
+          if !files.isEmpty {
+            Button("移除新选的 \(files.count) 份附件") {
+              for file in files { try? FileManager.default.removeItem(at: file.url) }
+              files = []
+            }
+          }
+          Text("普通消息在助手下次查收时读取，最晚本轮结束。打断会停止当前操作，按新要求继续。")
+            .font(.caption).foregroundStyle(.secondary)
+          TextField("回复或补充要求", text: $message, axis: .vertical).textFieldStyle(.roundedBorder).disabled(sending)
           HStack {
-            TextField("回复或补充要求", text: $message, axis: .vertical).textFieldStyle(.roundedBorder).disabled(sending)
-            Button("发送") {
-              guard let api = studio.api else { return }
-              sending = true
-              Task {
-                defer { sending = false }
-                do {
-                  let _: [String: Bool] = try await api.post("/api/jobs/" + job.id + "/message", FilmMessage(message: message, versionN: nil, at: nil, materialIds: attachments))
-                  message = ""
-                  attachments = []
-                  await studio.refresh()
-                } catch { studio.report(error) }
-              }
-            }.disabled(sending || !studio.online || message.utf16.count > 2000 || (attachments.isEmpty && message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+            Button(studio.online ? "发送" : "保存到待发") { send(interrupt: false) }
+            if studio.online && !job.label.hasPrefix("等你回复：") {
+              Button("打断并发送") { send(interrupt: true) }
+            }
+          }.buttonStyle(.bordered).disabled(sending || message.utf16.count > 2000 ||
+            (files.isEmpty && attachments.isEmpty && message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+          ForEach(studio.queue.items.filter { $0.jobId == job.id }) { item in
+            Text(studio.queue.status(item)).font(.caption)
+            if item.failure != nil { FailedUpload(item: item) }
           }
         }
         if job.videoAction != nil {
@@ -130,8 +155,7 @@ struct VideoTask: View {
 
 struct LiveAttachments: View {
   @Environment(Studio.self) private var studio
-  let project: String
-  @Binding var ids: [String]
+  @Binding var files: [Take]
   @Binding var busy: Bool
   @State private var choosing = false
   @State private var photos: [PhotosPickerItem] = []
@@ -143,17 +167,6 @@ struct LiveAttachments: View {
     return type.conforms(to: .image) ? .photo : .note
   }
 
-  private func upload(_ file: URL) async throws {
-    guard let api = studio.api else { throw StudioError.message("请先连接 Mac") }
-    let item = Upload(id: UUID().uuidString, projectId: project, kind: Self.kind(file),
-      capturedAt: Date().ISO8601Format(), file: file.lastPathComponent, workId: nil)
-    guard let material = try await api.send(item, directory: file.deletingLastPathComponent()),
-      material.projectId == project, material.clientId == item.id
-    else { throw StudioError.message("未收到对应素材的回执") }
-    ids.append(material.id)
-    await studio.refresh()
-  }
-
   var body: some View {
     HStack {
       PhotosPicker(selection: $photos, matching: .any(of: [.images, .videos])) {
@@ -162,7 +175,7 @@ struct LiveAttachments: View {
       Button { choosing = true } label: { Label("语音或文件", systemImage: "paperclip") }
       if busy { ProgressView() }
     }
-    .buttonStyle(.borderless).font(.footnote).disabled(busy || !studio.online)
+    .buttonStyle(.borderless).font(.footnote).disabled(busy)
     .fileImporter(isPresented: $choosing, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
       busy = true
       Task {
@@ -171,7 +184,7 @@ struct LiveAttachments: View {
           for url in try result.get() {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            try await upload(url)
+            files.append(Take(kind: Self.kind(url), url: try MediaFile.copy(url).url))
           }
         } catch { studio.report(error) }
       }
@@ -185,8 +198,7 @@ struct LiveAttachments: View {
           for item in items {
             guard let file = try await item.loadTransferable(type: MediaFile.self)
             else { throw StudioError.message("无法读取所选照片或视频") }
-            defer { try? FileManager.default.removeItem(at: file.url) }
-            try await upload(file.url)
+            files.append(Take(kind: Self.kind(file.url), url: file.url))
           }
         } catch { studio.report(error) }
       }

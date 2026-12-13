@@ -168,7 +168,7 @@ test('scanMaterial runs scanner once and caches result by fingerprint', async ()
   expect(cachedScan(material)).toEqual(first);
 });
 
-test('project chat generates and persists AI replies with graceful fallback', async () => {
+test('project chat generates and persists AI replies with retryable failure', async () => {
   const srv = startServer({ port: 0, hostname: '127.0.0.1' });
   try {
     const p = createProject({ name: '周末探店', type: 'general' });
@@ -203,15 +203,15 @@ test('project chat generates and persists AI replies with graceful fallback', as
     expect(list).toHaveLength(1);
     expect(list[0].id).toBe(reply.id);
 
-    // Fallback when agent errors.
+    // A failed agent call must not become a successful delivery.
     setAgentOverride(fakeAgent({ answer: () => { throw new Error('offline'); } }));
     const r3 = await fetch(`${srv.url}/api/projects/${p.id}/chat`, {
       method: 'POST',
       headers,
       body: JSON.stringify({ text: '再补一句', materialIds: [photo.id] }),
     });
-    expect(r3.status).toBe(200);
-    expect((await r3.json()).text).toContain('1 份照片');
+    expect(r3.status).toBe(503);
+    expect((await r3.json()).error).toContain('重试');
   } finally {
     srv.stop();
   }

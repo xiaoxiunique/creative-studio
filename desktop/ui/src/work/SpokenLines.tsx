@@ -1,14 +1,18 @@
 import type { Segment } from '../../../server/types';
+import { sourceMatch } from './timeline';
 
-export function SpokenLines({ shot, previous }: { shot: Segment; previous?: Segment }) {
+export function SpokenLines({ shot, previous }: { shot?: Segment; previous?: Segment[] }) {
   if (!shot) return null;
-  const lines = (['narration', 'subtitle'] as const).filter(k => shot[k] || previous?.[k]);
-  if (!lines.length) return null;
-  return <div className="spoken-lines" title="由制作助手按段提供，内容以成片为准">
-    {lines.map(k => <div key={k}>
-      <b>{k === 'narration' ? '旁白' : '字幕'}</b>
-      {previous && previous[k] !== shot[k] && <><del>{previous[k] || '未标注'}</del> → </>}
-      {shot[k] || '未标注'}
-    </div>)}
+  const old = previous && sourceMatch(shot, previous);
+  return <div className="spoken-lines">
+    <div><b>成片转写</b>
+      {previous && (!old || old.speech == null || shot.speech == null) && <small>无法对应 · </small>}
+      {old?.speech != null && shot.speech != null && old.speech !== shot.speech &&
+        <><del>{old.speech || '未识别到语音'}</del> → </>}
+      {shot.speech == null ? '暂无转写，请听原片' : shot.speech || '未识别到语音'}
+    </div>
+    {(shot.narration || shot.subtitle) && <div><b>助手标注，未核实</b>
+      {[shot.narration && '旁白：' + shot.narration, shot.subtitle && '字幕：' + shot.subtitle].filter(Boolean).join(' · ')}
+    </div>}
   </div>;
 }

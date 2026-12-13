@@ -164,7 +164,18 @@ struct Original: Codable, Hashable, Identifiable {
   }
 }
 struct Segment: Codable, Identifiable, Hashable {
-  var narration, subtitle: String?
+  var narration, subtitle, sourceId, speech: String?
+
+  func match(in candidates: [Segment]) -> Segment? {
+    let hits = candidates.filter { old in
+      guard abs(src.start - old.src.start) <= 0.001, abs(src.end - old.src.end) <= 0.001 else { return false }
+      if sourceId != nil || old.sourceId != nil { return sourceId == old.sourceId }
+      guard let original else { return false }
+      return old.original?.materialId == original.materialId &&
+        old.original?.start == original.start && old.original?.end == original.end
+    }
+    return hits.count == 1 ? hits.first : nil
+  }
   let original: Original?
   struct Source: Codable, Hashable { let start, end: Double }
   struct Overlay: Codable, Hashable {
@@ -207,7 +218,28 @@ struct Edit: Codable, Hashable {
 }
 struct Version: Codable, Identifiable, Hashable {
   var shotBased: Bool?
-  var uncheckedSegmentIds: [String]?
+  var uncheckedSegmentIds, outsideSegmentIds, outsideBoxSegmentIds: [String]?
+  var removedSegments: Int?
+  var missingTailSeconds: Double?
+
+  var changeSummary: String {
+    guard parent != nil else { return "" }
+    var result: [String] = []
+    func list(_ name: String, _ ids: [String]?) {
+      let numbers = edit.segments.enumerated().compactMap { i, shot in
+        ids?.contains(shot.id) == true ? String(i + 1) : nil
+      }
+      if !numbers.isEmpty { result.append(name + "：第 " + numbers.joined(separator: "、") + " 段") }
+    }
+    if frameChecked == false && uncheckedSegmentIds == nil { result.append("未完整比对，请回看") }
+    else { list("有变化", changedSegmentIds) }
+    list("框外变化", outsideBoxSegmentIds)
+    list("引用范围外变化", outsideSegmentIds?.filter { outsideBoxSegmentIds?.contains($0) != true })
+    list("无法核实", uncheckedSegmentIds)
+    if let count = removedSegments, count > 0 { result.append("少了 \(count) 段") }
+    if let tail = missingTailSeconds, tail > 0 { result.append("片尾比原片短 \(tail) 秒") }
+    return result.joined(separator: " · ")
+  }
   var inheritedPublish, frameChecked: Bool?
   var pickedFrom: [Int]?
   var materialIds: [String]?

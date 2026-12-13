@@ -281,6 +281,13 @@ private struct ProjectChatRequest: Encodable, Sendable {
       try await queue.drain(projects: scope, preparedOnly: true) { item in
         guard self.api == api, self.online else { throw CancellationError() }
         if let ids = item.uploadedIds {
+          if let job = item.jobId {
+            let ack: [String: Bool] = try await api.post("/api/jobs/" + job + "/message",
+              LiveRequest(message: item.text ?? "", materialIds: ids, workId: item.workId,
+                batchId: item.id, interrupt: item.interrupt == true))
+            guard ack["ok"] == true else { throw StudioError.message("未收到插话回执") }
+            return
+          }
           thinking = true
           defer { if self.api == api { thinking = false } }
           let reply: ProjectReply = try await api.post("/api/projects/\(item.projectId)/chat",
@@ -339,7 +346,7 @@ private struct ProjectChatRequest: Encodable, Sendable {
   func job(_ id: String) -> Job? { jobs.first { $0.workId == id } }
   func status(_ work: Work) -> String {
     if let upload = queue.items.first(where: { $0.workId == work.id && $0.projectId == work.projectId }) {
-      return "视频 · " + queue.status(upload)
+      return (upload.jobId == nil ? "视频 · " : "插话 · ") + queue.status(upload)
     }
     if !online { return "状态未知 · 电脑未连接" }
     if let task = job(work.id) {

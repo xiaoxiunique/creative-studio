@@ -41,7 +41,8 @@ export function Publish({ data, close }: { data: Package; close(): void }) {
   const [busy, setBusy] = useState(false);
   const [visibility, setVisibility] = useState<'public' | 'private'>('public');
   const [error, setError] = useState('');
-  const [retryable, setRetryable] = useState(false);
+  type Attempt = { finalize: boolean; ids: string[]; visibility: 'private' | 'public'; snapshot: string };
+  const [retry, remember] = useState<Attempt>();
   const copy = async (value: string) => {
     try { await navigator.clipboard.writeText(value); toast('已复制'); }
     catch { toast('请选中文案后手动复制'); }
@@ -78,25 +79,35 @@ export function Publish({ data, close }: { data: Package; close(): void }) {
   const effectiveVisibility = privateEligible ? visibility : 'public';
   const latest = useMemo(() => latestByAccount(publications), [publications]);
   const toggle = (id: string) => {
+    remember(undefined);
     setTouched(true);
     setSelected(value => value.includes(id) ? value.filter(x => x !== id) : [...value, id]);
   };
-  const publish = async (retryUncertain = false, finalize = false) => {
-    if (!finalize && !selected.length) return;
-    setBusy(true); setError(''); setRetryable(false);
+  const publish = async (finalize: boolean, original?: Attempt) => {
+    const ids = finalize ? auto : selected;
+    const visibility = finalize ? 'public' : effectiveVisibility;
+    if (!ids.length) return;
+    if (original && (dirty || original.snapshot !== snapshot || original.visibility !== visibility ||
+        original.ids.join() !== ids.join())) {
+      remember(undefined);
+      setError('发布内容或账号有变，请重新确认');
+      return;
+    }
+    setBusy(true); setError(''); remember(undefined);
+    let attempt: Attempt | undefined;
     try {
       const reviewed = dirty ? await save() : snapshot;
-      const result = finalize ? await api.post<{ publications: Publication[] }>('/api/works/' + data.workId + '/finalize',
-        { versionN: data.versionN, confirmed: true, snapshot }) : await api.post<{ publications: Publication[] }>(`/api/works/${data.workId}/publish-to`, {
-        versionN: data.versionN, snapshot: reviewed, accountIds: selected, retryUncertain,
-        ...(privateEligible ? { visibility: effectiveVisibility } : {}),
-      });
+      attempt = original ?? { finalize, ids: [...ids], visibility, snapshot: reviewed };
+      const common = { versionN: data.versionN, snapshot: reviewed, retryUncertain: !!original };
+      const result = await api.post<{ publications: Publication[] }>(
+        '/api/works/' + data.workId + (finalize ? '/finalize' : '/publish-to'),
+        finalize ? { ...common, confirmed: true } : { ...common, accountIds: attempt.ids, visibility: attempt.visibility });
       toast(`已提交 ${result.publications.length} 个平台的发布`);
       await load();
     } catch (e) {
       const message = (e as Error).message;
       setError(message);
-      setRetryable(message.includes('不确定'));
+      if (message.includes('不确定')) remember(attempt);
     } finally { setBusy(false); }
   };
 
@@ -108,7 +119,7 @@ export function Publish({ data, close }: { data: Package; close(): void }) {
         {([['标题', title, rename], ['正文', body, revise], ['话题', tags, tag]] as const).map(([label, value, set]) =>
           <div key={label}><button className="btn ghost xs" onClick={() => copy(value)}>复制{label}</button>
             <textarea style={{ width: '100%', marginTop: 4 }} disabled={busy} aria-label={label} rows={label === '正文' ? 4 : 1}
-              value={value} onChange={e => { set(e.target.value); mark(true); }} /></div>)}
+              value={value} onChange={e => { set(e.target.value); mark(true); remember(undefined); }} /></div>)}
         <button className="btn ghost sm" disabled={busy || !dirty} onClick={async () => {
           setBusy(true); setError('');
           try { await save(); toast('发布文案已保存'); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
@@ -118,7 +129,7 @@ export function Publish({ data, close }: { data: Package; close(): void }) {
     <div className="sec2" style={{ marginTop: 18 }}>
       {auto.length > 0 && <div className="agr">
         <span>项目自动发布：{auto.map(id => accounts?.accounts.find(a => a.id === id)?.nickname ?? '账号不可用').join('、')}</span>
-        <button className="btn sm" disabled={busy || dirty || !accounts?.bridge.available || auto.some(id => !publishable.some(a => a.id === id))} onClick={() => void publish(false, true)}>确认定稿并公开发布</button>
+        <button className="btn sm" disabled={busy || dirty || !accounts?.bridge.available || auto.some(id => !publishable.some(a => a.id === id))} onClick={() => void publish(true)}>确认定稿并公开发布</button>
       </div>}
       <h3>手动发布到</h3>
       {!accounts || accounts.bridge.available ? null
@@ -128,7 +139,7 @@ export function Publish({ data, close }: { data: Package; close(): void }) {
       {privateEligible && <div className="agr" style={{ marginTop: 8 }}>
         <div style={{ flex: 1 }}><div className="an">抖音可见范围</div>
           <div className="am">只影响这次发到抖音的作品</div></div>
-        <select className="fsel" value={visibility} onChange={e => setVisibility(e.target.value as 'public' | 'private')}>
+        <select className="fsel" value={visibility} onChange={e => { remember(undefined); setVisibility(e.target.value as 'public' | 'private'); }}>
           <option value="public">公开</option>
           <option value="private">仅自己可见</option>
         </select>
@@ -151,7 +162,9 @@ export function Publish({ data, close }: { data: Package; close(): void }) {
         {p.url && <a className="link" href={p.url} target="_blank" rel="noreferrer">打开作品</a>}
       </div>)}</div>}
       {error && <p role="alert" className="render-status failed">{error}</p>}
-      {retryable && <button className="btn ghost sm" disabled={busy} onClick={() => void publish(true)}>我已到平台核对，继续重试</button>}
+      {retry && <button className="btn ghost sm" disabled={busy || dirty} onClick={() => void publish(retry.finalize, retry)}>
+        已核对，重试{retry.visibility === 'private' ? '仅自己可见' : '公开'}发布到 {retry.ids.map(id => accounts?.accounts.find(a => a.id === id)?.nickname ?? id).join('、')}
+      </button>}
     </div>
     <div className="sf">
       <a className="btn ghost sm" download={title + '.jpg'} href={cover}>保存封面</a>

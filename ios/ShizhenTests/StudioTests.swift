@@ -473,3 +473,50 @@ import Testing
   let shot = try JSONDecoder().decode(Segment.self, from: Data(json.utf8))
   #expect(shot.narration == "原声" && shot.subtitle == "字幕")
 }
+
+@Test func reviewMatchesBySourceAndTimeAndReportsMissingTail() throws {
+  let json = """
+  {"n":2,"parent":1,"by":{"agent":"manual"},"note":"","createdAt":"",
+   "changedSegmentIds":["a"],"outsideSegmentIds":["a","b"],"outsideBoxSegmentIds":["b"],
+   "removedSegments":1,"missingTailSeconds":2,"edit":{"segments":[
+   {"id":"a","sourceId":"A","speech":"实话","caption":"","overlays":[],"by":{"agent":"manual"},"src":{"start":0,"end":1}},
+   {"id":"b","sourceId":"B","speech":"另段","caption":"","overlays":[],"by":{"agent":"manual"},"src":{"start":1,"end":2}}]}}
+  """
+  let version = try JSONDecoder().decode(Version.self, from: Data(json.utf8))
+  let clips = version.edit.segments
+  #expect(clips[0].match(in: clips.reversed())?.speech == "实话")
+  var other = clips[0]
+  other.sourceId = "B"
+  #expect(other.match(in: clips) == nil)
+  for part in ["框外变化：第 2 段","引用范围外变化：第 1 段","少了 1 段","片尾比原片短 2.0 秒"] {
+    #expect(version.changeSummary.contains(part))
+  }
+}
+
+@Test @MainActor func offlineJobMessagePersistsBatchAndOnlyDrainsToItsJob() async throws {
+  let dir = URL.temporaryDirectory.appending(path: UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: dir) }
+  let file = dir.appending(path: "voice.wav")
+  let queue = UploadQueue(directory: dir)
+  try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+  try Data([1,2,3]).write(to: file)
+  try queue.enqueueMessage(project:"p", text:"先听这段", files:[Take(kind:.voice,url:file)],
+    ids:["old"], workId:"w", jobId:"j", interrupt:true)
+  try FileManager.default.removeItem(at: file)
+  let restored = UploadQueue(directory: dir)
+  let batch = try #require(restored.items.first)
+  try await restored.prepare(projects:["p"]) { item in
+    #expect(item.kind == .voice)
+    let name = try #require(item.file)
+    #expect(try Data(contentsOf: dir.appending(path:name)) == Data([1,2,3]))
+    return Material(id:"saved", capturedAt:"",kind:.voice,projectId:"p",file:"upload.wav",text:nil,clientId:item.id)
+  }
+  try await restored.drain(projects:["p"],preparedOnly:true) { _ in throw StudioError.message("重试") }
+  try restored.retry(try #require(restored.items.first))
+  try await restored.drain(projects:["p"],preparedOnly:true) { item in
+    #expect(item.id == batch.id)
+    #expect(item.uploadedIds == ["old","saved"])
+    #expect(item.workId == "w" && item.jobId == "j" && item.interrupt == true)
+  }
+  #expect(restored.items.isEmpty)
+}

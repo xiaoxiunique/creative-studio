@@ -150,16 +150,18 @@ function Editor({ work, version, production, time, busy, status, select, restore
       {picking && !old && <Splice work={work} base={version} close={() => pick(false)}
         submit={picks => { pick(false); void revise('splice', { picks }); }} />}
       <div className="revision-info">{old && <b>历史预览 · 只读　</b>}{when(version.createdAt)} · {motion ? version.note : parent ? changes(version) + ' · ' + version.note : '第一版'}</div>
-      {!!(version.outsideSegmentIds?.length || version.removedSegments) && <div role="alert" className="scope-warning">
-        {!!version.outsideSegmentIds?.length && <>引用范围外的第 {shots.flatMap((s,i) => version.outsideSegmentIds?.includes(s.id) ? [i + 1] : []).join('、')} 段也有变化。</>}
-        {!!version.removedSegments && <>比上一版少了 {version.removedSegments} 段。</>}请对比原片再确认。
+      {!!(version.outsideSegmentIds?.length || version.removedSegments || version.missingTailSeconds) && <div role="alert" className="scope-warning">
+        {!!version.outsideBoxSegmentIds?.length && <>第 {shots.flatMap((s,i) => version.outsideBoxSegmentIds?.includes(s.id) ? [i + 1] : []).join('、')} 段框外画面有变化。</>}
+        {version.outsideSegmentIds?.some(id => !version.outsideBoxSegmentIds?.includes(id)) && <>引用范围外的第 {shots.flatMap((s,i) => version.outsideSegmentIds?.includes(s.id) && !version.outsideBoxSegmentIds?.includes(s.id) ? [i + 1] : []).join('、')} 段也有变化。</>}
+        {!!version.removedSegments && <>比上一版少了 {version.removedSegments} 段。</>}
+        {!!version.missingTailSeconds && <>片尾比原片短 {version.missingTailSeconds} 秒。</>}请对比原片再确认。
       </div>}
       {status}
       <div className="screening-area">
         <Player video={player} cite={old || busy ? undefined : m => cite.current?.(m)} src={videoUrl(work.id, version.n)} start={start} shots={shots} time={at} comments={comments} active={active} seek={seek} update={setAt} />
         {compare && parent && <Compare id={work.id} version={version} parent={parent} close={() => setCompare(false)} />}
       </div>
-      {!compare && <SpokenLines shot={shots[active]} previous={parent?.edit.segments[active]} />}
+      {!compare && <SpokenLines shot={shots[active]} previous={parent?.edit.segments} />}
       <SegmentStrip unchecked={version.uncheckedSegmentIds ?? (parent && version.materialIds && !version.frameChecked ? shots.map(s => s.id) : [])} shots={shots} active={active} seek={seek} picked={version.pickedFrom} changed={parent ? version.changedSegmentIds : []} />
     </div>
     <ReviewChat cite={cite} position={() => player.current?.currentTime ?? at} work={work} version={version} active={active} at={at} agent={maker(production)}

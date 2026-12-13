@@ -33,7 +33,7 @@ struct PublishView: View {
   @State private var message = ""
   @State private var saving = false
   @State private var publishing = false
-  @State private var retryable = false
+  @State private var retry: PublishRequest?
   @State private var title = ""
   @State private var copy = ""
   @State private var tags = ""
@@ -48,6 +48,9 @@ struct PublishView: View {
           if loading {
             ProgressView("正在整理发布包…").frame(maxWidth: .infinity)
           } else if let package {
+            if let summary = work.versions.first(where: { $0.n == package.versionN })?.changeSummary, !summary.isEmpty {
+              Label(summary, systemImage: "eye").font(.footnote).foregroundStyle(Color.ember)
+            }
             if work.versions.first(where: { $0.n == work.currentVersion })?.inheritedPublish == true {
               Label("沿用了拼版前的文案，请按新剪辑核对标题、正文和话题。", systemImage: "text.badge.checkmark")
                 .font(.callout).foregroundStyle(.orange)
@@ -97,6 +100,7 @@ struct PublishView: View {
           Toggle(isOn: Binding(
             get: { selected.contains(account.id) },
             set: { on in
+              retry = nil
               if on { selected.insert(account.id) } else { selected.remove(account.id) }
             })) {
               VStack(alignment: .leading, spacing: 2) {
@@ -107,7 +111,7 @@ struct PublishView: View {
         }
         Button(publishing ? "发布中…" : "发布到已选账号") { Task { await publish(retryUncertain: false) } }
           .buttonStyle(Primary()).disabled(dirty || saving || publishing || selected.isEmpty)
-        if retryable {
+        if retry != nil {
           Button("我已到平台核对，继续重试") { Task { await publish(retryUncertain: true) } }
             .buttonStyle(.bordered).disabled(dirty || saving || publishing)
         }
@@ -212,13 +216,20 @@ struct PublishView: View {
 
   private func publish(retryUncertain: Bool) async {
     guard let api = studio.api, let n = work.currentVersion else { return }
+    let request = PublishRequest(versionN: n, accountIds: selected.sorted(),
+      retryUncertain: retryUncertain, snapshot: package?.snapshot)
+    if retryUncertain && (dirty || retry?.accountIds != request.accountIds ||
+        retry?.snapshot != request.snapshot || retry?.versionN != n) {
+      message = "账号或发布包有变，请重新确认"
+      retry = nil
+      return
+    }
     publishing = true
-    retryable = false
+    retry = nil
     message = ""
     defer { publishing = false }
     do {
-      let response: PublishResponse = try await api.post(work.path("publish-to"), PublishRequest(
-        versionN: n, accountIds: Array(selected), retryUncertain: retryUncertain, snapshot: package?.snapshot))
+      let response: PublishResponse = try await api.post(work.path("publish-to"), request)
       message = "已提交 \(response.publications.count) 个平台的发布"
       await loadPublications(api, versionN: n)
       for _ in 0..<60 {
@@ -228,7 +239,7 @@ struct PublishView: View {
       }
     } catch {
       message = error.localizedDescription
-      retryable = message.contains("不确定")
+      if message.contains("不确定") { retry = request }
     }
   }
 

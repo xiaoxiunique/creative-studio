@@ -181,7 +181,7 @@ private struct ConversationView: View {
                         .accessibilityHint(mentions[i].detail ?? "")
                     }
                   }
-                  Text(turn.message)
+                  if !turn.message.isEmpty { Text(turn.message) }
                 }
                 if !turn.reply.isEmpty {
                   Label { AssistantText(turn.reply) } icon: { Image(systemName: "sparkles") }
@@ -261,6 +261,9 @@ private struct Review: View {
           Label("v\(version.n)", systemImage: "clock.arrow.circlepath").fixedSize()
         }
       }
+      if !version.changeSummary.isEmpty {
+        Label(version.changeSummary, systemImage: "eye").font(.footnote).foregroundStyle(Color.ember)
+      }
       if current, let job = studio.job(work.id), job.status != "done" {
         VideoTask(work: work, job: job).id(job.id)
       }
@@ -303,9 +306,7 @@ private struct Review: View {
               Text("本段有变化 · 对比 v\(parent.n)").font(.caption.bold())
             }
           }
-          let old = parent?.edit.segments.enumerated().first { $0.offset == active }?.element
-          SpokenLine(label: "旁白", current: shot.narration, previous: old?.narration)
-          SpokenLine(label: "字幕", current: shot.subtitle, previous: old?.subtitle)
+          SpokenLine(shot: shot, previous: parent?.edit.segments)
           if shot.original == nil || !shot.caption.isEmpty {
             Text(shot.caption.isEmpty ? "无字幕" : shot.caption).lineLimit(4)
           }
@@ -556,18 +557,25 @@ private struct PlayerLayer: UIViewRepresentable {
 }
 
 private struct SpokenLine: View {
-  let label: String
-  let current, previous: String?
+  let shot: Segment
+  let previous: [Segment]?
 
   var body: some View {
-    if !(current ?? "").isEmpty || !(previous ?? "").isEmpty {
-      VStack(alignment: .leading, spacing: 3) {
-        Text(label + " · 助手标注").font(.caption).foregroundStyle(.secondary)
-        if let previous, !previous.isEmpty, previous != current {
-          Text(previous).strikethrough().foregroundStyle(.secondary)
-        }
-        Text(current?.isEmpty == false ? current! : "未标注")
-      }.font(.subheadline)
-    }
+    let old = shot.match(in: previous ?? [])
+    VStack(alignment: .leading, spacing: 4) {
+      Text("成片转写").font(.caption.bold())
+      if previous != nil, old?.speech == nil || shot.speech == nil {
+        Text("无法对应").foregroundStyle(.secondary)
+      }
+      if let before = old?.speech, let after = shot.speech, before != after {
+        Text(before.isEmpty ? "未识别到语音" : before).strikethrough().foregroundStyle(.secondary)
+      }
+      Text(shot.speech.map { $0.isEmpty ? "未识别到语音" : $0 } ?? "暂无转写，请听原片")
+      if shot.narration != nil || shot.subtitle != nil {
+        Text("助手标注，未核实").font(.caption.bold()).foregroundStyle(.secondary)
+        if let line = shot.narration, !line.isEmpty { Text("旁白：" + line) }
+        if let line = shot.subtitle, !line.isEmpty { Text("字幕：" + line) }
+      }
+    }.font(.subheadline)
   }
 }

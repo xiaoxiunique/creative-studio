@@ -2,11 +2,13 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AgentAdapter, AgentRunOptions } from '../server/agents/types';
+import { setRecognizerForTest } from '../server/media/speech';
 import { resetStoresForTest } from '../server/store';
 
 export function freshHome() {
   process.env.SHIZHEN_HOME = mkdtempSync(join(tmpdir(), 'shizhen-'));
   resetStoresForTest();
+  setRecognizerForTest(async () => []);
 }
 
 export function writeCaptions(cwd: string) {

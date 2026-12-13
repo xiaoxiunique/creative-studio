@@ -80,12 +80,19 @@ async function respond(projectId: string, input: Input) {
   };
   ids.forEach(check);
   const recent = history.slice(-16);
+  const latest = stores.works.forProject(projectId).reverse().slice(0, 5);
+  const important = new Set([...ids, ...recent.flatMap(r => r.materialIds ?? []),
+    ...latest.flatMap(w => [...(w.materialIds ?? []), ...(w.versions.find(v => v.n === w.currentVersion)?.materialIds ?? [])])]);
   const materials = stores.materials.forProject(projectId).reverse()
-    .filter((m, i) => i < 30 || ids.includes(m.id) || recent.some(r => r.materialIds?.includes(m.id)))
+    .filter((m, i) => i < 30 || important.has(m.id))
     .map(m => {
       const frames = cachedScan(m)?.frames ?? [];
-      return { id: m.id, name: m.filename, kind: m.kind, text: ids.includes(m.id) ? messageText(m) : m.text?.slice(0, 600), at: m.capturedAt,
-        labels: frames.flatMap(f => f.labels ?? []).slice(0, 10), ocr: frames.map(f => f.text).join(' ').slice(0, ids.includes(m.id) ? undefined : 240) };
+      const full = important.has(m.id);
+      const ocr = frames.map(f => f.text).join(' ');
+      const truncated = !full && ((m.text?.length ?? 0) > 600 || ocr.length > 240);
+      return { id: m.id, name: m.filename, kind: m.kind, text: full ? messageText(m) : m.text?.slice(0, 600),
+        status: truncated ? '已截取' : undefined, at: m.capturedAt,
+        labels: frames.flatMap(f => f.labels ?? []).slice(0, 10), ocr: full ? ocr : ocr.slice(0, 240) };
     });
   const works = stores.works.forProject(projectId).reverse().map(w => {
     const task = stores.jobs.latestForWork(w.id);
@@ -113,7 +120,7 @@ async function respond(projectId: string, input: Input) {
     try { decision = extractJson<Decision>(raw); }
     catch { decision = { action: 'reply', reply: raw }; }
   } catch {
-    decision = { action: 'reply', reply: (ids.length ? '已收下 ' + ids.length + ' 份' + (materials.find(m => m.id === ids[0])?.kind === 'photo' ? '照片' : '素材') + '。' : '') + '助手没有连上，请检查 Mac 上的登录状态后再试。' };
+    throw new HttpError(503, '助手未能完成请求，消息尚未处理，请重试原消息');
   }
   if (!creativeSpace(projectId)) throw new HttpError(409, '项目已删除');
   if (!decision || typeof decision.reply !== 'string' || (decision.brief != null && typeof decision.brief !== 'string') ||

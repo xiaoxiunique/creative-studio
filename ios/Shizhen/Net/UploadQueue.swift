@@ -9,6 +9,8 @@ struct Upload: Codable, Identifiable, Sendable {
   let file: String?
   var text: String?
   let workId: String?
+  var jobId: String?
+  var interrupt: Bool?
   var uploadedIds: [String]?
   var rejected: Bool?
   var failure: String?
@@ -98,7 +100,7 @@ extension APIClient {
   private func manifest(_ item: Upload) -> URL { directory.appending(path: item.id + ".json") }
   func enqueue(
     project: String, kind: MaterialKind, text: String? = nil, file: URL? = nil,
-    workId: String? = nil, attachments: [Upload]? = nil, existingIds: [String]? = nil
+    workId: String? = nil, jobId: String? = nil, interrupt: Bool? = nil, attachments: [Upload]? = nil, existingIds: [String]? = nil
   ) throws {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let id = UUID().uuidString
@@ -114,11 +116,12 @@ extension APIClient {
     let stamp = max(now, previous?.addingTimeInterval(0.002) ?? now)
     let item = Upload(
       id: id, projectId: project, kind: kind, capturedAt: stamp.ISO8601Format(.init(includingFractionalSeconds: true)), file: name,
-      text: text, workId: workId, attachments: attachments, existingIds: existingIds)
+      text: text, workId: workId, jobId: jobId, interrupt: interrupt, attachments: attachments, existingIds: existingIds)
     try JSONEncoder().encode(item).write(to: manifest(item), options: .atomic)
     items.append(item)
   }
-  func enqueueMessage(project: String, text: String, files: [Take], ids: [String] = []) throws {
+  func enqueueMessage(project: String, text: String, files: [Take], ids: [String] = [],
+    workId: String? = nil, jobId: String? = nil, interrupt: Bool = false) throws {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     var children: [Upload] = []
     do {
@@ -130,7 +133,7 @@ extension APIClient {
           capturedAt: Date().ISO8601Format(.init(includingFractionalSeconds: true)),
           file: url.lastPathComponent, text: nil, workId: nil))
       }
-      try enqueue(project: project, kind: .note, text: text, attachments: children, existingIds: ids)
+      try enqueue(project: project, kind: .note, text: text, workId: workId, jobId: jobId, interrupt: interrupt, attachments: children, existingIds: ids)
     } catch {
       for name in children.compactMap(\.file) { try? FileManager.default.removeItem(at: directory.appending(path: name)) }
       throw error

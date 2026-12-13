@@ -21,6 +21,7 @@ export interface Account {
   checkedAt?: string; createdAt: string; updatedAt: string;
 }
 export interface Publication {
+  retryKey?: string;
   id: string; workId: string; versionN: number; accountId: string; platform: PublishPlatform;
   status: PublicationStatus; title: string; url?: string | null; error?: string; visibility?: PublishVisibility;
   createdAt: string; updatedAt: string;
@@ -75,7 +76,7 @@ export interface Word { text: string; start: number; end: number }
 /** from/to are seconds relative to the segment start */
 export interface Overlay { materialId: string; from: number; to: number; layout: 'full' | 'pip' }
 export interface Original { sentence?: number; materialId: string; kind: 'video' | 'image'; start: number; end: number }
-export interface Segment { narration?: string; subtitle?: string; original?: Original; id: string; src: { start: number; end: number }; caption: string; overlays: Overlay[]; by: Maker }
+export interface Segment { sourceId?: string; speech?: string; narration?: string; subtitle?: string; original?: Original; id: string; src: { start: number; end: number }; caption: string; overlays: Overlay[]; by: Maker }
 export interface FilmStyle {
   name: string; layout: 'journal' | 'terminal' | 'cinema'; background: string; ink: string; accent: string;
   grade: 'natural' | 'warm' | 'cool' | 'mono'; size: number;
@@ -88,6 +89,8 @@ export interface Version {
   pickedFrom?: number[]; // Output slot i uses shot i from this version number.
   publish?: { title: string; body: string; tags: string[] };
   frameChecked?: boolean;
+  outsideBoxSegmentIds?: string[];
+  missingTailSeconds?: number;
   outsideSegmentIds?: string[];
   removedSegments?: number;
   aspectRatio?: string;

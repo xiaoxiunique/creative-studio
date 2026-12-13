@@ -275,7 +275,10 @@ private struct MaterialCategoryCard: View {
                 VStack(alignment: .leading, spacing: 3) {
                   Text(item.text?.isEmpty == false ? item.text! : item.kind.label)
                     .font(.subheadline).lineLimit(2).multilineTextAlignment(.leading)
-                  Text(timeLabel(for: item)).font(.caption2).foregroundStyle(.secondary)
+                  HStack {
+                    Text(timeLabel(for: item))
+                    if (item.text?.count ?? 0) > 60 { Text("已截取") }
+                  }.font(.caption2).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
@@ -343,6 +346,7 @@ struct PendingList: View {
         Image(systemName: item.kind.icon)
         VStack(alignment: .leading) {
           Text(item.text ?? item.kind.label).lineLimit(2)
+          if (item.text?.count ?? 0) > 60 { Text("已截取").font(.caption) }
           Text(studio.queue.status(item)).font(.caption)
             .foregroundStyle(item.failure == nil ? Color.secondary : .orange)
         }
@@ -375,6 +379,7 @@ struct MaterialRow: View {
         }
         VStack(alignment: .leading, spacing: 5) {
           Text(item.text ?? item.kind.label).lineLimit(2).font(.body.weight(.medium))
+          if (item.text?.count ?? 0) > 60 { Text("已截取").font(.caption) }
           Text(item.kind.label + " · " + item.capturedAt.prefix(10)).font(.caption).foregroundStyle(
             .secondary)
         }

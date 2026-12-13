@@ -3,14 +3,15 @@ import { join } from 'node:path';
 import { HttpError } from '../http/router';
 import type { ConversationTurn } from '../types';
 
-const mailboxes = new Map<string, (message: string, materials: string[]) => void>();
+type Delivery = { batchId?: string; interrupt?: boolean };
+const mailboxes = new Map<string, (message: string, materials: string[], options: Delivery) => void>();
 
-export function interject(id: string, message: string, materials: string[] = []) {
+export function interject(id: string, message: string, materials: string[] = [], options: Delivery = {}) {
   if (Array.isArray(materials) && materials.length && (!message || typeof message === 'string' && !message.trim())) message = '请参考补充素材';
   if (typeof message !== 'string' || !message.trim() || message.length > 2000) throw new HttpError(400, '请输入 1–2000 字');
   const send = mailboxes.get(id);
   if (!send) throw new HttpError(409, '助手不在对话中，请稍后发送');
-  send(message.trim(), materials);
+  send(message.trim(), materials, options);
 }
 
 export function connectStudio(root: string, id: string, log: (line: string) => void, attach: (ids: string[], deliver: (paths: string[]) => void) => void) {
@@ -60,10 +61,13 @@ export function connectStudio(root: string, id: string, log: (line: string) => v
     }
   };
   const timer = setInterval(poll, 250);
-  mailboxes.set(id, (message, materialIds) => {
+  const batches = new Set<string>();
+  let round = new AbortController();
+  mailboxes.set(id, (message, materialIds, { batchId, interrupt }) => {
+    if (batchId && batches.has(batchId)) return;
     poll();
     const deliver = (paths: string[]) => {
-      const delivered = paths.length ? message + '\n本次附件（按选择顺序）：' + JSON.stringify(paths) : message;
+      const delivered = paths.length ? message + '\n本次附件（按选择顺序；请重读 materials/index.json，优先采用校正稿）：' + JSON.stringify(paths) : message;
       const tmp = inbox + crypto.randomUUID();
       try {
         writeFileSync(tmp, JSON.stringify([...messages, delivered]), { flag: 'wx' });
@@ -75,10 +79,32 @@ export function connectStudio(root: string, id: string, log: (line: string) => v
     else deliver([]);
     turns.push({ message, materialIds, reply: '', question });
     question = '';
+    if (batchId) batches.add(batchId);
     report('你：' + message);
+    if (interrupt) round.abort();
   });
   return {
     turns,
+    async run(parent: AbortSignal, run: (prompt: string, signal: AbortSignal) => Promise<{ text: string }>, prompt: string) {
+      for (;;) {
+        parent.throwIfAborted();
+        const signal = AbortSignal.any([parent, round.signal]);
+        try {
+          signal.throwIfAborted();
+          const result = await run(prompt, signal);
+          signal.throwIfAborted();
+          return result;
+        } catch (err) {
+          if (parent.aborted || !round.signal.aborted) throw err;
+          round = new AbortController();
+          // The interrupted process has stopped; keep its working files but not partial deliveries.
+          rmSync(join(root, 'out'), { force: true, recursive: true });
+          mkdirSync(join(root, 'out'));
+          log('已打断，正在按补充要求继续');
+          prompt = '原任务被作者打断。读 AGENTS.md、request.json 和最新 materials/index.json，执行 bun studio.mjs inbox。按原始目标和以下问答、补充要求继续本次工作并重新交付：' + JSON.stringify(turns);
+        }
+      }
+    },
     unread: () => messages.slice(Number(read('seen')) || 0),
     close() { clearInterval(timer); mailboxes.delete(id); poll(); },
     onLog(line: string) {

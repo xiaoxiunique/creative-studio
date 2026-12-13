@@ -78,7 +78,7 @@ export function ReviewChat({ cite, position, work, version, active, at, agent, b
         </div>}
         {(pending ? [...turns, pending] : turns).map((turn, i) => <div className="review-turn" key={i}>
           {turn.question && <AssistantText text={turn.question} />}
-          <div className="review-mine">
+          {turn.message && <div className="review-mine">
             {!turn.shot && turn.versionN && turn.versionN !== version.n && <small>来自 v{turn.versionN} 　</small>}
             {turn.shot && <button disabled={turn.versionN !== version.n || turn.at == null}
               onClick={() => seek(turn.at!)}>{turn.versionN !== version.n ? 'v' + turn.versionN + ' · ' : '▶　'}
@@ -88,7 +88,7 @@ export function ReviewChat({ cite, position, work, version, active, at, agent, b
               {m.at != null && turn.versionN === version.n && '▶　'}{m.name}{m.at != null && ' · ' + fmt(m.at)}</button>)}
             {!!turn.materialIds?.length && <small>附带 {turn.materialIds.length} 份素材　</small>}
             {turn.message}
-          </div>
+          </div>}
           {(turn.reply || turn === pending) && <div className="review-answer"><span aria-hidden="true">✦</span>
             {turn.reply ? <AssistantText text={turn.reply} /> : <small role="status">正在处理…</small>}
           </div>}

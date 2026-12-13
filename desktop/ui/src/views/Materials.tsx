@@ -116,7 +116,7 @@ export function Materials() {
           return <div key={x.id} data-mid={x.id} className={`mat ${sel === x.id ? 'on' : ''} ${s.route.focus === x.id ? 'flash' : ''}`} onClick={() => { if (sel !== x.id) { setUses([]); setSel(x.id); } }}>
             <span className="ty">{x.file && x.kind === 'note' ? '文档' : KIND_NAME[x.kind]}</span>{u > 0 && <span className="us">用在 {u} 处</span>}
             <MaterialPreview m={x} />
-            <div className="mb"><b>{x.filename || x.text?.slice(0, 18) || x.file}</b><span>{s.projects.find((p) => p.id === x.projectId)?.name ?? '没归项目'} · {when(x.capturedAt)}</span></div>
+            <div className="mb"><b>{x.filename || x.text?.slice(0, 18) || x.file}</b>{!x.filename && (x.text?.length ?? 0) > 18 && <small>已截取</small>}<span>{s.projects.find((p) => p.id === x.projectId)?.name ?? '没归项目'} · {when(x.capturedAt)}</span></div>
           </div>;
         })}
       </div></div>)}

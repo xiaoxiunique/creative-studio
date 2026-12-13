@@ -27,7 +27,7 @@ export function CreationChat({ work, busy, status, send }: {
     })}</div>
     {turns.map((t, i) => <div key={t.seq}>
       {t.question && <AssistantText text={t.question} />}
-      {(i > 0 || t.message !== work.script) && <div className="review-mine">{t.message}</div>}
+      {t.message && (i > 0 || t.message !== work.script) && <div className="review-mine">{t.message}</div>}
       {t.reply && <div className="review-answer"><AssistantText text={t.reply} /></div>}
     </div>)}
     {error && <p role="alert">{error}</p>}

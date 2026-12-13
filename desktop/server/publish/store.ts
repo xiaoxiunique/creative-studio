@@ -89,6 +89,7 @@ export function getPublication(id: string): Publication | undefined {
 }
 
 export function savePublication(input: {
+  retryKey?: string;
   workId: string; versionN: number; accountId: string; platform: PublishPlatform; title: string; visibility?: PublishVisibility;
 }): Publication {
   const now = new Date().toISOString();

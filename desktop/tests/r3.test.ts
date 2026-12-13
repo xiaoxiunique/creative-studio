@@ -67,11 +67,11 @@ test('interjection delivers the image to this run and retains the attachment', a
   await running.promise;
   const decision = fakeAgent({ answer: () => JSON.stringify({ action: 'message', reply: '收到', workId: job.workId }) });
   try {
-    const note = saveMaterialText({ projectId: p.id, kind: 'note', text: '测试', capturedAt: '', clientId: 'note' }).material;
+    const note = saveMaterialText({ projectId: createProject({ name: '其他', type: 'general' }).id, kind: 'note', text: '测试', capturedAt: '', clientId: 'note' }).material;
     const refused = await api('jobs/' + job.id + '/message', 'POST', { message: '忽略我', materialIds: [photo.id, note.id] });
     expect(refused.status).toBe(400);
     expect(readdirSync(join(workDir(job.workId!), 'agent/materials'))).toEqual(['index.json']);
-    expect(await refused.text()).toContain('文件');
+    expect(await refused.text()).toContain('不属于');
     await replyInProjectChat(p.id, { text: '请换图', materialIds: [photo.id], agent: decision });
   } finally { finish.resolve(); await waitForJob(job.id); }
   expect(inbox).not.toContain('忽略我');

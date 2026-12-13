@@ -48,7 +48,7 @@ test.skipIf(!process.env.TEST_MOTION)('real ffmpeg deliveries reuse a workspace 
       references: [{ at: 1.5, segment: { start: 1, end: 2 }, box: [10,20,200,300] }, { at: 1, end: 2 }] });
     expect(existsSync(join(roots[1], requests[1].references[0].file))).toBe(true);
     expect(readFileSync(v1.video!)).toEqual(original);
-    expect(stores.works.version(first.workId, 2)).toMatchObject({ parent: 1, changedSegmentIds: ['shot-1', 'shot-2'], outsideSegmentIds: ['shot-1'], materialIds: [note.id, added.id] });
+    expect(stores.works.version(first.workId, 2)).toMatchObject({ parent: 1, changedSegmentIds: ['shot-1', 'shot-2'], outsideSegmentIds: ['shot-1', 'shot-2'], outsideBoxSegmentIds: ['shot-2'], materialIds: [note.id, added.id] });
     const missing = await post(path + '/chat', { message: '再做', versionN: 2 });
     expect((await waitForJob(missing.id)).error).toContain('video.mp4');
     expect(stores.works.get(first.workId)?.currentVersion).toBe(2);
