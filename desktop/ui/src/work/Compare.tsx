@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
 import type { Version } from '../../../server/types';
 import { videoUrl } from '../api';
-import { changeRange, timeline } from './timeline';
+import { SpokenLines } from './SpokenLines';
+import { changeRange, indexAt, timeline } from './timeline';
 
 const ratio = (v: Version) => (v.aspectRatio ?? v.motion?.ratio ?? '9:16').replace(':', '/');
 
@@ -13,6 +14,11 @@ export function Compare({ id, parent, version, close }: {
   const [playing, setPlaying] = useState(false);
   const [error, setError] = useState('');
   const box = useRef<HTMLDivElement>(null);
+  const [times, setTimes] = useState([0, 0]);
+  const [before, after] = [parent, version].map((v,i) => {
+    const shots = timeline(v.edit.segments);
+    return shots[indexAt(shots, times[i])];
+  });
   const ranges = changeRange(timeline(parent.edit.segments), timeline(version.edit.segments), version.changedSegmentIds);
   // Earlier agent versions only sampled frames, so their range can miss a change.
   const whole = (version.materialIds && !version.frameChecked) ||
@@ -46,6 +52,7 @@ export function Compare({ id, parent, version, close }: {
             onLoadedMetadata={(e) => { e.currentTarget.currentTime = (spans[i][0] + spans[i][1]) / 2; }}
             onTimeUpdate={e => {
               const vid = e.currentTarget;
+              setTimes(t => i ? [t[0], vid.currentTime] : [vid.currentTime, t[1]]);
               if (vid.currentTime >= spans[i][1]) vid.pause();
               if (box.current && players().every(x => x.paused)) setPlaying(false);
             }} />
@@ -57,6 +64,7 @@ export function Compare({ id, parent, version, close }: {
           <input type="range" aria-label="滑动对比新旧画面" value={split} onChange={e => setSplit(+e.target.value)} /></>}
       </div>
     </div>
+    <SpokenLines shot={after} previous={before} />
     <div className="sf"><button className="btn sm" onClick={playing ? pause : play}>{playing ? '暂停' : whole ? '同时播放全片' : '同时播放改动段'}</button>
       <span className="muted">{error || (!whole && ranges.after[0] === ranges.after[1] ? '新版已删去这段' : '左侧原版 · 右侧新版，仅播放新版声音')}</span></div>
   </div>;

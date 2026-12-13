@@ -11,6 +11,7 @@ const VISUAL_KINDS = new Set(['photo', 'screenshot', 'video']);
 export function startTriggers(opts: {
   debounceMs?: number;
   generate?: (projectId: string) => Promise<unknown>;
+  transcribe?: (materialId: string) => Promise<void>;
   scan?: (materialId: string) => Promise<unknown>;
 } = {}): () => void {
   const wait = opts.debounceMs ?? DEFAULT_DEBOUNCE;
@@ -19,12 +20,20 @@ export function startTriggers(opts: {
   const scan = opts.scan ?? scanMaterial;
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   const scanning = new Set<string>();
+  // Each whisper process loads its own model. A batch of voice attachments
+  // must not launch a model per file, or retranscribe its own empty result.
+  let voiceQueue = Promise.resolve();
+  const voices = new Set<string>();
   const off = onEvent((e) => {
     if (e.type !== 'material') return;
     const m = stores.materials.get(e.id);
     if (!m) return;
     if (m.kind === 'voice' && m.file && !m.text) {
-      transcribeVoice(m.id).catch((err) => console.error('语音转写失败', err));
+      if (voices.has(m.id)) return;
+      voices.add(m.id);
+      voiceQueue = voiceQueue.then(async () => {
+        if (voices.has(m.id)) await (opts.transcribe ?? transcribeVoice)(m.id);
+      }).catch(err => console.error('语音转写失败', err)).finally(() => voices.delete(m.id));
       return; // the transcription emits another material event
     }
     if (VISUAL_KINDS.has(m.kind) && m.file && !cachedScan(m) && !scanning.has(m.id)) {
@@ -44,5 +53,5 @@ export function startTriggers(opts: {
       generate(p.id).catch((err) => console.error('自动出选题失败', err));
     }, wait));
   });
-  return () => { off(); timers.forEach(clearTimeout); timers.clear(); };
+  return () => { off(); voices.clear(); timers.forEach(clearTimeout); timers.clear(); };
 }

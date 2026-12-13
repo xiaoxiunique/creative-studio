@@ -2,7 +2,7 @@ import { AssistantText } from './AssistantText';
 import { useEffect, useImperativeHandle, type Ref, useRef, useState, type ReactNode } from 'react';
 import type { ConversationTurn, Version, Work } from '../../../server/types';
 import { frameAt, frameMention, type Mention } from '../../../server/reviewMentions';
-import { MaterialPicker } from './CreationChat';
+import { MaterialPicker } from './MaterialPicker';
 import { ReviewInput } from './ReviewInput';
 import { LiveChat } from './LiveChat';
 import { useConversation } from './useConversation';
@@ -93,7 +93,7 @@ export function ReviewChat({ cite, position, work, version, active, at, agent, b
             {turn.reply ? <AssistantText text={turn.reply} /> : <small role="status">正在处理…</small>}
           </div>}
         </div>)}
-        <LiveChat job={job} />
+        <LiveChat key={job?.id} job={job} />
         {error && <p role="alert">{error}</p>}
       </div>
       {job?.status === 'running' && job.videoAction ? null : old ? <p className="review-readonly">历史版本 · 只读</p> :

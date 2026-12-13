@@ -13,6 +13,7 @@ import { videoProgress } from '../work/videoProgress';
 import { Publish, type Package } from '../work/Publish';
 import { ReviewChat } from '../work/ReviewChat';
 import { CoverEditor } from '../work/CoverEditor';
+import { SpokenLines } from '../work/SpokenLines';
 import { SegmentStrip } from '../work/SegmentStrip';
 import { VersionTimeline } from '../work/VersionTimeline';
 import { changeRange, indexAt, timeline } from '../work/timeline';
@@ -158,7 +159,8 @@ function Editor({ work, version, production, time, busy, status, select, restore
         <Player video={player} cite={old || busy ? undefined : m => cite.current?.(m)} src={videoUrl(work.id, version.n)} start={start} shots={shots} time={at} comments={comments} active={active} seek={seek} update={setAt} />
         {compare && parent && <Compare id={work.id} version={version} parent={parent} close={() => setCompare(false)} />}
       </div>
-      <SegmentStrip shots={shots} active={active} seek={seek} picked={version.pickedFrom} changed={parent ? version.changedSegmentIds : []} />
+      {!compare && <SpokenLines shot={shots[active]} previous={parent?.edit.segments[active]} />}
+      <SegmentStrip unchecked={version.uncheckedSegmentIds ?? (parent && version.materialIds && !version.frameChecked ? shots.map(s => s.id) : [])} shots={shots} active={active} seek={seek} picked={version.pickedFrom} changed={parent ? version.changedSegmentIds : []} />
     </div>
     <ReviewChat cite={cite} position={() => player.current?.currentTime ?? at} work={work} version={version} active={active} at={at} agent={maker(production)}
       busy={busy} pause={() => player.current?.pause()} seek={seek} revise={revise}>

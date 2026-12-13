@@ -33,7 +33,7 @@ beforeEach(async () => {
   sent = undefined;
   spyOn(api, 'get').mockImplementation(async () => ({ status: 'done', turns: [] }));
   spyOn(api, 'post').mockImplementation(async (path, data) => {
-    if (path.endsWith('/chat')) sent = data;
+    if (path.endsWith('/chat') || path.endsWith('/message')) sent = data;
     return { id: 'job' };
   });
   sessionStorage.setItem('auto-film', work.id);
@@ -115,7 +115,7 @@ test('voice material plays directly in the drawer', async () => {
 test('review marks all three changed shots and calls out the two outside the selection', async () => {
   const segments = [1,2,3].map(n => ({ id: String(n), caption: '镜头', overlays: [], by: { agent: 'codex' }, src: { start: n-1, end: n } }));
   const base = { n: 1, createdAt: new Date().toISOString(), by: { agent: 'codex' }, note: '', materialIds: [], edit: { segments }, changedSegmentIds: [] };
-  const v = { ...base, n: 2, parent: 1, changedSegmentIds: ['1','2','3'], outsideSegmentIds: ['1','2'] };
+  const v = { ...base, n: 2, parent: 1, frameChecked: true, changedSegmentIds: ['1','2','3'], outsideSegmentIds: ['1','2'] };
   const data = { ...studio, works: [{ ...work, title: '三次日落', currentVersion: 2, versions: [base,v], comments: [] }] };
   await act(async () => root.render(<Ctx.Provider value={data as never}><WorkView id="w" /></Ctx.Provider>));
   expect(document.querySelectorAll('.changed-label')).toHaveLength(3);
@@ -155,4 +155,30 @@ test('shot picker starts on the current cut and submits just the three source ve
   await click('第 2 段用 v1');
   await click('拼成新版本');
   expect(sent).toEqual([1, 1, 2]);
+});
+
+test('review distinguishes unchecked frames and shows the old and new words for the active shot', async () => {
+  const segments = [1,2].map(n => ({id:String(n),caption:'窗户',overlays:[],by:{agent:'codex'},src:{start:n-1,end:n}, narration:'十元',subtitle:'10元'}));
+  const base = {n:1,createdAt:new Date().toISOString(),by:{agent:'codex'},note:'',materialIds:[],edit:{segments},changedSegmentIds:[]};
+  const v = {...base,n:2,parent:1,frameChecked:false,changedSegmentIds:['1'],uncheckedSegmentIds:['2'],
+    edit:{segments:[{...segments[0],narration:'五元',subtitle:'5元'},segments[1]]}};
+  const data = {...studio, works:[{...work,currentVersion:2,versions:[base,v],comments:[]}]};
+  await act(async () => root.render(<Ctx.Provider value={data as never}><WorkView id="w" /></Ctx.Provider>));
+  expect(document.querySelectorAll('.changed-label')).toHaveLength(1);
+  expect(document.body.textContent).toContain('第 2 段无法核实');
+  expect(document.querySelector('.spoken-lines')?.textContent).toContain('旁白十元 → 五元');
+  expect(document.querySelector('.spoken-lines')?.textContent).toContain('字幕10元 → 5元');
+});
+
+test('a running job accepts material-only interjections in selection order', async () => {
+  const { LiveChat } = await import('../src/work/LiveChat');
+  const job = { id:'j', projectId:'p', status:'running', videoAction:'film', log:[] };
+  const materials = ['photo','video','voice','note'].map((kind,i) => ({
+    kind, id:String(i), file:kind, filename:kind, projectId:'p',
+  }));
+  await act(async () => root.render(<Ctx.Provider value={{...studio,materials} as never}><LiveChat job={job as never} /></Ctx.Provider>));
+  expect(document.querySelector<HTMLInputElement>('.live-files input')?.multiple).toBe(true);
+  for (const label of ['voice','video','photo','note']) await click(label);
+  await click('发送');
+  expect(sent).toEqual({message:'',materialIds:['2','1','0','3']});
 });

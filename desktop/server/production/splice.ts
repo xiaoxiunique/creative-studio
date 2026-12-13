@@ -5,6 +5,7 @@ import { emit } from '../events';
 import { HttpError } from '../http/router';
 import { compareFilm } from '../media/compare';
 import { probeMovie } from '../media/render';
+import { currentPackage } from '../publish/publish';
 import { workDir } from '../paths';
 import { stores, transaction } from '../store';
 import type { Version, Work } from '../types';
@@ -44,7 +45,7 @@ async function render(base: Version, sources: Version[], file: string, signal: A
     const video = streams.find((s: { codec_type: string }) => s.codec_type === 'video');
     const audio = streams.some((s: { codec_type: string }) => s.codec_type === 'audio');
     return { ...video, audio: audio ? await run(['ffmpeg', '-v', 'error', '-i', v.video!, '-map', '0:a:0',
-      '-ar', '48000', '-ac', '2', '-f', 'hash', '-']) : null };
+      '-af', 'aresample=48000:async=1:first_pts=0', '-ac', '2', '-f', 'hash', '-']) : null };
   }));
   const layout = tracks[Math.max(0, inputs.indexOf(base))];
   const { width, height, avg_frame_rate: rate } = layout;
@@ -113,7 +114,9 @@ export function spliceFilm(w: Work, input: Parameters<typeof selectedShots>[1]) 
       const materialIds = [...new Set(sources.flatMap(v => v.materialIds ?? []))];
       transaction(() => {
         if (stores.works.get(w.id)?.currentVersion !== base.n) throw Error('作品已切换，未覆盖旧版');
-        stores.works.appendVersion(w.id, { n, parent: base.n, video, aspectRatio, shotBased: true, pickedFrom,
+        const copy = currentPackage(w) ?? base.publish ?? sources.find(v => v.publish)?.publish;
+        const publish = copy && { title: copy.title, body: copy.body, tags: copy.tags };
+        stores.works.appendVersion(w.id, { n, parent: base.n, video, aspectRatio, shotBased: true, pickedFrom, publish, inheritedPublish: !!publish,
           by: { agent: 'manual' }, edit: { segments }, createdAt: new Date().toISOString(), materialIds, ...changes,
           note: '挑段拼版 · ' + pickedFrom.map((v, i) => '第 ' + (i + 1) + ' 段 v' + v).join('、') });
         stores.works.update(w.id, item => ({ ...item, materialIds }));

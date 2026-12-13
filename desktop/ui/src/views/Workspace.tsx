@@ -9,7 +9,7 @@ import { ProjectSettingsSheet } from './NewProject';
 import { templates } from './projectTemplates';
 import { MaterialPreview } from './Materials';
 import { uploadFiles } from './uploadFiles';
-import { MaterialPicker } from '../work/CreationChat';
+import { MaterialPicker } from '../work/MaterialPicker';
 import { FilmGrid } from './WorksList';
 import { ProjectThread } from './ProjectThread';
 import './workspace.css';

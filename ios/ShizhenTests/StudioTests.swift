@@ -462,3 +462,14 @@ import Testing
   #expect(payload?["picks"] as? [Int] == [1, 1, 2])
   #expect(payload?["versionN"] as? Int == 2)
 }
+
+@Test @MainActor func liveAttachmentsAndSpokenLines() throws {
+  for (ext, kind) in [("wav", MaterialKind.voice),("mp4",.video),("heic",.photo),("pdf",.note)] {
+    #expect(LiveAttachments.kind(URL(filePath: "/tmp/take." + ext)) == kind)
+  }
+  let data = try JSONEncoder().encode(FilmMessage(message: "", versionN: nil, at: nil, materialIds: ["voice","photo"]))
+  #expect((try JSONSerialization.jsonObject(with: data) as? [String: Any])?["materialIds"] as? [String] == ["voice","photo"])
+  let json = #"{"id":"1","src":{"start":0,"end":1},"overlays":[],"caption":"描述","by":{"agent":"manual"},"narration":"原声","subtitle":"字幕"}"#
+  let shot = try JSONDecoder().decode(Segment.self, from: Data(json.utf8))
+  #expect(shot.narration == "原声" && shot.subtitle == "字幕")
+}

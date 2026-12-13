@@ -21,7 +21,7 @@ struct SpliceView: View {
   var body: some View {
     NavigationStack {
       List {
-        Text("每行选一版。只拼接已有音画，保留原版。")
+        Text("按段号匹配，不识别插段或换序，请先预览。只拼接已有音画，保留原版。")
           .font(.subheadline).foregroundStyle(.secondary)
         ForEach(request.picks.indices, id: \.self) { i in
           Section("第 \(i + 1) 段") {

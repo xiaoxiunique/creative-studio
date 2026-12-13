@@ -27,13 +27,17 @@ async function decode(file: string, dir: string, name: string, signal: AbortSign
 async function visibleChanges(left: string, right: string, dir: string, signal: AbortSignal) {
   const filter = '[0:v:0]settb=1/30,setpts=N[a];[1:v:0]settb=1/30,setpts=N[b];' +
     '[a][b]blend=all_mode=difference:shortest=1,format=yuv420p,' +
-    'scale=ceil(iw/6):ceil(ih/6):flags=area:in_range=full:out_range=full,' +
+    // Require high contrast at the same pixel across adjacent frames.
+    // This catches thin strokes straddling grid cells without amplifying codec noise.
+    'split[grid][ink];[ink]tblend=all_mode=darken,signalstats,metadata=mode=print:key=lavfi.signalstats.YMAX:file=ink.log,nullsink;' +
+    '[grid]scale=ceil(iw/6):ceil(ih/6):flags=area:in_range=full:out_range=full,' +
     'signalstats,metadata=mode=print:file=delta.log';
   await runCommand(['ffmpeg', '-v', 'error', '-i', left, '-i', right, '-filter_complex', filter, '-an', '-f', 'null', '-'],
     dir, 600000, undefined, signal);
-  return readFileSync(join(dir, 'delta.log'), 'utf8').split(/^frame:/m).slice(1).map(block => {
+  const ink = [...readFileSync(join(dir, 'ink.log'), 'utf8').matchAll(/YMAX=(\d+)/g)].map(m => +m[1] >= 96);
+  return readFileSync(join(dir, 'delta.log'), 'utf8').split(/^frame:/m).slice(1).map((block, i) => {
     const values = [...block.matchAll(/signalstats\.([YUV])(MAX|AVG)=([^\n]+)/g)];
-    return values.length !== 6 || values.some(([, channel, metric, value]) =>
+    return ink[i] || ink[i - 1] || values.length !== 6 || values.some(([, channel, metric, value]) =>
       !Number.isFinite(+value) || +value >= (metric === 'AVG' ? 4 : channel === 'Y' ? 25 : 20));
   });
 }
@@ -69,11 +73,20 @@ export async function compareFilm(base: Version, video: string, segments: Segmen
     const a = await decode(base.video!, dir, 'before', signal);
     const b = await decode(video, dir, 'after', signal);
     const pcm = a.audio && b.audio ? [open(a.audio), open(b.audio)] : null;
-    const aligned = a.valid && b.valid && a.size === b.size && a.times.length === b.times.length &&
-      a.times.every((t, i) => Math.abs(t - b.times[i]) < .001);
-    const delta = aligned && a.frames.some((f, i) => f !== b.frames[i])
+    // Only match frames with the same presentation time. Extra trailing
+    // frames change the tail, not every earlier shot.
+    const common = Math.min(a.times.length, b.times.length);
+    let prefix = 0;
+    if (a.valid && b.valid && a.size === b.size) {
+      while (prefix < common && Math.abs(a.times[prefix] - b.times[prefix]) < .001) prefix++;
+    }
+    const delta = prefix && a.frames.slice(0,prefix).some((f,i) => f !== b.frames[i])
       ? await visibleChanges(base.video!, video, dir, signal) : undefined;
-    const checked = !!aligned && (!delta || delta.length === a.times.length);
+    if (delta && delta.length !== common) prefix = 0;
+    const aligned = prefix > 0 && prefix === common;
+    const uncertainFrom = aligned ? Infinity : Math.min(a.times[prefix] ?? 0, b.times[prefix] ?? 0);
+    const tail = aligned && a.times.length !== b.times.length ? (a.times[common] ?? b.times[common]) : Infinity;
+    const uncheckedSegmentIds: string[] = [];
     let frame = 0;
     const requested = refs.filter(r => r.at != null && ['shot', 'region', 'frame', 'range'].includes(r.kind));
     const outside: string[] = [], changed: string[] = [];
@@ -85,16 +98,17 @@ export async function compareFilm(base: Version, video: string, segments: Segmen
       if (old) cursor += old.end - old.start;
       const limit = i === segments.length - 1 ? Infinity : end;
       const first = frame;
-      while (frame < a.times.length && a.times[frame] < limit) frame++;
-      const visual = !checked || first === frame || delta?.slice(first, frame).some(Boolean);
+      while (frame < prefix && a.times[frame] < limit) frame++;
+      const visual = delta?.slice(first, frame).some(Boolean) || tail < limit;
+      const unknown = end > uncertainFrom || (first === frame && !visual);
       if (!old || Math.abs(was - start) > .001 || Math.abs(cursor - end) > .001 ||
           visual ||
           !!a.audio !== !!b.audio || (pcm && different(pcm[0], pcm[1], Math.round(start * RATE), Math.round(end * RATE)))) {
         changed.push(s.id);
         if (requested.length && !requested.some(r => r.at! < end && (r.end ?? r.at! + .0001) > start)) outside.push(s.id);
-      }
+      } else if (unknown) uncheckedSegmentIds.push(s.id);
     }
-    return { frameChecked: checked, changedSegmentIds: changed, outsideSegmentIds: outside, removedSegments: Math.max(0, base.edit.segments.length - segments.length) };
+    return { frameChecked: aligned && !uncheckedSegmentIds.length, uncheckedSegmentIds, changedSegmentIds: changed, outsideSegmentIds: outside, removedSegments: Math.max(0, base.edit.segments.length - segments.length) };
   } finally {
     files.forEach(fd => closeSync(fd));
     rmSync(dir, { recursive: true, force: true });

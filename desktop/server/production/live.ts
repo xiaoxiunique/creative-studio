@@ -6,13 +6,14 @@ import type { ConversationTurn } from '../types';
 const mailboxes = new Map<string, (message: string, materials: string[]) => void>();
 
 export function interject(id: string, message: string, materials: string[] = []) {
+  if (Array.isArray(materials) && materials.length && (!message || typeof message === 'string' && !message.trim())) message = '请参考补充素材';
   if (typeof message !== 'string' || !message.trim() || message.length > 2000) throw new HttpError(400, '请输入 1–2000 字');
   const send = mailboxes.get(id);
   if (!send) throw new HttpError(409, '助手不在对话中，请稍后发送');
   send(message.trim(), materials);
 }
 
-export function connectStudio(root: string, id: string, log: (line: string) => void, attach: (ids: string[]) => string[]) {
+export function connectStudio(root: string, id: string, log: (line: string) => void, attach: (ids: string[], deliver: (paths: string[]) => void) => void) {
   const dir = join(root, '.studio');
   rmSync(dir, { force: true, recursive: true });
   mkdirSync(dir);
@@ -61,11 +62,17 @@ export function connectStudio(root: string, id: string, log: (line: string) => v
   const timer = setInterval(poll, 250);
   mailboxes.set(id, (message, materialIds) => {
     poll();
-    const paths = materialIds.length ? attach(materialIds) : [];
-    const delivered = paths.length ? message + '\n本次附图（按选择顺序）：' + JSON.stringify(paths) : message;
-    writeFileSync(inbox + '.tmp', JSON.stringify([...messages, delivered]), { flag: 'wx' });
-    renameSync(inbox + '.tmp', inbox);
-    messages.push(delivered);
+    const deliver = (paths: string[]) => {
+      const delivered = paths.length ? message + '\n本次附件（按选择顺序）：' + JSON.stringify(paths) : message;
+      const tmp = inbox + crypto.randomUUID();
+      try {
+        writeFileSync(tmp, JSON.stringify([...messages, delivered]), { flag: 'wx' });
+        renameSync(tmp, inbox);
+      } finally { rmSync(tmp, { force: true }); }
+      messages.push(delivered);
+    };
+    if (materialIds.length) attach(materialIds, deliver);
+    else deliver([]);
     turns.push({ message, materialIds, reply: '', question });
     question = '';
     report('你：' + message);

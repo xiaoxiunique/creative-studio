@@ -1,3 +1,5 @@
+import { readFileSync, statSync } from 'node:fs';
+import { materialPath } from './materials';
 import { getAgent } from './agents/registry';
 import type { AgentAdapter } from './agents/types';
 import { extractJson } from './agents/json';
@@ -12,7 +14,7 @@ import { newId } from './ids';
 import { cachedScan } from './media/footage';
 import { currentPackage } from './publish/publish';
 import { stores, transaction } from './store';
-import type { Job, ProjectReply } from './types';
+import type { Job, Material, ProjectReply } from './types';
 
 export function listProjectReplies(projectId: string): ProjectReply[] {
   return database()
@@ -30,6 +32,14 @@ export function saveProjectReply(reply: ProjectReply): ProjectReply {
   });
   emit({ type: 'project', id: reply.projectId });
   return reply;
+}
+
+function messageText(m: Material) {
+  if (m.text || m.kind !== 'note' || !m.file || !/\.(txt|md|csv|srt|vtt)$/i.test(m.file)) return m.text;
+  const path = materialPath(m);
+  // Never load arbitrary binary or large attachments into the CLI argument.
+  if ((statSync(path, { throwIfNoEntry: false })?.size ?? Infinity) > 64000) return;
+  return readFileSync(path, 'utf8').replaceAll('\0', '');
 }
 
 type Input = { text?: string; materialIds?: string[]; agent?: AgentAdapter; batchId?: string; tzOffset?: number };
@@ -74,8 +84,8 @@ async function respond(projectId: string, input: Input) {
     .filter((m, i) => i < 30 || ids.includes(m.id) || recent.some(r => r.materialIds?.includes(m.id)))
     .map(m => {
       const frames = cachedScan(m)?.frames ?? [];
-      return { id: m.id, name: m.filename, kind: m.kind, text: m.text?.slice(0, 600), at: m.capturedAt,
-        labels: frames.flatMap(f => f.labels ?? []).slice(0, 10), ocr: frames.map(f => f.text).join(' ').slice(0, 240) };
+      return { id: m.id, name: m.filename, kind: m.kind, text: ids.includes(m.id) ? messageText(m) : m.text?.slice(0, 600), at: m.capturedAt,
+        labels: frames.flatMap(f => f.labels ?? []).slice(0, 10), ocr: frames.map(f => f.text).join(' ').slice(0, ids.includes(m.id) ? undefined : 240) };
     });
   const works = stores.works.forProject(projectId).reverse().map(w => {
     const task = stores.jobs.latestForWork(w.id);
@@ -115,26 +125,32 @@ async function respond(projectId: string, input: Input) {
     userText: text, text: decision.reply, materialIds: ids, createdAt: new Date().toISOString() };
   const exchange = [...recent, reply];
   const message = decision.brief?.trim() || text || '根据所选素材和最近的讨论制作视频';
-  let job: Job | undefined;
   if (decision.action === 'organize') {
     await organizeMaterialGroups({ projectId, tzOffset: input.tzOffset, force: true, agent });
-  } else if (decision.action === 'start') {
-    job = startFilm(projectId, message, chosen, undefined, exchange);
-  } else if (decision.action === 'continue' || decision.action === 'message') {
-    const w = stores.works.get(decision.workId ?? '');
-    if (!w || w.projectId !== projectId) throw new HttpError(409, '请指定本项目的作品');
-    const before = works.find(item => item.id === w.id);
-    if (!before || before.jobId !== stores.jobs.latestForWork(w.id)?.id || before.version !== w.currentVersion)
-      throw new HttpError(409, '制作任务或版本已变化，请重新确认要回复的作品');
-    if (decision.action === 'message') {
-      job = stores.jobs.active().find(j => j.workId === w.id);
-      if (!before.active || !job || job.id !== before.jobId)
-        throw new HttpError(409, '本次制作已结束，请重新确认');
-      interject(job.id, text || message, chosen);
-    } else {
-      job = continueFilm(w, { message, materialIds: chosen, projectHistory: exchange, versionN: w.currentVersion ?? undefined });
-    }
   }
-  return saveProjectReply({ ...reply, text: decision.reply?.trim() || (job ? '已交给制作助手。' : '请再说说你的想法。'),
-    workId: job?.workId, jobId: job?.id, createdAt: new Date().toISOString() });
+  return transaction(() => {
+    if (!creativeSpace(projectId)) throw new HttpError(409, '项目已删除');
+    let job: Job | undefined, sendTo: string | undefined;
+    if (decision.action === 'start') {
+      job = startFilm(projectId, message, chosen, undefined, exchange);
+    } else if (decision.action === 'continue' || decision.action === 'message') {
+      const w = stores.works.get(decision.workId ?? '');
+      if (!w || w.projectId !== projectId) throw new HttpError(409, '请指定本项目的作品');
+      const before = works.find(item => item.id === w.id);
+      if (!before || before.jobId !== stores.jobs.latestForWork(w.id)?.id || before.version !== w.currentVersion)
+        throw new HttpError(409, '制作任务或版本已变化，请重新确认要回复的作品');
+      if (decision.action === 'message') {
+        job = stores.jobs.active().find(j => j.workId === w.id);
+        if (!before.active || !job || job.id !== before.jobId)
+          throw new HttpError(409, '本次制作已结束，请重新确认');
+        sendTo = job.id;
+      } else {
+        job = continueFilm(w, { message, materialIds: chosen, projectHistory: exchange, versionN: w.currentVersion ?? undefined });
+      }
+    }
+    const saved = saveProjectReply({ ...reply, text: decision.reply?.trim() || (job ? '已交给制作助手。' : '请再说说你的想法。'),
+      workId: job?.workId, jobId: job?.id, createdAt: new Date().toISOString() });
+    if (sendTo) interject(sendTo, text || message, chosen);
+    return saved;
+  });
 }

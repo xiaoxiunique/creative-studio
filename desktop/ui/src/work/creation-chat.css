@@ -13,3 +13,9 @@
 .live-chat input { flex: 1; min-width: 0; background: transparent; padding-left: 6px; border: 0; }
 .live-chat .question, .scope-warning { background: #fff1de; color: #a5380a; padding: 10px 14px; border-radius: 10px; font-weight: 600; }
 .scope-warning { margin: 6px 0; font-size: 13px; max-height: 76px; overflow: auto; flex: none; }
+.live-files { border:0; display:flex; align-items:baseline; gap:8px; margin:8px 0; padding:0; min-width:0 }
+.live-files .film-picker { flex:1; min-width:0; margin:0 }
+.live-files label { cursor:pointer; flex-shrink:0 }
+.spoken-lines { flex:none; max-height:80px; overflow:auto; font-size:12px; line-height:1.65; padding:4px 10px; overflow-wrap:anywhere }
+.spoken-lines b { color:var(--sub); margin-right:8px }
+.spoken-lines del { opacity:.62 }

@@ -1,6 +1,6 @@
 import { emit } from '../events';
 import { newId } from '../ids';
-import { stores, transaction } from '../store';
+import { afterCommit, stores, transaction } from '../store';
 import type { Job, JobKind } from '../types';
 
 export { emit, onEvent } from '../events';
@@ -26,6 +26,11 @@ export function enqueue(kind: JobKind, refs: Pick<Job, 'workId' | 'projectId' | 
 
 function schedule(job: Job, fn: Worker): Job {
   stores.jobs.put(job);
+  afterCommit(() => launch(job, fn));
+  return job;
+}
+
+function launch(job: Job, fn: Worker) {
   const controller = new AbortController();
   cancellable.set(job.id, controller);
   emit({ type: 'job', id: job.id });
@@ -70,7 +75,6 @@ function schedule(job: Job, fn: Worker): Job {
   });
   done.set(job.id, task);
   void task.then(() => { if (done.get(job.id) === task) done.delete(job.id); });
-  return job;
 }
 
 export const getJob = (id: string) => stores.jobs.get(id);

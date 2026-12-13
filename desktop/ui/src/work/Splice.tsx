@@ -17,7 +17,7 @@ export function Splice({ work, base, close, submit }: {
   return <Sheet label="挑段拼版" onClose={close}>
     <div className="splice">
       <h3>挑段拼版</h3>
-      <p>每行选一个版本，按段落顺序拼接。只用已有画面和声音，不调用助手。</p>
+      <p>每行选一个版本，按段号匹配，不识别插段或换序，请先预览。只用已有画面和声音，不调用助手。</p>
       <div className="splice-grid" style={{ gridTemplateColumns: '64px repeat(' + versions.length + ', minmax(126px, 1fr))' }}>
         {picks.map((n, i) => <div className="splice-row" key={i}>
           <b>第 {i + 1} 段</b>

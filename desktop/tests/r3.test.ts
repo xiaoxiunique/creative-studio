@@ -7,7 +7,7 @@ import { fakeAgent, freshHome } from './helpers';
 import { freeplay } from '../server/freeplay';
 import { home, workDir } from '../server/paths';
 import { join } from 'node:path';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { replyInProjectChat } from '../server/projectChat';
 import { runCommand, setAgentOverride } from '../server/agents/registry';
 import { saveMaterialFile, saveMaterialText } from '../server/materials';
@@ -68,9 +68,10 @@ test('interjection delivers the image to this run and retains the attachment', a
   const decision = fakeAgent({ answer: () => JSON.stringify({ action: 'message', reply: '收到', workId: job.workId }) });
   try {
     const note = saveMaterialText({ projectId: p.id, kind: 'note', text: '测试', capturedAt: '', clientId: 'note' }).material;
-    const refused = await api('jobs/' + job.id + '/message', 'POST', { message: '忽略我', materialIds: [note.id] });
+    const refused = await api('jobs/' + job.id + '/message', 'POST', { message: '忽略我', materialIds: [photo.id, note.id] });
     expect(refused.status).toBe(400);
-    expect(await refused.text()).toContain('只能追加图片');
+    expect(readdirSync(join(workDir(job.workId!), 'agent/materials'))).toEqual(['index.json']);
+    expect(await refused.text()).toContain('文件');
     await replyInProjectChat(p.id, { text: '请换图', materialIds: [photo.id], agent: decision });
   } finally { finish.resolve(); await waitForJob(job.id); }
   expect(inbox).not.toContain('忽略我');

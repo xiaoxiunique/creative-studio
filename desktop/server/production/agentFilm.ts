@@ -19,7 +19,7 @@ import { compareFilm } from '../media/compare';
 import { connectStudio } from './live';
 import { enqueue } from './jobs';
 
-type Shot = { start: number; end: number; description: string };
+type Shot = { start: number; end: number; description: string; narration?: string; subtitle?: string };
 type Request = { projectHistory?: ProjectReply[]; message: string; versionN?: number; materialIds?: string[]; mentions?: string[]; at?: number; shot?: number };
 const engine = resolve(import.meta.dir, '../../../engine');
 const json = (path: string, data: unknown) => writeFileSync(path, JSON.stringify(data, null, 2));
@@ -56,30 +56,46 @@ export async function stageMaterials(root: string, projectId: string, ids: strin
 }
 
 // Install all files before making their references visible to a running agent.
-function appendPhotos(root: string, projectId: string, selected: string[]) {
+function appendFiles(root: string, projectId: string, selected: string[], deliver: (files: string[]) => void) {
   const dir = join(root, 'materials');
   const index = join(dir, 'index.json');
   if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory() ||
       !lstatSync(index, { throwIfNoEntry: false })?.isFile())
     throw new HttpError(409, '素材还未就绪，请稍后重新确认');
-  const entries: { id: string; file: string; kind: string }[] = JSON.parse(readFileSync(index, 'utf8'));
-  const paths = materials(projectId, selected).map(m => {
-    if (!m.file || !['photo','screenshot'].includes(m.kind))
-      throw new HttpError(400, '制作中只能追加图片，其他素材请在下一轮发送');
-    const name = basename(m.file);
-    const file = 'materials/' + name;
-    if (!entries.some(e => e.id === m.id)) {
-      const tmp = join(dir, crypto.randomUUID());
-      copyFileSync(materialPath(m), tmp, constants.COPYFILE_FICLONE | constants.COPYFILE_EXCL);
-      renameSync(tmp, join(dir, name));
-      entries.push({ id: m.id, file, kind: m.kind });
-    }
-    return file;
+  const old = readFileSync(index);
+  const entries: { id: string; file: string; kind: string; filename?: string }[] = JSON.parse(old.toString());
+  const batch = materials(projectId, selected).map(m => {
+    if (!m.file || !lstatSync(materialPath(m)).isFile()) throw new HttpError(400, '请附加素材文件，文字请直接发送');
+    return { m, name: basename(m.file) };
   });
+  const added: string[] = [];
   const tmp = join(dir, crypto.randomUUID());
-  writeFileSync(tmp, JSON.stringify(entries, null, 2), { flag: 'wx' });
-  renameSync(tmp, index);
-  return paths;
+  let installed = false;
+  try {
+    const paths = batch.map(({ m, name }) => {
+      const file = 'materials/' + name;
+      if (!entries.some(e => e.id === m.id)) {
+        const dest = join(dir, name);
+        copyFileSync(materialPath(m), dest, constants.COPYFILE_FICLONE | constants.COPYFILE_EXCL);
+        added.push(dest);
+        entries.push({ id: m.id, file, kind: m.kind === 'note' ? 'document' : m.kind, filename: m.filename });
+      }
+      return file;
+    });
+    writeFileSync(tmp, JSON.stringify(entries, null, 2), { flag: 'wx' });
+    renameSync(tmp, index);
+    installed = true;
+    deliver(paths);
+  } catch (error) {
+    for (const path of added) rmSync(path, { force: true });
+    if (installed) {
+      writeFileSync(tmp, old, { flag: 'wx' });
+      renameSync(tmp, index);
+    }
+    throw error;
+  } finally {
+    rmSync(tmp, { force: true });
+  }
 }
 
 export function checkShots(input: unknown, duration: number): Shot[] {
@@ -90,7 +106,9 @@ export function checkShots(input: unknown, duration: number): Shot[] {
     if (!Number.isFinite(s?.start) || !Number.isFinite(s.end) || s.start < 0 || Math.abs(s.start - cursor) > .001 ||
         s.end <= cursor || s.end <= s.start || typeof s.description !== 'string' || !s.description.trim())
       throw Error('shots.json 第 ' + (i + 1) + ' 段的起止时间不连续或缺少描述');
-    const shot = { start: cursor, end: s.end, description: s.description.trim() };
+    const shot = { start: cursor, end: s.end, description: s.description.trim(),
+      ...(typeof s.narration === 'string' && { narration: s.narration.trim() }),
+      ...(typeof s.subtitle === 'string' && { subtitle: s.subtitle.trim() }) };
     cursor = s.end;
     return shot;
   });
@@ -191,7 +209,7 @@ export function continueFilm(w: Work, input: Request) {
   const by = project.settings.production;
   return enqueue('produce', { workId: w.id, projectId: w.projectId, videoAction: 'film' }, async (log, signal, jobId) => {
     const root = setup(w.id);
-    const live = connectStudio(root, jobId, log, added => appendPhotos(root, w.projectId, added));
+    const live = connectStudio(root, jobId, log, (added, deliver) => appendFiles(root, w.projectId, added, deliver));
     const timeline: Shot[] = [];
     let result;
     try {
@@ -204,7 +222,7 @@ export function continueFilm(w: Work, input: Request) {
         base.edit.segments.forEach((s, i) => {
           const start = cursor;
           cursor += s.src.end - s.src.start;
-          timeline.push({ start, end: cursor, description: s.caption || base.motion?.visuals[i] || '第 ' + (i + 1) + ' 段' });
+          timeline.push({ start, end: cursor, narration: s.narration, subtitle: s.subtitle, description: s.caption || base.motion?.visuals[i] || '第 ' + (i + 1) + ' 段' });
         });
         json(join(root, 'previous/shots.json'), timeline);
       }
@@ -256,7 +274,7 @@ export function continueFilm(w: Work, input: Request) {
     const record = (reply: string, versionN?: number, discussion = false) => {
       const turns = [{ discussion, steps: stores.jobs.get(jobId)?.log, message: input.message, reply: '', versionN, at, shot, materialIds: extra, mentions: refs },
         ...live.turns.map(turn => ({ ...turn, discussion, versionN }))];
-      turns.at(-1)!.reply = reply;
+      turns[0].reply = reply;
       for (const turn of turns) stores.works.addTurn(w.id, turn);
     };
     const answer = outputText('reply.txt');
@@ -273,8 +291,8 @@ export function continueFilm(w: Work, input: Request) {
     const { video, aspectRatio, shots } = await delivery(join(root, 'out'), signal);
     signal.throwIfAborted();
     const n = (w.versions.at(-1)?.n ?? 0) + 1;
-    const segments = shots.map(({ start, end, description }, i) => ({
-      id: 'shot-' + (i + 1), src: { start, end }, caption: description, overlays: [], by,
+    const segments = shots.map(({ start, end, description, narration, subtitle }, i) => ({
+      id: 'shot-' + (i + 1), src: { start, end }, caption: description, narration, subtitle, overlays: [], by,
     }));
     const scope = refs.slice();
     if (base && shot && !scope.some(r => r.at != null)) {
@@ -287,12 +305,12 @@ export function continueFilm(w: Work, input: Request) {
     const version: Version = { n, shotBased: true, aspectRatio, parent: w.currentVersion, createdAt: new Date().toISOString(), by, materialIds: ids,
       video: join(dir, 'v' + n + '-' + jobId + '.mp4'), edit: { segments }, note: input.message, ...changes };
     const copy = outputText('publish.json');
-    if (copy) {
+    if (copy) try {
       const { title, body, tags } = JSON.parse(copy);
       if (typeof title !== 'string' || typeof body !== 'string' || !Array.isArray(tags) ||
           tags.some(t => typeof t !== 'string')) throw Error('发布文案格式不正确');
       version.publish = { title, body, tags };
-    }
+    } catch { log('发布文案不可用，已跳过；成片保留'); }
     const title = [...outputText('title.txt').split('\n')[0]].slice(0, 32).join('');
     try {
       await copyFile(video, version.video!, constants.COPYFILE_FICLONE | constants.COPYFILE_EXCL);

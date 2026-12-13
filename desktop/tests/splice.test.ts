@@ -5,7 +5,7 @@ import { runCommand } from '../server/agents/run';
 import { startServer } from '../server/http/app';
 import { workDir } from '../server/paths';
 import { waitForJob } from '../server/production/jobs';
-import { selectedShots } from '../server/production/splice';
+import { selectedShots, spliceFilm } from '../server/production/splice';
 import { createProject } from '../server/projects';
 import { stores } from '../server/store';
 import type { Version, Work } from '../server/types';
@@ -78,4 +78,23 @@ test.skipIf(!process.env.TEST_MOTION)('red/red/blue: AV boundaries, audio seam, 
     expect(peak(48000)).toBeLessThan(.035);
     expect(peak(60000)).toBeGreaterThan(.08);
   } finally { server.stop(); }
+}, 30000);
+
+test.skipIf(!process.env.TEST_MOTION)('splice respects audio PTS and inherits copy for reconfirmation', async () => {
+  const w = fixture();
+  for (const v of w.versions) {
+    v.edit.segments = v.edit.segments.slice(0, 2).map((s,i) => ({ ...s, src: { start: i, end: i + 1 } }));
+    await runCommand(['ffmpeg','-v','error','-f','lavfi','-i','color=s=320x180:r=30:d=2',
+      '-itsoffset', String(v.n - .8),'-f','lavfi','-i','sine=duration=0.5:sample_rate=48000','-c:a','aac',v.video!],workDir(w.id),15000);
+  }
+  w.versions[1].publish = { title: '标题', body: '正文', tags: ['剪辑'] };
+  stores.works.put(w);
+  const job = await waitForJob(spliceFilm(w, { versionN: 2, picks: [1,2] }).id);
+  expect(job.error).toBeUndefined();
+  const v = stores.works.get(w.id)!.versions[2];
+  const audio = Bun.spawnSync(['ffmpeg','-v','error','-i',v.video!,'-ac','1','-ar','48000','-f','f32le','-']).stdout;
+  const pcm = new Float32Array(audio.buffer, audio.byteOffset, audio.length / 4);
+  for (const t of [.4,1.4]) expect(Math.max(...pcm.slice(t*48000,t*48000+480).map(Math.abs))).toBeGreaterThan(.04);
+  expect(v.publish).toEqual(w.versions[1].publish);
+  expect(v.inheritedPublish).toBe(true);
 }, 30000);

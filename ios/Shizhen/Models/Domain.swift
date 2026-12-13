@@ -164,6 +164,7 @@ struct Original: Codable, Hashable, Identifiable {
   }
 }
 struct Segment: Codable, Identifiable, Hashable {
+  var narration, subtitle: String?
   let original: Original?
   struct Source: Codable, Hashable { let start, end: Double }
   struct Overlay: Codable, Hashable {
@@ -206,6 +207,8 @@ struct Edit: Codable, Hashable {
 }
 struct Version: Codable, Identifiable, Hashable {
   var shotBased: Bool?
+  var uncheckedSegmentIds: [String]?
+  var inheritedPublish, frameChecked: Bool?
   var pickedFrom: [Int]?
   var materialIds: [String]?
   struct Motion: Codable, Hashable {
@@ -237,6 +240,7 @@ struct WorkConversation: Decodable, Sendable {
   let turns: [Turn]
 
   struct Turn: Decodable, Identifiable, Sendable {
+    var question: String?
     var steps: [String]?
     let seq: Int
     let message, reply: String

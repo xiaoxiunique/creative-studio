@@ -9,23 +9,7 @@ import { LiveChat } from './LiveChat';
 import { useConversation } from './useConversation';
 import './creation-chat.css';
 
-export function MaterialPicker({ projectId, ids, change, exclude }: {
-  projectId: string; ids: string[]; change(ids: string[]): void; exclude?: string[];
-}) {
-  const items = useStudio().materials.filter(m => m.projectId === projectId && !exclude?.includes(m.id));
-  if (!items.length) return null;
-  return <details className="film-picker">
-    <summary>＋ 添加素材{ids.length ? ' · 已选 ' + ids.length + ' 份' : ''}</summary>
-    <div>{items.map(m => {
-      const n = ids.indexOf(m.id);
-      return <button key={m.id} title={m.filename ?? m.text ?? m.capturedAt} aria-label={m.filename ?? m.text ?? m.capturedAt} type="button" aria-pressed={n >= 0}
-        onClick={() => change(n < 0 ? [...ids, m.id] : ids.filter(id => id !== m.id))}>
-        <MaterialPreview m={m} />
-        {n >= 0 && <b>{n + 1}</b>}
-      </button>;
-    })}</div>
-  </details>;
-}
+import { MaterialPicker } from './MaterialPicker';
 
 export function CreationChat({ work, busy, status, send }: {
   work: Work; busy: boolean; status: ReactNode; send(data: object): Promise<boolean | undefined>;
@@ -48,7 +32,7 @@ export function CreationChat({ work, busy, status, send }: {
     </div>)}
     {error && <p role="alert">{error}</p>}
     {status}
-    <LiveChat job={job} />
+    <LiveChat key={job?.id} job={job} />
     {!busy && <div className="composer">
       <textarea value={draft} onChange={e => write(e.target.value)} maxLength={2000} placeholder="补充想法，或直接重试…" />
       <MaterialPicker projectId={work.projectId} ids={ids} change={select} exclude={work.materialIds} />

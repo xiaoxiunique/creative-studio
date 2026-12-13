@@ -1,8 +1,30 @@
 import { closeDatabase, database, type Table } from './db';
 import type { Comment, ConversationTurn, Job, Material, Project, Topic, Version, Work } from './types';
 
+let effects: (() => void)[] | undefined;
+
+export function afterCommit(run: () => void) {
+  if (effects) effects.push(run);
+  else run();
+}
+
+// Nested sqlite savepoints share the outer commit, but rollback discards
+// only the events and workers scheduled since that savepoint.
 export function transaction<T>(fn: () => T): T {
-  return database().transaction(fn).immediate();
+  const outer = effects;
+  const queue = effects ??= [];
+  const mark = queue.length;
+  let result: T;
+  try {
+    result = database().transaction(fn).immediate();
+  } catch (error) {
+    queue.length = mark;
+    throw error;
+  } finally {
+    effects = outer;
+  }
+  if (!outer) for (const run of queue) run();
+  return result;
 }
 
 class Collection<T extends { id: string }> {

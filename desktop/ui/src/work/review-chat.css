@@ -32,7 +32,7 @@
 @media(max-width:1150px){.review-rail{width:292px}}
 
 .review-compose{position:relative}
-.review-compose>.review-ref{float:left;margin-right:6px}
+.review-compose>.review-ref{margin-right:6px}
 .mention-chips{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
 .mention-open{border-radius:7px;background:var(--soft);width:27px;height:27px;color:var(--ink2);font-weight:600}
 .mention-open:hover,.mention-tabs button[aria-pressed=true]{background:var(--accent-soft);color:#a13a16}

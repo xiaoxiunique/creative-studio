@@ -169,6 +169,9 @@ private struct ConversationView: View {
             ForEach(conversation.turns) { turn in
               Section(turn.versionN.map { "审片 · v\($0)" } ?? "创作") {
                 VStack(alignment: .leading, spacing: 6) {
+                  if let question = turn.question, !question.isEmpty {
+                    AssistantText(question).foregroundStyle(.secondary)
+                  }
                   if let shot = turn.shot {
                     Text("第 \(shot) 段" + (turn.at.map { " · " + clock($0) } ?? ""))
                       .font(.caption).foregroundStyle(.secondary)
@@ -180,7 +183,9 @@ private struct ConversationView: View {
                   }
                   Text(turn.message)
                 }
-                Label { AssistantText(turn.reply) } icon: { Image(systemName: "sparkles") }
+                if !turn.reply.isEmpty {
+                  Label { AssistantText(turn.reply) } icon: { Image(systemName: "sparkles") }
+                }
               }
             }
           }.textSelection(.enabled).refreshable { await load() }
@@ -291,6 +296,16 @@ private struct Review: View {
             Spacer()
             Text(version.pickedFrom?.enumerated().first(where: { $0.offset == active }).map { "来自 v\($0.element)" } ?? shot.by.label).lineLimit(1).font(.caption).foregroundStyle(.secondary)
           }
+          if let parent {
+            if version.uncheckedSegmentIds?.contains(shot.id) ?? (version.materialIds != nil && version.frameChecked != true) {
+              Label("本段无法核实，请回看", systemImage: "eye").foregroundStyle(.orange)
+            } else if version.changedSegmentIds.contains(shot.id) {
+              Text("本段有变化 · 对比 v\(parent.n)").font(.caption.bold())
+            }
+          }
+          let old = parent?.edit.segments.enumerated().first { $0.offset == active }?.element
+          SpokenLine(label: "旁白", current: shot.narration, previous: old?.narration)
+          SpokenLine(label: "字幕", current: shot.subtitle, previous: old?.subtitle)
           if shot.original == nil || !shot.caption.isEmpty {
             Text(shot.caption.isEmpty ? "无字幕" : shot.caption).lineLimit(4)
           }
@@ -537,5 +552,22 @@ private struct PlayerLayer: UIViewRepresentable {
   func makeUIView(context: Context) -> Canvas { Canvas() }
   func updateUIView(_ uiView: Canvas, context: Context) {
     (uiView.layer as? AVPlayerLayer)?.player = player
+  }
+}
+
+private struct SpokenLine: View {
+  let label: String
+  let current, previous: String?
+
+  var body: some View {
+    if !(current ?? "").isEmpty || !(previous ?? "").isEmpty {
+      VStack(alignment: .leading, spacing: 3) {
+        Text(label + " · 助手标注").font(.caption).foregroundStyle(.secondary)
+        if let previous, !previous.isEmpty, previous != current {
+          Text(previous).strikethrough().foregroundStyle(.secondary)
+        }
+        Text(current?.isEmpty == false ? current! : "未标注")
+      }.font(.subheadline)
+    }
   }
 }

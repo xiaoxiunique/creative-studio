@@ -19,7 +19,8 @@ const PUB_STATUS: Record<string, { label: string; cls: string }> = {
 };
 
 export function Publish({ data, close }: { data: Package; close(): void }) {
-  const { toast } = useStudio();
+  const { toast, works } = useStudio();
+  const inherited = works.find(w => w.id === data.workId)?.versions.find(v => v.n === data.versionN)?.inheritedPublish;
   const { auto } = data;
   const [snapshot, setSnapshot] = useState(data.snapshot);
   const [title, rename] = useState(data.title);
@@ -100,7 +101,7 @@ export function Publish({ data, close }: { data: Package; close(): void }) {
   };
 
   return <Sheet label="发布包" onClose={close}>
-    <h3>发布包</h3><div className="sd">{publishHint(selectedPlatforms)}</div>
+    <h3>发布包</h3>{inherited && <p className="scope-warning">沿用了拼版前的文案，请按新剪辑核对标题、正文和话题。</p>}<div className="sd">{publishHint(selectedPlatforms)}</div>
     <div className="pubg" style={{ display: 'grid', gridTemplateColumns: '160px 1fr', gap: 14, alignItems: 'start' }}>
       <img alt="封面" src={cover} style={{ width: '100%', borderRadius: 10 }} />
       <div className="stack">

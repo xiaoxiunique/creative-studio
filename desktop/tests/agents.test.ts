@@ -8,7 +8,8 @@ import { BpAdapter } from '../server/agents/bp';
 
 test('claude argv', () => {
   expect(getAgent({ agent: 'claude' }).command({ cwd: '/w', prompt: 'p', model: 'm' })).toEqual(
-    ['claude', '-p', 'p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', '--model', 'm']);
+    ['claude', '-p', 'p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits',
+      '--safe-mode', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}', '--tools', 'Read,Write,Edit,Bash,Glob,Grep', '--model', 'm']);
   const claude = new ClaudeAdapter();
   const opts = { cwd: '/w', prompt: 'p' };
   expect(claude.command(opts)).not.toContain('--allowedTools');
@@ -18,7 +19,7 @@ test('claude argv', () => {
 
 test('codex argv', () => {
   expect(getAgent({ agent: 'codex' }).command({ cwd: '/w', prompt: 'p', model: 'm' })).toEqual(
-    ['codex', 'exec', '--json', '-s', 'workspace-write', '--skip-git-repo-check', '-C', '/w', '-m', 'm', 'p']);
+    ['codex', 'exec', '--json', '--ignore-user-config', '--ephemeral', '--disable', 'apps', '--disable', 'plugins', '-s', 'workspace-write', '--skip-git-repo-check', '-C', '/w', '-m', 'm', 'p']);
 });
 
 test('codex separates review prompt from images', () => {
@@ -32,7 +33,7 @@ test('codex separates review prompt from images', () => {
 
 test('bp argv', () => {
   expect(getAgent({ agent: 'bp' }).command({ cwd: '/w', prompt: 'p', model: 'm' })).toEqual(
-    ['bp', '-p', 'p', '--json', '--model', 'm']);
+    ['bp', '-p', 'p', '--json', '--no-session', '--model', 'm']);
 });
 
 test('extractJson prefers fenced block', () => {
@@ -117,4 +118,14 @@ test('agent CLI does not inherit fish or unrelated keys', async () => {
 
 test('negative codex login status is not a usable agent', async () => {
   expect((await agentStatus('codex', async () => ({ code: 0, stdout: 'Not logged in', stderr: '' }))).loggedIn).toBe(false);
+});
+
+test('bp runs with an isolated config directory instead of inheriting home MCP', async () => {
+  const adapter = new BpAdapter(['bun','-e', `console.log(JSON.stringify({type:'message_end',
+    message:{role:'assistant',parts:[{type:'text',text:[process.env.HOME,process.env.BP_HOME,process.env.XDG_CONFIG_HOME].join('|')}]}}))`, '--']);
+  const { text } = await adapter.run({ cwd:'/tmp', prompt:'test' });
+  const [home, bp, config] = text.split('|');
+  expect(home).not.toBe(process.env.HOME);
+  expect(home).toContain('shizhen-bp-');
+  expect([bp, config]).toEqual([home, home]);
 });

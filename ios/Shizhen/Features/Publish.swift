@@ -48,6 +48,10 @@ struct PublishView: View {
           if loading {
             ProgressView("正在整理发布包…").frame(maxWidth: .infinity)
           } else if let package {
+            if work.versions.first(where: { $0.n == work.currentVersion })?.inheritedPublish == true {
+              Label("沿用了拼版前的文案，请按新剪辑核对标题、正文和话题。", systemImage: "text.badge.checkmark")
+                .font(.callout).foregroundStyle(.orange)
+            }
             RemoteImage(path: package.coverUrl).aspectRatio(package.coverAspect, contentMode: .fit).frame(
               maxHeight: 220
             )

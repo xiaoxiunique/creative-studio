@@ -71,7 +71,9 @@ test('assistant shares a frame, asks and receives an interruption; discussion ad
   expect((await api('jobs/' + job.id + '/message', 'POST', { message: '横屏' })).ok).toBe(true);
   expect((await waitForJob(job.id)).status).toBe('done');
   expect(reply).toContain('横屏');
-  expect(stores.works.conversation(job.workId!).at(-1)).toMatchObject({ message: '横屏', question: '要横屏吗？', reply: '好的，先讨论。' });
+  const turns = stores.works.conversation(job.workId!);
+  expect(turns[0].reply).toBe('好的，先讨论。');
+  expect(turns.at(-1)).toMatchObject({ message: '横屏', question: '要横屏吗？', reply: '' });
   expect(stores.works.get(job.workId!)?.versions).toEqual([]);
 }, 10000);
 

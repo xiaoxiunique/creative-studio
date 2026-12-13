@@ -286,6 +286,7 @@ export async function organizeMaterialGroups(opts: {
     const reply = await adapter.ask(buildOrganizePrompt(byDay), { model: choice.model });
     const parsed = extractJson<{ days?: { date?: string; categories?: { name?: string; materialIds?: string[] }[] }[] }>(reply);
     const days = normalizeAiGroups(byDay, parsed);
+    if (!creativeSpace(project.id)) throw new HttpError(409, '项目已删除');
     writeCache(scope, signature, days);
     emit({ type: 'material', id: 'groups' });
     return { days, needsOrganize: false };

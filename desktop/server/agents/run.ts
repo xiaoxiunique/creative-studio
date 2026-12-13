@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AgentId } from '../types';
@@ -79,7 +79,20 @@ export abstract class CliAdapter implements AgentAdapter {
   command(opts: AgentRunOptions): string[] { return [...this.bin, ...this.args(opts)]; }
 
   async run(opts: AgentRunOptions): Promise<{ text: string }> {
-    const { stdout } = await runCommand(this.command(opts), opts.cwd, opts.timeoutMs ?? DEFAULT_TIMEOUT, opts.onLog, opts.signal, cliEnv(this.id));
+    // bp has no strict MCP flag. Keep provider logins in the data store,
+    // but never let a work load the user's config, plugins or home skills.
+    const env = cliEnv(this.id);
+    const isolated = this.id === 'bp' ? mkdtempSync(join(tmpdir(), 'shizhen-bp-')) : undefined;
+    if (isolated) {
+      env.XDG_DATA_HOME ??= join(env.HOME!, '.local/share');
+      env.HOME = env.BP_HOME = env.XDG_CONFIG_HOME = isolated;
+    }
+    let stdout: string;
+    try {
+      ({ stdout } = await runCommand(this.command(opts), opts.cwd, opts.timeoutMs ?? DEFAULT_TIMEOUT, opts.onLog, opts.signal, env));
+    } finally {
+      if (isolated) rmSync(isolated, { recursive: true, force: true });
+    }
     const events = stdout.split('\n').flatMap((l) => {
       try { return [JSON.parse(l)]; } catch { return []; }
     });
