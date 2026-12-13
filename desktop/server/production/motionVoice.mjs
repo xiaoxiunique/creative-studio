@@ -27,6 +27,9 @@ if (voice.rate === 'local') {
     await $`ffmpeg -y -loglevel error -i ${audio} ${mp3}`;
   }
 }
-const clips = await prepareVoiceClips({ ...voice, lines: shots.map(s => [0, 600, s.caption]), cacheDir });
+const clips = await prepareVoiceClips({ ...voice, concurrency: voice.engine === 'fish' ? 1 : 4, lines: shots.map(s => [0, 600, s.caption]), cacheDir });
+if (process.argv[3] === '--sample') {
+  await $`ffmpeg -loglevel error -i ${clips[0].wav} -t 10 -c:a aac ${join(dir, 'sample.m4a')}`;
+}
 writeFileSync(join(dir, 'voice-files.json'), JSON.stringify(clips.map(c => basename(c.wav))));
 writeFileSync(join(dir, 'durations.json'), JSON.stringify(clips.map(c => c.d)));

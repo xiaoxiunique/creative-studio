@@ -1,5 +1,7 @@
-import type { FilmOptions, Ratio } from './filmFormat';
 import type { Mention } from './reviewMentions';
+
+export type Ratio = '9:16' | '16:9' | '1:1';
+export type FilmOptions = { ratio: Ratio; music: boolean; voice: string; direction: string };
 
 export type ProjectType = 'personal-ip' | 'hot-news' | 'media' | 'ad';
 export const PROJECT_TYPES: ProjectType[] = ['personal-ip', 'hot-news', 'media', 'ad'];

@@ -1,8 +1,10 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
-import type { Creation, Job, Work } from '../../../server/types';
-import type { Ratio } from '../../../server/filmFormat';
+import type { Creation, Job, Ratio, Work } from '../../../server/types';
+import { useVoiceCatalog } from './useVoiceCatalog';
+import { VoicePicker } from './VoicePicker';
 import { videoInput, type CreationControls } from './videoInput';
-import { api } from '../api';
+import { api, fileUrl } from '../api';
+import { Sheet } from '../shell/Sheet';
 import { go, useStudio } from '../store';
 import { CreationRecord } from '../views/Production';
 import { DraftPreview } from './DraftPreview';
@@ -12,11 +14,29 @@ function Answer({ children }: { children: ReactNode }) {
   return <div className="creation-answer"><span aria-hidden="true">✦</span><div>{children}</div></div>;
 }
 
-export function WaitingChat({ brief, draft, write }: { brief: string; draft: string; write(text: string): void }) {
+function Brief({ brief, images, onPreview }: { brief: string; images: string[]; onPreview?(): void }) {
+  const [preview, setPreview] = useState('');
+  const close = () => setPreview('');
+  return <div className="review-mine">
+    {brief}
+    {images.length > 0 && <div className="brief-photos">{images.map((id, i) => {
+      const src = fileUrl('/api/materials/' + id + '/file');
+      return <button key={id} aria-label={'查看参考图 ' + (i + 1)} onClick={() => { onPreview?.(); setPreview(src); }}>
+        <img src={src} alt={'参考图 ' + (i + 1)} />
+      </button>;
+    })}</div>}
+    {preview && <Sheet label="参考图" onClose={close}>
+      <img className="brief-preview" src={preview} alt="参考图大图" />
+      <footer><button className="btn sm" onClick={close}>关闭大图</button></footer>
+    </Sheet>}
+  </div>;
+}
+
+export function WaitingChat({ brief, images, draft, write }: { brief: string; images: string[]; draft: string; write(text: string): void }) {
   return <section className="view on creation-chat">
     <header>✦　创作对话</header>
     <div className="creation-scroll"><div className="creation-thread">
-      <div className="review-mine">{brief}</div>
+      <Brief brief={brief} images={images} />
       <Answer><span role="status"><i className="spin" /> 正在构思脚本和画面…</span></Answer>
     </div></div>
     <div className="creation-input">
@@ -27,11 +47,18 @@ export function WaitingChat({ brief, draft, write }: { brief: string; draft: str
   </section>;
 }
 
-export function CreationHistory({ work, complete = false }: { work: Work; complete?: boolean }) {
+function useBriefImages(work: Work) {
+  const { topics, materials } = useStudio();
+  const ids = topics.find(t => t.id === work.topicId)?.materialIds ?? [];
+  return ids.filter(id => materials.some(m => m.id === id && m.projectId === work.projectId && m.file &&
+    (m.kind === 'photo' || m.kind === 'screenshot')));
+}
+
+export function CreationHistory({ work, complete = false, onPreview }: { work: Work; complete?: boolean; onPreview?(): void }) {
   const creation = work.creation!;
   const { ratio, music, voice } = creation.options;
   return <>
-    <div className="review-mine">{creation.brief}</div>
+    <Brief brief={creation.brief} images={useBriefImages(work)} onPreview={onPreview} />
     {creation.turns.length > 0 && <Answer>初稿写好了，可以继续调整脚本、画面和声音。</Answer>}
     {creation.turns.map((t,i) => <div key={i}>
       <div className="review-mine">{t.message}</div>
@@ -50,9 +77,11 @@ export function CreationChat({ work, busy, making, status, job, start, advanced 
   work: Work; busy: boolean; making: boolean; status: ReactNode; job?: Job;
   start(input: object): void; advanced(controls: CreationControls): ReactNode;
 }) {
-  const { refresh, topics } = useStudio();
+  const { refresh } = useStudio();
+  const { catalog, error: voiceError } = useVoiceCatalog();
+  const images = useBriefImages(work);
   const [options, setOptions] = useState<CreationControls['value']>(() => ({
-    ...work.creation!.options, images: topics.find(t => t.id === work.topicId)?.materialIds ?? [], originals: [],
+    ...work.creation!.options, images, originals: [],
   }));
   const [script, setScript] = useState(work.script);
   if (script !== work.script) {
@@ -106,7 +135,7 @@ export function CreationChat({ work, busy, making, status, job, start, advanced 
     <header onPointerDownCapture={stop}><button onClick={() => go('#/ws')}>‹ 创作空间</button><strong>{work.title}</strong>
       <CreationRecord film={work} /></header>
     <div className="creation-scroll" ref={stream}><div className="creation-thread" role="log">
-      <CreationHistory work={work} />
+      <CreationHistory work={work} onPreview={stop} />
       {sending && <><div className="review-mine">{sending}</div><Answer><i className="spin" /> 正在思考…</Answer></>}
       {making ? <Answer>
         <strong>正在把脚本做成视频。</strong>
@@ -122,8 +151,9 @@ export function CreationChat({ work, busy, making, status, job, start, advanced 
               onClick={() => change({ ratio: r })}><i style={{ aspectRatio: r.replace(':','/') }} />{['竖屏','横屏','方形'][i]} {r}</button>)}</div>
             <div><span>背景音乐</span>{[true,false].map(on => <button key={String(on)} aria-pressed={options.music === on}
               onClick={() => change({ music: on })}>{on ? '自动配乐' : '不加音乐'}</button>)}</div>
-            <div><span>配音</span>{[true,false].map(on => <button key={String(on)} aria-pressed={(options.voice !== 'none') === on}
-              onClick={() => change({ voice: on ? 'mac' : 'none' })}>{on ? '普通话' : '不配音'}</button>)}</div>
+            <div><span>配音</span>{catalog
+              ? <VoicePicker catalog={catalog} voice={options.voice} change={voice => change({ voice })} pause={stop} />
+              : voiceError || '正在读取音色…'}</div>
           </fieldset>
           {options.direction && !more && <p>{options.direction}</p>}
           {!more && !!(options.images.length || options.originals.length) && <p>

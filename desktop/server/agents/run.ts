@@ -6,10 +6,10 @@ import type { AgentAdapter, AgentRunOptions } from './types';
 
 export const DEFAULT_TIMEOUT = 20 * 60 * 1000;
 
-export async function runCommand(argv: string[], cwd: string, timeoutMs: number, onLog?: (l: string) => void, signal?: AbortSignal):
+export async function runCommand(argv: string[], cwd: string, timeoutMs: number, onLog?: (l: string) => void, signal?: AbortSignal, env: NodeJS.ProcessEnv = process.env):
   Promise<{ code: number; stdout: string; stderr: string }> {
   signal?.throwIfAborted();
-  const proc = Bun.spawn(argv, { cwd, detached: !!signal, env: { ...process.env }, stdout: 'pipe', stderr: 'pipe', stdin: 'ignore' });
+  const proc = Bun.spawn(argv, { cwd, detached: !!signal, env, stdout: 'pipe', stderr: 'pipe', stdin: 'ignore' });
   // Cancellable commands get their own process group, including render workers and ffmpeg.
   const stop = () => {
     if (!signal) return proc.kill();

@@ -73,12 +73,12 @@ export async function prepareVoiceClips({ voice: voice0, rate: rate0, engine: en
           if (engine === 'manbo') {
             await $`bun ${resolve(import.meta.dir, '..', 'tools', 'manbo-tts.mjs')} ${speakText} --out ${part} --format wav`.quiet();
           } else if (engine === 'fish') {
-            await $`bun ${resolve(import.meta.dir, '..', 'tools', 'fish-tts.mjs')} ${speakText} --voice ${voice} --out ${part} --format wav`.quiet();
+            await $`bun ${process.env.FISH_API_KEY ? ['--no-env-file'] : []} ${resolve(import.meta.dir, '..', 'tools', 'fish-tts.mjs')} ${speakText} --voice ${voice} --out ${part} --format wav`.quiet();
           } else {
             await $`uvx edge-tts --voice ${voice} --rate=${rate} --text ${speakText} --write-media ${part}`.quiet();
           }
           if (!existsSync(part) || !statSync(part).isFile() || statSync(part).size === 0) throw new Error(`TTS 输出为空：${displayText}`);
-        });
+        }, engine === 'fish' ? 1 : 3);
         renameSync(part, src);
       } catch (err) {
         rmSync(part, { recursive: true, force: true });

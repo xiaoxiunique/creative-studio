@@ -1,5 +1,4 @@
-import type { FilmOptions } from '../../../server/filmFormat';
-import type { Original } from '../../../server/types';
+import type { FilmOptions, Original } from '../../../server/types';
 
 export type VideoSettings = Pick<FilmOptions, 'voice' | 'direction'> & {
   images: string[];

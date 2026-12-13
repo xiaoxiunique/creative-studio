@@ -7,6 +7,7 @@ import { workDir } from '../paths';
 import { coverPath } from '../media/cover';
 import { database } from '../db';
 import { stores, transaction } from '../store';
+import { prepareVoice, availableVoices } from './voices';
 import { macVoices } from './narrate';
 import { copyParent, prepareRetake, renderRetake, type Retake } from './retake';
 import { assemble, checkInserts, checkOpening, locateInserts, prepareOpening } from './opening';
@@ -18,7 +19,7 @@ import { autoPublishVersion } from '../publish/publish';
 
 const repo = () => realpathSync(resolve(import.meta.dir, '../../../engine'));
 const read = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
-type Voice = { id: string; title: string; summary: string; spec?: string };
+type Voice = { id: string; title: string; summary: string };
 type Shot = { id: string; caption: string; visual: string; seconds: number };
 type Format = { ratio?: Ratio; music?: boolean };
 type Request = Format & { inserts?: Original[]; opening?: Original[]; versionN?: number; voice: string; direction: string; images: string[] };
@@ -28,7 +29,7 @@ export async function motionSample(v: Version, name: string, dir: string, signal
   const shot = v.edit.segments.find(s => s.caption.trim());
   if (!shot) throw new HttpError(400, '这一版没有可试听的旁白');
   writeFileSync(join(dir, 'storyboard.json'), JSON.stringify({ shots: [{ caption: shot.caption }], voice: { voice: name, rate: 'local' } }));
-  await runCommand(['bun', join(import.meta.dir, 'motionVoice.mjs'), dir, '--sample'], repo(), 60000, undefined, signal);
+  await runCommand(['bun', '--no-env-file', join(import.meta.dir, 'motionVoice.mjs'), dir, '--sample'], repo(), 60000, undefined, signal);
 }
 
 export function motionVoices(): Voice[] {
@@ -38,8 +39,7 @@ export function motionVoices(): Voice[] {
       'tools/qc.mjs', 'tools/copy-qc.mjs', 'tools/polyphone-qc.mjs']) {
       if (!existsSync(join(root, f))) throw new Error(f);
     }
-    const voices: Voice[] = read(join(root, 'creation-voices.json')).voices;
-    return [...macVoices.map(({ id, title }) => ({ id, title, summary: 'Mac 本地配音' })), ...voices];
+    return availableVoices;
   } catch {
     throw new HttpError(503, '动效引擎未就绪，请在 creative-studio/engine 执行 bun install。');
   }
@@ -241,16 +241,13 @@ async function design(id: string, jobId: string, root: string, req: ReturnType<t
   live.shots = shots;
   live.concept = concept;
   log('制作 · ' + shots.length + ' 个镜头，正在准备' + req.voice.title);
-  const local = macVoices.find(x => x.id === req.voice.id);
-  const voice = req.voice.id === 'none' ? null : local ? { voice: local.name, rate: 'local' }
-    : { voice: req.voice.spec?.match(/voice:\s*'([^']+)'/)?.[1], rate: req.voice.spec?.match(/rate:\s*'([^']+)'/)?.[1],
-      engine: req.voice.summary === 'Fish Audio' ? 'fish' : 'edge' };
-  if (voice && !voice.voice) throw new Error('配音配置无效');
-  // Preserve the validated 1–30s plan for future edits, even if speech extends a shot.
+  const { id: actual, voice, notice } = await prepareVoice(dir, shots, req.voice.id, signal);
+  if (notice) {
+    req.voice = motionVoices().find(v => v.id === actual)!;
+    log(notice);
+  }
   const storyboard = JSON.stringify({ shots, voice });
-  writeFileSync(join(dir, 'storyboard.json'), storyboard);
   if (voice) {
-    await runCommand(['bun', join(import.meta.dir, 'motionVoice.mjs'), dir], repo(), timeout, undefined, signal);
     live.voices = read(join(dir, 'voice-files.json'));
     const durations = read(join(dir, 'durations.json'));
     shots.forEach((s, i) => { s.seconds = Math.max(s.seconds, durations[i] + .36); });
@@ -283,7 +280,7 @@ async function design(id: string, jobId: string, root: string, req: ReturnType<t
   shots = live.shots;
   appendFileSync(join(dir, 'brief.md'), '\n\n## 创意\n' + concept + '\n\n## 宿主分镜（最终时长）\nid | 时长 | 画面 | 旁白\n--- | --- | --- | ---\n' +
     shots.map(s => [s.id, s.seconds, s.visual, s.caption].join(' | ')).join('\n'));
-  return { shots, concept, separateCaptions: true, narration: shots.map(s => s.caption).join('') };
+  return { shots, concept, voiceNotice: notice, separateCaptions: true, narration: shots.map(s => s.caption).join('') };
 }
 
 type AssetChange = { version: number; segmentId?: string; note: string };
@@ -311,7 +308,7 @@ async function prepareAsset(work: Work, base: Version, req: ReturnType<typeof mo
     const local = macVoices.find(x => x.id === req.voice.id)!;
     board.voice = { voice: local.name, rate: 'local' };
     writeFileSync(join(dir, 'storyboard.json'), JSON.stringify(board));
-    await runCommand(['bun', join(import.meta.dir, 'motionVoice.mjs'), dir], repo(), timeout, undefined, signal);
+    await runCommand(['bun', '--no-env-file', join(import.meta.dir, 'motionVoice.mjs'), dir], repo(), timeout, undefined, signal);
     const durations = read(join(dir, 'durations.json'));
     for (const [i, s] of shots.entries()) {
       const file = join(dir, 'segments', s.id + '.mjs');
@@ -332,7 +329,7 @@ async function prepareAsset(work: Work, base: Version, req: ReturnType<typeof mo
 
 type Checkpoint = {
   id: string; parent: number | null; script: string; n: number; by: Version['by'];
-  root: string; stage?: string; narration?: string; shots: Shot[]; concept?: string; separateCaptions?: boolean; build?: string; assembled?: string;
+  root: string; stage?: string; voiceNotice?: string; narration?: string; shots: Shot[]; concept?: string; separateCaptions?: boolean; build?: string; assembled?: string;
   req: Format & { retake?: Retake; asset?: AssetChange; inserts?: Original[]; opening?: Original[]; voice: Pick<Voice, 'id' | 'title'>; images: string[]; direction: string };
 };
 
@@ -514,7 +511,7 @@ async function render(jobId: string, state: Checkpoint, log: (line: string) => v
     catch (e) { signal?.throwIfAborted(); if (!existsSync(join(build, part, file + '.json'))) throw e; }
   }
   const qc = read(output(part + 'qc.json')), copy = read(output(part + 'copy.json')), pronunciation = read(output(part + 'polyphone.json'));
-  const report: string[] = [pictureReport(qc, manifest.segments),
+  const report: string[] = [...(state.voiceNotice ? [state.voiceNotice] : []), pictureReport(qc, manifest.segments),
     ...(req.voice.id === 'none' ? [] : [`语速 ${copy.cps} 字/秒`, ...copy.flags, `${pronunciation.counts.reviewHigh} 处读音待复核`])];
   log('制作 · ' + report.join(' · '));
   if ((change || req.asset) && !qc.pass) {
@@ -549,7 +546,7 @@ async function render(jobId: string, state: Checkpoint, log: (line: string) => v
   const version: Version = { n, parent, by, createdAt: new Date().toISOString(), video, edit: { segments }, motion,
       note: req.asset ? req.asset.note : change ? '只改第 ' + segments.flatMap((s, i) => changedIds!.includes(s.id) ? [i + 1] : []).join('、') + ' 镜 · '
         + (change.referenceFrame === undefined ? '' : '参考 v' + change.version + ' 的 ' + (change.referenceFrame / 30).toFixed(2) + ' 秒 · ')
-        + (change.lockCaptions ? '字幕样式已锁定 · ' : '') + change.instruction : (finish ? '正式版' : '草稿') + ' · ' + req.voice.title,
+        + (change.lockCaptions ? '字幕样式已锁定 · ' : '') + change.instruction : (finish ? '正式版' : '草稿') + ' · ' + (state.voiceNotice ?? req.voice.title),
       changedSegmentIds: req.asset?.segmentId ? [req.asset.segmentId] : changedIds ?? full.map(s => s.id) };
   if (preview) {
     rmSync(state.stage!, { recursive: true, force: true });
@@ -560,6 +557,8 @@ async function render(jobId: string, state: Checkpoint, log: (line: string) => v
   if (finish && parent && existsSync(coverPath(id, parent))) copyFileSync(coverPath(id, parent), coverPath(id, n));
   transaction(() => {
     stores.works.appendVersion(id, version);
+    if (state.voiceNotice && !parent) stores.works.update(id, w => w.creation ? { ...w,
+      creation: { ...w.creation, options: { ...w.creation.options, voice: req.voice.id } } } : w);
     const { narration } = state;
     if (narration !== undefined && narration !== state.script) stores.works.update(id, w => ({ ...w, script: narration }));
     forget(jobId);

@@ -7,6 +7,7 @@ import { startServer } from '../server/http/app';
 import { waitForJob } from '../server/production/jobs';
 import { createProject } from '../server/projects';
 import { stores } from '../server/store';
+import { voiceDefaults } from '../server/production/voices';
 import { filmOptions } from '../server/filmFormat';
 import { saveMaterialFile } from '../server/materials';
 
@@ -42,11 +43,13 @@ test('a brief keeps only explicitly selected reference images in selection order
   expect((await post(path, { ...input, images: [await photo('foreign', 'other')] })).status).toBe(400);
 });
 
-test('new conversation keeps the brief, revised script and explicit choices; no automatic online voice', async () => {
+test('new conversation keeps the brief, revised script and explicit choices; uses configured voice with offline Tingting available', async () => {
   const w = await begin();
   expect(w.creation?.brief).toBe('制作日出短片');
-  expect(w.creation?.options).toEqual({ ratio: '9:16', music: true, voice: 'mac', direction: '' });
-  expect(filmOptions({ voice: 'paid' }).voice).toBe('mac');
+  expect(w.creation?.options).toEqual({ ratio: '9:16', music: true, voice: voiceDefaults().defaultVoice, direction: '' });
+  expect(filmOptions({ voice: 'paid' }).voice).toBe(voiceDefaults().defaultVoice);
+  expect(filmOptions({ voice: 'mac' }).voice).toBe('mac');
+  expect(filmOptions({ voice: 'xiaoxiao' }, filmOptions({ voice: 'mac' })).voice).toBe('xiaoxiao');
   setAgentOverride(fakeAgent({ answer: () => JSON.stringify({ reply: '已换开头', script: '天亮了。', options: { music: false } }) }));
   const result = await post('works/' + w.id + '/creation-chat', {
     message: '开头更直接，不要配乐', options: { ...w.creation!.options, ratio: '1:1' },

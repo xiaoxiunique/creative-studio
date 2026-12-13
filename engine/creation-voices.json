@@ -46,7 +46,7 @@
       "id": "xiaoxiao",
       "title": "晓晓（女）",
       "summary": "edge-tts",
-      "spec": "edge-tts 晓晓（女声），`voice: { voice: 'zh-CN-XiaoxiaoNeural', rate: '+10%' }`"
+      "spec": "edge-tts 晓晓（女声），`voice: { voice: 'zh-CN-XiaoxiaoNeural', rate: '+0%' }`"
     },
     {
       "id": "yunxi",

@@ -13,6 +13,7 @@ import { cancelJob, enqueue, getJob } from '../../production/jobs';
 import { editAsset, previewAsset } from '../../production/assetEdit';
 import { narrate } from '../../production/narrate';
 import { renderCache } from '../../production/cache';
+import { sampleVoice, voiceDefaults } from '../../production/voices';
 import { checkImages, draftFile, makeMotion, motionRequest, motionVoices, resumeMotion, visibleJob } from '../../production/motion';
 import { getAgent } from '../../agents/registry';
 import { runCommand } from '../../agents/run';
@@ -147,7 +148,8 @@ export const workRoutes = [
     return json(saved);
   }),
   route('GET', '/api/motion', () =>
-    json({ voices: motionVoices().map(({ id, title, summary }) => ({ id, title, summary })) })),
+    json({ ...voiceDefaults(), voices: motionVoices() })),
+  route('POST', '/api/motion/voices/:id/sample', async (req, { id }) => json(await sampleVoice(id, req.signal))),
   route('POST', '/api/works/:id/motion', async (req, { id }) => {
     const input = await body(req);
     const w = work(id);

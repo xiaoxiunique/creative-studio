@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { useVoiceCatalog } from './useVoiceCatalog';
+import { VoicePicker } from './VoicePicker';
 import { videoInput, type CreationControls, type VideoSettings } from './videoInput';
 import type { AgentChoice, Job, Material, Original, Version, Work } from '../../../server/types';
 import { api } from '../api';
@@ -10,8 +12,6 @@ import { OpeningPicker } from './Original';
 import { MaterialPreview } from '../views/Materials';
 import type { VideoProgress } from './videoProgress';
 import './video-form.css';
-
-type Catalog = { voices: { id: string; title: string; summary: string }[] };
 
 function CancelVideo({ id, redo, single, asset }: { id: string; asset: boolean; redo: boolean; single: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -85,20 +85,16 @@ export function VideoForm({ work, controls, version, production, busy, generatin
   const photos = media.filter(m => m.kind !== 'video');
   const lines = sentences(work.script);
   const prior = version?.motion;
-  const [catalog, setCatalog] = useState<Catalog>();
-  const [error, setError] = useState('');
+  const { catalog, error } = useVoiceCatalog();
   const [local, setLocal] = useState<VideoSettings>(() => ({
-    voice: prior?.voice ?? 'mac', direction: suggestion || prior?.direction || '',
+    voice: prior?.voice ?? '', direction: suggestion || prior?.direction || '',
     images: prior?.images.filter(id => photos.some(m => m.id === id)) ?? [],
     originals: version?.edit.segments.flatMap(s => s.original ?? []) ?? [],
   }));
-  const { voice, direction, images, originals } = controls?.value ?? local;
+  const { direction, images, originals } = controls?.value ?? local;
+  const voice = (controls?.value.voice ?? local.voice) || catalog?.defaultVoice || '';
   const change = controls?.change ?? ((patch: Partial<VideoSettings>) => setLocal(prev => ({ ...prev, ...patch })));
-  useEffect(() => {
-    api.get<Catalog>('/api/motion').then(setCatalog).catch(e => setError(e.message));
-  }, []);
   const sound = catalog?.voices.find(v => v.id === voice);
-  const online = sound?.summary !== 'Mac 本地配音' && voice !== 'none';
   function choose(items: typeof originals) {
     change({ originals: items, images: images.filter(id => !items.some(item => item.materialId === id)) });
   }
@@ -112,18 +108,15 @@ export function VideoForm({ work, controls, version, production, busy, generatin
       <summary>{version ? '旁白与参考图' : '补充要求、旁白与参考图'}{images.length > 0 && ' · 已选 ' + images.length + ' 张'}</summary>
       {!version && <label>你最想让观众记住什么？<textarea rows={3} maxLength={800} value={direction} onChange={e => change({ direction: e.target.value })}
         placeholder="可留空，让助手根据脚本构思。" /></label>}
-      <label>旁白<select value={voice} onChange={e => change({ voice: e.target.value })}>
-        {catalog?.voices.map(v => <option key={v.id} value={v.id}>{v.title} · {v.summary}</option>)}
-      </select></label>
+      {!controls && catalog && <VoicePicker catalog={catalog} voice={voice} change={voice => change({ voice })} />}
       <small>仅供参考 · 助手自行决定是否使用，不保证出现在成片里。</small>
       {photos.length ? <ReferenceImages photos={photos} images={images} originals={originals} change={images => change({ images })} />
         : <button className="btn ghost xs" onClick={() => go('#/lib')}>去素材库添加图片</button>}
     </details>
     {version && <small>按脚本重新生成画面和声音，原版本保留。</small>}
-    {online && sound && <small>旁白文本将发送至 {sound.summary} 合成，可能产生费用。</small>}
     {error ? <p role="alert" className="render-status failed">{error}</p> : <div className="video-action">
       <small>{maker(production)} · {sound?.title ?? '正在读取音色…'}</small>
-      <button className="btn" disabled={busy || !sound} aria-busy={generating} onClick={controls?.submit ?? (() => start(videoInput(local, work.script)))}>
+      <button className="btn" disabled={busy || !sound} aria-busy={generating} onClick={controls?.submit ?? (() => start(videoInput({ ...local, voice }, work.script)))}>
         {generating ? version ? '正在重做全片…' : '正在制作视频…' : version ? '重做全片' : '制作视频'}
       </button>
     </div>}

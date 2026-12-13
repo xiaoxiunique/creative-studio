@@ -71,7 +71,7 @@ export async function writeScript(topic: Topic, agent?: AgentAdapter, chat = fal
   return work;
 }
 
-const optionPrompt = 'options 只包含用户明确指定的选项：ratio 为 9:16、16:9 或 1:1，music 为背景音乐布尔值，voice 为 mac（配音）或 none（无配音），direction 为完整画面要求（最多800字）。未指定的键省略。';
+const optionPrompt = 'options 只包含用户明确指定的选项：ratio 为 9:16、16:9 或 1:1，music 为背景音乐布尔值，仅在指定音色时填写 voice：podcast（真人播客女）、xiaoxiao（晓晓）、yunxi（云希）、mac（离线婷婷）或 none（无配音），普通话旁白不指定音色时省略 voice，direction 为完整画面要求（最多800字）。未指定的键省略。';
 
 export async function creationReply(id: string, message: string, options: FilmOptions) {
   if (typeof message !== 'string' || !message.trim() || message.length > 2000) throw new HttpError(400, '请输入 1–2000 字');

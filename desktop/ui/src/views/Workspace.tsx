@@ -87,7 +87,7 @@ export function Workspace() {
   };
   const start = () => run('正在写脚本', '/api/projects/' + p.id + '/brief', true);
   const discover = () => run('正在找选题', '/api/projects/' + p.id + '/topics');
-  if (writing) return <div ref={waiting}><WaitingChat brief={brief} draft={followup}
+  if (writing) return <div ref={waiting}><WaitingChat brief={brief} images={images} draft={followup}
     write={value => { followupText.current = value; setFollowup(value); }} /></div>;
   return <section className="view on"><div className="page"><div className="studio-page">
     {deck ? <>

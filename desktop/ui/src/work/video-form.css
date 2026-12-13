@@ -73,3 +73,6 @@
 .footage-assignment select{grid-column:1/-1;text-overflow:ellipsis}
 .footage-source{display:flex;align-items:center;gap:8px}
 .footage-source img{width:36px;height:44px;border-radius:5px;object-fit:cover}
+.voice-picker { display:flex; flex:1; flex-wrap:wrap; min-width:0; align-items:center; gap:6px 8px; padding:8px 0; }
+.voice-picker select,.video-form .voice-picker select { flex:1; min-width:0; max-width:280px; margin:0; padding:7px 10px; font-size:13px; border:1px solid var(--line); border-radius:9px; background:white; }
+.voice-picker small { width:100%; font-size:12px; color:var(--ink2); line-height:1.4; }

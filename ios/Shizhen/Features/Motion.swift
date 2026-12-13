@@ -6,6 +6,13 @@ private struct VoiceCatalog: Decodable {
     let id, title, summary: String
   }
   let voices: [Voice]
+  let defaultVoice, notice: String?
+}
+
+private struct VoiceSample: Decodable {
+  let audio: Data
+  let voice: String
+  let notice: String?
 }
 
 private struct VideoRequest: Encodable {
@@ -25,13 +32,16 @@ struct MotionSheet: View {
   @State private var originals: [Original]
   @State private var editing: Original?
   @State private var catalog: VoiceCatalog?
+  @State private var player: AVAudioPlayer?
+  @State private var sampling = false
+  @State private var sampleNotice: String?
   @State private var error = ""
 
   init(work: Work, suggestion: String = "") {
     self.work = work
     let prior = work.current?.motion
     _direction = State(initialValue: suggestion.isEmpty ? prior?.direction ?? "" : suggestion)
-    _voice = State(initialValue: prior?.voice ?? "mac")
+    _voice = State(initialValue: prior?.voice ?? "")
     _images = State(initialValue: prior?.images ?? [])
     _originals = State(initialValue: work.current?.edit.segments.compactMap(\.original) ?? [])
   }
@@ -75,11 +85,42 @@ struct MotionSheet: View {
         }
         Section("旁白") {
           if let catalog {
-            Picker("音色", selection: $voice) {
+            Picker("音色", selection: Binding(get: { voice }, set: {
+              player?.stop()
+              sampleNotice = nil
+              voice = $0
+            })) {
               ForEach(catalog.voices) { item in Text(item.title + " · " + item.summary).tag(item.id) }
             }
+            .disabled(sampling)
+            if voice != "none" {
+              Button {
+                sampling = true
+              } label: {
+                if sampling { ProgressView("准备试听…") }
+                else { Label("试听音色", systemImage: "play.fill") }
+              }
+              .disabled(sampling || !studio.online)
+              .task(id: sampling) {
+                guard sampling else { return }
+                defer { sampling = false }
+                do {
+                  guard let api = studio.api else { throw StudioError.offline }
+                  let sample: VoiceSample = try await api.post("/api/motion/voices/" + voice + "/sample", [String: String]())
+                  try Task.checkCancellation()
+                  voice = sample.voice
+                  player = try AVAudioPlayer(data: sample.audio)
+                  sampleNotice = player?.play() == true ? sample.notice : "播放失败，请重试。"
+                } catch {
+                  if !Task.isCancelled { sampleNotice = error.localizedDescription }
+                }
+              }
+            }
+            if let notice = sampleNotice ?? ((voice == "xiaoxiao" || sound?.summary == "Fish Audio") ? catalog.notice : nil) {
+              Text(notice).font(.footnote).foregroundStyle(.orange)
+            }
             if let sound, sound.summary != "Mac 本地配音", voice != "none" {
-              Text("旁白文本将发送至 " + sound.summary + " 合成，可能产生费用。").font(.footnote)
+              Text("试听和旁白文本将发送至 " + sound.summary + " 合成，可能产生费用。").font(.footnote)
             }
           } else if error.isEmpty {
             ProgressView("读取 Mac 上的音色…")
@@ -94,7 +135,7 @@ struct MotionSheet: View {
                 dismiss()
               } else { error = studio.error ?? "提交失败，请稍后重试。" }
             }
-          }.disabled(!studio.online || studio.busy != nil || sound == nil || direction.utf16.count > 800)
+          }.disabled(sampling || !studio.online || studio.busy != nil || sound == nil || direction.utf16.count > 800)
         } footer: {
           Text(redo ? "按脚本重新制作画面和声音，原版和批注会保留。" : "Mac 会根据脚本设计分镜并制作草稿，等你看过再定稿。")
         }
@@ -105,6 +146,7 @@ struct MotionSheet: View {
       .navigationDestination(item: $editing) { clip in
         OriginalPreview(clip: clip) { originals = $0.placed(in: originals) }
       }
+      .onDisappear { player?.stop() }
       .navigationTitle(redo ? "重做全片" : "制作视频").navigationBarTitleDisplayMode(.inline)
       .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } }
       .task {
@@ -112,7 +154,7 @@ struct MotionSheet: View {
         do {
           guard let api = studio.api else { throw StudioError.offline }
           let result: VoiceCatalog = try await api.get("/api/motion")
-          if !result.voices.contains(where: { $0.id == voice }) { voice = "mac" }
+          if !result.voices.contains(where: { $0.id == voice }) { voice = result.defaultVoice ?? "mac" }
           catalog = result
         } catch { self.error = error.localizedDescription }
       }
