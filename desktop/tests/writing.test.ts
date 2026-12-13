@@ -84,3 +84,13 @@ test('no trigger without setting', async () => {
   stop();
   expect(calls).toEqual([]);
 });
+
+test('late voice transcription does not undo a manual correction', async () => {
+  const p = createProject({ name: 'x', type: 'general' });
+  stores.materials.put({ id: 'mat_v', projectId: p.id, kind: 'voice', file: 'mat_v.m4a', capturedAt: now, createdAt: now });
+  await transcribeVoice('mat_v', async () => {
+    stores.materials.update('mat_v', m => ({ ...m, text: '手动纠正' }));
+    return [{ text: '原始转写', start: 0, end: 1 }];
+  });
+  expect(stores.materials.get('mat_v')?.text).toBe('手动纠正');
+});

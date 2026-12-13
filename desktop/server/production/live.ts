@@ -3,16 +3,16 @@ import { join } from 'node:path';
 import { HttpError } from '../http/router';
 import type { ConversationTurn } from '../types';
 
-const mailboxes = new Map<string, (message: string) => void>();
+const mailboxes = new Map<string, (message: string, materials: string[]) => void>();
 
-export function interject(id: string, message: string) {
+export function interject(id: string, message: string, materials: string[] = []) {
   if (typeof message !== 'string' || !message.trim() || message.length > 2000) throw new HttpError(400, '请输入 1–2000 字');
   const send = mailboxes.get(id);
   if (!send) throw new HttpError(409, '助手不在对话中，请稍后发送');
-  send(message.trim());
+  send(message.trim(), materials);
 }
 
-export function connectStudio(root: string, id: string, log: (line: string) => void) {
+export function connectStudio(root: string, id: string, log: (line: string) => void, attach: (ids: string[]) => string[]) {
   const dir = join(root, '.studio');
   rmSync(dir, { force: true, recursive: true });
   mkdirSync(dir);
@@ -59,12 +59,14 @@ export function connectStudio(root: string, id: string, log: (line: string) => v
     }
   };
   const timer = setInterval(poll, 250);
-  mailboxes.set(id, message => {
+  mailboxes.set(id, (message, materialIds) => {
     poll();
-    writeFileSync(inbox + '.tmp', JSON.stringify([...messages, message]), { flag: 'wx' });
+    const paths = materialIds.length ? attach(materialIds) : [];
+    const delivered = paths.length ? message + '\n本次附图（按选择顺序）：' + JSON.stringify(paths) : message;
+    writeFileSync(inbox + '.tmp', JSON.stringify([...messages, delivered]), { flag: 'wx' });
     renameSync(inbox + '.tmp', inbox);
-    messages.push(message);
-    turns.push({ message, reply: '', question });
+    messages.push(delivered);
+    turns.push({ message, materialIds, reply: '', question });
     question = '';
     report('你：' + message);
   });

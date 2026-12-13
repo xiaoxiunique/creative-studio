@@ -303,8 +303,7 @@ struct Conversation: View {
       HStack(spacing: 7) {
         if let upload {
           if upload.failure != nil {
-            Button("同步失败 · 重试") { Task { await studio.refresh(); await studio.drain() } }
-              .foregroundStyle(.red)
+            FailedUpload(item: upload)
           } else {
             Text(studio.queue.status(upload))
           }
@@ -360,7 +359,7 @@ private struct AssistantReplyRow: View {
   var body: some View {
     AssistantBubble(title: "拾帧助手") {
       VStack(alignment: .leading, spacing: 10) {
-        Text(reply.text).font(.subheadline).lineSpacing(4)
+        AssistantText(reply.text).font(.subheadline).lineSpacing(4)
         if reply.workId == nil, let ids = reply.materialIds, !ids.isEmpty {
           HStack(spacing: 8) {
             Button {

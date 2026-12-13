@@ -53,7 +53,7 @@ struct CreationRecord: View {
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                   if line.hasPrefix("preview:") {
                     RemoteImage(fit: true, path: film.path("previews/" + line.dropFirst(8))).frame(height: 170).clipped()
-                  } else { Text(line).font(.footnote).frame(maxWidth: .infinity, alignment: .leading) }
+                  } else { AssistantText(line).font(.footnote).frame(maxWidth: .infinity, alignment: .leading) }
                 }
               }.card()
             }

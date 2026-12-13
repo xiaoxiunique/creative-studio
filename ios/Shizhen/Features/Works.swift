@@ -180,7 +180,7 @@ private struct ConversationView: View {
                   }
                   Text(turn.message)
                 }
-                Label(turn.reply, systemImage: "sparkles")
+                Label { AssistantText(turn.reply) } icon: { Image(systemName: "sparkles") }
               }
             }
           }.textSelection(.enabled).refreshable { await load() }

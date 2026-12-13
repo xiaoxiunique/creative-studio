@@ -96,6 +96,7 @@ struct AgentFields: View {
   @Binding var choice: Maker
   var body: some View {
     Picker("助手", selection: Binding(get: { choice.agent }, set: { choice = Maker(agent: $0) })) {
+      if choice.agent.isEmpty { Text("正在读取助手…").tag("") }
       ForEach(["claude", "codex", "bp"], id: \.self) { id in Text(Maker(agent: id).label).tag(id) }
     }
     let models = studio.agents.first { $0.id == choice.agent }?.models ?? []
@@ -123,7 +124,7 @@ private struct NewProject: View {
   @Environment(Studio.self) var studio
   var finish: () -> Void
   @State private var sentence = ""
-  @State private var choice = Maker(agent: "claude")
+  @State private var choice = Maker(agent: "")
   @State private var draft: Draft?
   @State private var loading = false
   @State private var problem = ""
@@ -149,12 +150,14 @@ private struct NewProject: View {
             ForEach(ProjectType.allCases, id: \.self) { type in Button(type.title) { submit(type) }
             }
           }
-        }.disabled(sentence.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }.disabled(choice.agent.isEmpty || sentence.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
       }
       if loading { ProgressView("正在处理…") }
       if !problem.isEmpty { Text(problem).foregroundStyle(.red) }
     }.disabled(loading).navigationTitle("新建项目")
-      .onAppear { choice = studio.current?.settings.production ?? choice }
+      .onChange(of: studio.agents, initial: true) { _, agents in
+        choice = AgentInfo.preferred(agents, current: studio.current?.settings.production)
+      }
   }
   func submit(_ type: ProjectType? = nil) {
     guard let api = studio.api else { return }

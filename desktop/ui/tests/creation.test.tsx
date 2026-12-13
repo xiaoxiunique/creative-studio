@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { api } from '../src/api';
 import { Ctx } from '../src/store';
 import { Onboarding } from '../src/views/Onboarding';
+import { ProjectThread } from '../src/views/ProjectThread';
 import { WorkView } from '../src/views/Work';
 
 const work = { id: 'w', projectId: 'p', script: '看这里。', versions: [], materialIds: ['b'] };
@@ -118,4 +119,23 @@ test('review marks all three changed shots and calls out the two outside the sel
   await act(async () => root.render(<Ctx.Provider value={data as never}><WorkView id="w" /></Ctx.Provider>));
   expect(document.querySelectorAll('.changed-label')).toHaveLength(3);
   expect(document.querySelector('[role=alert]')?.textContent).toContain('第 1、2 段');
+});
+
+test('Mac reopens the phone thread with Markdown, material and work links', async () => {
+  spyOn(api, 'get').mockImplementation(async path => {
+    expect(path).toBe('/api/projects/p/replies');
+    return [{ id: 'r', userText: '拍什么？', text: '**清晨**\n\n- 码头\n- 渡船\n\n<img src="x">',
+      workId: 'w', materialIds: ['a'], createdAt: new Date().toISOString() }];
+  });
+  await act(async () => root.render(<Ctx.Provider value={studio as never}>
+    <ProjectThread project={studio.projects[0] as never} />
+  </Ctx.Provider>));
+  await act(async () => document.querySelector<HTMLButtonElement>('.thread-toggle')!.click());
+  const log = document.querySelector('.thread-log')!;
+  expect(log.textContent).toContain('拍什么？');
+  expect(log.querySelector('strong')?.textContent).toBe('清晨');
+  expect(log.querySelectorAll('li')).toHaveLength(2);
+  expect(log.querySelector('img')).toBeNull();
+  expect(log.textContent).toContain('查看素材');
+  expect(log.textContent).toContain('打开作品');
 });

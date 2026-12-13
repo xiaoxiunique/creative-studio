@@ -355,11 +355,12 @@ import Testing
   var called = 0
   try await queue.drain(projects: ["p"]) { batch in
     called += 1
-    _ = try await batch.receipts { _ in nil }
+    throw StudioError.message("回执缺失")
   }
-  #expect(called == 1)
+  #expect(called == 3)
   let restored = UploadQueue(directory: root)
   #expect(restored.items.map(\.id) == queue.items.map(\.id))
+  for batch in restored.items { try restored.retry(batch) }
   var messages: [String] = []
   var receipts: [[String]] = []
   let expected = restored.items.map { $0.attachments?.map(\.id) ?? [] }
@@ -390,4 +391,63 @@ import Testing
   let job = try JSONDecoder().decode(Job.self, from: Data(
     #"{"id":"j","kind":"produce","videoAction":"film","status":"running","log":["等你回复：横屏？","preview:file.png"]}"#.utf8))
   #expect(job.label == "等你回复：横屏？")
+}
+
+@Test func replyMarkdownAndPreferredAgent() throws {
+  let text = AssistantText.render("**我的建议**\n- 先看开场\n* 换个结尾")
+  #expect(String(text.characters) == "我的建议\n•  先看开场\n•  换个结尾")
+  #expect(text.runs.first?.inlinePresentationIntent?.contains(.stronglyEmphasized) == true)
+  let agents = [AgentInfo(id: "claude", models: [], loggedIn: false), AgentInfo(id: "codex", models: [], loggedIn: true)]
+  #expect(AgentInfo.preferred(agents, current: Maker(agent: "claude")).agent == "codex")
+}
+
+@MainActor @Test func rejectedBatchCanBeRevisedOrRemovedAndDoesNotStallUploads() async throws {
+  let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: root) }
+  let q = UploadQueue(directory: root)
+  try q.enqueueMessage(project: "p", text: "旧任务", files: [])
+  try await q.prepare(projects: ["p"]) { _ in nil }
+  let file = root.appending(path: "image.jpg")
+  try Data([0,1]).write(to: file)
+  var sent: [String] = []
+  try await q.drain(projects: ["p"], preparedOnly: true) { item in
+    if item.text == "旧任务" {
+      try q.enqueueMessage(project: "p", text: "", files: [Take(kind: .photo, url: file)])
+      try await q.prepare(projects: ["p"]) { child in
+        #expect(q.sending == item.id)
+        return Material(id: "image", capturedAt: child.capturedAt, kind: child.kind,
+          projectId: "p", file: child.file, text: nil, clientId: child.id)
+      }
+      throw StudioError.rejected("任务已变化")
+    }
+    sent = item.uploadedIds ?? []
+  }
+  #expect(sent == ["image"])
+  let restored = UploadQueue(directory: root)
+  let failed = try #require(restored.items.first)
+  #expect(failed.rejected == true)
+  #expect(throws: StudioError.self) { try restored.retry(failed, text: String(repeating: "字", count: 1999) + "😀") }
+  try restored.retry(failed, text: "改过的消息")
+  #expect(restored.items.first?.text == "改过的消息")
+  try restored.remove(failed)
+  #expect(UploadQueue(directory: root).items.isEmpty)
+}
+
+@MainActor @Test func aMissingPhotoDoesNotBlockTheNextMessageOrRetryOnRestart() async throws {
+  let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: root) }
+  let q = UploadQueue(directory: root)
+  let file = root.appending(path: "image.jpg")
+  try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+  try Data([0]).write(to: file)
+  try q.enqueueMessage(project: "p", text: "", files: [Take(kind: .photo, url: file)])
+  try q.enqueueMessage(project: "p", text: "下一条", files: [])
+  try await q.prepare(projects: ["p"]) { _ in throw CocoaError(.fileReadNoSuchFile) }
+  let restored = UploadQueue(directory: root)
+  try await restored.prepare(projects: ["p"]) { _ in Issue.record("不应自动重试"); return nil }
+  try await restored.drain(projects: ["p"], preparedOnly: true) { item in
+    #expect(item.text == "下一条")
+  }
+  #expect(restored.items.count == 1)
+  #expect(restored.items.first?.rejected == true)
 }

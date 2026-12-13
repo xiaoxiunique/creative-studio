@@ -1,3 +1,4 @@
+import { AssistantText } from './AssistantText';
 import { useEffect, useImperativeHandle, type Ref, useRef, useState, type ReactNode } from 'react';
 import type { ConversationTurn, Version, Work } from '../../../server/types';
 import { frameAt, frameMention, type Mention } from '../../../server/reviewMentions';
@@ -76,7 +77,7 @@ export function ReviewChat({ cite, position, work, version, active, at, agent, b
           </>}
         </div>}
         {(pending ? [...turns, pending] : turns).map((turn, i) => <div className="review-turn" key={i}>
-          {turn.question && <p>{turn.question}</p>}
+          {turn.question && <AssistantText text={turn.question} />}
           <div className="review-mine">
             {!turn.shot && turn.versionN && turn.versionN !== version.n && <small>来自 v{turn.versionN} 　</small>}
             {turn.shot && <button disabled={turn.versionN !== version.n || turn.at == null}
@@ -89,7 +90,7 @@ export function ReviewChat({ cite, position, work, version, active, at, agent, b
             {turn.message}
           </div>
           {(turn.reply || turn === pending) && <div className="review-answer"><span aria-hidden="true">✦</span>
-            {turn.reply || <small role="status">正在处理…</small>}
+            {turn.reply ? <AssistantText text={turn.reply} /> : <small role="status">正在处理…</small>}
           </div>}
         </div>)}
         <LiveChat job={job} />

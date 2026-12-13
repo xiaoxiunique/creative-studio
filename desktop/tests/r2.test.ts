@@ -117,7 +117,8 @@ test.skipIf(!process.env.TEST_MOTION)('compare catches frame two; discussion att
     writeFileSync(join(cwd,'out/shots.json'),JSON.stringify([0,1].map(start => ({ start, end: start + 1, description: '黑' }))));
     writeFileSync(join(cwd,'out/publish.json'),JSON.stringify({ title: '最终', body: '正文', tags: ['夜色'] }));
   } }));
-  const first = await waitForJob(startFilm(p.id, '第一句话', []).id);
+  const initial = note(p.id);
+  const first = await waitForJob(startFilm(p.id, '第一句话', [initial.id]).id);
   const id = first.workId!;
   const v = stores.works.version(id, 1)!;
   const red = join(home(), 'flash.mp4');
@@ -131,11 +132,11 @@ test.skipIf(!process.env.TEST_MOTION)('compare catches frame two; discussion att
   await send(1, [a.id]);
   expect((await api('materials/' + a.id, 'DELETE')).status).toBe(409);
   await send(1, []);
-  expect(inputs.at(-1)).toEqual([a.id]);
+  expect(inputs.at(-1)).toEqual([initial.id, a.id]);
   await send(2, [b.id]);
   setCurrent(id, 1);
   await send(1, []);
-  expect(inputs.at(-1)).toEqual([a.id]);
+  expect(inputs.at(-1)).toEqual([initial.id, a.id]);
   const pkg = await generatePublish(id, { agent: fakeAgent({ answer() { throw Error('unexpected rewrite'); } }) });
   expect(pkg).toMatchObject({ title: '最终', body: '正文', tags: ['夜色'] });
 }, 30000);

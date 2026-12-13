@@ -61,7 +61,10 @@ export const workRoutes = [
     return json(renderCache(true));
   }),
   route('POST', '/api/jobs/:id/message', async (req, { id }) => {
-    interject(id, (await body(req)).message);
+    const { message, materialIds = [] } = await body(req);
+    if (!Array.isArray(materialIds) || materialIds.some(item => typeof item !== 'string'))
+      throw new HttpError(400, '请指定有效的素材');
+    interject(id, message, materialIds);
     return json({ ok: true });
   }),
   route('GET', '/api/works/:id/previews/:name', (req, { id, name }) => {

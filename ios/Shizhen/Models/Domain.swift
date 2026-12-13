@@ -301,6 +301,12 @@ struct Job: Codable, Identifiable, Hashable {
   }
 }
 struct AgentInfo: Codable, Identifiable, Hashable {
+  var available: Bool?
+  static func preferred(_ agents: [AgentInfo], current: Maker?) -> Maker {
+    let ready = agents.filter { $0.loggedIn && $0.available != false }
+    if let current, ready.contains(where: { $0.id == current.agent }) { return current }
+    return Maker(agent: ready.first?.id ?? current?.agent ?? agents.first(where: { $0.available != false })?.id ?? "")
+  }
   let id: String
   let models: [String]
   let loggedIn: Bool

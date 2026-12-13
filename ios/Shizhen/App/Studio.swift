@@ -179,7 +179,7 @@ private struct ProjectChatRequest: Encodable, Sendable {
   }
 
   func sendMessage(project: String, text: String, files: [Take] = [], ids: [String] = []) throws {
-    guard !project.isEmpty, text.count <= 2000 else { throw StudioError.message("请选择项目并控制在 2000 字以内") }
+    guard !project.isEmpty, text.utf16.count <= 2000 else { throw StudioError.message("请选择项目并控制在 2000 字以内") }
     try queue.enqueueMessage(project: project, text: text, files: files, ids: ids)
     Task { await drain() }
   }
@@ -270,15 +270,17 @@ private struct ProjectChatRequest: Encodable, Sendable {
     }
   }
   func drain() async {
-    guard online, let api, !queue.items.isEmpty, queue.sending == nil else { return }
+    guard online, let api, !queue.items.isEmpty else { return }
     do {
-      try await queue.drain(projects: Set(projects.map(\.id))) { item in
+      let scope = Set(projects.map(\.id))
+      try await queue.prepare(projects: scope) { child in
         guard self.api == api, self.online else { throw CancellationError() }
-        if item.attachments != nil {
-          let ids = try await item.receipts { child in
-            try await api.send(child, directory: queue.directory)
-          }
-          guard self.api == api else { throw CancellationError() }
+        return try await api.send(child, directory: queue.directory)
+      }
+      guard queue.sending == nil else { return }
+      try await queue.drain(projects: scope, preparedOnly: true) { item in
+        guard self.api == api, self.online else { throw CancellationError() }
+        if let ids = item.uploadedIds {
           thinking = true
           defer { if self.api == api { thinking = false } }
           let reply: ProjectReply = try await api.post("/api/projects/\(item.projectId)/chat",

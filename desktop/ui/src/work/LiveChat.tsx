@@ -1,3 +1,4 @@
+import { AssistantText } from './AssistantText';
 import { useState } from 'react';
 import type { Job } from '../../../server/types';
 import { api, fileUrl } from '../api';
@@ -22,9 +23,9 @@ export function LiveChat({ job }: { job?: Job }) {
   };
   return <div className="live-chat">
     <div role="log">
-      {lines.length > 5 && <details><summary>之前的进展</summary>{lines.slice(0, -5).filter(l => !l.startsWith('preview:')).map((l,i) => <p key={i}>{l}</p>)}</details>}
+      {lines.length > 5 && <details><summary>之前的进展</summary>{lines.slice(0, -5).filter(l => !l.startsWith('preview:')).map((l,i) => <AssistantText key={i} text={l} />)}</details>}
       {frame && <img src={fileUrl('/api/works/' + job.workId + '/previews/' + frame.slice(8))} alt="助手自查画面" />}
-      {recent.filter(l => !l.startsWith('preview:')).map((l, i) => <p key={i} className={l.startsWith('等你回复：') ? 'question' : ''}>{l}</p>)}
+      {recent.filter(l => !l.startsWith('preview:')).map((l, i) => <div key={i} className={l.startsWith('等你回复：') ? 'question' : ''}><AssistantText text={l} /></div>)}
     </div>
     {job.log.at(-1) !== '正在检查成片' && <form onSubmit={e => { e.preventDefault(); void send(); }}>
       <input value={text} maxLength={2000} aria-label="插话" placeholder={waiting ? '回复助手…' : '随时补充想法…'}

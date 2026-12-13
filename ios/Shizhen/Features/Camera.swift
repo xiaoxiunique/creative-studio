@@ -128,6 +128,28 @@ struct Prompter: View {
 }
 
 struct MaterialDetail: View {
+  @Environment(\.dismiss) private var dismiss
+  @State private var draft: String?
+  @State private var saving = false
+  @State private var deleting = false
+  @State private var problem = ""
+
+  private func update(delete: Bool) {
+    guard let api = studio.api else { return }
+    saving = true
+    problem = ""
+    Task {
+      defer { saving = false }
+      do {
+        let path = "/api/materials/" + item.id
+        if delete { try await api.delete(path) }
+        else if let draft { try await api.patch(path, ["text": draft]) }
+        await studio.refresh()
+        dismiss()
+      } catch { problem = error.localizedDescription }
+    }
+  }
+
   @Environment(Studio.self) var studio
   let item: Material
   @State private var player: AVPlayer?
@@ -139,10 +161,26 @@ struct MaterialDetail: View {
         } else if item.file != nil {
           RemoteImage(path: "/api/materials/" + item.id + "/file").frame(height: 420)
         }
-        if let text = item.text {
+        if item.kind == .voice || (item.kind == .note && item.file == nil) {
+          let original = studio.materials.first(where: { $0.id == item.id })?.text ?? item.text ?? ""
+          let value = draft ?? original
+          VStack(alignment: .leading, spacing: 12) {
+            Text(item.kind == .voice ? "语音转写" : "随记").font(.headline)
+            TextField("输入文字", text: Binding(get: { value }, set: { draft = $0 }), axis: .vertical)
+              .lineLimit(3...12).textFieldStyle(.roundedBorder)
+            Button("保存修改") { update(delete: false) }
+              .disabled(!studio.online || saving || value == original || value.utf16.count > 50000 ||
+                value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+          }.padding()
+        } else if let text = item.text {
           Text(text).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
             .padding()
         }
+        if !problem.isEmpty { Text(problem).foregroundStyle(.red).padding() }
+        Button("删除素材", role: .destructive) { deleting = true }.disabled(!studio.online || saving)
+          .confirmationDialog("永久删除这条素材？", isPresented: $deleting, titleVisibility: .visible) {
+            Button("确认删除", role: .destructive) { update(delete: true) }
+          }
       }.navigationTitle(item.kind.label).navigationBarTitleDisplayMode(.inline)
         .onAppear {
           if item.file != nil && [.video, .voice].contains(item.kind) {

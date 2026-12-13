@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { writeFileSync, rmSync, existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { coverPath } from '../assets';
 import { emit } from '../events';
@@ -120,7 +120,8 @@ export function requestPublish(workId: string, versionN: number, accountIds: str
   if (version.motion && (version.motion.draft || !version.motion.passed)) throw new HttpError(409, '草稿视频不能发布，请先确认定稿');
   const pkg = currentPackage(w);
   if (!pkg) throw new HttpError(409, '请为当前版本和平台重新准备发布包');
-  if (options.snapshot != null && options.snapshot !== reviewSnapshot(w, pkg).snapshot)
+  const cover = readFileSync(pkg.cover);
+  if (options.snapshot != null && options.snapshot !== reviewSnapshot(w, pkg, cover).snapshot)
     throw new HttpError(409, '发布包或账号有变，请重新打开确认');
   const requested = options.visibility ?? 'public';
   const chosen = [...new Set(accountIds)].map(id => getAccount(id));
@@ -162,22 +163,30 @@ export function requestPublish(workId: string, versionN: number, accountIds: str
   }
   if (skipped.length || !plan.length)
     throw new HttpError(409, skipped.map(s => s.reason).join('；') || '没有可发布的账号');
-  transaction(() => {
-    for (const { account, draft, retry } of plan) {
-      if (retry) setPublicationStatus(retry, { status: 'failed', error: '已核对，确认重新发布' });
-      records.push(savePublication({ workId, versionN, accountId: account.id, platform: account.platform,
-        title: draft.title || draft.body.slice(0, 20), visibility: requested }));
-    }
-  });
+  const frozen = (id: string) => join(workDir(workId), 'cover-' + id + '.jpg');
+  try {
+    transaction(() => {
+      for (const { account, draft, retry } of plan) {
+        if (retry) setPublicationStatus(retry, { status: 'failed', error: '已核对，确认重新发布' });
+        const record = savePublication({ workId, versionN, accountId: account.id, platform: account.platform,
+          title: draft.title || draft.body.slice(0, 20), visibility: requested });
+        writeFileSync(frozen(record.id), cover, { flag: 'wx', mode: 0o400 });
+        records.push(record);
+      }
+    });
+  } catch (error) {
+    for (const record of records) rmSync(frozen(record.id), { force: true });
+    throw error;
+  }
   plan.forEach(({ account, draft }, i) => start(records[i], account, {
     workTitle: w.title, versionN, title: draft.title, body: draft.body, tags: draft.tags,
-    video: pkg.video, cover: pkg.cover, visibility: requested,
+    video: pkg.video, cover: frozen(records[i].id), visibility: requested,
   }));
   emit({ type: 'work', id: workId });
   return { publications: records, skipped };
 }
 
-export function reviewSnapshot(w: Work, pkg: CurrentPackage) {
+export function reviewSnapshot(w: Work, pkg: CurrentPackage, cover = readFileSync(pkg.cover)) {
   const auto = creativeSpace(w.projectId)?.settings.autoPublishAccounts ?? [];
   const recipients = auto.map(id => {
     const a = getAccount(id);
@@ -187,7 +196,7 @@ export function reviewSnapshot(w: Work, pkg: CurrentPackage) {
   const { ino, size, ctimeNs } = statSync(pkg.video, { bigint: true });
   const snapshot = createHash('sha256')
     .update(JSON.stringify([w.id, w.projectId, pkg, auto, recipients, String(ino), String(size), String(ctimeNs)]))
-    .update(readFileSync(pkg.cover)).digest('hex');
+    .update(cover).digest('hex');
   return { snapshot, auto };
 }
 
@@ -202,7 +211,7 @@ export async function autoPublishVersion(workId: string, versionN: number, snaps
   const { auto: ids, snapshot: current } = reviewSnapshot(w, pkg);
   if (current !== snapshot) throw new HttpError(409, '账号或发布包已变化，请重新打开发布包确认');
   if (!ids.length) throw new HttpError(409, '未配置自动发布账号');
-  return requestPublish(workId, versionN, ids).publications;
+  return requestPublish(workId, versionN, ids, { snapshot }).publications;
 }
 
 export function publicationsOf(workId: string): Publication[] {

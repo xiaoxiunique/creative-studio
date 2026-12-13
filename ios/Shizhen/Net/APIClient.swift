@@ -3,12 +3,12 @@ import Foundation
 
 enum StudioError: LocalizedError, Equatable {
   case unauthorized, offline
-  case message(String)
+  case message(String), rejected(String)
   var errorDescription: String? {
     switch self {
     case .unauthorized: "配对口令失效，请重新扫码。"
     case .offline: "请检查两端的 Tailscale 连接，并确认 Mac 上的拾帧正在运行。"
-    case .message(let text): text
+    case .message(let text), .rejected(let text): text
     }
   }
 }
@@ -55,6 +55,9 @@ struct APIClient: Sendable, Equatable {
     if status == 401 { throw StudioError.unauthorized }
     if !(200..<300).contains(status) {
       let reason = data.flatMap { try? JSONDecoder().decode(Failure.self, from: $0) }?.error
+      if (400..<500).contains(status) && ![408, 425, 429].contains(status) {
+        throw StudioError.rejected(reason ?? "请求未被接受（HTTP \(status)）")
+      }
       throw StudioError.message(reason ?? "电脑返回错误 \(status)")
     }
   }

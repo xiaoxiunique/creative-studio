@@ -144,7 +144,17 @@ function projectReplyStore(db: Database) {
   `);
 }
 
-const migrations = [initialSchema, workHistory, materialIndex, conversationStore, accountsAndPublications, materialGroupCache, projectReplyStore];
+function chatReceipts(db: Database) {
+  db.exec(`CREATE TABLE chat_receipts (
+    project_id TEXT NOT NULL, batch_id TEXT NOT NULL, reply_id TEXT NOT NULL, created_at TEXT NOT NULL,
+    PRIMARY KEY(project_id, batch_id)
+  );
+  INSERT OR IGNORE INTO chat_receipts
+    SELECT project_id, json_extract(data,'$.batchId'), json_extract(data,'$.id'), json_extract(data,'$.createdAt')
+    FROM project_replies WHERE json_type(data,'$.batchId')='text';`);
+}
+
+const migrations = [initialSchema, workHistory, materialIndex, conversationStore, accountsAndPublications, materialGroupCache, projectReplyStore, chatReceipts];
 let connection: Database | undefined;
 
 export function database(): Database {

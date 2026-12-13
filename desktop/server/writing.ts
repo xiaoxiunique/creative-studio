@@ -75,6 +75,6 @@ export async function transcribeVoice(materialId: string, fn: typeof transcribe 
   const m = stores.materials.get(materialId);
   if (!m || m.kind !== 'voice' || !m.file || m.text) return;
   const words = await fn(materialPath(m));
-  stores.materials.update(materialId, (x) => ({ ...x, text: words.map((w) => w.text).join('') }));
+  stores.materials.update(materialId, (x) => ({ ...x, text: x.text || words.map((w) => w.text).join('') }));
   emit({ type: 'material', id: materialId });
 }

@@ -21,6 +21,8 @@ export function MaterialPreview({ m, big }: { m: Material; big?: boolean }) {
 
 function MaterialActions({ m }: { m: Material }) {
   const s = useStudio();
+  const [revision, edit] = useState<string>();
+  const text = revision ?? m.text ?? '';
   const [name, rename] = useState(m.filename ?? '');
   const [confirm, ask] = useState(false);
   const [saving, wait] = useState(false);
@@ -31,7 +33,8 @@ function MaterialActions({ m }: { m: Material }) {
       if (patch) await api.patch(path, patch);
       else await api.delete(path);
       await s.refresh();
-      s.toast(!patch ? '已删除素材' : 'projectId' in patch ? '已移动素材' : '已保存名称');
+      if (patch && 'text' in patch) edit(undefined);
+      s.toast(!patch ? '已删除素材' : 'projectId' in patch ? '已移动素材' : 'text' in patch ? '已保存修改' : '已保存名称');
     } catch (e) { s.toast((e as Error).message); } finally { wait(false); ask(false); }
   };
   return <fieldset className="stack" disabled={saving}>
@@ -39,6 +42,11 @@ function MaterialActions({ m }: { m: Material }) {
       <input aria-label="素材名称" placeholder="素材名称" value={name} maxLength={255} onChange={e => rename(e.target.value)} />
       <button className="btn ghost xs" disabled={!name.trim() || m.filename === name}>改名</button>
     </form>
+    {(m.kind === 'voice' || (m.kind === 'note' && !m.file)) && <>
+      <label htmlFor="material-text">{m.kind === 'voice' ? '语音转写' : '随记'}</label>
+      <textarea id="material-text" rows={6} value={text} maxLength={50000} onChange={e => edit(e.target.value)} />
+      <button className="btn sm" disabled={!text.trim() || text === m.text} onClick={() => save({ text })}>保存修改</button>
+    </>}
     <select className="fsel" aria-label="移动到项目" value="" onChange={e => void save({ projectId: e.target.value })}>
       <option value="" disabled>移动到其他项目…</option>
       {[...s.projects, s.freeplay].map(p => p && p.id !== m.projectId && <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -120,7 +128,7 @@ export function Materials() {
           {m.file && <div className="big"><MaterialPreview m={m} big /></div>}
           <div><h3>{m.filename || (m.kind === 'note' ? '素材笔记' : m.text?.slice(0, 30) || m.file)}</h3><div className="muted" style={{ marginTop: 4 }}>{m.file && m.kind === 'note' ? '文档' : KIND_NAME[m.kind]} · {when(m.capturedAt)}</div></div>
           <MaterialActions key={m.id} m={m} />
-          {m.text && <div className="quote" style={{ marginTop: 0 }}>{m.text}</div>}
+          {m.kind !== 'voice' && m.kind !== 'note' && m.text && <div className="quote" style={{ marginTop: 0 }}>{m.text}</div>}
           <div><h4 style={{ fontSize: 12, color: 'var(--ink2)', fontWeight: 600 }}>用在了哪里</h4>
             {uses.length ? <div className="uses">{uses.map((u, k) => {
               const w = s.works.find((x) => x.id === u.workId);

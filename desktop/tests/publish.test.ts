@@ -15,7 +15,8 @@ import { addVersion } from '../server/production/produce';
 import { setPublishBridgeForTest, BridgeError, type PublishBridge } from '../server/publish/bridge';
 import { saveAccount, updateAccountStatus } from '../server/publish/store';
 import { draftFor, PLATFORM_LABEL } from '../server/publish/targets';
-import { freshHome } from './helpers';
+import { replyInProjectChat } from '../server/projectChat';
+import { fakeAgent, freshHome } from './helpers';
 
 let srv: ReturnType<typeof startServer>;
 const auth = () => ({ Authorization: `Bearer ${srv.token}` });
@@ -368,4 +369,43 @@ test('edits persist and the uploader receives the edited package, not generated 
   requestPublish(work.id, 1, [a.id]);
   await waitForPublishes();
   for (const word of ['新标题', '新正文', '新话题']) expect(sent).toContain(word);
+});
+
+test('finalize freezes the reviewed cover before a delayed bridge reads it', async () => {
+  const w = formalWork();
+  const bridge = fakeBridge();
+  const gate = Promise.withResolvers<void>();
+  let read = '';
+  bridge.publish = async (_, pkg) => {
+    await gate.promise;
+    read = readFileSync(pkg.cover!, 'utf8');
+    return {};
+  };
+  setPublishBridgeForTest(bridge);
+  updateProject(w.projectId, { settings: { autoPublishAccounts: [account('douyin').id] } });
+  const path = '/api/works/' + w.id;
+  const { snapshot } = await (await api(path + '/publish')).json();
+  const result = await api(path + '/finalize', { method: 'POST', body: JSON.stringify({ versionN: 1, confirmed: true, snapshot }) });
+  writeFileSync(coverPath(w.id, 1), 'replacement');
+  gate.resolve();
+  await waitForPublishes();
+  expect(result.ok).toBe(true);
+  expect(read).toBe('cover');
+});
+
+test('project assistant sees current duration, ratio and the prepared package without paths', async () => {
+  const w = formalWork();
+  database().query("UPDATE versions SET data = json_set(data, '$.aspectRatio', '9:16') WHERE work_id = ?").run(w.id);
+  const agent = fakeAgent({ answer: () => JSON.stringify({ action: 'reply', reply: '请核对账号' }) });
+  const ask = async () => {
+    await replyInProjectChat(w.projectId, { text: '能直接发吗？', agent });
+    return JSON.parse(agent.prompts.at(-1)!.split('\n').at(-1)!).works[0];
+  };
+  const info = await ask();
+  expect(info.duration).toBe(1);
+  expect(info.aspectRatio).toBe('9:16');
+  expect(info.publish).toEqual({ ready: true, destination: 'xiaohongshu',
+    title: '一条测试标题', body: '正文\n\n#测试', tags: ['测试', '拾帧'] });
+  stores.works.update(w.id, item => ({ ...item, preparedVersion: undefined }));
+  expect((await ask()).publish.ready).toBe(false);
 });

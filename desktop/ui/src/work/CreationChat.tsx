@@ -1,3 +1,4 @@
+import { AssistantText } from './AssistantText';
 import { useState, type ReactNode } from 'react';
 import type { Work } from '../../../server/types';
 import { CreationRecord } from '../views/Production';
@@ -41,9 +42,9 @@ export function CreationChat({ work, busy, status, send }: {
       return m && <div key={id}><MaterialPreview m={m} /></div>;
     })}</div>
     {turns.map((t, i) => <div key={t.seq}>
-      {t.question && <p>{t.question}</p>}
+      {t.question && <AssistantText text={t.question} />}
       {(i > 0 || t.message !== work.script) && <div className="review-mine">{t.message}</div>}
-      {t.reply && <p className="review-answer">{t.reply}</p>}
+      {t.reply && <div className="review-answer"><AssistantText text={t.reply} /></div>}
     </div>)}
     {error && <p role="alert">{error}</p>}
     {status}

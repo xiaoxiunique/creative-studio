@@ -61,9 +61,9 @@ struct VideoTask: View {
     VStack(alignment: .leading, spacing: 8) {
       if job.active {
         if !cancelling && job.label.hasPrefix("等你回复：") {
-          Text(job.label).font(.headline).foregroundStyle(Color.ember)
+          AssistantText(job.label).font(.headline).foregroundStyle(Color.ember)
         } else {
-          ProgressView(cancelling ? "正在取消…" : studio.status(work))
+          ProgressView { AssistantText(cancelling ? "正在取消…" : studio.status(work)) }
         }
         if job.videoAction == "film" {
           if let line = job.log.last(where: { $0.hasPrefix("preview:") }) {
@@ -72,7 +72,7 @@ struct VideoTask: View {
           }
           ForEach(Array(job.log.enumerated().suffix(6)), id: \.offset) { _, line in
             if line != job.label && !line.hasPrefix("preview:") {
-              Text(line).font(.footnote).foregroundStyle(.secondary)
+              AssistantText(line).font(.footnote).foregroundStyle(.secondary)
             }
           }
           HStack {
@@ -88,7 +88,7 @@ struct VideoTask: View {
                   await studio.refresh()
                 } catch { studio.report(error) }
               }
-            }.disabled(sending || !studio.online || message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }.disabled(sending || !studio.online || message.utf16.count > 2000 || message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
           }
         }
         if job.videoAction != nil {

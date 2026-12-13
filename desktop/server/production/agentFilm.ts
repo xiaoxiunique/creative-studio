@@ -1,4 +1,4 @@
-import { constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { copyFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { getAgent, runCommand } from '../agents/registry';
@@ -53,6 +53,33 @@ export async function stageMaterials(root: string, projectId: string, ids: strin
       vision: scan ? JSON.parse(scan.data) : undefined });
   }
   json(join(dir, 'index.json'), index);
+}
+
+// Install all files before making their references visible to a running agent.
+function appendPhotos(root: string, projectId: string, selected: string[]) {
+  const dir = join(root, 'materials');
+  const index = join(dir, 'index.json');
+  if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory() ||
+      !lstatSync(index, { throwIfNoEntry: false })?.isFile())
+    throw new HttpError(409, '素材还未就绪，请稍后重新确认');
+  const entries: { id: string; file: string; kind: string }[] = JSON.parse(readFileSync(index, 'utf8'));
+  const paths = materials(projectId, selected).map(m => {
+    if (!m.file || !['photo','screenshot'].includes(m.kind))
+      throw new HttpError(400, '制作中只能追加图片，其他素材请在下一轮发送');
+    const name = basename(m.file);
+    const file = 'materials/' + name;
+    if (!entries.some(e => e.id === m.id)) {
+      const tmp = join(dir, crypto.randomUUID());
+      copyFileSync(materialPath(m), tmp, constants.COPYFILE_FICLONE | constants.COPYFILE_EXCL);
+      renameSync(tmp, join(dir, name));
+      entries.push({ id: m.id, file, kind: m.kind });
+    }
+    return file;
+  });
+  const tmp = join(dir, crypto.randomUUID());
+  writeFileSync(tmp, JSON.stringify(entries, null, 2), { flag: 'wx' });
+  renameSync(tmp, index);
+  return paths;
 }
 
 export function checkShots(input: unknown, duration: number): Shot[] {
@@ -156,15 +183,15 @@ export function continueFilm(w: Work, input: Request) {
   const extra = materials(w.projectId, input.materialIds ?? []).map(m => m.id);
   const attached = stores.works.conversation(w.id)
     .filter(t => t.discussion && t.versionN === base?.n).flatMap(t => t.materialIds ?? []);
-  const ids = [...new Set([...attached, ...(base?.materialIds ?? w.materialIds ?? stores.topics.get(w.topicId ?? '')?.materialIds ?? []),
-    ...(base?.motion?.images ?? []), ...extra])];
+  const ids = [...new Set([...(base?.materialIds ?? w.materialIds ?? stores.topics.get(w.topicId ?? '')?.materialIds ?? []),
+    ...(base?.motion?.images ?? []), ...attached, ...extra])];
   if (base && (!base.video || !existsSync(base.video))) throw new HttpError(409, '找不到当前成片，无法继续修改');
   const project = creativeSpace(w.projectId);
   if (!project) throw new HttpError(404, '未找到项目');
   const by = project.settings.production;
   return enqueue('produce', { workId: w.id, projectId: w.projectId, videoAction: 'film' }, async (log, signal, jobId) => {
     const root = setup(w.id);
-    const live = connectStudio(root, jobId, log);
+    const live = connectStudio(root, jobId, log, added => appendPhotos(root, w.projectId, added));
     const timeline: Shot[] = [];
     let result;
     try {
@@ -204,7 +231,7 @@ export function continueFilm(w: Work, input: Request) {
       result = await run('你是这条作品的创作搭档。读 AGENTS.md、request.json 和 materials/index.json。自行判断是否制作。'
         + (base ? '本次以 previous/ 为准，局部修改请保留未指定的画面和声音。' : '')
         + '讨论只写 out/reply.txt；制作则交付 out/video.mp4、out/shots.json、out/title.txt 和依照最后成片、对话写的 out/publish.json（title、body 为字符串，tags 为字符串数组）。'
-        + '可以用 bun studio.mjs 的 step、preview、ask 同步步骤、自查帧和提问。结束前用 inbox 查看插话。最后简短中文回复。用户说：\n' + input.message);
+        + '可以用 bun studio.mjs 的 step、preview、ask 同步步骤、自查帧和提问。结束前用 inbox 查看插话。最后简短中文回复，不要向用户提内部文件路径、文件名或命令。用户说：\n' + input.message);
       while (live.unread().length) {
         const count = live.turns.length;
         result = await run('继续本次工作，查看 AGENTS.md 和已有输出。请处理刚收到的插话：' + JSON.stringify(live.unread()));
@@ -223,9 +250,12 @@ export function continueFilm(w: Work, input: Request) {
       const stat = lstatSync(file, { throwIfNoEntry: false });
       return stat?.isFile() && stat.size < 64000 ? readFileSync(file, 'utf8').trim() : '';
     };
+    for (const t of live.turns) {
+      for (const id of t.materialIds ?? []) if (!ids.includes(id)) ids.push(id);
+    }
     const record = (reply: string, versionN?: number, discussion = false) => {
       const turns = [{ discussion, steps: stores.jobs.get(jobId)?.log, message: input.message, reply: '', versionN, at, shot, materialIds: extra, mentions: refs },
-        ...live.turns.map(turn => ({ ...turn, versionN }))];
+        ...live.turns.map(turn => ({ ...turn, discussion, versionN }))];
       turns.at(-1)!.reply = reply;
       for (const turn of turns) stores.works.addTurn(w.id, turn);
     };

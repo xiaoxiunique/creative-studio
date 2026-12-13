@@ -296,6 +296,45 @@ private struct MaterialCategoryCard: View {
     return item.kind.label
   }
 }
+struct FailedUpload: View {
+  @Environment(Studio.self) private var studio
+  let item: Upload
+  @State private var text = ""
+  @State private var editing = false
+  @State private var deleting = false
+
+  private func retry(_ revision: String? = nil) {
+    do {
+      try studio.queue.retry(item, text: revision)
+      Task { await studio.drain() }
+    } catch { studio.report(error) }
+  }
+
+  var body: some View {
+    VStack(alignment: .trailing) {
+      Text(item.failure ?? "").foregroundStyle(.red)
+      HStack {
+        if item.rejected != true { Button("重试") { retry() } }
+        if item.attachments != nil {
+          Button("编辑") { text = item.text ?? ""; editing = true }
+        }
+        Button("删除", role: .destructive) { deleting = true }
+      }
+    }
+    .alert("修改后重新发送", isPresented: $editing) {
+      TextField("消息", text: $text)
+      Button("取消", role: .cancel) {}
+      Button("发送") { retry(text.trimmingCharacters(in: .whitespacesAndNewlines)) }
+    }
+    .confirmationDialog("删除待发消息？已上传的素材仍会保留。", isPresented: $deleting, titleVisibility: .visible) {
+      Button("删除", role: .destructive) {
+        do { try studio.queue.remove(item); Task { await studio.drain() } }
+        catch { studio.report(error) }
+      }
+    }
+  }
+}
+
 struct PendingList: View {
   @Environment(Studio.self) var studio
   var body: some View {
@@ -311,12 +350,7 @@ struct PendingList: View {
         if studio.queue.sending == item.id {
           ProgressView()
         } else if item.failure != nil {
-          Button("重试") {
-            Task {
-              await studio.refresh()
-              await studio.drain()
-            }
-          }.disabled(!studio.online || studio.queue.sending != nil)
+          FailedUpload(item: item)
         }
       }.card()
     }

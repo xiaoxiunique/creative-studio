@@ -6,7 +6,11 @@ struct Upload: Codable, Identifiable, Sendable {
   let projectId: String
   let kind: MaterialKind
   let capturedAt: String
-  let file, text, workId: String?
+  let file: String?
+  var text: String?
+  let workId: String?
+  var uploadedIds: [String]?
+  var rejected: Bool?
   var failure: String?
   var attachments: [Upload]?
   var existingIds: [String]?
@@ -81,6 +85,7 @@ extension APIClient {
   let directory: URL
   private(set) var items: [Upload]
   private(set) var sending: String?
+  private(set) var preparing: String?
   init(directory: URL = URL.applicationSupportDirectory.appending(path: "Uploads")) {
     self.directory = directory
     let files =
@@ -133,6 +138,7 @@ extension APIClient {
   }
 
   func status(_ item: Upload) -> String {
+    if preparing == item.id { return "正在上传素材…" }
     if sending == item.id { return "正在同步…" }
     if let failure = item.failure { return "同步失败 · " + failure }
     return "待同步 · 已保存在手机"
@@ -144,27 +150,74 @@ extension APIClient {
     }
     items.removeAll { $0.id == item.id }
   }
-  func drain(projects: Set<String>, send: (Upload) async throws -> Void) async throws {
+  private func persist(_ item: Upload) throws {
+    guard let i = items.firstIndex(where: { $0.id == item.id }) else { return }
+    try JSONEncoder().encode(item).write(to: manifest(item), options: .atomic)
+    items[i] = item
+  }
+
+  func retry(_ item: Upload, text: String? = nil) throws {
+    guard item.failure != nil else { return }
+    var updated = item
+    if let text {
+      guard text.utf16.count <= 2000, !text.isEmpty || item.attachments?.isEmpty == false || item.existingIds?.isEmpty == false
+      else { throw StudioError.message("请输入有效的消息（最多 2000 字）") }
+      updated.text = text
+    }
+    updated.failure = nil
+    updated.rejected = nil
+    try persist(updated)
+  }
+
+  private func failed(_ item: Upload, _ error: Error) throws {
+    var updated = item
+    switch error {
+    case StudioError.rejected(let reason):
+      updated.failure = reason + (item.attachments == nil ? " · 请删除后重新上传" : " · 请修改或删除，无法直接重试")
+      updated.rejected = true
+    case StudioError.message(let reason): updated.failure = reason
+    case let file as CocoaError where file.code == .fileReadNoSuchFile:
+      updated.failure = "找不到本地素材，请删除这条消息并重新选择素材"
+      updated.rejected = true
+    case is DecodingError: updated.failure = "无法读取回执，请检查 Mac 客户端版本"
+    default: throw error
+    }
+    try persist(updated)
+  }
+
+  // The upload lane remains available while the previous chat waits for the agent.
+  func prepare(projects: Set<String>, upload: (Upload) async throws -> Material?) async throws {
+    guard preparing == nil else { return }
+    defer { preparing = nil }
+    while let item = items.first(where: {
+      projects.contains($0.projectId) && $0.attachments != nil && $0.uploadedIds == nil && $0.failure == nil
+    }) {
+      try Task.checkCancellation()
+      preparing = item.id
+      do {
+        var ready = item
+        ready.uploadedIds = try await item.receipts(send: upload)
+        try persist(ready)
+      } catch { try failed(item, error) }
+    }
+  }
+
+  func drain(projects: Set<String>, preparedOnly: Bool = false, send: (Upload) async throws -> Void) async throws {
     guard sending == nil else { return }
     defer { sending = nil }
     var attempted: Set<String> = []
-    var blocked: Set<String> = []
     while let item = items.first(where: {
-      projects.contains($0.projectId) && !blocked.contains($0.projectId) && !attempted.contains($0.id)
+      projects.contains($0.projectId) && !attempted.contains($0.id) &&
+        ($0.failure == nil || ($0.attachments == nil && $0.rejected != true))
     }) {
+      if preparedOnly && item.attachments != nil && item.uploadedIds == nil { return }
       try Task.checkCancellation()
       sending = item.id
       attempted.insert(item.id)
       do {
         try await send(item)
         try remove(item)
-      } catch StudioError.message(let reason) {
-        if item.attachments != nil { blocked.insert(item.projectId) }
-        if let i = items.firstIndex(where: { $0.id == item.id }) {
-          items[i].failure = reason
-          try JSONEncoder().encode(items[i]).write(to: manifest(item), options: .atomic)
-        }
-      }
+      } catch { try failed(item, error) }
     }
   }
 }

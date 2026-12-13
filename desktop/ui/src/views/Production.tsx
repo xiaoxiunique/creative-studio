@@ -1,3 +1,4 @@
+import { AssistantText } from '../work/AssistantText';
 import { Sheet } from '../shell/Sheet';
 import { useEffect, useState } from 'react';
 import type { ConversationTurn, Version, Work } from '../../../server/types';
@@ -76,7 +77,7 @@ export function CreationRecord({ film, version, pause }: { film: Work; version?:
           <summary>{t.versionN ? 'v' + t.versionN : '对话'} · {t.message}</summary>
           {t.steps.map((line, j) => line.startsWith('preview:')
             ? <img key={j} width="240" alt="预览帧" src={fileUrl('/api/works/' + film.id + '/previews/' + line.slice(8))} />
-            : <p key={j}>{line}</p>)}
+            : <AssistantText key={j} text={line} />)}
         </details></section> : null)}
         {v && <section><h3>成片 v{v.n} · {shots.length} 段 <small>点片段定位画面</small></h3>
           {v.motion?.concept && <p>创意：{v.motion.concept}</p>}
