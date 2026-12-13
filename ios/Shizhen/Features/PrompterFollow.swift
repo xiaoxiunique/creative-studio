@@ -83,6 +83,13 @@ enum ScriptAligner {
     case listening
     case unavailable(String)
     case failed(String)
+
+    var followsSpeech: Bool {
+      switch self {
+      case .idle, .listening: true
+      case .failed, .unavailable: false
+      }
+    }
   }
 
   private(set) var state: State = .idle
@@ -97,11 +104,7 @@ enum ScriptAligner {
   @ObservationIgnored private var preparing = false
   @ObservationIgnored private var prepared = false
 
-  var following: Bool {
-    if case .unavailable = state { return false }
-    return true
-  }
-
+  var following: Bool { state.followsSpeech }
   var listening: Bool { state == .listening }
 
   /// 相机一打开就问权限，省得按了录制才弹窗打断。
@@ -187,7 +190,7 @@ enum ScriptAligner {
     endRequest()
     // 本机识别一段念完就会自己结束，还在听就接着开一段，念到的位置不会丢。
     guard restarts < 4 else {
-      state = .failed("识别停下来了，轻点继续。")
+      state = .failed("已切换为按速度滚动")
       return
     }
     restarts += 1

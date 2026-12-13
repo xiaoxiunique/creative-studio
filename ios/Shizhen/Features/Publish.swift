@@ -32,6 +32,7 @@ struct PublishView: View {
   @State private var message = ""
   @State private var saving = false
   @State private var publishing = false
+  @State private var confirming = false
   @State private var retry: PublishRequest?
   @State private var title = ""
   @State private var copy = ""
@@ -50,41 +51,89 @@ struct PublishView: View {
           }.frame(maxWidth: .infinity, minHeight: 140)
         } else if let package {
           cover(package)
-          copySection(package)
+          copySection
           publishSection
-          Button { Task { await save(package) } } label: {
-            Label(saving ? "正在存到相册…" : "保存视频和封面到相册", systemImage: "square.and.arrow.down")
-              .font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 46)
-              .contentShape(Rectangle())
-          }.buttonStyle(.bordered).controlSize(.large).disabled(saving || publishing)
+            .disabled(saving || publishing)
           if !publications.isEmpty { publicationList }
         } else {
           VStack(alignment: .leading, spacing: 12) {
             Text("发布包还没准备好。").font(.subheadline)
-            Button("重新生成") { Task { await load(rebuild: true) } }.buttonStyle(Primary())
           }.card()
-        }
-        if !message.isEmpty {
-          Text(message).font(.footnote).foregroundStyle(.secondary)
         }
       }.padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 28)
     }
+    .scrollDismissesKeyboard(.interactively)
     .background(Color.canvas)
+    .safeAreaInset(edge: .bottom, spacing: 0) {
+      if !loading {
+        VStack(spacing: 0) {
+          if !message.isEmpty {
+            Text(message).font(.footnote).padding(10)
+          }
+          actions
+        }.background(.bar)
+      }
+    }
     .navigationTitle("发布")
     .navigationBarTitleDisplayMode(.inline)
     .toolbar(.visible, for: .navigationBar)
     .task { await load() }
   }
 
+  private var actions: some View {
+    ResultBar {
+      if let package {
+        if dirty {
+          Button("还原文案") { restore(package) }
+          Button(saving ? "保存中…" : "保存文案") { Task { await saveCopy(package) } }
+            .buttonStyle(ResultControl(primary: true))
+            .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        } else if bridgeReason == nil && !publishable.isEmpty {
+          Button(saving ? "保存中…" : "存到相册") { Task { await save(package) } }
+          Button(publishing ? "发布中…" : retry != nil ? "核对后重试" :
+            selected.isEmpty ? "请选择账号" : "发布到 \(selected.count) 个账号") { confirming = true }
+            .buttonStyle(ResultControl(primary: true)).disabled(selected.isEmpty)
+            .confirmationDialog("确认由 Mac 发布到以下账号？", isPresented: $confirming, titleVisibility: .visible) {
+              Button(retry == nil ? "确认发布" : "我已到平台核对，继续重试") {
+                Task { await publish(retryUncertain: retry != nil) }
+              }
+              Button("取消", role: .cancel) {}
+            } message: {
+              Text(publishable.filter { selected.contains($0.id) }
+                .map { "\($0.platformLabel) · \($0.nickname)" }.joined(separator: "\n"))
+            }
+        } else {
+          Button("复制文案") {
+            UIPasteboard.general.string = [title, copy, tags].filter { !$0.isEmpty }.joined(separator: "\n\n")
+            message = "文案已复制"
+          }
+          Button(saving ? "保存中…" : "存到相册") { Task { await save(package) } }
+            .buttonStyle(ResultControl(primary: true)).accessibilityHint("保存视频和封面，不会发布")
+        }
+      } else {
+        Button("重新生成") { Task { await load(rebuild: true) } }.buttonStyle(ResultControl(primary: true))
+      }
+    }.disabled(saving || publishing)
+  }
+
+  private func restore(_ pkg: PublishPackage) {
+    title = pkg.title
+    copy = pkg.body
+    tags = pkg.tags.joined(separator: " ")
+    message = ""
+  }
+
   /// 封面先给看一眼：发出去的就是这一帧，标题和正文在它下面改。
   private func cover(_ pkg: PublishPackage) -> some View {
-    VStack(alignment: .leading, spacing: 10) {
-      Color.clear
-        .aspectRatio(pkg.coverAspect, contentMode: .fit)
-        .overlay { RemoteImage(fit: true, path: pkg.coverUrl) }
-        .frame(maxWidth: 240, maxHeight: 300)
+    let aspect = CGFloat(pkg.coverAspect)
+    let height = min(300, 360 / max(aspect, 0.1))
+    let width = height * aspect
+    return VStack(alignment: .leading, spacing: 10) {
+      RemoteImage(fit: true, path: pkg.coverUrl)
+        .frame(width: width, height: height)
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.hairline))
+        .frame(maxWidth: .infinity)
       HStack(spacing: 8) {
         if let n = pkg.versionN {
           Text("v\(n)").font(.caption.bold()).foregroundStyle(Color.onInk)
@@ -103,20 +152,12 @@ struct PublishView: View {
     }
   }
 
-  private func copySection(_ pkg: PublishPackage) -> some View {
+  private var copySection: some View {
     VStack(alignment: .leading, spacing: 14) {
       field("标题", $title)
       field("正文", $copy, lines: 4...14)
       field("话题 · 用空格隔开", $tags)
-      HStack(spacing: 10) {
-        Button(saving ? "保存中…" : "保存文案") { Task { await saveCopy(pkg) } }
-          .buttonStyle(.bordered).controlSize(.large)
-          .disabled(!dirty || saving || publishing || title.isEmpty)
-        if dirty {
-          Text("有改动，还没保存").font(.caption).foregroundStyle(.secondary)
-        }
-        Spacer(minLength: 0)
-      }
+      if dirty { Text("有改动，还没保存").font(.caption).foregroundStyle(.secondary) }
     }.card().disabled(saving || publishing)
   }
 
@@ -179,14 +220,8 @@ struct PublishView: View {
             }
           }
         }
-        Button(publishing ? "发布中…" : "发布到已选账号") { Task { await publish(retryUncertain: false) } }
-          .buttonStyle(Primary()).disabled(dirty || saving || publishing || selected.isEmpty)
-        if retry != nil {
-          Button("我已到平台核对，继续重试") { Task { await publish(retryUncertain: true) } }
-            .buttonStyle(.bordered).controlSize(.large).disabled(dirty || saving || publishing)
-        }
       }
-      Text("保存到相册不会发布。选择账号并确认发布后，Mac 才会上传。")
+      Text("存到相册只保存视频和封面。选择账号并确认发布后，Mac 才会上传。")
         .font(.caption).foregroundStyle(.secondary)
     }.card()
   }
@@ -208,7 +243,7 @@ struct PublishView: View {
             }
             Spacer(minLength: 0)
             if let url = p.url, let link = URL(string: url) {
-              Link("打开", destination: link).font(.subheadline)
+              Link("打开", destination: link).buttonStyle(Secondary())
             }
           }.padding(.vertical, 9)
           if p.id != publications.last?.id {
@@ -260,9 +295,8 @@ struct PublishView: View {
         throw StudioError.message("版本已经变化，请返回作品查看最新版本。")
       }
       package = result
-      title = result.title
-      copy = result.body
-      tags = result.tags.joined(separator: " ")
+      retry = nil
+      restore(result)
       await loadAccounts(api, destination: result.destination)
       await loadPublications(api, versionN: n)
     } catch { message = error.localizedDescription }

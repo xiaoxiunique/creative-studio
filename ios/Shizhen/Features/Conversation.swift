@@ -100,19 +100,7 @@ struct Conversation: View {
   let project: String
   var openWorks: () -> Void = {}
   @State private var detail: Material?
-  private func makeVideo(_ ids: [String], _ brief: String = "用这些素材制作一条视频，保留原声", proposal: String? = nil) {
-    typing = false
-    Task {
-      do { try await studio.startProposal(project: project, brief: brief, ids: ids, proposalId: proposal) }
-      catch { studio.report(error) }
-    }
-  }
-
-  /// 提议之后如果已经有作品开工，就不再显示「开始制作」。
-  private func started(after reply: ProjectReply) -> Bool {
-    guard let index = studio.projectReplies.firstIndex(where: { $0.id == reply.id }) else { return false }
-    return studio.projectReplies[(index + 1)...].contains { $0.workId != nil }
-  }
+  @State private var selection: FilmSelection?
   private func attach(_ take: Take) {
     var list = studio.attachments[project] ?? []
     ComposerFiles.append(take, to: &list)
@@ -126,20 +114,35 @@ struct Conversation: View {
     !studio.media.isEmpty || !studio.pendingUploads.isEmpty || !studio.projectReplies.isEmpty
   }
 
-  private var greetingText: String {
-    if studio.current?.inspiration != nil {
-      return "嗨，我是拾帧助手。直接发几张照片、视频或一句话给我，我会自动按日期和内容整理好，也可以随时帮你做成短片。"
-    }
-    let name = studio.current?.name ?? "这个项目"
-    return "嗨，我是拾帧助手。把「\(name)」的素材或想法直接发在这里，我会帮你按日期和内容归类整理，随时可以挑素材开剪。"
+  private var quickPrompts: [String] {
+    studio.media.isEmpty
+      ? ["我想记录今天，先拍些什么？", "帮我把一个想法写成口播稿"]
+      : ["帮我把最近的素材做成 15 秒短片", "从最近的素材里挑个选题"]
   }
 
-  private var quickPrompts: [String] {
-    [
-      "帮我把刚拍的照片做成 15 秒短片",
-      "今天有个想法，想先聊聊脚本",
-      "帮我从最近的素材里挑个选题",
-    ]
+  private func suggest(_ prompt: String) {
+    suggestedPrompt = prompt
+    typing = true
+  }
+
+  private var welcome: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Label("拾帧助手", systemImage: "sparkles").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+      Text(studio.media.isEmpty ? "今天想记录什么？" : "想用素材讲个什么故事？")
+        .font(.title.bold())
+      Text(studio.media.isEmpty ? "拍一段、从相册选几张照片，或写下一句话。我们可以先聊聊，再决定怎么剪。" : "素材已按日期整理，可以从一条随记开始。")
+        .font(.callout).lineSpacing(4).foregroundStyle(.secondary)
+      VStack(alignment: .leading, spacing: 6) {
+        ForEach(quickPrompts, id: \.self) { prompt in
+          Button { suggest(prompt) } label: {
+            HStack {
+              Text(prompt).multilineTextAlignment(.leading)
+              Image(systemName: "arrow.up.left").font(.caption.bold())
+            }
+          }.buttonStyle(Secondary())
+        }
+      }.padding(.top, 4)
+    }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6).padding(.vertical, 18)
   }
 
   var body: some View {
@@ -152,68 +155,48 @@ struct Conversation: View {
       ScrollViewReader { reader in
         ScrollView {
           LazyVStack(spacing: 14) {
-            AssistantBubble(title: "拾帧助手") {
-              VStack(alignment: .leading, spacing: 10) {
-                Text(greetingText).font(.subheadline).lineSpacing(4)
-                if !hasUserChat {
-                  VStack(alignment: .leading, spacing: 7) {
-                    ForEach(quickPrompts, id: \.self) { prompt in
-                      Button {
-                        suggestedPrompt = prompt
-                        typing = true
-                      } label: {
-                        HStack(spacing: 6) {
-                          Image(systemName: "arrow.up.right.circle.fill")
-                            .font(.caption).foregroundStyle(Color.ink)
-                          Text(prompt).font(.caption).foregroundStyle(.primary)
-                        }
-                        .padding(.horizontal, 11).padding(.vertical, 7)
-                        .background(Color.canvas, in: Capsule())
-                      }.buttonStyle(.plain)
-                    }
-                  }
-                }
-              }
+            if studio.projectReplies.isEmpty && studio.pendingUploads.isEmpty && studio.films.isEmpty {
+              welcome
             }
 
             ForEach(entries) { entry in
-              switch entry.content {
-              case .work(let work):
-                WorkMessageRow(work: work)
-              case .reply(let reply):
-                if reply.batchId != nil {
-                  // 语音只是这条消息的输入方式，转成的文字已经作为正文显示，不再单独占一条气泡。
-                  let said = reply.userText?.isEmpty == false
-                  let attached = (reply.materialIds ?? []).compactMap { id in studio.media.first { $0.id == id } }
-                    .filter { !($0.kind == .voice && said) }
-                  if attached.count > 1 && attached.allSatisfy({ [.photo, .screenshot, .video].contains($0.kind) }) {
-                    bundleMessage(entry, items: attached, note: nil)
-                  } else {
-                    ForEach(attached) { item in
-                      message(entry, kind: item.kind, text: item.text, item: item)
+              VStack(spacing: 14) {
+                switch entry.content {
+                case .work(let work):
+                  WorkMessageRow(work: work)
+                case .reply(let reply):
+                  if reply.batchId != nil {
+                    // 语音只是这条消息的输入方式，转成的文字已经作为正文显示，不再单独占一条气泡。
+                    let said = reply.userText?.isEmpty == false
+                    let attached = (reply.materialIds ?? []).compactMap { id in studio.media.first { $0.id == id } }
+                      .filter { !($0.kind == .voice && said) }
+                    if attached.count > 1 && attached.allSatisfy({ [.photo, .screenshot, .video].contains($0.kind) }) {
+                      bundleMessage(entry, items: attached, note: nil)
+                    } else {
+                      ForEach(attached) { item in
+                        message(entry, kind: item.kind, text: item.text, item: item)
+                      }
                     }
                   }
+                  if let text = reply.userText, !text.isEmpty {
+                    Text(text).padding(13).background(Color.wash, in: RoundedRectangle(cornerRadius: 16))
+                      .padding(.leading, 48).frame(maxWidth: .infinity, alignment: .trailing)
+                  }
+                  AssistantReplyRow(reply: reply) { text in prompting = PromptRequest(text: text) }
+                case .bundle(let items, let note):
+                  bundleMessage(entry, items: items, note: note)
+                case .pending(let upload):
+                  let visual = [MaterialKind.photo, .screenshot, .video]
+                  if let children = upload.attachments, !children.isEmpty,
+                    children.allSatisfy({ visual.contains($0.kind) }) {
+                    pendingMessage(upload: upload, children: children)
+                  } else {
+                    message(entry, kind: upload.kind, text: upload.text, upload: upload)
+                  }
+                case .material(let item):
+                  message(entry, kind: item.kind, text: item.text, item: item)
                 }
-                if let text = reply.userText, !text.isEmpty {
-                  Text(text).padding(13).background(Color.wash, in: RoundedRectangle(cornerRadius: 16))
-                    .padding(.leading, 48).frame(maxWidth: .infinity, alignment: .trailing)
-                }
-                AssistantReplyRow(reply: reply, makeVideo: makeVideo,
-                  onRead: { text in prompting = PromptRequest(text: text) },
-                  started: started(after: reply))
-              case .bundle(let items, let note):
-                bundleMessage(entry, items: items, note: note)
-              case .pending(let upload):
-                let visual = [MaterialKind.photo, .screenshot, .video]
-                if let children = upload.attachments, !children.isEmpty,
-                  children.allSatisfy({ visual.contains($0.kind) }) {
-                  pendingMessage(upload: upload, children: children)
-                } else {
-                  message(entry, kind: upload.kind, text: upload.text, upload: upload)
-                }
-              case .material(let item):
-                message(entry, kind: item.kind, text: item.text, item: item)
-              }
+              }.fixedSize(horizontal: false, vertical: true)
             }
 
             if studio.thinking {
@@ -251,17 +234,19 @@ struct Conversation: View {
             }
 
             if let deck = studio.current?.inspiration, !hasUserChat {
-              SparkBubble(deck: deck, project: project)
+              SparkBubble(deck: deck, suggest: suggest)
             }
 
             Color.clear.frame(height: 1).id("latest")
           }.padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
+            .contentShape(Rectangle())
+            .gesture(WorksSwipe(open: openWorks))
         }
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(.bottom, for: .sizeChanges)
         .scrollDismissesKeyboard(.interactively)
         .onTapGesture { typing = false }
-        .onChange(of: entries.last?.id) { _, _ in
+        .onChange(of: entries.last?.id, initial: true) { _, _ in
           reader.scrollTo("latest", anchor: .bottom)
         }
         .onChange(of: studio.thinking) { _, thinking in
@@ -275,21 +260,17 @@ struct Conversation: View {
           if typing && new < old { reader.scrollTo("latest", anchor: .bottom) }
         }
         .refreshable { await studio.refresh(); await studio.drain() }
-        // Swipe left on the messages to open the works list, like pushing a page.
-        .simultaneousGesture(
-          DragGesture(minimumDistance: 24).onEnded { v in
-            if Conversation.isWorksSwipe(v.translation) { openWorks() }
-          })
       }
-      MessageComposer(project: project, typing: $typing, suggestedDraft: $suggestedPrompt)
+      MessageComposer(project: project, typing: $typing, suggestedDraft: $suggestedPrompt, openWorks: openWorks)
     }
 
     .background(Color.canvas)
     // Leaving the chat (opening a work, swiping to works) must not bring the keyboard back on return.
     .onDisappear { typing = false }
+    .sheet(item: $selection) { FilmDraft(project: project, ids: $0.ids) }
     .sheet(item: $detail) { MaterialDetail(item: $0) }
     .fullScreenCover(item: $prompting) { request in
-      ScriptTake(script: request.text) { take in
+      ScriptTake(script: request.text, project: project) { take in
         prompting = nil
         guard let take else { return }
         attach(take)
@@ -297,8 +278,8 @@ struct Conversation: View {
     }
   }
 
-  static func isWorksSwipe(_ t: CGSize) -> Bool {
-    t.width < -80 && abs(t.height) < abs(t.width) / 2
+  nonisolated static func isWorksSwipe(_ t: CGSize) -> Bool {
+    t.width < -96 && abs(t.height) < abs(t.width) / 3
   }
 
   private func bundleMessage(_ entry: ConversationEntry, items: [Material], note: Material?) -> some View {
@@ -327,13 +308,22 @@ struct Conversation: View {
         }.buttonStyle(.plain)
       }
       HStack(spacing: 7) {
-        Button("用这组素材做视频") {
-          makeVideo(allIds)
-        }
+        filmButton(allIds)
+        Spacer(minLength: 6)
         Text(entry.time, format: .dateTime.hour().minute())
         Image(systemName: "checkmark").accessibilityLabel("已同步")
       }.font(.caption).foregroundStyle(.secondary)
     }.padding(.leading, 48).frame(maxWidth: .infinity, alignment: .trailing)
+  }
+
+  private func filmButton(_ ids: [String]) -> some View {
+    Button {
+      typing = false
+      selection = FilmSelection(ids: ids)
+    } label: {
+      Label("制作视频", systemImage: "film")
+    }.buttonStyle(Secondary())
+      .accessibilityHint("先编辑要求和素材，再开始制作")
   }
 
   private func message(_ entry: ConversationEntry, kind: MaterialKind, text: String?,
@@ -365,9 +355,8 @@ struct Conversation: View {
           }
         } else {
           if let item {
-            Button("用它制作视频") {
-              makeVideo([item.id])
-            }
+            filmButton([item.id])
+            Spacer(minLength: 6)
           }
           Text(entry.time, format: .dateTime.month().day().hour().minute())
           Image(systemName: "checkmark").accessibilityLabel("已同步")
@@ -422,6 +411,33 @@ struct Conversation: View {
   }
 }
 
+/// 只接管从左滑开始的手势，竖向阅读交还 ScrollView；横滑经过按钮不能触发点按。
+private struct WorksSwipe: UIGestureRecognizerRepresentable {
+  let open: () -> Void
+
+  final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+    func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+      guard let pan = gesture as? UIPanGestureRecognizer else { return false }
+      let velocity = pan.velocity(in: nil)
+      return velocity.x < 0 && abs(velocity.y) < -velocity.x / 2
+    }
+  }
+
+  func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+  func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+    let pan = UIPanGestureRecognizer()
+    pan.maximumNumberOfTouches = 1
+    pan.delegate = context.coordinator
+    return pan
+  }
+
+  func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
+    let delta = pan.translation(in: nil)
+    if pan.state == .ended && Conversation.isWorksSwipe(CGSize(width: delta.x, height: delta.y)) { open() }
+  }
+}
+
 private struct AssistantAvatar: View {
   var body: some View {
     Image(systemName: "sparkles")
@@ -435,59 +451,6 @@ private struct AssistantAvatar: View {
 private struct PromptRequest: Identifiable {
   let id = UUID()
   let text: String
-}
-
-/// 口播：先看完整段稿子，再进相机照着念。同一个全屏里换页，不再叠第二层弹窗。
-private struct ScriptTake: View {
-  let script: String
-  let completion: (Take?) -> Void
-  @State private var shooting = false
-
-  var body: some View {
-    if shooting {
-      CameraView(script: script) { take in completion(take) }
-    } else {
-      ScriptReader(script: script, record: { shooting = true }, close: { completion(nil) })
-    }
-  }
-}
-/// 口播稿先给人看：整段文字、可选中、想录了再进相机。
-private struct ScriptReader: View {
-  let script: String
-  let record: () -> Void
-  let close: () -> Void
-
-  var body: some View {
-    NavigationStack {
-      ScrollView {
-        Text(script)
-          .font(.system(size: 19))
-          .lineSpacing(8)
-          .textSelection(.enabled)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .padding(.horizontal, 22).padding(.top, 10).padding(.bottom, 24)
-      }
-      .background(Color.canvas)
-      .safeAreaInset(edge: .bottom) {
-        VStack(spacing: 7) {
-          Button { record() } label: {
-            Label("照着念，开始录制", systemImage: "record.circle")
-          }
-          .buttonStyle(Primary())
-          Text("录制时台词会跟着你念自动走").font(.caption2).foregroundStyle(.secondary)
-        }
-        .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 12)
-        .background(.bar)
-      }
-      .navigationTitle("口播文案")
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("关闭") { close() }
-        }
-      }
-    }
-  }
 }
 
 private struct AssistantBubble<Content: View>: View {
@@ -505,7 +468,7 @@ private struct AssistantBubble<Content: View>: View {
           .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.hairline))
       }
     }
-    .padding(.trailing, 32)
+    .padding(.trailing, 12)
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 }
@@ -513,64 +476,68 @@ private struct AssistantBubble<Content: View>: View {
 private struct AssistantReplyRow: View {
   @Environment(Studio.self) private var studio
   let reply: ProjectReply
-  let makeVideo: ([String], String, String?) -> Void
   let onRead: (String) -> Void
-  var started = false
 
   var body: some View {
     AssistantBubble(title: "拾帧助手") {
-      VStack(alignment: .leading, spacing: 10) {
-        AssistantText(reply.text).font(.subheadline).lineSpacing(4)
+      VStack(alignment: .leading, spacing: 16) {
+        AssistantText(reply.text).font(.callout).lineSpacing(4)
         if let script = reply.script, !script.isEmpty {
-          VStack(alignment: .leading, spacing: 8) {
-            Text(script)
-              .font(.callout).lineSpacing(5).lineLimit(5)
-              .frame(maxWidth: .infinity, alignment: .leading)
+          Button { onRead(script) } label: {
+            VStack(alignment: .leading, spacing: 8) {
+              HStack {
+                Label("口播稿", systemImage: "quote.opening").font(.subheadline.bold())
+                Spacer()
+                Text(ParsedScript(script).readTime).font(.caption).foregroundStyle(.secondary)
+              }
+              Text(script).font(.callout).lineSpacing(5).lineLimit(4)
+                .multilineTextAlignment(.leading)
+              HStack(spacing: 5) {
+                Image(systemName: "video")
+                Text("查看全文 · 提词录制")
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption.bold())
+              }.font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+            }.padding(.horizontal, 12).padding(.top, 14)
+              .background(Color.canvas, in: RoundedRectangle(cornerRadius: 14))
               .contentShape(Rectangle())
-              .onTapGesture { onRead(script) }
-              .accessibilityHint("轻点看全文")
-            HStack(spacing: 8) {
-              Text("\(script.count) 字 · 口播稿")
-                .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-              Spacer(minLength: 6)
-              Button { onRead(script) } label: {
-                HStack(spacing: 3) {
-                  Text("查看全文")
-                  Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
-                }
-                .font(.caption.weight(.medium)).foregroundStyle(Color.ink)
-                .lineLimit(1).fixedSize()
-                .padding(.horizontal, 12).padding(.vertical, 6)
-                .background(Color.wash, in: Capsule())
-              }.buttonStyle(.plain)
-            }
-          }
-          .padding(12)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .background(Color.canvas, in: RoundedRectangle(cornerRadius: 14))
-          .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.hairline))
+          }.buttonStyle(.plain).accessibilityLabel("查看全文").accessibilityValue("口播稿，\(script.count) 字")
+            .accessibilityHint("读完可打开提词器录制")
         }
-        if reply.workId == nil, !started, let brief = reply.brief {
-          HStack(spacing: 8) {
-            if let ids = reply.materialIds, !ids.isEmpty {
-              Button {
-                studio.activeSheet = .materials
-              } label: {
-                Label("查看已整理素材", systemImage: "square.stack")
-                  .font(.caption.weight(.medium))
-                  .padding(.horizontal, 10).padding(.vertical, 6)
-                  .background(Color.canvas, in: Capsule())
-              }.buttonStyle(.plain)
+        if let brief = reply.brief, !brief.isEmpty {
+          Divider()
+          VStack(alignment: .leading, spacing: 10) {
+            HStack {
+              Text("制作提议").font(.subheadline.bold())
+              Spacer()
+              if let ids = reply.materialIds, !ids.isEmpty {
+                Button { studio.activeSheet = .materials } label: {
+                  Label("素材库", systemImage: "square.stack")
+                }.buttonStyle(Secondary())
+              }
             }
-
-            Button {
-              makeVideo(reply.materialIds ?? [], brief, reply.id)
-            } label: {
-              Label("开始制作", systemImage: "film")
-                .font(.caption.weight(.medium)).foregroundStyle(Color.ink)
-                .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(Color.wash, in: Capsule())
-            }.buttonStyle(.plain)
+            if brief != reply.text {
+              Text(brief).font(.subheadline).lineSpacing(3)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            switch studio.proposals.phase(for: reply, replies: studio.projectReplies) {
+            case .started(let id):
+              NavigationLink(value: id) {
+                Label("已开始 · 打开作品", systemImage: "play.rectangle")
+              }.buttonStyle(Secondary(expand: true))
+            case .starting:
+              HStack {
+                ProgressView().tint(Color.onInk)
+                Text("正在提交…").font(.headline)
+              }.foregroundStyle(Color.onInk).frame(maxWidth: .infinity, minHeight: 50)
+                .background(Color.ink, in: Capsule())
+            case .ready:
+              Button {
+                Task { await studio.startProposal(reply) }
+              } label: {
+                Label("开始制作", systemImage: "film")
+              }.buttonStyle(Primary()).disabled(!studio.online || studio.busy != nil)
+            }
           }
         }
       }
@@ -734,79 +701,75 @@ struct MessagePreview: View {
 
 private struct SparkBubble: View {
   let deck: Inspiration
-  let project: String
+  let suggest: (String) -> Void
   @State private var idea: (String, String)
-  @State private var editing = false
 
-  init(deck: Inspiration, project: String) {
+  init(deck: Inspiration, suggest: @escaping (String) -> Void) {
     self.deck = deck
-    self.project = project
+    self.suggest = suggest
     _idea = State(initialValue: deck.draw())
   }
 
   var body: some View {
-    HStack(alignment: .top, spacing: 9) {
-      AssistantAvatar()
-      VStack(alignment: .leading, spacing: 10) {
-        HStack {
-          Text("没想好聊什么？试试这个灵感").font(.caption.weight(.medium))
-            .foregroundStyle(Color.ink)
-          Spacer()
-          Button {
-            withAnimation(.easeInOut(duration: 0.2)) { idea = deck.draw(after: idea) }
-          } label: {
-            Label("换一个", systemImage: "shuffle").font(.caption)
-              .foregroundStyle(Color.ink)
-          }
-        }
-        VStack(alignment: .leading, spacing: 4) {
-          Text(idea.0).font(.headline)
-          Text(idea.1).font(.subheadline).lineSpacing(3).foregroundStyle(.secondary)
-        }.id(idea.0).transition(.opacity)
-        Button("用这个想法聊聊") {
-          editing = true
-        }.font(.caption.bold()).foregroundStyle(Color.onInk).padding(.horizontal, 14)
-          .padding(.vertical, 8).background(Color.ink, in: Capsule())
+    VStack(alignment: .leading, spacing: 14) {
+      HStack {
+        Label("灵感卡", systemImage: "lightbulb").font(.subheadline.weight(.medium))
+        Spacer()
+        Button {
+          withAnimation(.easeInOut(duration: 0.2)) { idea = deck.draw(after: idea) }
+        } label: {
+          Label("换一个", systemImage: "shuffle")
+        }.buttonStyle(Secondary())
       }
-      .padding(16)
-      .background(Color.card, in: RoundedRectangle(cornerRadius: 16))
-      .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.hairline))
-    }
-    .padding(.trailing, 24)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .sheet(isPresented: $editing) {
-      SparkDraft(project: project, draft: idea.0 + "。" + idea.1)
-        .presentationDetents([.medium, .large])
-    }
+      VStack(alignment: .leading, spacing: 6) {
+        Text(idea.0).font(.title3.bold())
+        Text(idea.1).font(.callout).lineSpacing(4).foregroundStyle(.secondary)
+      }.id(idea.0).transition(.opacity)
+      Button("用这个想法聊聊") { suggest(idea.0 + "。" + idea.1) }.buttonStyle(Primary())
+    }.card()
   }
 }
 
-private struct SparkDraft: View {
+struct FilmSelection: Identifiable {
+  let ids: [String]
+  var id: [String] { ids }
+}
+
+struct FilmDraft: View {
   @Environment(Studio.self) private var studio
   @Environment(\.dismiss) private var dismiss
   let project: String
-  @State var draft: String
-  @State var ids: [String] = []
+  @State var draft = "用这些素材制作一条视频，保留原声"
+  @State var ids: [String]
+  var onStarted: (() -> Void)?
 
   @State private var selection = ComposerSelection()
   @State private var submitting = false
+  @State private var failure = ""
 
   var body: some View {
     NavigationStack {
       Form {
         Section {
           ComposerInput(text: $draft, files: $selection.files, placeholder: "写下你的想法",
-            sendLabel: "制作视频", selectedCount: ids.count, requiresText: true,
+            sendLabel: "开始制作", formAction: true, selectedCount: ids.count, requiresText: true,
             canSubmit: studio.online && studio.busy == nil && studio.planningJob?.active != true,
             sending: submitting
           ) { Task { await submit() } }
           .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
         } footer: {
-          Text("可以说说比例、配音和配乐偏好，也可以交给助手决定。")
+          if !studio.online {
+            Text("连接到 Mac 后才能开始制作。")
+          } else if let busy = studio.busy {
+            Text(busy)
+          } else {
+            Text("可以说说比例、配音和配乐偏好，也可以交给助手决定。")
+          }
         }
         FilmMaterials(project: project, ids: $ids).disabled(submitting)
+        if !failure.isEmpty { Text(failure).foregroundStyle(.red) }
       }.navigationTitle("制作视频").navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("返回") { dismiss() }.disabled(submitting) } }
+        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.disabled(submitting) } }
     }
     .interactiveDismissDisabled(submitting)
   }
@@ -814,13 +777,18 @@ private struct SparkDraft: View {
   private func submit() async {
     guard let api = studio.api, !submitting else { return }
     submitting = true
+    failure = ""
     defer { submitting = false }
     do {
       let uploaded = try await ComposerFiles.upload(selection.files, project: project, api: api)
       let brief = FilmBrief(brief: draft, materialIds: ids + uploaded)
-      if await studio.run("/api/projects/\(project)/brief", payload: brief, label: "正在提交…") != nil {
-        dismiss()
+      guard let job = await studio.run("/api/projects/\(project)/brief", payload: brief, label: "正在提交…"),
+        job.status != "failed" else {
+        failure = studio.error ?? "还未提交，请稍后重试。"
+        return
       }
-    } catch { studio.report(error) }
+      onStarted?()
+      dismiss()
+    } catch { failure = error.localizedDescription }
   }
 }

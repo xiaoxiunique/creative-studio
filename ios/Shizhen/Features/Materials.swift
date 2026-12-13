@@ -20,14 +20,43 @@ struct MaterialsSheet: View {
   @Environment(Studio.self) private var studio
   @Environment(\.dismiss) private var dismiss
 
+  @State private var selecting = false
+  @State private var selected: [String] = []
+  @State private var confirming = false
+  @State private var deleting = false
+  @State private var selection: FilmSelection?
+  @State private var started = false
+  @State private var detail: Material?
+  @State private var notice = ""
+
   var body: some View {
     NavigationStack {
       ScrollView {
         VStack(alignment: .leading, spacing: 18) {
-          MaterialsView(close: { dismiss() })
+          PendingList()
+          if studio.media.isEmpty && studio.pendingUploads.isEmpty {
+            ContentUnavailableView("还没有素材", systemImage: "photo.stack",
+              description: Text("回到对话，发一张照片或记下一句话。\n素材会按日期和内容分组。"))
+            Button("去发素材") { dismiss() }.buttonStyle(Primary())
+          } else if !studio.media.isEmpty {
+            if !selecting { actions }
+            days
+          }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.horizontal, 18).padding(.vertical, 14)
+      }
+      .safeAreaInset(edge: .top, spacing: 0) {
+        if let progress = studio.busy ?? (studio.organizingMaterials ? "正在按内容整理素材…" : nil) {
+          HStack {
+            ProgressView()
+            Text(progress)
+          }.font(.subheadline).frame(maxWidth: .infinity, minHeight: 44).background(.bar)
+        } else if !notice.isEmpty {
+          Text(notice).font(.subheadline).padding(12).frame(maxWidth: .infinity).background(.bar)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 18).padding(.vertical, 14)
+      }
+      .safeAreaInset(edge: .bottom) {
+        if selecting { selectionBar }
       }
       .background(Color.canvas)
       .refreshable {
@@ -35,38 +64,104 @@ struct MaterialsSheet: View {
         await studio.drain()
         await studio.loadMaterialGroups(projectId: studio.projectId)
       }
-      .navigationTitle("素材")
+      .navigationTitle(selecting ? "已选 \(selected.count) 份" : "素材")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
-        ToolbarItem(placement: .cancellationAction) { Button("完成") { dismiss() } }
-        ToolbarItem(placement: .primaryAction) {
-          if studio.organizingMaterials {
-            ProgressView()
-          } else if !studio.media.isEmpty {
-            Button {
-              Task { await studio.organizeMaterials(projectId: studio.projectId, force: true) }
-            } label: {
-              Label("重新整理", systemImage: "sparkles")
-            }
-            .disabled(!studio.online)
-            .accessibilityLabel("AI 重新整理素材")
+        ToolbarItem(placement: .topBarLeading) {
+          if !studio.media.isEmpty {
+            Button(selecting ? "取消" : "选择") {
+              selecting.toggle()
+              selected = []
+              notice = ""
+            }.disabled(deleting)
           }
         }
+        ToolbarItem(placement: .confirmationAction) {
+          Button("完成") { dismiss() }.disabled(deleting)
+        }
       }
-      .task(id: studio.projectId) {
-        let id = studio.projectId
-        guard !id.isEmpty else { return }
-        // 只读分组，不自动调用模型整理；需要时由列表顶部那颗按钮触发。
-        await studio.loadMaterialGroups(projectId: id)
+      .task(id: studio.projectId) { await studio.loadMaterialGroups(projectId: studio.projectId) }
+      .sheet(item: $detail) { MaterialDetail(item: $0) }
+      .sheet(item: $selection, onDismiss: { if started { dismiss() } }, content: { choice in
+        FilmDraft(project: studio.projectId, ids: choice.ids) { started = true }
+      })
+      .onChange(of: studio.media.map(\.id)) { _, ids in
+        selected.removeAll { !ids.contains($0) }
+        if ids.isEmpty { selecting = false }
       }
-    }.tint(.primary)
+    }.interactiveDismissDisabled(deleting)
   }
-}
 
-struct MaterialsView: View {
-  @Environment(Studio.self) var studio
-  var close: (() -> Void)? = nil
-  @State private var detail: Material?
+  private var actions: some View {
+    VStack(spacing: 10) {
+      HStack {
+        Button {
+          notice = ""
+          Task {
+            let job = await studio.run("/api/projects/" + studio.projectId + "/topics",
+              payload: [String: String](), label: "正在找选题…")
+            if job?.status != "done" {
+              notice = job?.error ?? studio.error ?? "未找到选题，请稍后重试。"
+            } else if studio.ideas.isEmpty {
+              notice = "暂时没有新选题，试试再补充一些素材。"
+            }
+          }
+        } label: {
+          Label("找选题", systemImage: "lightbulb")
+        }.buttonStyle(Primary())
+        Button {
+          notice = ""
+          Task { await studio.organizeMaterials(projectId: studio.projectId, force: true) }
+        } label: {
+          Label("重新整理", systemImage: "sparkles")
+        }.buttonStyle(Secondary(expand: true))
+      }.disabled(!studio.online || studio.busy != nil || studio.organizingMaterials)
+      if !studio.ideas.isEmpty {
+        NavigationLink { IdeaPicker() } label: {
+          HStack {
+            Text("查看选题 · \(studio.ideas.count)")
+            Spacer()
+            Image(systemName: "chevron.right").font(.caption.bold())
+          }
+        }.buttonStyle(Secondary(expand: true))
+      }
+    }
+  }
+
+  private var selectionBar: some View {
+    HStack(spacing: 14) {
+      Button("删除", role: .destructive) { confirming = true }
+        .buttonStyle(Secondary()).disabled(!studio.online)
+      Button(deleting ? "正在删除…" : "制作视频") {
+        selection = FilmSelection(ids: selected)
+      }.buttonStyle(Primary())
+    }
+    .disabled(selected.isEmpty || deleting)
+    .padding().background(.bar)
+    .confirmationDialog("永久删除这 \(selected.count) 份素材？", isPresented: $confirming,
+      titleVisibility: .visible) {
+      Button("确认删除", role: .destructive) { Task { await deleteSelection() } }
+    } message: { Text("已被作品引用的素材可能无法删除。") }
+  }
+
+  private func deleteSelection() async {
+    guard let api = studio.api, !deleting else { return }
+    deleting = true
+    defer { deleting = false }
+    var problem: String?
+    for id in selected {
+      do {
+        try await api.delete("/api/materials/" + id)
+        selected.removeAll { $0 == id }
+      } catch {
+        problem = error.localizedDescription
+        if error is URLError { break }
+      }
+    }
+    await studio.refresh()
+    selecting = !selected.isEmpty
+    notice = problem.map { "\(selected.count) 份未删除：\($0)" } ?? "已删除所选素材"
+  }
 
   private var materialById: [String: Material] {
     Dictionary(uniqueKeysWithValues: studio.media.map { ($0.id, $0) })
@@ -110,26 +205,7 @@ struct MaterialsView: View {
     }.map { MaterialDayGroup(date: $0, categories: byDate[$0] ?? []) }
   }
 
-  var body: some View {
-    PendingList()
-    if studio.organizingMaterials {
-      HStack(spacing: 9) {
-        ProgressView().controlSize(.small).tint(Color.ink)
-        Text("正在按内容整理素材…").font(.caption).foregroundStyle(.secondary)
-      }
-      .padding(.horizontal, 14).padding(.vertical, 10)
-      .background(Color.card, in: Capsule())
-      .overlay(Capsule().stroke(Color.hairline))
-    }
-    if studio.media.isEmpty && studio.pendingUploads.isEmpty {
-      ContentUnavailableView(
-        "还没有素材", systemImage: "photo.stack",
-        description: Text("回到对话，发一张照片或记下一句话。\n素材会按日期和内容分组。"))
-      Button("去发素材") {
-        if let close { close() } else { studio.activeSheet = nil }
-      }.buttonStyle(Primary())
-    }
-    if !studio.media.isEmpty { TopicButton() }
+  private var days: some View {
     ForEach(resolvedDays) { day in
       let total = day.categories.reduce(0) { $0 + $1.materialIds.count }
       VStack(alignment: .leading, spacing: 12) {
@@ -142,12 +218,19 @@ struct MaterialsView: View {
         ForEach(day.categories) { category in
           let items = category.materialIds.compactMap { materialById[$0] }
           if !items.isEmpty {
-            MaterialCategoryCard(category: category, items: items) { detail = $0 }
+            MaterialCategoryCard(category: category, items: items, selection: selecting ? selected : nil) { item in
+              if !selecting {
+                detail = item
+              } else if let index = selected.firstIndex(of: item.id) {
+                selected.remove(at: index)
+              } else {
+                selected.append(item.id)
+              }
+            }.disabled(deleting)
           }
         }
       }
     }
-    .sheet(item: $detail) { MaterialDetail(item: $0) }
   }
 }
 
@@ -165,10 +248,9 @@ struct StageBadge: View {
           .frame(width: 19, height: 19)
           .background(Color.orange, in: Circle())
       } else if item.processed {
-        Image(systemName: "checkmark")
-          .font(.system(size: 9, weight: .bold)).foregroundStyle(Color.onInk)
-          .frame(width: 19, height: 19)
-          .background(Color.ink.opacity(0.7), in: Circle())
+        Text("已识别").font(.caption2.weight(.medium)).foregroundStyle(.white)
+          .padding(.horizontal, 5).padding(.vertical, 3)
+          .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 5))
       }
     }
     .padding(5)
@@ -179,7 +261,20 @@ struct StageBadge: View {
 private struct MaterialCategoryCard: View {
   let category: MaterialCategoryGroup
   let items: [Material]
+  let selection: [String]?
   let open: (Material) -> Void
+
+  @ViewBuilder private func marker(_ item: Material, selected: [String]) -> some View {
+    if let index = selected.firstIndex(of: item.id) {
+      Text("\(index + 1)").font(.caption.bold()).foregroundStyle(Color.onInk)
+        .frame(width: 26, height: 26).background(Color.ink, in: Circle())
+        .overlay(Circle().stroke(Color.onInk, lineWidth: 2))
+        .accessibilityLabel("第 \(index + 1) 份")
+    } else {
+      Circle().fill(.regularMaterial).frame(width: 24, height: 24)
+        .overlay(Circle().stroke(Color.secondary)).accessibilityLabel("未选择")
+    }
+  }
 
   private var visualItems: [Material] {
     items.filter { [.photo, .screenshot, .video].contains($0.kind) }
@@ -210,7 +305,7 @@ private struct MaterialCategoryCard: View {
           .foregroundStyle(Color.ink)
           .frame(width: 26, height: 26)
           .background(Color.wash, in: RoundedRectangle(cornerRadius: 8))
-        Text(category.name).font(.subheadline.bold())
+        Text(category.name == "笔记" ? "随记" : category.name).font(.subheadline.bold())
         Text("\(items.count)").font(.caption).foregroundStyle(.secondary)
           .padding(.horizontal, 7).padding(.vertical, 2)
           .background(Color.canvas, in: Capsule())
@@ -240,8 +335,11 @@ private struct MaterialCategoryCard: View {
               }
               .aspectRatio(1, contentMode: .fill)
               .clipShape(RoundedRectangle(cornerRadius: 12))
-              .overlay(alignment: .bottomTrailing) { StageBadge(item: item) }
+              .overlay(alignment: .bottomTrailing) {
+                if let selection { marker(item, selected: selection).padding(6) } else { StageBadge(item: item) }
+              }
             }.buttonStyle(.plain).accessibilityLabel(item.text ?? item.filename ?? item.kind.label)
+              .accessibilityAddTraits(selection?.contains(item.id) == true ? .isSelected : [])
           }
         }
       }
@@ -269,14 +367,18 @@ private struct MaterialCategoryCard: View {
                       if item.analyzing {
                         ProgressView().controlSize(.mini)
                       } else if item.processed {
-                        Image(systemName: "checkmark.circle.fill")
+                        Text("已识别")
                       }
                     }
                   }.font(.caption2).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
-              }
+                if let selection {
+                  marker(item, selected: selection)
+                } else {
+                  Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
+                }
+              }.frame(minHeight: 44).contentShape(Rectangle())
             }.buttonStyle(.plain)
           }
         }
@@ -309,14 +411,14 @@ struct FailedUpload: View {
 
   var body: some View {
     VStack(alignment: .trailing) {
-      Text(item.failure ?? "").foregroundStyle(.red)
+      if let reason = item.failure { Text(reason).font(.footnote).foregroundStyle(.red) }
       HStack {
-        if item.rejected != true { Button("重试") { retry() } }
-        if item.attachments != nil {
+        if item.failure != nil && item.rejected != true { Button("重试") { retry() } }
+        if item.failure != nil && item.attachments != nil {
           Button("编辑") { text = item.text ?? ""; editing = true }
         }
         Button("删除", role: .destructive) { deleting = true }
-      }
+      }.buttonStyle(Secondary())
     }
     .alert("修改后重新发送", isPresented: $editing) {
       TextField("消息", text: $text)
@@ -325,6 +427,7 @@ struct FailedUpload: View {
     }
     .confirmationDialog("删除待发消息？已上传的素材仍会保留。", isPresented: $deleting, titleVisibility: .visible) {
       Button("删除", role: .destructive) {
+        guard !studio.queue.inFlight(item) else { return }
         do { try studio.queue.remove(item); Task { await studio.drain() } }
         catch { studio.report(error) }
       }

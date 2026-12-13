@@ -121,7 +121,7 @@ struct VideoTask: View {
           Text("可以离开此页，Mac 会继续制作。").font(.footnote).foregroundStyle(.secondary)
         }
         if job.canCancel {
-          Button("取消制作", role: .destructive) { confirm = true }.buttonStyle(.bordered).controlSize(.large)
+          Button("取消制作", role: .destructive) { confirm = true }.buttonStyle(Secondary())
             .disabled(!studio.online || cancelling)
             .confirmationDialog("取消本次制作？", isPresented: $confirm, titleVisibility: .visible) {
               Button("取消并删除未完成的版本", role: .destructive) {

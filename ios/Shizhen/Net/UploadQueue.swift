@@ -87,6 +87,9 @@ extension APIClient {
 @MainActor @Observable final class UploadQueue {
   let directory: URL
   private(set) var items: [Upload]
+  var pending: [Upload] { items.filter { $0.nextDraft != true } }
+  func inFlight(_ item: Upload) -> Bool { sending == item.id || preparing == item.id }
+
   private(set) var sending: String?
   private(set) var preparing: String?
   init(directory: URL = URL.applicationSupportDirectory.appending(path: "Uploads")) {

@@ -21,7 +21,7 @@ struct SpliceView: View {
   var body: some View {
     NavigationStack {
       List {
-        Text("按段号匹配，不识别插段或换序，请先预览。只拼接已有音画，保留原版。")
+        Text("请从至少两个版本中选段。按段号匹配，不识别插段或换序，请先预览。只拼接已有音画，保留原版。")
           .font(.subheadline).foregroundStyle(.secondary)
         ForEach(request.picks.indices, id: \.self) { i in
           Section("第 \(i + 1) 段") {
@@ -41,17 +41,16 @@ struct SpliceView: View {
       .navigationTitle("挑段拼版").navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.disabled(sending) }
-      }
-      .safeAreaInset(edge: .bottom) {
-        Button(sending ? "正在提交…" : request.mixed ? "拼成新版本" : "请从至少两个版本中选段") {
-          sending = true
-          Task {
-            let job = await studio.run(work.path("splice"), payload: request, label: "正在拼版")
-            sending = false
-            if job != nil { dismiss() }
-          }
-        }.buttonStyle(Primary()).disabled(sending || !studio.online || !request.mixed)
-          .padding(.horizontal).padding(.vertical, 8).background(.regularMaterial)
+        ToolbarItem(placement: .confirmationAction) {
+          Button(sending ? "提交中…" : "拼成新版") {
+            sending = true
+            Task {
+              let job = await studio.run(work.path("splice"), payload: request, label: "正在拼版")
+              sending = false
+              if job != nil { dismiss() }
+            }
+          }.disabled(sending || !studio.online || !request.mixed || studio.busy != nil)
+        }
       }
       .disabled(sending).interactiveDismissDisabled(sending)
     }

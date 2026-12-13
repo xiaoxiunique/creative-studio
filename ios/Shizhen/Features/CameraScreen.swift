@@ -50,9 +50,10 @@ final class CameraController: NSObject {
     movies.startRecording(to: url, recordingDelegate: self)
   }
 
-  func stopVideo() {
-    guard movies.isRecording else { return }
+  func stopVideo() -> Bool {
+    guard movies.isRecording else { return false }
     movies.stopRecording()
+    return true
   }
 
   /// 提词跟随接在这里：音频队列上直接回调，不占主线程。
@@ -185,17 +186,31 @@ struct CameraScreen: View {
       CameraPreview(session: camera.session, mirrored: front).ignoresSafeArea()
       VStack(spacing: 10) {
         HStack(spacing: 10) {
-          control("关闭相机", symbol: "xmark") { completion(nil) }
+          control(script == nil ? "关闭相机" : "返回上一页", symbol: script == nil ? "xmark" : "chevron.left") {
+            completion(nil)
+          }
           Spacer()
           control("切换前后镜头", symbol: "arrow.triangle.2.circlepath.camera") {
             front.toggle()
             camera.flip()
           }
         }
+        .disabled(recording || busy)
+        .opacity(recording || busy ? 0 : 1)
+        .overlay {
+          if recording || script != nil {
+            HStack(spacing: 8) {
+              if recording { Circle().fill(.red).frame(width: 9, height: 9) }
+              Text(recording ? String(format: "%02d:%02d", elapsed / 60, elapsed % 60) : "口播录制")
+                .font(.headline.monospacedDigit())
+            }.foregroundStyle(.white).padding(.horizontal, 16).padding(.vertical, 9)
+              .background(.black.opacity(0.6), in: Capsule())
+          }
+        }
         .padding(.horizontal, 16)
         .padding(.top, 6)
         if let script, !script.isEmpty {
-          Prompter(script: script, maxHeight: 130, follower: follower, rolling: recording).padding(.horizontal, 16)
+          Prompter(script: script, maxHeight: 174, follower: follower, rolling: recording).padding(.horizontal, 16)
         }
         Spacer(minLength: 0)
         if !problem.isEmpty {
@@ -207,7 +222,7 @@ struct CameraScreen: View {
         bottomBar
       }
     }
-    .preferredColorScheme(.dark)
+    .environment(\.colorScheme, .dark)
     .task {
       camera.listen { buffer in follower.feed(buffer) }
       camera.start()
@@ -230,12 +245,13 @@ struct CameraScreen: View {
         }
         .pickerStyle(.segmented)
         .frame(width: 176)
+        .disabled(recording || busy)
       }
-      if videoMode && recording {
-        Text(String(format: "%02d:%02d", elapsed / 60, elapsed % 60))
-          .font(.footnote.monospacedDigit()).foregroundStyle(.white)
-          .padding(.horizontal, 10).padding(.vertical, 5)
-          .background(.black.opacity(0.5), in: Capsule())
+      if script != nil {
+        Text(busy ? "正在保存…" : recording ? "点停止，回看口播" : "点红色按钮开始录制")
+          .font(.subheadline.weight(.medium)).foregroundStyle(.white)
+          .padding(.horizontal, 14).padding(.vertical, 8)
+          .background(.black.opacity(0.6), in: Capsule())
       }
       Button {
         videoMode ? toggleRecording() : shoot()
@@ -262,7 +278,7 @@ struct CameraScreen: View {
     Button(action: action) {
       Image(systemName: symbol)
         .font(.headline)
-        .frame(width: 40, height: 40)
+        .frame(width: 44, height: 44)
         .background(.black.opacity(0.45), in: Circle())
     }
     .buttonStyle(.plain)
@@ -287,22 +303,27 @@ struct CameraScreen: View {
   private func toggleRecording() {
     problem = ""
     if recording {
+      guard camera.stopVideo() else { return }
+      busy = true
       recording = false
       tick?.cancel()
       tick = nil
-      camera.stopVideo()
       return
     }
     let file = URL.temporaryDirectory.appending(path: UUID().uuidString + ".mov")
     elapsed = 0
     recording = true
     camera.startVideo(to: file) { url in
+      busy = false
       recording = false
       tick?.cancel()
       tick = nil
-      guard let url else { problem = "没有录到画面，请重试"; return }
-      do { completion(Take(kind: .video, url: try MediaFile.copy(url).url)) }
-      catch { problem = error.localizedDescription }
+      guard let url else {
+        try? FileManager.default.removeItem(at: file)
+        problem = "没有录到画面，请重试"
+        return
+      }
+      completion(Take(kind: .video, url: url))
     }
     tick = Task {
       while !Task.isCancelled {

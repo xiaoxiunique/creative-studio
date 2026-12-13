@@ -7,17 +7,20 @@ struct MessageComposer: View {
   let typing: FocusState<Bool>.Binding
   @Binding var suggestedDraft: String
   @AppStorage private var draft: String
+  let openWorks: () -> Void
 
-  init(project: String, typing: FocusState<Bool>.Binding, suggestedDraft: Binding<String> = .constant("")) {
+  init(project: String, typing: FocusState<Bool>.Binding,
+    suggestedDraft: Binding<String>, openWorks: @escaping () -> Void) {
     self.project = project
     self.typing = typing
+    self.openWorks = openWorks
     _suggestedDraft = suggestedDraft
     _draft = AppStorage(wrappedValue: "", "ideaDraft." + project)
   }
 
   var body: some View {
     let files = Binding(get: { studio.attachments[project] ?? [] }, set: { studio.attachments[project] = $0 })
-    ComposerInput(text: $draft, files: files, quickActions: true,
+    ComposerInput(text: $draft, files: files, openWorks: openWorks,
       focus: typing, sendLabel: studio.online ? "发送" : "保存到待发") {
       do {
         try studio.sendMessage(project: project, text: draft.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -41,7 +44,8 @@ struct MessageComposer: View {
     }
     .onChange(of: suggestedDraft) { _, value in
       guard !value.isEmpty else { return }
-      draft = value
+      if !draft.hasSuffix(value) { draft += (draft.isEmpty ? "" : "\n") + value }
+      typing.wrappedValue = true
       suggestedDraft = ""
     }
   }
@@ -66,10 +70,11 @@ struct ComposerInput: View {
   @Binding var text: String
   @Binding var files: [Take]
   /// 主对话额外提供素材和作品的入口，其它回复框只放附件来源。
-  var quickActions = false
+  var openWorks: (() -> Void)?
   var focus: FocusState<Bool>.Binding?
   var placeholder = "写下想法或粘贴链接…"
   var sendLabel = "发送"
+  var formAction = false
   var selectedCount = 0
   var requiresText = false
   var canSubmit = true
@@ -126,7 +131,13 @@ struct ComposerInput: View {
       } else if !files.isEmpty && !voice.recording && !studio.online {
         Text("离线 · 发送后排队，连接后自动上传").font(.caption).foregroundStyle(.secondary)
       }
-      if quickActions { quickActionsBar }
+      if voice.recording {
+        Label("正在录音 · 点停止转成文字", systemImage: "waveform")
+          .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
+          .frame(maxWidth: .infinity, minHeight: 44)
+      } else if let openWorks {
+        quickActionsBar(openWorks)
+      }
       composerCard
       if let interrupt {
         Button { submit(interrupt) } label: {
@@ -135,6 +146,13 @@ struct ComposerInput: View {
       }
     }
     .buttonStyle(.plain)
+    .toolbar {
+      if formAction {
+        ToolbarItem(placement: .confirmationAction) {
+          Button(sendLabel) { submit(send) }.disabled(!canSend)
+        }
+      }
+    }
     .sensoryFeedback(.impact(weight: .light), trigger: sent)
     .sensoryFeedback(.impact(weight: .light), trigger: voice.recording) { _, recording in recording }
     .photosPicker(isPresented: $album, selection: $photos, maxSelectionCount: max(1, remaining),
@@ -175,7 +193,7 @@ struct ComposerInput: View {
         }
         .padding(.horizontal, 10)
         .padding(.top, 8)
-        .disabled(busy)
+        .disabled(busy || voice.recording)
       }
       composerRow
         .padding(.horizontal, 5)
@@ -187,14 +205,13 @@ struct ComposerInput: View {
     .shadow(color: .black.opacity(0.035), radius: 6, y: 2)
   }
 
-  /// 一行四件：语音在左，发送常驻在右，和 agent-monitor 的输入条一致。
-  /// 录音只让语音按钮自己变成停止键，不另开一条录音界面。
+  /// 录音和停止放在同一位置，避免用户需要重新寻找按钮。
   private var composerRow: some View {
     HStack(alignment: .bottom, spacing: 6) {
       Button(action: toggleVoice) {
         if transcribing {
           ProgressView().controlSize(.small).tint(Color.primary.opacity(0.55))
-            .frame(width: 32, height: 32).frame(width: 40, height: 44)
+            .frame(width: 32, height: 32).frame(width: 44, height: 44)
         } else {
           ComposerIcon(symbol: voice.recording ? "stop.fill" : "mic.fill", solid: voice.recording)
         }
@@ -203,48 +220,74 @@ struct ComposerInput: View {
       .disabled(busy)
       .accessibilityLabel(voice.recording ? "结束说话" : "语音输入")
       .accessibilityHint(voice.recording ? "说完点一下，转成文字" : "点一下开始录音，转成文字")
-      TextField(placeholder, text: $text, axis: .vertical)
-        .font(.system(size: 16)).lineLimit(1...5).focused(typing)
-        .padding(.leading, 2).padding(.trailing, 2).padding(.vertical, 11)
-        .contentShape(Rectangle())
-        .onTapGesture { typing.wrappedValue = true }
-        .accessibilityLabel(placeholder).disabled(busy)
-      if !quickActions { attachMenu }
-      Button { submit(send) } label: {
-        ComposerIcon(symbol: "arrow.up", solid: true, active: canSend)
+      if voice.recording {
+        VoiceMeter(voice: voice)
+          .task {
+            while !Task.isCancelled && voice.recording {
+              guard voice.sample() else { finish(); return }
+              try? await Task.sleep(for: .milliseconds(100))
+            }
+          }
+        Button(action: cancel) {
+          Text("取消").font(.subheadline.bold()).frame(minWidth: 52, minHeight: 44)
+            .contentShape(Rectangle())
+        }.accessibilityLabel("取消录音")
+      } else {
+        TextField(placeholder, text: $text, axis: .vertical)
+          .font(.body).lineLimit(1...5).focused(typing)
+          .padding(.horizontal, 2).padding(.vertical, 11)
+          .contentShape(Rectangle())
+          .onTapGesture { typing.wrappedValue = true }
+          .accessibilityLabel(placeholder).disabled(busy)
+        if openWorks == nil { attachMenu }
+        if !formAction {
+          Button { submit(send) } label: {
+            ComposerIcon(symbol: "arrow.up", solid: true, active: canSend)
+          }.disabled(!canSend).accessibilityLabel(sendLabel)
+        }
       }
-      .buttonStyle(.plain)
-      .disabled(!canSend)
-      .accessibilityLabel(sendLabel)
     }
   }
 
-  /// 主对话的快捷入口：一排小胶囊，比等宽方块轻，也不占横向滑动手势。
-  private var quickActionsBar: some View {
+  private func quickActionsBar(_ openWorks: @escaping () -> Void) -> some View {
     HStack(spacing: 6) {
-      pill("camera.fill", "拍一段") { camera.wrappedValue = true }
-      pill("photo", "相册") { album = true }
-      pill("folder", "文件") { browser = true }
-      pill("square.stack", "素材") { studio.activeSheet = .materials }
-      pill("play.rectangle", "作品", busy: activeWork) { studio.activeSheet = .works }
-    }
-    .disabled(busy)
+      HStack(spacing: 0) {
+        source("camera", "拍一段") { camera.wrappedValue = true }
+        source("photo", "相册") { album = true }
+        source("folder", "文件") { browser = true }
+      }.disabled(remaining <= 0)
+      HStack(spacing: 0) {
+        Button { studio.activeSheet = .materials } label: {
+          destination("素材")
+        }
+        Divider().frame(height: 16)
+        Button(action: openWorks) {
+          destination("作品")
+            .overlay(alignment: .topTrailing) {
+              if activeWork { Circle().fill(Color.ink).frame(width: 6, height: 6).padding(7) }
+            }
+        }.accessibilityLabel(activeWork ? "作品 · 制作中" : "作品")
+          .accessibilityHint("也可以在对话区向左滑动")
+      }
+      .background(Color.wash, in: Capsule())
+    }.padding(.horizontal, 4).disabled(busy)
   }
 
-  private func pill(_ symbol: String, _ title: String, busy: Bool = false,
-    tap: @escaping () -> Void) -> some View {
+  private func destination(_ title: String) -> some View {
+    HStack(spacing: 4) {
+      Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
+      Image(systemName: "chevron.right").font(.caption2.bold()).foregroundStyle(.secondary)
+    }.frame(minWidth: 44, minHeight: 44).padding(.horizontal, 9).contentShape(Rectangle())
+  }
+
+  private func source(_ symbol: String, _ title: String, tap: @escaping () -> Void) -> some View {
     Button(action: tap) {
-      HStack(spacing: 4) {
-        Image(systemName: symbol).font(.system(size: 12, weight: .medium))
-        Text(title).font(.system(size: 12, weight: .medium)).lineLimit(1).minimumScaleFactor(0.85)
-        if busy { Circle().fill(Color.ink).frame(width: 5, height: 5) }
+      VStack(spacing: 3) {
+        Image(systemName: symbol).font(.system(size: 17, weight: .medium))
+        Text(title).font(.caption.weight(.medium)).lineLimit(1)
       }
-      .frame(maxWidth: .infinity).frame(height: 30)
-      .background(Color.primary.opacity(0.05), in: Capsule())
-      .contentShape(Capsule())
-    }
-    .buttonStyle(.plain)
-    .accessibilityLabel(busy ? title + " · 制作中" : title)
+      .frame(minWidth: 44, maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+    }.accessibilityLabel(title)
   }
 
   private var activeWork: Bool {
@@ -298,7 +341,7 @@ struct ComposerInput: View {
     }
   }
 
-  /// 点一下开始录音，再点一下转成文字；按钮自己换图标，不铺另一条录音界面。
+  /// 点一下开始录音，再点一下转成文字。
   private func toggleVoice() {
     voice.recording ? finish() : start()
   }
@@ -306,17 +349,13 @@ struct ComposerInput: View {
   private func start() {
     typing.wrappedValue = false
     warning = ""
-    operation = Task {
-      do { try await voice.start() }
-      catch let error as VoicePermission { permission = error }
-      catch { warning = error.localizedDescription }
-      operation = nil
-    }
+    perform("正在打开麦克风…") { try await voice.start() }
   }
 
   private func finish() {
     guard let take = voice.finish() else { return }
     transcribing = true
+    progress = "正在转成文字…"
     operation = Task {
       // 听写成功就只留文字；识别不出来才把录音留在附件里，当素材发出去。
       do {
@@ -332,6 +371,8 @@ struct ComposerInput: View {
           warning = "没能识别出文字，录音已放进附件。"
         }
       }
+      guard !Task.isCancelled else { return }
+      progress = ""
       transcribing = false
       operation = nil
     }
@@ -343,6 +384,29 @@ struct ComposerInput: View {
     progress = ""
     transcribing = false
     voice.cancel()
+  }
+}
+
+private struct VoiceMeter: View {
+  let voice: VoiceMemo
+  var body: some View {
+    HStack(spacing: 9) {
+      Circle().fill(.red).frame(width: 8, height: 8)
+      Text(clock(Double(voice.elapsed))).font(.subheadline.monospacedDigit().bold())
+      Canvas { context, size in
+        let count = Int(size.width / 5)
+        let samples = voice.levels.suffix(count)
+        for bar in 0..<count {
+          let index = bar - (count - samples.count)
+          let power = index < 0 ? 0 : samples[samples.startIndex + index]
+          let height = max(3, power * size.height)
+          let rect = CGRect(x: CGFloat(bar * 5), y: (size.height - height) / 2, width: 3, height: height)
+          context.fill(Path(roundedRect: rect, cornerRadius: 1.5),
+            with: .color(Color.ink.opacity(index < 0 ? 0.18 : 0.85)))
+        }
+      }.frame(height: 28).accessibilityHidden(true)
+    }.frame(height: 44).accessibilityElement(children: .combine)
+      .accessibilityLabel("正在录音，已录 \(voice.elapsed) 秒")
   }
 }
 
@@ -397,7 +461,7 @@ private struct ComposerIcon: View {
         .foregroundStyle(iconColor)
     }
     .frame(width: 32, height: 32)
-    .frame(width: 40, height: 44)
+    .frame(width: 44, height: 44)
     .contentShape(Rectangle())
   }
 

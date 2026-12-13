@@ -89,15 +89,18 @@ struct PairingView: View {
       }.padding().background(Color.card, in: RoundedRectangle(cornerRadius: 15))
     }.disabled(busy).padding(24).background(Color.canvas)
       .sheet(isPresented: $scanner) {
-        Scanner { value in
-          scanner = false
-          if let value {
-            link = value
-            connect()
-          } else {
-            problem = "扫码没有启动，请使用配对链接。"
-          }
-        }.ignoresSafeArea()
+        NavigationStack {
+          Scanner { value in
+            scanner = false
+            if let value {
+              link = value
+              connect()
+            } else {
+              problem = "扫码没有启动，请使用配对链接。"
+            }
+          }.navigationTitle("扫描配对码").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { scanner = false } } }
+        }
       }
   }
 }
@@ -134,6 +137,11 @@ struct Permissions: View {
   @Environment(\.dismiss) var dismiss
   @State private var allowed: [String: Bool] = [:]
   var body: some View {
+    NavigationStack {
+      content.toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+    }.presentationDetents([.height(480), .large])
+  }
+  private var content: some View {
     VStack(alignment: .leading, spacing: 24) {
       Image(systemName: "checkmark.circle.fill").font(.largeTitle).foregroundStyle(.green)
       Text("已连上电脑").font(.title.bold())
@@ -144,8 +152,7 @@ struct Permissions: View {
         await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized
       }
       Spacer()
-      Button(allowed.isEmpty ? "以后再说" : "开始使用") { dismiss() }.buttonStyle(Primary())
-    }.padding(24).presentationDetents([.height(450), .large])
+    }.padding(24)
   }
   func permission(_ name: String, _ info: String, request: @escaping @MainActor () async -> Bool)
     -> some View

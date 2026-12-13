@@ -1,34 +1,6 @@
 import AVKit
 import SwiftUI
 
-struct WorksSheet: View {
-  @Environment(Studio.self) private var studio
-  @Environment(\.dismiss) private var dismiss
-
-  var body: some View {
-    NavigationStack {
-      ScrollView {
-        VStack(alignment: .leading, spacing: 14) {
-          WorksView(close: { dismiss() })
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 18).padding(.vertical, 14)
-      }
-      .background(Color.canvas)
-      .refreshable {
-        await studio.refresh()
-        await studio.drain()
-      }
-      .navigationTitle("作品")
-      .navigationBarTitleDisplayMode(.inline)
-      .navigationDestination(for: String.self) { id in WorkDetail(id: id) }
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) { Button("完成") { dismiss() } }
-      }
-    }.tint(.primary)
-  }
-}
-
 /// The works list pushed from the chat by swiping left; swipe back returns.
 struct WorksPage: View {
   @Environment(Studio.self) private var studio
@@ -108,35 +80,45 @@ struct WorkDetail: View {
     _selected = State(initialValue: version)
     self.start = start
   }
+  private var drafts: [Upload] { studio.queue.items.filter { $0.workId == id && $0.nextDraft == true } }
+  @State private var discardDraft: Upload?
+
   var body: some View {
-    ScrollView {
+    Group {
       if let work = studio.works.first(where: { $0.id == id }) {
-        ForEach(studio.queue.items.filter { $0.workId == id && $0.nextDraft == true }) { item in
-          HStack {
-            Button("继续下一轮草稿 · " + String((item.text ?? "").prefix(16))) { draft = item }
-              .disabled(studio.job(id)?.active == true)
-            Button("丢弃", role: .destructive) {
-              do { try studio.queue.remove(item) } catch { studio.report(error) }
-            }
-          }.padding()
-        }
         if selected == nil, let job = studio.job(id), job.active, job.videoAction == "film" {
-          VStack(alignment: .leading, spacing: 16) {
-            Text(work.script).card()
-            VideoTask(work: work, job: job).id(job.id).card()
-          }.padding()
+          ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+              VideoTask(work: work, job: job).id(job.id).card()
+              DisclosureGroup("创作要求") { Text(work.script) }.card()
+            }.padding()
+          }
         } else if let v = work.versions.first(where: { $0.n == selected }) ?? work.current {
           Review(work: work, version: v, selected: $selected, start: selected == v.n ? start : nil)
             .id(v.n)
             .onChange(of: work.currentVersion) { _, _ in selected = nil }
         } else {
-          VStack {
-            Text(work.script)
-            if let job = studio.job(id) { VideoTask(work: work, job: job) }
-            Button("继续制作") { retry = true }.buttonStyle(Primary())
-          }.padding().sheet(isPresented: $retry) {
+          ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+              Text(work.script).card()
+              if let job = studio.job(id) { VideoTask(work: work, job: job) }
+            }.padding()
+          }.safeAreaInset(edge: .bottom) {
+            ResultBar {
+              Button("继续制作") { retry = true }.buttonStyle(ResultControl(primary: true))
+                .disabled(!studio.online || studio.job(id)?.active == true)
+            }
+          }.sheet(isPresented: $retry) {
             ResponseSheet(work: work, version: nil, at: nil, isNote: false, text: work.script)
           }
+        }
+      } else {
+        ContentUnavailableView {
+          Label("尚未同步到这条作品", systemImage: "film")
+        } description: {
+          Text("请检查 Mac 连接，或确认作品是否已被删除。")
+        } actions: {
+          ReconnectButton().buttonStyle(Secondary())
         }
       }
     }.background(Color.canvas).toolbar(.visible, for: .navigationBar)
@@ -147,7 +129,16 @@ struct WorkDetail: View {
         }
       }
       .toolbar {
-        NavigationLink("对话") { ConversationView(workID: id) }
+        if !drafts.isEmpty {
+          Menu("草稿") {
+            ForEach(drafts) { item in
+              Section(String((item.text ?? "").prefix(20))) {
+                Button("继续草稿") { draft = item }.disabled(studio.job(id)?.active == true)
+                Button("丢弃草稿", role: .destructive) { discardDraft = item }
+              }
+            }
+          }
+        }
         NavigationLink("创作记录") { CreationRecord(workID: id) }
         Menu {
           if studio.projects.first(where: { $0.id == studio.works.first(where: { $0.id == id })?.projectId })?.inspiration != nil {
@@ -169,7 +160,14 @@ struct WorkDetail: View {
           }
           Button("删除作品", role: .destructive) { deleting = true }
         } label: { Label("管理作品", systemImage: "ellipsis") }
-          .disabled(!studio.online || studio.job(id)?.active == true)
+          .disabled(!studio.online || studio.job(id)?.active == true || !studio.works.contains { $0.id == id })
+      }
+      .confirmationDialog("丢弃这条未发送的草稿？",
+        isPresented: Binding(get: { discardDraft != nil }, set: { if !$0 { discardDraft = nil } }),
+        titleVisibility: .visible, presenting: discardDraft) { item in
+        Button("丢弃草稿", role: .destructive) {
+          do { try studio.queue.remove(item) } catch { studio.report(error) }
+        }
       }
       .confirmationDialog("删除所有版本、对话和本地发布记录？素材会保留。", isPresented: $deleting, titleVisibility: .visible) {
         Button("删除作品", role: .destructive) {
@@ -184,71 +182,8 @@ struct WorkDetail: View {
       }
   }
 }
-private struct ConversationView: View {
-  @Environment(Studio.self) private var studio
-  let workID: String
-  @State private var conversation: WorkConversation?
-  @State private var issue: String?
-
-  var body: some View {
-    Group {
-      if let issue {
-        ContentUnavailableView {
-          Label("未能读取对话", systemImage: "bubble.left.and.exclamationmark.bubble.right")
-        } description: { Text(issue) } actions: {
-          Button("重试") { Task { await load() } }
-        }
-      } else if let conversation {
-        if conversation.brief == nil && conversation.turns.isEmpty {
-          ContentUnavailableView("这条作品还没有对话", systemImage: "bubble.left.and.bubble.right")
-        } else {
-          List {
-            if let brief = conversation.brief {
-              Section("最初的想法") { Text(brief) }
-            }
-            ForEach(conversation.turns) { turn in
-              Section(turn.versionN.map { "审片 · v\($0)" } ?? "创作") {
-                VStack(alignment: .leading, spacing: 6) {
-                  if let question = turn.question, !question.isEmpty {
-                    AssistantText(question).foregroundStyle(.secondary)
-                  }
-                  if let shot = turn.shot {
-                    Text("第 \(shot) 段" + (turn.at.map { " · " + clock($0) } ?? ""))
-                      .font(.caption).foregroundStyle(.secondary)
-                  } else if let mentions = turn.mentions {
-                    ForEach(mentions.indices, id: \.self) { i in
-                      Text("@" + mentions[i].name).font(.caption).foregroundStyle(.secondary)
-                        .accessibilityHint(mentions[i].detail ?? "")
-                    }
-                  }
-                  if !turn.message.isEmpty { Text(turn.message) }
-                }
-                if !turn.reply.isEmpty {
-                  Label { AssistantText(turn.reply) } icon: { Image(systemName: "sparkles") }
-                }
-              }
-            }
-          }.textSelection(.enabled).refreshable { await load() }
-        }
-      } else {
-        ProgressView("正在读取对话…")
-      }
-    }
-    .navigationTitle("创作对话").navigationBarTitleDisplayMode(.inline)
-    .task { await load() }
-  }
-
-  private func load() async {
-    issue = nil
-    do {
-      guard let api = studio.api else { throw StudioError.offline }
-      conversation = try await api.get("/api/works/\(workID)/conversation")
-    } catch { issue = error.localizedDescription }
-  }
-}
-
 private struct ReviewSheet: Identifiable {
-  enum Kind { case note, revise, compare, assets, splice }
+  enum Kind { case note, revise, compare, assets, splice, details }
   let id = UUID()
   let kind: Kind
   let index: Int
@@ -263,17 +198,98 @@ private struct Review: View {
   let start: Double?
   @State private var player: AVPlayer?
   @State private var position = 0.0
+  @State private var aspect: CGFloat = 9 / 16
+  @State private var switching = false
   @State private var action: ReviewSheet?
-  @State private var referenceFrame: Int?
+  @State private var showingNotes = false
+  @State private var previewIndex: Int?
   @State private var publishing = false
   var active: Int { version.edit.index(at: min(position, version.edit.duration)) ?? 0 }
   var current: Bool { work.currentVersion == version.n }
   var parent: Version? { work.versions.first { $0.n == version.parent } }
-  var processing: Bool { studio.job(work.id)?.active == true || studio.busy != nil }
+  var processing: Bool { switching || studio.job(work.id)?.active == true || studio.busy != nil }
   var videoPath: String { work.path("versions/\(version.n)/video") }
 
+  private var notes: [Comment] {
+    work.comments.filter { $0.versionN == version.n }.sorted { $0.atSec < $1.atSec }
+  }
+
+  private var chapters: some View {
+    ScrollViewReader { reader in
+      ScrollView {
+        LazyVStack(spacing: 6) {
+          ForEach(Array(version.edit.segments.enumerated()), id: \.element.id) { index, shot in
+            chapter(index, shot: shot).id(index)
+          }
+        }.padding(.vertical, 4)
+      }
+      .onChange(of: active, initial: true) { _, index in
+        reader.scrollTo(index, anchor: .center)
+      }
+    }
+  }
+
+  private func chapter(_ index: Int, shot: Segment) -> some View {
+    let highlighted = index == active
+    let unchecked = version.uncheckedSegmentIds?.contains(shot.id)
+      ?? (parent != nil && version.materialIds != nil && version.frameChecked != true)
+    return HStack(spacing: 0) {
+      Button { jump(version.edit.offsets[index]) } label: {
+        HStack(spacing: 12) {
+          Text(String(format: "%02d", index + 1)).font(.subheadline.monospacedDigit().bold())
+            .foregroundStyle(highlighted ? Color.onInk : Color.ink)
+            .frame(width: 36, height: 36).background(highlighted ? Color.ink : Color.wash, in: Circle())
+          VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+              Text(clock(version.edit.offsets[index])).monospacedDigit()
+              if unchecked {
+                Text("待核对").foregroundStyle(.orange)
+              } else if version.changedSegmentIds.contains(shot.id) {
+                Text("有变化").bold()
+              }
+            }.font(.caption).foregroundStyle(.secondary)
+            Text(shot.reviewSummary).lineLimit(2).font(.callout).multilineTextAlignment(.leading)
+          }
+          Spacer(minLength: 0)
+        }.padding(.leading, 12).padding(.vertical, 10).contentShape(Rectangle())
+      }.accessibilityLabel("第 \(index + 1) 段，\(shot.reviewSummary)")
+        .accessibilityAddTraits(highlighted ? .isSelected : [])
+      Button {
+        if !highlighted { jump(version.edit.offsets[index]) }
+        open(.details)
+      } label: {
+        Image(systemName: "info.circle").foregroundStyle(.secondary)
+          .frame(width: 44, height: 52).contentShape(Rectangle())
+      }.accessibilityLabel("第 \(index + 1) 段详情")
+    }
+    .buttonStyle(.plain)
+    .background(Color.card, in: RoundedRectangle(cornerRadius: 16))
+    .overlay(RoundedRectangle(cornerRadius: 16).stroke(highlighted ? Color.ink : .hairline))
+    .padding(.horizontal, 1)
+  }
+
+  private func playSegment() {
+    if previewIndex != nil {
+      player?.pause()
+      endPreview()
+      return
+    }
+    guard let player, version.edit.segments.indices.contains(active) else { return }
+    let index = active
+    let interval = version.edit.previewRange(index)
+    jump(interval.lowerBound)
+    previewIndex = index
+    player.currentItem?.forwardPlaybackEndTime = CMTime(seconds: interval.upperBound, preferredTimescale: 1000)
+    player.play()
+  }
+
+  private func endPreview() {
+    player?.currentItem?.forwardPlaybackEndTime = .invalid
+    previewIndex = nil
+  }
   func jump(_ t: Double) {
     player?.pause()
+    endPreview()
     position = t
     player?.seek(
       to: CMTime(seconds: t, preferredTimescale: 1000), toleranceBefore: .zero,
@@ -281,174 +297,187 @@ private struct Review: View {
   }
   func open(_ type: ReviewSheet.Kind, note: String = "") {
     player?.pause()
+    endPreview()
     action = ReviewSheet(kind: type, index: active, time: position, instruction: note)
   }
-  var body: some View {
-    VStack(alignment: .leading, spacing: 14) {
-      HStack {
+  private var heading: some View {
+    HStack {
+      VStack(alignment: .leading, spacing: 4) {
         Text(work.title).font(.headline).lineLimit(2)
-        Spacer()
-        Button { open(.assets) } label: {
-          Label("资产", systemImage: "folder").font(.subheadline).fixedSize()
-            .frame(minHeight: 44).accessibilityLabel("作品资产")
-        }
-        Menu {
-          ForEach(work.versions.reversed()) { v in
-            Button("v\(v.n) · \(v.by.label) \(v.n == work.currentVersion ? "（当前）" : "")") {
-              selected = v.n
-            }
-          }
-        } label: {
-          Label("v\(version.n)", systemImage: "clock.arrow.circlepath").fixedSize()
+        if !version.changeSummary.isEmpty {
+          Text(version.changeSummary).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
         }
       }
-      if !version.changeSummary.isEmpty {
-        Label(version.changeSummary, systemImage: "eye").font(.footnote).foregroundStyle(Color.ink)
-      }
-      if current, let job = studio.job(work.id), job.status != "done" {
-        VideoTask(work: work, job: job).id(job.id)
-      }
-      if let player {
-        VideoPlayer(player: player).frame(height: 280).frame(maxWidth: .infinity)
-          .background(.black).clipShape(RoundedRectangle(cornerRadius: 16))
-      }
-      GeometryReader { geo in
-        HStack(spacing: 4) {
-          ForEach(Array(version.edit.segments.enumerated()), id: \.element.id) { i, segment in
-            Button {
-              jump(version.edit.offsets[i])
-            } label: {
-              Capsule().fill(i == active ? Color.ink : Color.primary.opacity(0.15))
-                .frame(height: 7)
-                .overlay {
-                  if version.changedSegmentIds.contains(segment.id) {
-                    Capsule().stroke(Color.ink, lineWidth: 1.5).padding(-2)
-                  }
-                }
-                .frame(height: 44).contentShape(Rectangle())
-            }.frame(
-              width: max(
-                1,
-                (geo.size.width - CGFloat(version.edit.segments.count - 1) * 4) * segment.duration
-                  / max(version.edit.duration, 0.001))
-            )
-            .accessibilityLabel("第 \(i+1) 段")
-          }
+      Spacer(minLength: 6)
+      Menu {
+        Button("作品资产 · v\(version.n)", systemImage: "folder") { open(.assets) }
+        if let parent {
+          Button("对比 v\(parent.n) 和 v\(version.n)", systemImage: "rectangle.split.2x1") { open(.compare) }
         }
-      }.frame(height: 44)
-      if version.edit.segments.indices.contains(active) {
-        let shot = version.edit.segments[active]
-        VStack(alignment: .leading, spacing: 7) {
-          HStack {
-            Text("第 \(active+1) 段 · \(clock(position))").font(.subheadline.bold())
-            Spacer()
-            Text(version.pickedFrom?.enumerated().first(where: { $0.offset == active }).map { "来自 v\($0.element)" } ?? shot.by.label).lineLimit(1).font(.caption).foregroundStyle(.secondary)
-          }
-          if let parent {
-            if version.uncheckedSegmentIds?.contains(shot.id) ?? (version.materialIds != nil && version.frameChecked != true) {
-              Label("本段无法核实，请回看", systemImage: "eye").foregroundStyle(.orange)
-            } else if version.changedSegmentIds.contains(shot.id) {
-              Text("本段有变化 · 对比 v\(parent.n)").font(.caption).changeBadge()
-            }
-          }
-          SpokenLine(shot: shot, previous: parent?.edit.segments)
-          if (shot.original == nil || !shot.caption.isEmpty), shot.caption != shot.narration, shot.caption != shot.subtitle {
-            Text(shot.caption.isEmpty ? "无字幕" : shot.caption).lineLimit(4)
-          }
-          if let original = shot.original { OriginalLink(clip: original) { player?.pause() } }
-          if current {
-              if let frame = referenceFrame {
-                FrameReference(work: work, version: version, frame: frame) { referenceFrame = nil }
-              } else {
-                Button {
-                  player?.pause()
-                  if let time = player?.currentTime().seconds, time.isFinite { position = time }
-                  referenceFrame = version.edit.referenceFrame(at: position)
-                } label: {
-                  Label("引用当前画面", systemImage: "photo.badge.plus")
-                }.font(.subheadline).buttonStyle(.bordered).controlSize(.large)
-                .disabled(processing || !studio.online || player == nil)
-              }
-            HStack {
-              Button("添加批注") { open(.note) }.buttonStyle(.bordered)
-              Spacer()
-              Button("继续创作") { open(.revise) }.buttonStyle(.borderedProminent).tint(Color.control)
-            }.controlSize(.large).disabled(!studio.online || processing)
-          }
-        }.card()
-      }
-      if !studio.online && studio.job(work.id)?.active != true {
-        Text(studio.status(work)).font(.callout).foregroundStyle(.secondary)
-      }
-      if let parent {
-        Button { open(.compare) } label: {
-          Text("对比 v\(parent.n) 和 v\(version.n)").frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
-        }
-      }
-      if current {
-        if version.shotBased == true, version.edit.segments.count > 1,
+        if current, version.shotBased == true, version.edit.segments.count > 1,
           work.versions.contains(where: { $0.n != version.n && $0.shotBased == true }) {
-          Button { open(.splice) } label: {
-            Label("挑段拼版", systemImage: "rectangle.split.3x1").frame(maxWidth: .infinity)
-          }.buttonStyle(.bordered).controlSize(.large).disabled(processing || !studio.online)
+          Button("挑段拼版", systemImage: "rectangle.split.3x1") { open(.splice) }
+            .disabled(processing || !studio.online)
         }
+        Section("切换版本") {
+          ForEach(work.versions.reversed()) { item in
+            Button {
+              selected = item.n
+            } label: {
+              Text("v\(item.n) · \(item.by.label) \(item.n == work.currentVersion ? "（当前）" : "")")
+              if item.n == version.n { Image(systemName: "checkmark") }
+            }
+          }
+        }
+      } label: {
+        HStack(spacing: 5) {
+          Text("v\(version.n)").monospacedDigit()
+          Image(systemName: "chevron.down").font(.caption.bold())
+        }.font(.subheadline.bold()).padding(.horizontal, 14).frame(minHeight: 44)
+          .background(Color.wash, in: Capsule()).contentShape(Rectangle())
+      }.accessibilityLabel("版本 v\(version.n) 和作品资产")
+    }
+  }
+
+  private var footer: some View {
+    ResultBar {
+      if current {
+        Button("添加批注") { open(.note) }
         if version.canPublish {
-          Button(work.preparedVersion == version.n ? "查看发布包" : "准备发布") {
+          Button(work.preparedVersion == version.n ? "发布包" : "准备发布") {
             player?.pause()
+            endPreview()
             publishing = true
           }
-            .buttonStyle(Primary()).disabled(processing || !studio.online)
         }
+        Button(version.edit.segments.isEmpty ? "继续创作" : "改第 \(active + 1) 段") { open(.revise) }
+          .buttonStyle(ResultControl(primary: true))
       } else {
-        Button("用这一版") {
+        Button("回到当前版") { selected = nil }
+        Button(switching ? "正在切换…" : "用这一版") {
+          switching = true
           Task {
+            defer { switching = false }
             do {
-              let _: Work? = try await studio.api?.post(
-                work.path("current"), ["versionN": version.n])
+              let _: Work? = try await studio.api?.post(work.path("current"), ["versionN": version.n])
               await studio.refresh()
             } catch { studio.report(error) }
           }
-        }.buttonStyle(Primary()).disabled(processing || !studio.online)
+        }.buttonStyle(ResultControl(primary: true)).disabled(processing || !studio.online)
       }
-      ForEach(work.comments.filter { $0.versionN == version.n }) { c in
+    }.disabled(current && (!studio.online || processing))
+  }
+
+  private var comments: some View {
+    ScrollView {
+      if notes.isEmpty {
+        Text("还没有批注。停在要标记的画面，点下方「添加批注」。")
+          .font(.subheadline).foregroundStyle(.secondary).padding()
+      }
+      ForEach(notes) { comment in
         HStack {
-          Button {
-            jump(c.atSec)
-          } label: {
-            Text(clock(c.atSec)).monospacedDigit().foregroundStyle(Color.ink)
-            Text(c.text).multilineTextAlignment(.leading)
+          Button { jump(comment.atSec) } label: {
+            HStack {
+              Text(clock(comment.atSec)).font(.footnote.monospacedDigit().bold())
+              Text(comment.text).multilineTextAlignment(.leading)
+            }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
           }
-          Spacer()
           if current {
             Button("按这条改") {
-              jump(c.atSec)
-              referenceFrame = nil
-              open(.revise, note: c.text)
-            }.fixedSize().disabled(processing || !studio.online)
+              jump(comment.atSec)
+              open(.revise, note: comment.text)
+            }.buttonStyle(Secondary()).fixedSize().disabled(processing || !studio.online)
           }
         }.font(.subheadline).card()
       }
-    }.padding(.horizontal, 16).padding(.bottom, 24)
+    }
+  }
+
+  private var navigator: some View {
+    HStack(spacing: 10) {
+      Picker("审片内容", selection: $showingNotes) {
+        Text("分段 \(version.edit.segments.count)").tag(false)
+        Text("批注 \(notes.count)").tag(true)
+      }.pickerStyle(.segmented)
+      Button(action: playSegment) {
+        Label(previewIndex == nil ? "播本段" : "暂停", systemImage: previewIndex == nil ? "play.fill" : "pause.fill")
+          .frame(minWidth: 66)
+      }.buttonStyle(Secondary()).disabled(player == nil || version.edit.segments.isEmpty)
+    }
+  }
+
+  var body: some View {
+    GeometryReader { space in
+      VStack(spacing: 10) {
+        heading
+        if current, let job = studio.job(work.id), job.status != "done" {
+          VideoTask(work: work, job: job).id(job.id)
+        }
+        if let player {
+          Color.black.aspectRatio(aspect, contentMode: .fit)
+            .overlay { VideoPlayer(player: player) }
+            .clipShape(RoundedRectangle(cornerRadius: 18))
+            .frame(maxWidth: .infinity, maxHeight: space.size.height * 0.50)
+            .layoutPriority(1)
+            .onReceive(player.publisher(for: \.currentItem?.presentationSize)) { size in
+              if let size, size.width > 0, size.height > 0 { aspect = size.width / size.height }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime,
+              object: player.currentItem)) { _ in
+              if let index = previewIndex { jump(version.edit.offsets[index]) }
+            }
+        }
+        if !studio.online { Text("电脑离线 · 连接后可修改").font(.footnote).foregroundStyle(.secondary) }
+        navigator
+        if showingNotes { comments } else { chapters }
+      }.padding(.horizontal, 16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+    .safeAreaInset(edge: .bottom, spacing: 0) { footer }
       .task {
-        player = studio.api?.video(videoPath)
-        if let start {
-          jump(start)
-        } else if let i = version.changedIndex {
-          jump(version.edit.offsets[i])
+        if player == nil {
+          player = studio.api?.video(videoPath)
+          if let start {
+            jump(start)
+          } else if let index = version.changedIndex {
+            jump(version.edit.offsets[index])
+          }
         }
         while !Task.isCancelled {
           if let time = player?.currentTime().seconds, time.isFinite, action == nil {
-            position = time
+            if let index = previewIndex, !version.edit.previewRange(index).contains(time) {
+              if player?.timeControlStatus == .paused { jump(version.edit.offsets[index]) }
+            } else { position = time }
           }
           try? await Task.sleep(for: .milliseconds(170))
         }
-      }.onDisappear { player?.pause() }
+      }.onDisappear {
+        player?.pause()
+        endPreview()
+      }
       .sheet(item: $action) { sheet in
         switch sheet.kind {
         case .note, .revise:
           ResponseSheet(work: work, version: version, at: sheet.time,
-            isNote: sheet.kind == .note, text: sheet.instruction,
-            frame: sheet.kind == .note ? nil : referenceFrame)
+            isNote: sheet.kind == .note, text: sheet.instruction)
+        case .details:
+          if version.edit.segments.indices.contains(sheet.index) {
+            let shot = version.edit.segments[sheet.index]
+            NavigationStack {
+              ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                  SpokenLine(shot: shot, previous: parent?.edit.segments)
+                  if !shot.caption.isEmpty && shot.caption != shot.subtitle && shot.caption != shot.narration {
+                    Text("字幕：\(shot.caption)")
+                  }
+                  if let original = shot.original { OriginalLink(clip: original).buttonStyle(Secondary()) }
+                  Text(version.pickedFrom?.enumerated().first(where: { $0.offset == sheet.index })
+                    .map { "来自 v\($0.element)" } ?? shot.by.label).font(.caption).foregroundStyle(.secondary)
+                }.frame(maxWidth: .infinity, alignment: .leading).padding()
+              }
+              .navigationTitle("第 \(sheet.index + 1) 段").navigationBarTitleDisplayMode(.inline)
+              .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { action = nil } } }
+            }.presentationDetents([.medium, .large])
+          }
         case .compare:
           if let parent, let api = studio.api {
             Compare(work: work, before: parent, after: version, api: api)
@@ -461,28 +490,21 @@ private struct Review: View {
   }
 }
 
-private struct FrameReference: View {
-  let work: Work
-  let version: Version
-  let frame: Int
-  let remove: () -> Void
-
-  var body: some View {
-    let seconds = Double(frame) / 30
-    let index = version.edit.index(at: seconds + 0.001) ?? 0
-    HStack(spacing: 12) {
-      RemoteImage(path: work.path("versions/\(version.n)/frames/\(frame)"))
-        .id(frame).frame(width: 45, height: 80).clipShape(RoundedRectangle(cornerRadius: 6))
-      VStack(alignment: .leading, spacing: 4) {
-        Text("参考第 \(index + 1) 镜 · \(seconds, specifier: "%.2f") 秒").font(.subheadline.bold())
-        Text("发送时可附上这帧画面").font(.caption).foregroundStyle(.secondary)
-      }
-      Spacer()
-      Button("移除", action: remove).buttonStyle(.borderless).font(.subheadline)
-    }
+extension Edit {
+  func previewRange(_ index: Int) -> Range<Double> {
+    let start = offsets[index]
+    return start..<(index + 1 < segments.count ? offsets[index + 1] : duration)
   }
 }
 
+extension Segment {
+  var reviewSummary: String {
+    if speechPending == true { return "正在转写…" }
+    if let speech, !speech.isEmpty { return speech }
+    if !caption.isEmpty { return "字幕 · " + caption }
+    return speech == nil ? "暂无转写，点播本段核对" : "未识别到语音"
+  }
+}
 private struct ResponseSheet: View {
   @Environment(Studio.self) private var studio
   @Environment(\.dismiss) private var dismiss
@@ -491,7 +513,6 @@ private struct ResponseSheet: View {
   let at: Double?
   let isNote: Bool
   @State var text: String
-  var frame: Int? = nil
   var draft: Upload? = nil
   @State private var ids: [String] = []
   @State private var includeFrame = true
@@ -506,16 +527,27 @@ private struct ResponseSheet: View {
   var body: some View {
     NavigationStack {
       Form {
+        if let version, let at, let index = version.edit.index(at: at), isNote || includeFrame {
+          HStack(spacing: 12) {
+            let frame = version.edit.referenceFrame(at: at)
+            RemoteImage(fit: true, path: work.path("versions/\(version.n)/frames/\(frame)"))
+              .frame(width: 54, height: 82).clipShape(RoundedRectangle(cornerRadius: 8))
+              .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 8) {
+              Text("v\(version.n) · 第 \(index + 1) 段 · \(clock(at))")
+                .font(.subheadline.bold()).monospacedDigit()
+              Text(version.edit.segments[index].reviewSummary).font(.callout).lineLimit(3)
+            }
+          }
+        }
         Section {
           ComposerInput(text: $text, files: $selection.files,
             placeholder: isNote ? "写下批注" : "说说想怎么做…",
-            sendLabel: isNote ? "保存批注" : "发送并制作",
+            sendLabel: isNote ? "保存批注" : "发送并制作", formAction: true,
             selectedCount: ids.count + draftCount, requiresText: isNote,
             canSubmit: studio.online && studio.busy == nil, sending: saving
           ) { Task { await submit() } }
           .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
-        } header: {
-          if isNote, let at { Text("批注位置 · " + clock(at)) }
         } footer: {
           if isNote && !selection.files.isEmpty {
             Text("批注只保存文字，附件将另存到项目素材。")
@@ -523,8 +555,8 @@ private struct ResponseSheet: View {
         }
         if !isNote {
           if let at {
-            Toggle("引用画面 · " + clock(frame.map { Double($0) / 30 } ?? at), isOn: $includeFrame)
-              .disabled(saving)
+            Toggle("引用当前画面 · " + clock(at), isOn: $includeFrame)
+              .tint(Color.control).disabled(saving)
           }
           FilmMaterials(project: work.projectId, ids: $ids).disabled(saving)
         }
@@ -535,7 +567,7 @@ private struct ResponseSheet: View {
         if !failure.isEmpty { Text(failure).foregroundStyle(.red) }
       }
       .task { if let draft { ids = draft.uploadedIds ?? draft.existingIds ?? [] } }
-      .navigationTitle(isNote ? "添加批注" : "继续创作")
+      .navigationTitle(isNote ? "添加批注" : at != nil && includeFrame ? "修改本段" : "继续创作")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.disabled(saving) } }
     }
@@ -558,7 +590,6 @@ private struct ResponseSheet: View {
         dismiss()
       } catch { failure = error.localizedDescription }
     } else {
-      let position = frame.map { Double($0) / 30 } ?? at
       var selected = ids
       if var draft, draft.uploadedIds == nil {
         draft.existingIds = ids
@@ -569,7 +600,7 @@ private struct ResponseSheet: View {
         } catch { failure = error.localizedDescription; return }
       }
       let payload = FilmMessage(message: text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "请参考补充素材" : text,
-        versionN: version?.n, at: includeFrame ? position : nil, materialIds: selected + uploaded)
+        versionN: version?.n, at: includeFrame ? at : nil, materialIds: selected + uploaded)
       if await studio.run(work.path("chat"), payload: payload, label: "正在提交…") != nil {
         if let draft {
           do { try studio.queue.remove(draft) } catch { studio.report(error) }
@@ -611,9 +642,13 @@ private struct Compare: View {
             })
         }.background(.black).clipShape(RoundedRectangle(cornerRadius: 16))
         Text(after.note).font(.footnote).foregroundStyle(.secondary)
-        Button("同步播放") { seek(play: true) }.buttonStyle(Primary())
       }.padding().navigationTitle("对比改动").navigationBarTitleDisplayMode(.inline)
-        .toolbar { Button("完成") { dismiss() } }
+        .safeAreaInset(edge: .bottom) {
+          ResultBar {
+            Button("同步播放") { seek(play: true) }.buttonStyle(ResultControl(primary: true))
+          }
+        }
+        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
     }.onAppear {
       a = api.video(work.path("versions/\(before.n)/video"))
       b = api.video(work.path("versions/\(after.n)/video"))

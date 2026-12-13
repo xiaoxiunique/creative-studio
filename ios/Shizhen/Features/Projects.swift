@@ -87,7 +87,7 @@ struct ProjectsView: View {
         } message: { _ in Text("原始素材保留在路人模式。作品、对话和本地发布记录无法恢复。") }
         .navigationTitle("切换项目").navigationBarTitleDisplayMode(.inline)
         .toolbar {
-          ToolbarItem(placement: .cancellationAction) { Button("收起") { dismiss() } }
+          ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
         }
         .navigationDestination(isPresented: $creating) { NewProject { dismiss() } }
     }
@@ -137,6 +137,7 @@ private struct NewProject: View {
     let type: ProjectType?
   }
   @Environment(Studio.self) var studio
+  @Environment(\.dismiss) private var dismiss
   var finish: () -> Void
   @State private var sentence = ""
   @State private var choice = Maker(agent: "")
@@ -151,31 +152,41 @@ private struct NewProject: View {
           LabeledContent("类型", value: draft.type.title)
           Text(draft.settings.goal)
         }
-        Button("创建项目") { submit() }.disabled(
-          draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        Button("重新选择") { self.draft = nil }
+        Button("重新选择") { self.draft = nil }.buttonStyle(Secondary())
       } else {
         Section("想让谁看到什么？") {
           TextField("说说你想做的视频，或手边有哪些素材", text: $sentence, axis: .vertical).lineLimit(3...6)
         }
         Section { DisclosureGroup("制作选项") { AgentFields(choice: $choice) } }
         Section {
-          Button("让 \(Maker(agent:choice.agent).label) 生成方案") { submit() }
-          Menu("自己选择类型") {
+          Menu {
             ForEach(ProjectType.allCases, id: \.self) { type in Button(type.title) { submit(type) }
             }
+          } label: {
+            LabeledContent("自己选择类型", value: "不自动推荐")
+            Image(systemName: "chevron.up.chevron.down").font(.caption)
           }
         }.disabled(choice.agent.isEmpty || sentence.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
       }
       if loading { ProgressView("正在处理…") }
       if !problem.isEmpty { Text(problem).foregroundStyle(.red) }
     }.disabled(loading).navigationTitle("新建项目")
+      .navigationBarBackButtonHidden()
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.disabled(loading) }
+        ToolbarItem(placement: .confirmationAction) {
+          Button(draft == nil ? "生成方案" : "创建项目") { submit() }
+            .disabled(loading || !studio.online || choice.agent.isEmpty ||
+              (draft?.name ?? sentence).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+      }
+      .interactiveDismissDisabled(loading)
       .onChange(of: studio.agents, initial: true) { _, agents in
         choice = AgentInfo.preferred(agents, current: studio.current?.settings.production)
       }
   }
   func submit(_ type: ProjectType? = nil) {
-    guard let api = studio.api else { return }
+    guard let api = studio.api, !loading else { return }
     loading = true
     problem = ""
     Task {
@@ -210,7 +221,7 @@ struct ProfileSheet: View {
         .navigationTitle("我")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-          ToolbarItem(placement: .cancellationAction) { Button("完成") { dismiss() } }
+          ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
         }
     }.tint(.primary)
   }
@@ -222,6 +233,8 @@ struct Profile: View {
   @State private var confirm = false
   @State private var accounts: [Account] = []
   @State private var bridgeReason: String?
+  @State private var refreshing = false
+  @State private var refreshed: Date?
   var body: some View {
     List {
       Section("连接的电脑") {
@@ -232,24 +245,26 @@ struct Profile: View {
         DisclosureGroup("连接详情") {
           LabeledContent("Tailscale", value: studio.api?.pairing.base.absoluteString ?? "").font(.footnote)
         }
-        Button("重新连接") {
-          Task {
-            await studio.refresh()
-            await studio.drain()
-          }
-        }
-        Button("更换电脑", role: .destructive) { confirm = true }
+        ReconnectButton().buttonStyle(Secondary(expand: true))
       }
       Section("项目") {
         Button {
           if let switchProject { switchProject() } else { studio.showProjects = true }
         } label: {
-          LabeledContent("切换项目", value: studio.current?.name ?? "")
+          HStack {
+            LabeledContent("切换项目", value: studio.current?.name ?? "")
+            Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.tertiary)
+          }
         }
+        .disabled(studio.projects.isEmpty && !studio.online)
         if let current = studio.current {
           LabeledContent("制作助手", value: current.settings.production.label)
         }
-        LabeledContent("待同步", value: "\(studio.queue.items.count) 条")
+        NavigationLink {
+          SyncQueue()
+        } label: {
+          LabeledContent("待同步", value: "\(studio.queue.pending.count) 条")
+        }
       }
       Section {
         if let bridgeReason {
@@ -271,14 +286,26 @@ struct Profile: View {
               account.status == "ok" ? Color.green : Color.secondary)
           }
         }
-        Button("刷新登录状态") { Task { await loadAccounts() } }
+        Button { Task { await loadAccounts() } } label: {
+          HStack {
+            if refreshing { ProgressView() } else { Image(systemName: "arrow.clockwise") }
+            Text(refreshing ? "正在刷新…" : "刷新登录状态")
+          }
+        }.buttonStyle(Secondary(expand: true)).disabled(refreshing || !studio.online)
+        if let refreshed {
+          Text("已刷新 · \(refreshed.formatted(date: .omitted, time: .standard))")
+            .font(.caption).foregroundStyle(.secondary)
+        }
       } header: {
         Text("发布账号")
       } footer: {
         Text("作品准备好后，可以在作品页选择账号，由 Mac 上传发布。")
       }
       Section {
-        Link("管理相机、麦克风和照片权限", destination: URL(string: UIApplication.openSettingsURLString)!)
+        Link(destination: URL(string: UIApplication.openSettingsURLString)!) {
+          Label("管理相机、麦克风和照片权限", systemImage: "arrow.up.right.square").foregroundStyle(Color.ink)
+        }
+        Button("更换电脑", role: .destructive) { confirm = true }
       } footer: {
         Text("拾帧 · 在 Mac 上制作，由你决定是否发布。")
       }
@@ -288,11 +315,79 @@ struct Profile: View {
   }
 
   private func loadAccounts() async {
-    guard let api = studio.api else { return }
+    guard let api = studio.api, studio.online, !refreshing else { return }
+    refreshing = true
+    refreshed = nil
+    defer { refreshing = false }
     do {
       let payload: ProfileAccounts = try await api.get("/api/accounts")
       accounts = payload.accounts
+      refreshed = Date()
       bridgeReason = payload.bridge.available ? nil : (payload.bridge.reason ?? "发布需要打开桌面客户端")
     } catch { bridgeReason = error.localizedDescription }
+  }
+}
+
+struct ReconnectButton: View {
+  @Environment(Studio.self) private var studio
+  @State private var connecting = false
+  @State private var result = ""
+
+  var body: some View {
+    VStack(spacing: 8) {
+      Button {
+        guard !connecting else { return }
+        connecting = true
+        result = ""
+        Task {
+          await studio.refresh()
+          result = studio.online ? "已连接到 Mac" : "未能连接，请检查 Tailscale 和 Mac"
+          connecting = false
+          if studio.online { await studio.drain() }
+        }
+      } label: {
+        HStack {
+          if connecting { ProgressView() } else { Image(systemName: "arrow.clockwise") }
+          Text(connecting ? "正在连接…" : "重新连接")
+        }
+      }.disabled(connecting)
+      if !result.isEmpty { Text(result).font(.footnote).foregroundStyle(.secondary) }
+    }
+  }
+}
+
+struct SyncQueue: View {
+  @Environment(Studio.self) private var studio
+  var body: some View {
+    List {
+      ForEach(studio.queue.pending) { item in
+        VStack(alignment: .leading, spacing: 8) {
+          Text(studio.projects.first { $0.id == item.projectId }?.name ?? "未连接的项目")
+            .font(.caption).foregroundStyle(.secondary)
+          if let text = item.text, !text.isEmpty {
+            Text(text).lineLimit(3)
+          } else {
+            Label(item.kind.label, systemImage: item.kind.icon)
+          }
+          QueuedAttachments(upload: item)
+          if item.failure == nil {
+            Text(studio.queue.status(item)).font(.footnote).foregroundStyle(.secondary)
+          }
+          if studio.queue.inFlight(item) {
+            ProgressView()
+          } else {
+            FailedUpload(item: item)
+          }
+        }.padding(.vertical, 4)
+      }
+    }
+    .overlay {
+      if studio.queue.pending.isEmpty {
+        ContentUnavailableView("没有待同步消息", systemImage: "checkmark.circle",
+          description: Text("所有项目的待发消息都会显示在这里，不包括草稿。"))
+      }
+    }
+    .navigationTitle("待同步").navigationBarTitleDisplayMode(.inline)
+    .refreshable { await studio.refresh(); await studio.drain() }
   }
 }

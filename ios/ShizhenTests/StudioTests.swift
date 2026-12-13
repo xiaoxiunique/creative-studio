@@ -82,6 +82,15 @@ import Testing
     #"{"segments":[{"id":"a","src":{"start":3,"end":5},"caption":"第一段","by":{"agent":"manual"},"overlays":[]},{"id":"b","src":{"start":7,"end":10.5},"caption":"第二段","by":{"agent":"codex"},"overlays":[]}]}"#
   let edit = try JSONDecoder().decode(Edit.self, from: Data(raw.utf8))
   #expect(edit.offsets == [0, 2])
+  #expect(edit.previewRange(0) == 0..<2)
+  #expect(!edit.previewRange(0).contains(2))
+  #expect(edit.previewRange(1) == 2..<5.5)
+  var segment = edit.segments[0]
+  #expect(segment.reviewSummary == "字幕 · 第一段")
+  segment.speech = "原声"
+  #expect(segment.reviewSummary == "原声")
+  segment.speechPending = true
+  #expect(segment.reviewSummary == "正在转写…")
   #expect(edit.index(at: 2) == 1)
   #expect(edit.index(at: 5.5) == 1)
   #expect(edit.index(at: 6) == nil)

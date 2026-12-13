@@ -23,12 +23,27 @@ struct Primary: ButtonStyle {
   @Environment(\.isEnabled) private var enabled
   func makeBody(configuration: Configuration) -> some View {
     configuration.label.font(.headline).foregroundStyle(Color.onInk).frame(maxWidth: .infinity).frame(
-      height: 51
+      minHeight: 50
     )
-    .background(Color.ink, in: Capsule()).opacity(
-      !enabled ? 0.3 : configuration.isPressed ? 0.7 : 1)
+    .background(Color.ink, in: Capsule()).contentShape(Rectangle())
+    .opacity(!enabled ? 0.48 : configuration.isPressed ? 0.7 : 1)
   }
 }
+/// 轻操作保留完整点击区，填色比主按钮更轻。
+struct Secondary: ButtonStyle {
+  @Environment(\.isEnabled) private var enabled
+  var expand = false
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label.font(.subheadline.weight(.semibold))
+      .foregroundStyle(configuration.role == .destructive ? Color.red : Color.ink)
+      .padding(.horizontal, 14)
+      .frame(minWidth: 44, maxWidth: expand ? .infinity : nil, minHeight: 44)
+      .background(Color.wash, in: Capsule())
+      .contentShape(Rectangle())
+      .opacity(!enabled ? 0.45 : configuration.isPressed ? 0.6 : 1)
+  }
+}
+
 extension View {
   func changeBadge() -> some View {
     fontWeight(.semibold).foregroundStyle(Color.onInk)
@@ -80,8 +95,16 @@ struct StudioTabs: View {
       VStack(spacing: 0) {
         Header()
         if studio.state == .offline && !studio.projectId.isEmpty {
-          Text(studio.pendingUploads.isEmpty ? "请检查 Tailscale 和电脑连接" : "本项目有 \(studio.pendingUploads.count) 条待同步 · 连接后自动补传")
-            .font(.caption).frame(maxWidth: .infinity).padding(10).background(.orange.opacity(0.12))
+          Button {
+            studio.activeSheet = studio.queue.pending.isEmpty ? .profile : .queue
+          } label: {
+            HStack {
+              Image(systemName: "wifi.slash")
+              Text(studio.queue.pending.isEmpty ? "电脑离线 · 查看连接设置" : "全部项目 · \(studio.queue.pending.count) 条待同步")
+              Image(systemName: "chevron.right").font(.caption.bold())
+            }.font(.subheadline).frame(maxWidth: .infinity, minHeight: 44)
+              .background(.orange.opacity(0.12))
+          }
         }
         if let busy = studio.busy {
           HStack(spacing: 8) {
@@ -97,7 +120,8 @@ struct StudioTabs: View {
           } description: {
             Text("请打开 Mac 上的拾帧，并确认两台设备已连接同一个 Tailscale 网络。")
           } actions: {
-            Button("新建项目") { studio.showProjects = true }.buttonStyle(.bordered)
+            ReconnectButton().buttonStyle(Primary()).frame(maxWidth: 260)
+            Button("查看连接设置") { studio.activeSheet = .profile }.buttonStyle(Secondary())
           }
         } else if studio.projectId.isEmpty {
           ContentUnavailableView {
@@ -130,8 +154,13 @@ struct StudioTabs: View {
       switch destination {
       case .materials:
         MaterialsSheet()
-      case .works:
-        WorksSheet()
+      case .queue:
+        NavigationStack {
+          SyncQueue()
+            .toolbar { ToolbarItem(placement: .confirmationAction) {
+              Button("完成") { studio.activeSheet = nil }
+            } }
+        }
       case .profile:
         ProfileSheet {
           openProjectsAfterDismiss = true
@@ -175,15 +204,17 @@ struct Header: View {
           VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
               Text(studio.current?.name ?? "拾帧").font(.headline).lineLimit(1)
-              Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(.secondary)
+              if !studio.projects.isEmpty || studio.online {
+                Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(.secondary)
+              }
             }
             if let p = studio.current {
               Text(p.inspiration == nil ? p.type.title + " · " + p.settings.platform : "不归入任何项目")
                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
           }
-        }
-      }.accessibilityLabel("切换项目")
+        }.frame(minHeight: 44).contentShape(Rectangle())
+      }.disabled(studio.projects.isEmpty && !studio.online).accessibilityLabel("切换项目")
       Spacer(minLength: 8)
       HStack(spacing: 2) {
         Button {
@@ -201,28 +232,5 @@ struct Header: View {
       .background(Color.card, in: Capsule())
       .overlay(Capsule().stroke(Color.hairline))
     }.padding(.horizontal, 16).padding(.vertical, 10)
-  }
-}
-struct SectionTitle: View {
-  let label, action: String
-  var tap: () -> Void
-  var body: some View {
-    HStack {
-      Text(label).font(.title3.bold())
-      Spacer()
-      Button(action, action: tap).font(.subheadline).foregroundStyle(.secondary)
-    }
-  }
-}
-struct TopicButton: View {
-  @Environment(Studio.self) var studio
-  var body: some View {
-    Button("从素材里找选题") {
-      Task {
-        await studio.run(
-          "/api/projects/" + studio.projectId + "/topics", payload: [String: String](),
-          label: "正在找选题…")
-      }
-    }.disabled(!studio.online || studio.busy != nil).buttonStyle(Primary())
   }
 }

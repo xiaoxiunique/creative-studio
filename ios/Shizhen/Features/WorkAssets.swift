@@ -98,7 +98,7 @@ struct WorkAssets: View {
         }
       }
       .navigationTitle("作品资产 · v\(version)").navigationBarTitleDisplayMode(.inline)
-      .toolbar { Button("完成") { dismiss() } }
+      .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
       .task { await load() }
     }
   }

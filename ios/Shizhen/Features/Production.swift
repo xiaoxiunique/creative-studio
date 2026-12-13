@@ -37,7 +37,8 @@ struct CreationRecord: View {
   @Environment(Studio.self) private var studio
   let workID: String
   @State private var showPack = false
-  @State private var turns: [WorkConversation.Turn] = []
+  @State private var conversation: WorkConversation?
+  @State private var issue: String?
   @State private var selectedSource: Material?
   private var film: Work? { studio.works.first { $0.id == workID } }
 
@@ -46,30 +47,74 @@ struct CreationRecord: View {
       VStack(alignment: .leading, spacing: 20) {
         if let film {
           Text(film.title).font(.title2.bold())
+          dialogue(film)
           history(film)
-          ForEach(turns) { turn in
-            if let lines = turn.steps, !lines.isEmpty {
-              DisclosureGroup(turn.message) {
-                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                  if line.hasPrefix("preview:") {
-                    RemoteImage(fit: true, path: film.path("previews/" + line.dropFirst(8))).frame(height: 170).clipped()
-                  } else { AssistantText(line).font(.footnote).frame(maxWidth: .infinity, alignment: .leading) }
-                }
-              }.card()
-            }
-          }
         }
       }.frame(maxWidth: .infinity, alignment: .leading).padding(18)
     }.background(Color.canvas)
-      .task(id: workID) {
-        if let film, let data: WorkConversation = try? await studio.api?.get(film.path("conversation")) {
-          turns = data.turns
-        }
-      }
+      .task(id: workID) { await load() }
+      .refreshable { await load() }
       .navigationTitle("创作记录").navigationBarTitleDisplayMode(.inline)
       .toolbar(.visible, for: .navigationBar)
       .sheet(item: $selectedSource) { MaterialDetail(item: $0) }
       .navigationDestination(isPresented: $showPack) { if let film { PublishView(work: film) } }
+  }
+
+  private func load() async {
+    issue = nil
+    do {
+      guard let api = studio.api else { throw StudioError.offline }
+      conversation = try await api.get("/api/works/\(workID)/conversation")
+    } catch { issue = error.localizedDescription }
+  }
+
+  @ViewBuilder private func dialogue(_ film: Work) -> some View {
+    if let issue {
+      Text(issue).font(.footnote).foregroundStyle(.secondary)
+      Button("重新读取对话") { Task { await load() } }.buttonStyle(Secondary())
+    } else if let conversation {
+      if let brief = conversation.brief, brief != film.script {
+        VStack(alignment: .leading, spacing: 6) {
+          Text("最初的想法").font(.headline)
+          Text(brief)
+        }.card()
+      }
+      if !conversation.turns.isEmpty { Text("创作对话").font(.headline) }
+      ForEach(conversation.turns) { turn in
+        VStack(alignment: .leading, spacing: 10) {
+          if let version = turn.versionN { Text("审片 · v\(version)").font(.caption).changeBadge() }
+          if let question = turn.question, !question.isEmpty {
+            AssistantText(question).foregroundStyle(.secondary)
+          }
+          if let shot = turn.shot {
+            Text("第 \(shot) 段" + (turn.at.map { " · " + clock($0) } ?? ""))
+              .font(.caption).foregroundStyle(.secondary)
+          } else if let mentions = turn.mentions {
+            ForEach(mentions.indices, id: \.self) { index in
+              Text("@" + mentions[index].name).font(.caption).foregroundStyle(.secondary)
+                .accessibilityHint(mentions[index].detail ?? "")
+            }
+          }
+          if !turn.message.isEmpty { Text(turn.message) }
+          if !turn.reply.isEmpty {
+            Label { AssistantText(turn.reply) } icon: { Image(systemName: "sparkles") }
+          }
+          process(turn, film: film)
+        }.textSelection(.enabled).card()
+      }
+    } else { ProgressView("正在读取对话…") }
+  }
+
+  @ViewBuilder private func process(_ turn: WorkConversation.Turn, film: Work) -> some View {
+    if let lines = turn.steps, !lines.isEmpty {
+      DisclosureGroup("制作过程") {
+        ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+          if line.hasPrefix("preview:") {
+            RemoteImage(fit: true, path: film.path("previews/" + line.dropFirst(8))).frame(height: 170).clipped()
+          } else { AssistantText(line).font(.footnote).frame(maxWidth: .infinity, alignment: .leading) }
+        }
+      }
+    }
   }
 
   @ViewBuilder private func motionReport(_ version: Version) -> some View {
@@ -90,7 +135,7 @@ struct CreationRecord: View {
     let originals = work.current?.edit.segments.compactMap { $0.original?.materialId } ?? []
     let used = Set((topic?.materialIds ?? []) + refs + overlays + originals)
     let sources = studio.media.filter { used.contains($0.id) }
-    if let topic, topic.title != work.title {
+    if let topic, topic.title != work.title, topic.title != conversation?.brief {
       VStack(alignment: .leading, spacing: 8) {
         Text("最初的想法").font(.headline)
         Text(topic.title).lineSpacing(4)

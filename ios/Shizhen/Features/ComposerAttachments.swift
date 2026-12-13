@@ -105,7 +105,7 @@ struct AttachmentTray: View {
       if let remove {
         Button { remove(file) } label: {
           Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
-            .frame(width: 22, height: 22).contentShape(Rectangle())
+            .frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("移除第 \(index + 1) 份附件，" + title)
@@ -114,7 +114,7 @@ struct AttachmentTray: View {
     .foregroundStyle(.primary)
     .padding(.leading, 9)
     .padding(.trailing, remove == nil ? 9 : 2)
-    .frame(height: 28)
+    .frame(height: remove == nil ? 28 : 44)
     .background(Color.primary.opacity(0.06), in: Capsule())
   }
 }

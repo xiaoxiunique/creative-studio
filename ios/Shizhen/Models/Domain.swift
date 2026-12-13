@@ -62,7 +62,7 @@ enum MaterialKind: String, Codable {
     case .screenshot: "截图"
     case .video: "视频"
     case .voice: "语音"
-    case .note: "笔记"
+    case .note: "随记"
     case .link: "链接"
     }
   }
@@ -148,7 +148,7 @@ struct MaterialGroupsResponse: Codable, Hashable, Sendable {
   let needsOrganize: Bool
 }
 struct ProjectReply: Codable, Identifiable, Hashable, Sendable {
-  var userText, batchId, workId, jobId, brief, script: String?
+  var userText, batchId, workId, jobId, brief, script, proposalId: String?
   let id, projectId, text, createdAt: String
   let materialIds: [String]?
 }

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 口播提词器：台词就是输入框里的那段话。
+/// 口播提词器：只展示从助手口播稿带来的原文。
 /// 录制时才动——有本机语音识别就跟着你念到的地方走，没有就按速度滚。
 /// 面板可以收起成一颗小胶囊，随时再展开。
 struct Prompter: View {
@@ -37,8 +37,9 @@ struct Prompter: View {
           scriptView
           controls
         }
-        .padding(.horizontal, 14).padding(.vertical, 12)
-        .background(.black.opacity(0.62), in: RoundedRectangle(cornerRadius: 18))
+        .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 8)
+        .background(Color(white: 0.09).opacity(0.82), in: RoundedRectangle(cornerRadius: 22))
+        .overlay(RoundedRectangle(cornerRadius: 22).stroke(.white.opacity(0.18)))
         .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
       } else {
         Button { open = true } label: {
@@ -46,6 +47,7 @@ struct Prompter: View {
             .font(.footnote.weight(.semibold))
             .padding(.horizontal, 13).padding(.vertical, 8)
             .background(.black.opacity(0.62), in: Capsule())
+            .frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("展开提词")
@@ -54,7 +56,6 @@ struct Prompter: View {
     .frame(maxWidth: .infinity, alignment: .top)
     .foregroundStyle(.white)
     .animation(.snappy(duration: 0.22), value: open)
-    .task { await follower.prepare() }
     .onChange(of: script) {
       parsed = ParsedScript(script)
       restart()
@@ -84,7 +85,7 @@ struct Prompter: View {
       }
     }
     .onChange(of: follower.state) {
-      if rolling, !follower.following { playing = true }
+      if open && rolling && !follower.following { playing = true }
     }
     .onChange(of: follower.spoken) { followSpoken() }
     .onDisappear {
@@ -94,6 +95,7 @@ struct Prompter: View {
     .task(id: playing) {
       while playing && !follower.listening && !Task.isCancelled {
         try? await Task.sleep(for: .milliseconds(33))
+        guard !Task.isCancelled else { return }
         let limit = max(0, textHeight - maxHeight)
         // 一屏约一行，rate 1.0 时每秒滚一行。
         if offset < limit { offset = min(limit, offset + 36 * rate / 30) } else { playing = false }
@@ -113,6 +115,7 @@ struct Prompter: View {
           .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("script")) } action: { frames[chunk.id] = $0 }
       }
     }
+    .fixedSize(horizontal: false, vertical: true)
     .scaleEffect(x: mirrored ? -1 : 1, y: 1)
     .coordinateSpace(name: "script")
     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { textHeight = $0 }
@@ -121,29 +124,27 @@ struct Prompter: View {
     .clipped()
     .mask(
       LinearGradient(stops: [
-        .init(color: .clear, location: 0),
+        .init(color: offset > 0 ? .clear : .black, location: 0),
         .init(color: .black, location: 0.1),
         .init(color: .black, location: 0.82),
-        .init(color: .clear, location: 1),
+        .init(color: offset + maxHeight < textHeight ? .clear : .black, location: 1),
       ], startPoint: .top, endPoint: .bottom)
     )
     .accessibilityElement(children: .combine)
     .accessibilityLabel("台词")
-    .accessibilityHint(rolling ? "正在跟着你念" : "开始录制后自动跟随")
+    .accessibilityHint(status)
   }
 
   private var controls: some View {
-    HStack(spacing: 12) {
+    HStack(spacing: 8) {
       Image(systemName: symbol)
         .font(.system(size: 14, weight: .bold))
-        .frame(width: 36, height: 36)
-        .background(.white.opacity(rolling ? 0.34 : 0.18), in: Circle())
         .accessibilityHidden(true)
 
       Text(status)
         .font(.caption.monospacedDigit())
-        .foregroundStyle(.white.opacity(0.65))
-        .lineLimit(1)
+        .foregroundStyle(.white.opacity(0.9))
+        .lineLimit(2)
 
       Spacer(minLength: 8)
 
@@ -165,7 +166,7 @@ struct Prompter: View {
         }
         Toggle("镜像", isOn: $mirrored)
       } label: {
-        Image(systemName: "slider.horizontal.3").frame(width: 36, height: 36)
+        Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44).contentShape(Rectangle())
       }
       .accessibilityLabel("提词设置")
 
@@ -174,6 +175,7 @@ struct Prompter: View {
           .font(.footnote.weight(.semibold))
           .padding(.horizontal, 11).padding(.vertical, 7)
           .background(.white.opacity(0.16), in: Capsule())
+          .frame(minHeight: 44).contentShape(Rectangle())
       }
       .buttonStyle(.plain)
       .accessibilityLabel("收起提词器")
@@ -189,9 +191,9 @@ struct Prompter: View {
   }
 
   private var status: String {
-    if case .failed(let note) = follower.state, rolling { return note }
-    if !rolling { return fills ? "开录后跟着你念" : "开录后按速度滚" }
-    return fills ? "跟着你念" : "按速度滚"
+    if !rolling { return fills ? "开录后跟读" : "开录后匀速滚动" }
+    if fills { return "正在跟读" }
+    return "匀速滚动 · \(String(format: "%.1f", rate))×"
   }
 
   private func tone(of chunk: ScriptChunk) -> Color {
@@ -204,7 +206,11 @@ struct Prompter: View {
   private func restart() {
     reached = 0
     withAnimation(.smooth(duration: 0.3)) { offset = 0 }
-    if rolling && fills { Task { await follower.restart() } }
+    if rolling && fills {
+      Task { await follower.restart() }
+    } else if rolling && open {
+      playing = true
+    }
   }
 
   private func followSpoken() {

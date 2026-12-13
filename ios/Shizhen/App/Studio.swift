@@ -25,8 +25,33 @@ struct StartBrief: Encodable {
 }
 
 enum StudioSheet: String, Identifiable {
-  case materials, works, profile
+  case materials, profile, queue
   var id: String { rawValue }
+}
+
+enum ProposalPhase: Equatable {
+  case ready, starting, started(String)
+}
+
+struct ProposalProgress {
+  private var phases: [String: ProposalPhase] = [:]
+
+  func phase(for proposal: ProjectReply, replies: [ProjectReply]) -> ProposalPhase {
+    if let id = proposal.workId ?? replies.first(where: { $0.proposalId == proposal.id })?.workId {
+      return .started(id)
+    }
+    return phases[proposal.id] ?? .ready
+  }
+
+  mutating func begin(_ proposal: ProjectReply, replies: [ProjectReply]) -> Bool {
+    guard phase(for: proposal, replies: replies) == .ready else { return false }
+    phases[proposal.id] = .starting
+    return true
+  }
+
+  mutating func finish(_ id: String, workID: String?) {
+    phases[id] = workID.map(ProposalPhase.started)
+  }
 }
 
 private struct OrganizeMaterialsRequest: Encodable, Sendable {
@@ -78,6 +103,7 @@ private struct ProjectChatRequest: Encodable, Sendable {
   var materialGroupsNeedOrganize = false
   var organizingMaterials = false
   var replies: [ProjectReply] = []
+  private(set) var proposals = ProposalProgress()
   var thinking = false
   var works: [Work] = []
   var topics: [Topic] = []
@@ -113,10 +139,12 @@ private struct ProjectChatRequest: Encodable, Sendable {
     works = []
     materials = []
     materialGroups = []
+    groupsKey = ""
     materialGroupsNeedOrganize = false
     organizingMaterials = false
     replies = []
     thinking = false
+    proposals = ProposalProgress()
     topics = []
     jobs = []
     agents = []
@@ -147,6 +175,7 @@ private struct ProjectChatRequest: Encodable, Sendable {
     topics = []
     replies = []
     materialGroups = []
+    groupsKey = ""
     materialGroupsNeedOrganize = false
     Task { await refresh() }
   }
@@ -182,7 +211,7 @@ private struct ProjectChatRequest: Encodable, Sendable {
       if replies != chatReplies { replies = chatReplies }
       if state != .online { state = .online }
       // 分组只跟素材集合有关：集合没变就不再请求一次。
-      let groupKey = id + ":" + String(media.count) + ":" + (media.max(by: { $0.capturedAt < $1.capturedAt })?.id ?? "")
+      let groupKey = id + ":" + self.media.map { $0.id + ":" + ($0.stage ?? "") }.joined(separator: ",")
       if !id.isEmpty && groupKey != groupsKey {
         groupsKey = groupKey
         Task { await self.loadMaterialGroups(projectId: id) }
@@ -203,17 +232,6 @@ private struct ProjectChatRequest: Encodable, Sendable {
         await drain()
       } catch { report(error) }
     }
-  }
-
-  /// 用户点「开始制作」：直接用助手提议里的要求开工，不再经过一次对话判断。
-  @discardableResult
-  func startProposal(project: String, brief: String, ids: [String], proposalId: String? = nil) async throws -> Job {
-    guard let api else { throw StudioError.offline }
-    guard !brief.isEmpty, brief.utf16.count <= 2000 else { throw StudioError.message("制作要求需在 1–2000 字以内") }
-    let job: Job = try await api.post("/api/projects/\(project)/brief",
-      StartBrief(brief: brief, materialIds: ids, proposalId: proposalId))
-    await refresh()
-    return job
   }
 
   func loadMaterialGroups(projectId id: String) async {
@@ -381,7 +399,7 @@ private struct ProjectChatRequest: Encodable, Sendable {
     }
   }
   var projectReplies: [ProjectReply] { replies.filter { $0.projectId == projectId } }
-  var pendingUploads: [Upload] { queue.items.filter { $0.projectId == projectId && $0.nextDraft != true } }
+  var pendingUploads: [Upload] { queue.pending.filter { $0.projectId == projectId } }
   var media: [Material] { materials.filter { $0.projectId == projectId } }
   var films: [Work] { works.filter { $0.projectId == projectId } }
   var ideas: [Topic] { topics.filter { $0.status == "new" && $0.projectId == projectId } }
@@ -407,5 +425,27 @@ private struct ProjectChatRequest: Encodable, Sendable {
       return "v\(n) · 已发布 " + names.joined(separator: "、")
     }
     return "v\(n) · " + (work.preparedVersion == n ? "发布包已就绪" : "等你看片")
+  }
+}
+
+extension Studio {
+  /// 用户点「开始制作」：直接用助手提议里的要求开工，不再经过一次对话判断。
+  func startProposal(_ reply: ProjectReply) async {
+    guard let api, online, let brief = reply.brief, reply.projectId == projectId,
+      proposals.begin(reply, replies: replies) else { return }
+    do {
+      guard !brief.isEmpty, brief.utf16.count <= 2000 else {
+        throw StudioError.message("制作要求需在 1–2000 字以内")
+      }
+      let job: Job = try await api.post("/api/projects/\(reply.projectId)/brief",
+        StartBrief(brief: brief, materialIds: reply.materialIds ?? [], proposalId: reply.id))
+      guard self.api == api else { return }
+      proposals.finish(reply.id, workID: job.workId ?? job.resultWorkId)
+      await refresh()
+    } catch {
+      guard self.api == api else { return }
+      proposals.finish(reply.id, workID: nil)
+      report(error)
+    }
   }
 }

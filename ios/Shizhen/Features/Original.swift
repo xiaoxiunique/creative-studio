@@ -44,14 +44,12 @@ struct OriginalPreview: View {
           Image(uiImage: image).resizable().scaledToFit()
         } else if let player {
           VideoPlayer(player: player).frame(height: 330).clipShape(RoundedRectangle(cornerRadius: 16))
-          if let save {
+          if save != nil {
             HStack {
               point("起点", time: $clip.start)
               point("终点", time: $clip.end)
             }
             Text(clip.sentence == nil ? "截取 0.5–15 秒，保留原声。确认后替换已选片头。" : "截取 0.5–15 秒，自动变速适配本句，保留旁白。").font(.footnote).foregroundStyle(.secondary)
-            Button(clip.sentence.map { "配给第 \($0 + 1) 句" } ?? "用作片头") { player.pause(); save(clip); dismiss() }
-              .buttonStyle(Primary()).disabled(!clip.valid(for: duration))
           } else {
             Text("成片使用了 " + clip.rangeLabel)
           }
@@ -61,7 +59,16 @@ struct OriginalPreview: View {
       }.padding()
     }.navigationTitle(save != nil ? "截取视频" : clip.kind == "video" ? "查看原片" : "查看原图")
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar { if save == nil { Button("关闭") { dismiss() } } }
+      .toolbar {
+        if let save {
+          ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+          ToolbarItem(placement: .confirmationAction) {
+            Button("使用") { player?.pause(); save(clip); dismiss() }.disabled(!clip.valid(for: duration))
+          }
+        } else {
+          ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
+        }
+      }
     .task {
       guard let api = studio.api else { failed = true; return }
       let path = "/api/materials/" + clip.materialId + "/file"

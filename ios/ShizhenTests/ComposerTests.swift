@@ -60,6 +60,29 @@ import Testing
   #expect(try Data(contentsOf: queue.directory.appending(path: name)) == Data([7]))
 }
 
+@Test @MainActor func retakeOnlyReplacesOnSuccessAndTransferKeepsFile() throws {
+  let first = URL.temporaryDirectory.appending(path: UUID().uuidString + ".mov")
+  let next = URL.temporaryDirectory.appending(path: UUID().uuidString + ".mov")
+  defer {
+    try? FileManager.default.removeItem(at: first)
+    try? FileManager.default.removeItem(at: next)
+  }
+  try Data([1]).write(to: first)
+  try Data([2]).write(to: next)
+  var clip = RecordedClip()
+  clip.replace(with: Take(kind: .video, url: first))
+  clip.replace(with: nil)
+  #expect(clip.take?.url == first)
+  #expect(FileManager.default.fileExists(atPath: first.path))
+  clip.replace(with: Take(kind: .video, url: next))
+  #expect(!FileManager.default.fileExists(atPath: first.path))
+  let transferred = clip.transfer()
+  clip.discard()
+  #expect(clip.take == nil)
+  #expect(transferred?.url == next)
+  #expect(FileManager.default.fileExists(atPath: next.path))
+}
+
 @Test @MainActor func failedEnqueueKeepsChosenFiles() async throws {
   let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
   try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -122,4 +145,71 @@ import Testing
   #expect(!Conversation.isWorksSwipe(CGSize(width: 120, height: 0)))
   #expect(!Conversation.isWorksSwipe(CGSize(width: -40, height: 0)))
   #expect(!Conversation.isWorksSwipe(CGSize(width: -120, height: -90)))
+  #expect(!Conversation.isWorksSwipe(CGSize(width: -120, height: 50)))
+}
+
+@Test func proposalLocksImmediatelyAndUnlocksOnlyOnFailure() {
+  let reply = ProjectReply(brief: "做成短片", id: "idea", projectId: "p", text: "提议",
+    createdAt: "", materialIds: [])
+  var progress = ProposalProgress()
+  #expect(progress.phase(for: reply, replies: []) == .ready)
+  #expect(progress.begin(reply, replies: []) == true)
+  #expect(progress.phase(for: reply, replies: []) == .starting)
+  #expect(progress.begin(reply, replies: []) == false)
+  progress.finish(reply.id, workID: nil)
+  #expect(progress.begin(reply, replies: []) == true)
+  progress.finish(reply.id, workID: "w1")
+  #expect(progress.phase(for: reply, replies: []) == .started("w1"))
+  #expect(progress.begin(reply, replies: []) == false)
+}
+
+@Test func proposalResolvesOnlyItsOwnMacReceiptAfterReload() throws {
+  let replies = try JSONDecoder().decode([ProjectReply].self, from: Data("""
+    [
+      {"id":"a","projectId":"p","brief":"提议一","text":"","createdAt":""},
+      {"id":"b","projectId":"p","brief":"提议二","text":"","createdAt":""},
+      {"id":"c","projectId":"p","workId":"other","text":"","createdAt":""},
+      {"id":"d","projectId":"p","proposalId":"b","workId":"w2","text":"","createdAt":""}
+    ]
+    """.utf8))
+  var progress = ProposalProgress()
+  #expect(progress.phase(for: replies[0], replies: replies) == .ready)
+  #expect(progress.phase(for: replies[1], replies: replies) == .started("w2"))
+  #expect(progress.begin(replies[1], replies: replies) == false)
+}
+
+@Test @MainActor func voiceMeterIsBoundedAndCancelResetsNextTake() throws {
+  let voice = VoiceMemo()
+  let recorder = TestCapture()
+  try Data([1]).write(to: recorder.url)
+  defer { try? FileManager.default.removeItem(at: recorder.url) }
+  try voice.begin(recorder)
+  for _ in 0..<100 { _ = voice.sample() }
+  #expect(voice.levels.count == 64)
+  #expect(voice.levels.allSatisfy { $0 > 0 && $0 <= 1 })
+  voice.cancel()
+  #expect(!voice.sample())
+  #expect(voice.finish() == nil)
+  #expect(!FileManager.default.fileExists(atPath: recorder.url.path))
+  try voice.begin(recorder)
+  #expect(voice.elapsed == 0 && voice.levels.isEmpty)
+  voice.cancel()
+}
+
+@Test func prompterFallsBackToTimedScrollingOnFailure() {
+  #expect(SpeechFollower.State.listening.followsSpeech)
+  #expect(!SpeechFollower.State.failed("连续失败").followsSpeech)
+  #expect(!SpeechFollower.State.unavailable("未授权").followsSpeech)
+}
+
+@Test @MainActor func pendingQueueIncludesAllProjectsButNoDrafts() throws {
+  let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: directory) }
+  let queue = UploadQueue(directory: directory)
+  try queue.enqueue(project: "p1", kind: .note, text: "第一条")
+  try queue.enqueue(project: "p2", kind: .note, text: "下一轮", nextDraft: true)
+  try queue.enqueue(project: "p2", kind: .note, text: "另一项目")
+  #expect(queue.pending.map(\.projectId) == ["p1", "p2"])
+  try queue.remove(queue.pending[1])
+  #expect(queue.pending.count == 1 && queue.items.count == 2)
 }
