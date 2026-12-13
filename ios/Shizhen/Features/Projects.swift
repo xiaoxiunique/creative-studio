@@ -104,7 +104,7 @@ struct AgentFields: View {
       "模型",
       selection: Binding(get: { choice.model ?? "" }, set: { choice.model = $0.isEmpty ? nil : $0 })
     ) {
-      Text("命令行默认模型").tag("")
+      Text("跟随助手设置").tag("")
       ForEach(models, id: \.self) { Text($0).tag($0) }
       if let model = choice.model, !models.contains(model) { Text(model).tag(model) }
     }
@@ -143,7 +143,7 @@ private struct NewProject: View {
         Section("想让谁看到什么？") {
           TextField("说说你想做的视频，或手边有哪些素材", text: $sentence, axis: .vertical).lineLimit(3...6)
         }
-        Section("生成方案") { AgentFields(choice: $choice) }
+        Section { DisclosureGroup("制作选项") { AgentFields(choice: $choice) } }
         Section {
           Button("让 \(Maker(agent:choice.agent).label) 生成方案") { submit() }
           Menu("自己选择类型") {
@@ -214,8 +214,9 @@ struct Profile: View {
           Circle().fill(studio.online ? Color.green : .orange).frame(width: 8, height: 8)
           Text(studio.state.rawValue)
         }
-        LabeledContent("Tailscale", value: studio.api?.pairing.base.absoluteString ?? "").font(
-          .footnote)
+        DisclosureGroup("连接详情") {
+          LabeledContent("Tailscale", value: studio.api?.pairing.base.absoluteString ?? "").font(.footnote)
+        }
         Button("重新连接") {
           Task {
             await studio.refresh()
@@ -225,8 +226,10 @@ struct Profile: View {
         Button("更换电脑", role: .destructive) { confirm = true }
       }
       Section("项目") {
-        Button("切换项目") {
+        Button {
           if let switchProject { switchProject() } else { studio.showProjects = true }
+        } label: {
+          LabeledContent("切换项目", value: studio.current?.name ?? "")
         }
         if let current = studio.current {
           LabeledContent("制作助手", value: current.settings.production.label)
@@ -238,7 +241,7 @@ struct Profile: View {
           Text(bridgeReason).font(.footnote).foregroundStyle(.orange)
         }
         if accounts.isEmpty {
-          Text("还没有登录账号。登录只能在 Mac 上的「账号」页完成。").font(.footnote).foregroundStyle(.secondary)
+          Text("在 Mac 的「账号」页登录后，回到这里刷新状态。").font(.footnote).foregroundStyle(.secondary)
         }
         ForEach(accounts) { account in
           HStack {

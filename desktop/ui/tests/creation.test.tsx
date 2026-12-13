@@ -4,10 +4,10 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { api } from '../src/api';
 import { Ctx } from '../src/store';
-import { Onboarding } from '../src/views/Onboarding';
-import { Splice } from '../src/work/Splice';
-import { ProjectThread } from '../src/views/ProjectThread';
-import { WorkView } from '../src/views/Work';
+let Onboarding: typeof import('../src/views/Onboarding').Onboarding;
+let Splice: typeof import('../src/work/Splice').Splice;
+let ProjectThread: typeof import('../src/views/ProjectThread').ProjectThread;
+let WorkView: typeof import('../src/views/Work').WorkView;
 
 const work = { id: 'w', projectId: 'p', script: '看这里。', versions: [], materialIds: ['b'] };
 const studio = {
@@ -24,10 +24,20 @@ const click = (label: string) => act(async () => {
   target.click();
 });
 
+// Radix chooses its layout effects at module load and uses browser globals for portals and focus.
+const browserKeys = ['Node', 'NodeFilter', 'HTMLElement', 'HTMLInputElement', 'HTMLFormElement', 'DocumentFragment', 'HTMLSelectElement', 'Element',
+  'MutationObserver', 'ResizeObserver', 'CustomEvent', 'Event', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame'] as const;
+const original = new Map(browserKeys.map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+
 beforeEach(async () => {
   const window = new Window();
   Object.assign(globalThis, { window, document: window.document, sessionStorage: window.sessionStorage,
     location: window.location, IS_REACT_ACT_ENVIRONMENT: true });
+  for (const key of browserKeys) Object.defineProperty(globalThis, key, { configurable: true, value: window[key] });
+  ({ Onboarding } = await import('../src/views/Onboarding'));
+  ({ Splice } = await import('../src/work/Splice'));
+  ({ ProjectThread } = await import('../src/views/ProjectThread'));
+  ({ WorkView } = await import('../src/views/Work'));
   Object.assign(window, { SHIZHEN_TOKEN: 'test' });
   jest.useFakeTimers();
   sent = undefined;
@@ -46,13 +56,18 @@ afterEach(async () => {
   jest.restoreAllMocks();
   jest.useRealTimers();
   window.close();
+  for (const [key, descriptor] of original) {
+    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+    else Reflect.deleteProperty(globalThis, key);
+  }
   for (const key of ['window', 'document', 'sessionStorage', 'location', 'IS_REACT_ACT_ENVIRONMENT']) Reflect.deleteProperty(globalThis, key);
 });
 
 test('no countdown; retry submits the brief and only newly selected materials in order', async () => {
   await act(async () => { jest.advanceTimersByTime(6000); });
   expect(sent).toBeUndefined();
-  const choices = [...document.querySelectorAll<HTMLButtonElement>('.film-picker button')];
+  await click('＋ 添加素材');
+  const choices = [...document.querySelectorAll<HTMLButtonElement>('.film-picker [aria-pressed]')];
   expect(choices).toHaveLength(2);
   await act(async () => choices[1].click());
   await act(async () => choices[0].click());
@@ -74,7 +89,7 @@ test('an onboarding example supplies text, not an identity or a set of compulsor
   expect(document.querySelector<HTMLSelectElement>('.recog select')?.value).toBe('general');
   await click('下一步');
   await click('下一步');
-  expect(document.querySelectorAll('.sources .src.on')).toHaveLength(0);
+  expect(document.querySelectorAll('.sources [role=switch][aria-checked=true]')).toHaveLength(0);
   expect(document.querySelector<HTMLInputElement>('input[type=file]')?.accept).toBe('image/*,video/*,audio/*,.pdf,.doc,.docx,.txt,.md,.rtf,.ppt,.pptx,.xls,.xlsx,.csv');
 });
 
@@ -87,11 +102,14 @@ test('first use selects the logged in assistant, keeps models in advanced settin
     <Onboarding key={key} onCreate={() => {}} /></Ctx.Provider>));
   await render(1);
   await click('一句话开始');
-  expect(document.querySelector<HTMLSelectElement>('select[aria-label=助手]')?.value).toBe('bp');
-  expect(document.querySelector('select[aria-label=模型]')?.closest('details')?.open).toBe(false);
+  expect(document.querySelector('.agent-picker [aria-expanded]')?.getAttribute('aria-expanded')).toBe('false');
+  await click('制作选项');
+  expect(document.querySelector('[aria-label=助手]')?.textContent).toBe('bp');
+  expect(document.querySelector('[aria-label=模型]')?.textContent).toBe('跟随助手设置');
   spyOn(api, 'get').mockImplementation(async () => []);
   await render(2);
   await click('一句话开始');
+  await click('查看设置方法');
   expect(document.body.textContent).toContain('codex login');
   expect(document.body.textContent).toContain('install');
 });
@@ -150,7 +168,7 @@ test('shot picker starts on the current cut and submits just the three source ve
   document.body.append(mount);
   await act(async () => root.render(<Splice work={{ ...work, versions } as never} base={versions[1] as never}
     close={() => {}} submit={picks => { sent = picks; }} />));
-  expect(document.querySelector<HTMLButtonElement>('.splice footer .btn:last-child')?.disabled).toBe(true);
+  expect(document.querySelector<HTMLButtonElement>('.splice footer button:last-child')?.disabled).toBe(true);
   await click('第 1 段用 v1');
   await click('第 2 段用 v1');
   await click('拼成新版本');
@@ -179,6 +197,7 @@ test('a running job accepts material-only interjections in selection order', asy
   }));
   await act(async () => root.render(<Ctx.Provider value={{...studio,materials} as never}><LiveChat job={job as never} /></Ctx.Provider>));
   expect(document.querySelector<HTMLInputElement>('.live-files input')?.multiple).toBe(true);
+  await click('＋ 添加素材');
   for (const label of ['voice','video','photo','note']) await click(label);
   await click('发送');
   expect(sent).toEqual({message:'',materialIds:['2','1','0','3']});
@@ -242,7 +261,8 @@ test('closed mailbox hides interrupt and offers unsent attachments as a next-rou
     status:'running', canInterject:true, createdAt:'', log:[] } } };
   const render = async () => act(async () => root.render(<Ctx.Provider value={{...data} as never}><WorkView id="w" /></Ctx.Provider>));
   await render();
-  await act(async () => document.querySelector<HTMLButtonElement>('.live-files details button')!.click());
+  await click('＋ 添加素材');
+  await act(async () => document.querySelector<HTMLButtonElement>('.live-files [aria-pressed]')!.click());
   data.jobs.job.canInterject=false;
   await render();
   expect(document.body.textContent).not.toContain('打断并发送');

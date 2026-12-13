@@ -1,3 +1,5 @@
+import { Disclosure } from '../components/Disclosure';
+import { Button } from '../components/ui/button';
 import { AssistantText } from '../work/AssistantText';
 import { Sheet } from '../shell/Sheet';
 import { useEffect, useState } from 'react';
@@ -61,9 +63,9 @@ export function CreationRecord({ film, version, pause }: { film: Work; version?:
   const media = s.materials.filter(m => m.projectId === film.projectId && used.has(m.id));
   const link = '#/works/' + film.id;
   return <>
-    <button className="btn ghost sm" onClick={() => { pause?.(); setOpen(true); }}>创作记录</button>
+    <Button variant="outline" size="sm" onClick={() => { pause?.(); setOpen(true); }}>创作记录</Button>
     {open && <Sheet label="创作记录" onClose={() => setOpen(false)}><div className="production">
-      <header><h2>创作记录</h2><button className="btn ghost sm" onClick={() => setOpen(false)}>关闭</button></header>
+      <header><h2>创作记录</h2><Button variant="outline" size="sm" onClick={() => setOpen(false)}>关闭</Button></header>
       <article onClick={e => {
         if ((e.target as Element).closest('.process-row, .process-media button')) setOpen(false);
       }}>
@@ -73,12 +75,11 @@ export function CreationRecord({ film, version, pause }: { film: Work; version?:
             <MaterialPreview m={m} /><small>{when(m.capturedAt)}</small></button>)}</div>
         </section>}
         <section><h3>创作需求 <small>{when(film.createdAt)}</small></h3><p>{film.script}</p></section>
-        {turns.map((t, i) => t.steps?.length ? <section key={i}><details>
-          <summary>{t.versionN ? 'v' + t.versionN : '对话'} · {t.message}</summary>
+        {turns.map((t, i) => t.steps?.length ? <section key={i}><Disclosure title={(t.versionN ? 'v' + t.versionN : '制作步骤') + ' · ' + t.message}>
           {t.steps.map((line, j) => line.startsWith('preview:')
             ? <img key={j} width="240" alt="预览帧" src={fileUrl('/api/works/' + film.id + '/previews/' + line.slice(8))} />
             : <AssistantText key={j} text={line} />)}
-        </details></section> : null)}
+        </Disclosure></section> : null)}
         {v && <section><h3>成片 v{v.n} · {shots.length} 段 <small>点片段定位画面</small></h3>
           {v.motion?.concept && <p>创意：{v.motion.concept}</p>}
           {v.motion && <p>{v.note} · {v.motion.report.join(' · ')}</p>}

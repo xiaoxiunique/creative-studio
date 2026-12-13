@@ -1,3 +1,5 @@
+import { ToggleGroup, ToggleGroupItem } from '../components/ui/toggle-group';
+import { Button } from '../components/ui/button';
 import { useRef, useState } from 'react';
 import type { Version } from '../../../server/types';
 import { videoUrl } from '../api';
@@ -38,8 +40,12 @@ export function Compare({ id, parent, version, close }: {
   };
   return <div className="split on">
     <div className="sh"><b>对比改动</b>
-      <div className="seg2">{['滑动', '并排'].map((label, i) => <button key={label} className={side === !!i ? 'on' : ''} onClick={() => setSide(!!i)}>{label}</button>)}</div>
-      <button className="btn ghost sm" onClick={close}>完成</button>
+      <ToggleGroup type="single" variant="outline" spacing={0} className="ml-auto" aria-label="对比方式"
+        value={side ? 'side' : 'split'} onValueChange={value => { if (value) setSide(value === 'side'); }}>
+        <ToggleGroupItem value="split">滑动</ToggleGroupItem>
+        <ToggleGroupItem value="side">并排</ToggleGroupItem>
+      </ToggleGroup>
+      <Button variant="outline" size="sm" onClick={close}>完成</Button>
     </div>
     <div className="sbox" ref={box}>
       <div className={side ? 'duo' : 'cmp'} style={side ? undefined : { aspectRatio: ratio(version) }}>
@@ -63,7 +69,7 @@ export function Compare({ id, parent, version, close }: {
       </div>
     </div>
     <SpokenLines shot={after} previous={parent.edit.segments} />
-    <div className="sf"><button className="btn sm" onClick={playing ? pause : play}>{playing ? '暂停' : whole ? '同时播放全片' : '同时播放改动段'}</button>
+    <div className="sf"><Button size="sm" onClick={playing ? pause : play}>{playing ? '暂停' : whole ? '同时播放全片' : '同时播放改动段'}</Button>
       <span className="muted">{error || (!whole && ranges.after[0] === ranges.after[1] ? '新版已删去这段' : '左侧原版 · 右侧新版，仅播放新版声音')}</span></div>
   </div>;
 }

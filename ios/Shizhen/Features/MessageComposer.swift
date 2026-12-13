@@ -29,7 +29,7 @@ struct MessageComposer: View {
       if !files.isEmpty || importing {
         VStack(alignment: .leading, spacing: 5) {
           if !files.isEmpty {
-            Text("已选 \(files.count) 份素材 · 将一并发送")
+            Text("已选 \(files.count) 份素材 · 和消息一起发送")
               .font(.caption2).foregroundStyle(.secondary).padding(.horizontal, 16)
           }
           ScrollView(.horizontal) {
@@ -40,7 +40,8 @@ struct MessageComposer: View {
                   .overlay(alignment: .topTrailing) {
                     Button { remove(file) } label: {
                       Image(systemName: "xmark.circle.fill").symbolRenderingMode(.palette)
-                        .foregroundStyle(.white, .black.opacity(0.6)).padding(4)
+                        .foregroundStyle(.white, .black.opacity(0.65)).font(.title3)
+                        .padding(4).frame(width: 44, height: 44, alignment: .topTrailing).contentShape(Rectangle())
                     }.accessibilityLabel("移除" + file.kind.label)
                   }
               }
@@ -49,7 +50,7 @@ struct MessageComposer: View {
           }.scrollIndicators(.hidden)
         }
       }
-      HStack(alignment: .bottom, spacing: 8) {
+      HStack(alignment: .bottom, spacing: 4) {
         if voice.recording {
           Button("取消") { voice.cancel() }.frame(height: 44)
           Spacer()
@@ -63,13 +64,13 @@ struct MessageComposer: View {
         } else {
           PhotosPicker(selection: $selection, maxSelectionCount: max(1, 12 - files.count),
             selectionBehavior: .ordered, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current) {
-            Image(systemName: "photo.on.rectangle").font(.title3).frame(width: 40, height: 44)
+            Image(systemName: "photo.on.rectangle").font(.title3).frame(width: 44, height: 44).contentShape(Rectangle())
           }.accessibilityLabel("选择照片或视频").disabled(importing || files.count >= 12)
           HStack(alignment: .bottom, spacing: 3) {
-            TextField("发个想法、素材或链接…", text: $draft, axis: .vertical)
+            TextField("写下想法或粘贴链接…", text: $draft, axis: .vertical)
               .lineLimit(1...5).focused(typing).padding(.vertical, 11).padding(.leading, 14)
             Button { camera = true } label: {
-              Image(systemName: "camera").font(.title3).foregroundStyle(.secondary).frame(width: 42, height: 44)
+              Image(systemName: "camera").font(.title3).foregroundStyle(.secondary).frame(width: 44, height: 44).contentShape(Rectangle())
             }.accessibilityLabel("拍照或录像").disabled(importing || files.count >= 12)
           }
           .background(.white, in: RoundedRectangle(cornerRadius: 23))
@@ -77,8 +78,8 @@ struct MessageComposer: View {
           if hasContent {
             Button(action: send) {
               Image(systemName: "arrow.up").font(.body.bold()).foregroundStyle(.white)
-                .frame(width: 40, height: 40).background(Color.ember, in: Circle())
-            }.accessibilityLabel("发送").disabled(importing || starting).padding(.bottom, 2)
+                .frame(width: 44, height: 44).background(Color.ember, in: Circle())
+            }.accessibilityLabel("发送").disabled(importing || starting)
           } else {
             Button {
               typing.wrappedValue = false
@@ -91,7 +92,7 @@ struct MessageComposer: View {
                 } catch { studio.report(error) }
               }
             } label: {
-              Image(systemName: "mic").font(.title3).frame(width: 40, height: 44)
+              Image(systemName: "mic").font(.title3).frame(width: 44, height: 44).contentShape(Rectangle())
             }.accessibilityLabel("录语音").disabled(starting || importing || files.count >= 12)
           }
         }

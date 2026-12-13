@@ -1,3 +1,5 @@
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '../components/ui/tabs';
+import { Button } from '../components/ui/button';
 import { AssistantText } from './AssistantText';
 import { useEffect, useImperativeHandle, type Ref, useRef, useState, type ReactNode } from 'react';
 import type { ConversationTurn, Version, Work } from '../../../server/types';
@@ -62,52 +64,55 @@ export function ReviewChat({ cite, position, work, version, active, at, agent, b
       if (question.shot) seek(question.at);
     } finally { setPending(undefined); }
   }
-  return <aside className="review-rail" onFocus={pause}>
-    <header><strong><span>✦</span> {tools ? '批注' : '创作对话'}</strong>
-      <button onClick={() => setTools(!tools)}>{tools ? '‹ 回到对话' : '批注 ›'}</button>
-    </header>
-    <div className="insp" hidden={!tools}>{children}</div>
-    <div className="review-thread" hidden={tools}>
-      <div className="review-log" ref={log} role="log" aria-label="审片对话">
-        {loading && <small role="status">正在读取对话…</small>}
-        {!loading && !error && !work.creation && !turns.length && !pending && <div className="review-welcome">
-          <h3>{old ? '这条作品还没有对话' : '想聊聊这条片子吗？'}</h3>
-          {!old && <>
-            <p>框选细节、拖选时间段，或用 @ 引用片段。可以先讨论，再决定是否制作新版。</p>
-          </>}
-        </div>}
-        {(pending ? [...turns, pending] : turns).map((turn, i) => <div className="review-turn" key={i}>
-          {turn.question && <AssistantText text={turn.question} />}
-          {turn.message && <div className="review-mine">
-            {!turn.shot && turn.versionN && turn.versionN !== version.n && <small>来自 v{turn.versionN} 　</small>}
-            {turn.shot && <button disabled={turn.versionN !== version.n || turn.at == null}
-              onClick={() => seek(turn.at!)}>{turn.versionN !== version.n ? 'v' + turn.versionN + ' · ' : '▶　'}
-              第 {turn.shot} {unit}{turn.at != null && ' · ' + turn.at.toFixed(2) + ' 秒'}</button>}
-            {!turn.shot && turn.mentions?.map((m, j) => <button key={j} disabled={turn.versionN !== version.n || m.at == null}
-              onClick={() => seek(m.at!)} title={'detail' in m ? m.detail : undefined}>
-              {m.at != null && turn.versionN === version.n && '▶　'}{m.name}{m.at != null && ' · ' + fmt(m.at)}</button>)}
-            {!!turn.materialIds?.length && <small>附带 {turn.materialIds.length} 份素材　</small>}
-            {turn.message}
+  return <Tabs asChild value={tools ? 'notes' : 'chat'} onValueChange={value => setTools(value === 'notes')}>
+    <aside className="review-rail" onFocus={pause}>
+      <TabsList className="mx-4 mt-4 w-auto" aria-label="审片工具">
+        <TabsTrigger value="chat">创作对话</TabsTrigger>
+        <TabsTrigger value="notes">批注</TabsTrigger>
+      </TabsList>
+      <TabsContent value="notes" forceMount className="insp">{children}</TabsContent>
+      <TabsContent value="chat" forceMount className="review-thread">
+        <div className="review-log" ref={log} role="log" aria-label="审片对话">
+          {loading && <small role="status">正在读取对话…</small>}
+          {!loading && !error && !work.creation && !turns.length && !pending && <div className="review-welcome">
+            <h3>{old ? '这条作品还没有对话' : '想聊聊这条片子吗？'}</h3>
+            {!old && <>
+              <p>框选细节、拖选时间段，或用 @ 引用片段。可以先讨论，再决定是否制作新版。</p>
+            </>}
           </div>}
-          {(turn.reply || turn === pending) && <div className="review-answer"><span aria-hidden="true">✦</span>
-            {turn.reply ? <AssistantText text={turn.reply} /> : <small role="status">正在处理…</small>}
-          </div>}
-        </div>)}
-        <LiveChat key={job?.id} job={job} />
-        {error && <p role="alert">{error}</p>}
-      </div>
-      {job?.status === 'running' && job.videoAction ? null : old ? <p className="review-readonly">历史版本 · 只读</p> :
-        <form className="review-compose" onSubmit={e => { e.preventDefault(); send(); }}>
-          {!mentions.length && <button type="button" className="review-ref" aria-pressed={reference} disabled={!!pending}
-            onClick={() => setReference(!reference)}>{reference ? '第 ' + (active + 1) + ' ' + unit + ' · 当前帧 ' + at.toFixed(2) + 's　×' : '＋ 引用当前' + (version.motion ? '镜头' : '片段')}</button>}
-          <SavedInterjection key={job?.id} id={work.id} restore={(text, ids) => { setDraft(s => [s, text].filter(Boolean).join('\n')); select(s => [...new Set([...s, ...ids])]); }} />
-          <MaterialPicker projectId={work.projectId} ids={materialIds} change={select} exclude={version.materialIds ?? work.materialIds} />
-          <ReviewInput workId={work.id} version={version} at={at} input={input} draft={draft} change={setDraft}
-            mentions={mentions} select={setMentions} pending={!!pending} send={send} />
-          <footer><small title={agent}>{agent}</small>
-            <button aria-label="发送消息" title="回车发送，Shift + 回车换行" disabled={!draft.trim() || !!pending || busy || loading}>↑</button>
-          </footer>
-        </form>}
-    </div>
-  </aside>;
+          {(pending ? [...turns, pending] : turns).map((turn, i) => <div className="review-turn" key={i}>
+            {turn.question && <AssistantText text={turn.question} />}
+            {turn.message && <div className="review-mine">
+              {!turn.shot && turn.versionN && turn.versionN !== version.n && <small>来自 v{turn.versionN} 　</small>}
+              {turn.shot && <button disabled={turn.versionN !== version.n || turn.at == null}
+                onClick={() => seek(turn.at!)}>{turn.versionN !== version.n ? 'v' + turn.versionN + ' · ' : '▶　'}
+                第 {turn.shot} {unit}{turn.at != null && ' · ' + turn.at.toFixed(2) + ' 秒'}</button>}
+              {!turn.shot && turn.mentions?.map((m, j) => <button key={j} disabled={turn.versionN !== version.n || m.at == null}
+                onClick={() => seek(m.at!)} title={'detail' in m ? m.detail : undefined}>
+                {m.at != null && turn.versionN === version.n && '▶　'}{m.name}{m.at != null && ' · ' + fmt(m.at)}</button>)}
+              {!!turn.materialIds?.length && <small>附带 {turn.materialIds.length} 份素材　</small>}
+              {turn.message}
+            </div>}
+            {(turn.reply || turn === pending) && <div className="review-answer"><span aria-hidden="true">✦</span>
+              {turn.reply ? <AssistantText text={turn.reply} /> : <small role="status">正在处理…</small>}
+            </div>}
+          </div>)}
+          <LiveChat key={job?.id} job={job} />
+          {error && <p role="alert">{error}</p>}
+        </div>
+        {job?.status === 'running' && job.videoAction ? null : old ? <p className="review-readonly">历史版本 · 只读</p> :
+          <form className="review-compose" onSubmit={e => { e.preventDefault(); send(); }}>
+            {!mentions.length && <button type="button" className="review-ref" aria-pressed={reference} disabled={!!pending}
+              onClick={() => setReference(!reference)}>{reference ? '第 ' + (active + 1) + ' ' + unit + ' · 当前帧 ' + at.toFixed(2) + 's　×' : '＋ 引用当前' + (version.motion ? '镜头' : '片段')}</button>}
+            <SavedInterjection key={job?.id} id={work.id} restore={(text, ids) => { setDraft(s => [s, text].filter(Boolean).join('\n')); select(s => [...new Set([...s, ...ids])]); }} />
+            <MaterialPicker projectId={work.projectId} ids={materialIds} change={select} exclude={version.materialIds ?? work.materialIds} />
+            <ReviewInput workId={work.id} version={version} at={at} input={input} draft={draft} change={setDraft}
+              mentions={mentions} select={setMentions} pending={!!pending} send={send} />
+            <footer><small title={agent}>回车发送 · Shift + 回车换行</small>
+                <Button size="icon" aria-label="发送消息" title="回车发送，Shift + 回车换行" disabled={!draft.trim() || !!pending || busy || loading}>↑</Button>
+            </footer>
+          </form>}
+      </TabsContent>
+    </aside>
+  </Tabs>;
 }

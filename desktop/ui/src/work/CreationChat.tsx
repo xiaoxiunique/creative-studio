@@ -1,3 +1,5 @@
+import { Button } from '../components/ui/button';
+import { Textarea } from '../components/ui/textarea';
 import { AssistantText } from './AssistantText';
 import { useState, type ReactNode } from 'react';
 import type { Work } from '../../../server/types';
@@ -18,8 +20,8 @@ export function CreationChat({ work, busy, status, send }: {
   const [ids, select] = useState<string[]>([]);
   const materials = useStudio().materials;
   const { job, turns, error } = useConversation(work.id);
-  return <section className="view on"><div className="page"><div className="studio-page">
-    <header><button onClick={() => go('#/works')}>‹ 作品库</button>创作对话 <CreationRecord film={work} /><WorkActions work={work} busy={busy} /></header>
+  return <section className="view on"><div className="page"><div className="studio-page creation">
+    <header><Button variant="ghost" onClick={() => go('#/works')}>‹ 作品库</Button><h2 className="mr-auto">创作对话</h2> <CreationRecord film={work} /><WorkActions work={work} busy={busy} /></header>
     <div className="review-mine">{work.creation?.brief || work.script}</div>
     <div className="recent-media">{work.materialIds?.map(id => {
       const m = materials.find(x => x.id === id);
@@ -35,10 +37,10 @@ export function CreationChat({ work, busy, status, send }: {
     <LiveChat key={job?.id} job={job} />
     {!busy && <div className="composer">
       <SavedInterjection key={job?.id} id={work.id} restore={(text, ids) => { write(s => [s, text].filter(Boolean).join('\n')); select(s => [...new Set([...s, ...ids])]); }} />
-      <textarea value={draft} onChange={e => write(e.target.value)} maxLength={2000} placeholder="补充想法，或直接重试…" />
+      <Textarea aria-label="补充想法" value={draft} onChange={e => write(e.target.value)} maxLength={2000} placeholder="补充想法，或直接重试…" />
       <MaterialPicker projectId={work.projectId} ids={ids} change={select} exclude={work.materialIds} />
-      <footer><button className="btn" onClick={() => send({ message: draft.trim() || work.script, materialIds: ids })}>
-        {draft.trim() || ids.length ? '发送' : '重新制作'}</button></footer>
+      <footer><Button onClick={() => send({ message: draft.trim() || work.script, materialIds: ids })}>
+        {draft.trim() || ids.length ? '发送' : '重新制作'}</Button></footer>
     </div>}
   </div></div></section>;
 }

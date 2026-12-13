@@ -1,3 +1,7 @@
+import { Alert, AlertTitle, AlertDescription } from './components/ui/alert';
+import { Spinner } from './components/ui/spinner';
+import { Button } from './components/ui/button';
+import { Input } from './components/ui/input';
 import { NewProjectPage } from './views/NewProject';
 import { Home } from './views/Home';
 import { Materials } from './views/Materials';
@@ -16,9 +20,9 @@ function TokenGate() {
   const [v, setV] = useState('');
   return <div className="ob" style={{ margin: 'auto' }}>
     <h1>连上本机服务</h1>
-    <p className="lead">在浏览器里调试时，需要粘贴数据目录里的 token（Electron 里会自动带上）。</p>
-    <input className="obsel" style={{ width: '100%', height: 36 }} value={v} onChange={(e) => setV(e.target.value)} placeholder="token" />
-    <div className="foot"><button className="btn" onClick={() => { setToken(v); location.reload(); }}>连接</button></div>
+    <p className="lead">请粘贴数据目录中的本机口令（token）。打开 Mac 版拾帧可自动连接。</p>
+    <Input aria-label="本机口令" value={v} onChange={(e) => setV(e.target.value)} placeholder="本机口令" />
+    <div className="foot"><Button onClick={() => { setToken(v); location.reload(); }}>连接</Button></div>
   </div>;
 }
 
@@ -32,8 +36,14 @@ export default function App() {
   const electron = !!window.shizhen?.isElectron;
   const title = s.route.view === 'home' || !s.current ? '拾帧' : `${s.current.name} · 拾帧`;
   let body;
-  if (!s.ready) body = null;
+  if (!s.ready) body = <div className="startup" role="status"><Spinner />正在打开创作空间…</div>;
   else if (s.error?.includes('口令')) body = <TokenGate />;
+  else if (!s.current && s.error) body = <div className="startup">
+    <Alert variant="destructive" className="max-w-md">
+      <AlertTitle>暂时无法打开创作空间</AlertTitle>
+      <AlertDescription>{s.error}。请确认 Mac 上的拾帧服务正在运行。</AlertDescription>
+    </Alert>
+  </div>;
   else if (!s.current) body = <Onboarding onCreate={create} />;
   else body = <section className="screen on" id="s-app">
     <Sidebar onCreate={create} />
@@ -50,7 +60,7 @@ export default function App() {
   return <div className={`window ${electron ? 'electron' : ''}`}>
     <div className="titlebar"><div className="lights"><i /><i /><i /></div><div className="ttl">{title}</div></div>
     <div className="content" inert={creating}>
-      {s.error && !s.error.includes('口令') && <div className="err-bar">{s.error}</div>}
+      {s.current && s.error && !s.error.includes('口令') && <div className="err-bar">{s.error}</div>}
       {body}
     </div>
     {creating && <NewProjectPage onClose={() => setCreating(false)} />}

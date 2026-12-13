@@ -1,3 +1,7 @@
+import { Checkbox } from '../components/ui/checkbox';
+import { Alert, AlertDescription } from '../components/ui/alert';
+import { Badge } from '../components/ui/badge';
+import { Button } from '../components/ui/button';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { DEST_LABEL, platformLabel } from '../meta';
@@ -87,18 +91,18 @@ export function Accounts() {
   const accounts = data?.accounts ?? [];
   const bridge = data?.bridge;
   return <section className="view on" style={{ display: 'block' }}><div className="page">
-    <div className="lib-h"><h2>账号</h2><div style={{ display: 'flex', gap: 8 }}>
-      {data?.canImport && <button className="btn ghost sm" disabled={!bridge?.available || !!waiting || importBusy} onClick={() => void openImport()}>从薯薯导入</button>}
-      <button className="btn sm" disabled={!bridge?.available || !!waiting} onClick={() => setPicking(true)}>添加账号</button>
+    <div className="lib-h mb-3"><h2>账号</h2><div className="ml-auto flex gap-2">
+      {data?.canImport && <Button variant="outline" size="sm" disabled={!bridge?.available || !!waiting || importBusy} onClick={() => void openImport()}>从薯薯导入</Button>}
+      <Button size="sm" disabled={!bridge?.available || !!waiting} onClick={() => setPicking(true)}>添加账号</Button>
     </div></div>
-    <p className="muted" style={{ marginBottom: 16 }}>登录只在 Mac 上做。每个账号一个持久的浏览器分区，拾帧不做定时清理，也不会把 Cookie 写进数据库。</p>
-    {bridge && !bridge.available && <div className="err-bar" style={{ marginBottom: 14 }}>{bridge.reason ?? '发布需要打开桌面客户端'}</div>}
+    <p className="muted" style={{ marginBottom: 16 }}>每个账号单独登录，登录状态只保存在这台 Mac 上。</p>
+    {bridge && !bridge.available && <Alert className="mb-4"><AlertDescription>{bridge.reason ?? '请打开 Mac 版拾帧管理账号。'}</AlertDescription></Alert>}
     {waiting && <div className="recog"><div className="rr"><span>登录窗口</span><b>{platformLabel(waiting)}</b></div>
       <p className="muted">请在弹出的窗口里完成登录；登录成功后这里会自动更新。</p></div>}
     {error && <p role="alert" className="render-status failed">{error}</p>}
     {accounts.length === 0 ? <div className="first-film"><div><b>还没有登录账号</b>
       <p>先加一个常用平台，作品准备好后就能直接发布。</p>
-      <button onClick={() => setPicking(true)}>添加账号　→</button></div></div>
+      <Button variant="link" onClick={() => setPicking(true)}>添加账号　→</Button></div></div>
       : <div className="agl">{accounts.map(account => <div className="agr" key={account.id}>
         <AccountAvatar account={account} />
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -106,20 +110,20 @@ export function Accounts() {
           <div className="am">{account.checking ? '检测中…' : `${STATUS[account.status]?.label ?? account.status}${account.checkedAt ? ' · 上次检测 ' + whenText(account.checkedAt) : ' · 还没检测'}`}
             {account.detail ? ' · ' + account.detail : ''}</div>
         </div>
-        <span className={`st ${account.status === 'ok' ? 'ok' : account.status === 'unchecked' ? '' : 'no'}`}>
-          {account.checking ? '检测中' : STATUS[account.status]?.label ?? account.status}</span>
-        <button className="btn ghost xs" disabled={!bridge?.available || account.checking} onClick={() => void check(account.id)}>检测</button>
-        <button className="btn ghost xs" disabled={!bridge?.available || !!waiting} onClick={() => void relogin(account.id)}>重新登录</button>
-        <button className="btn ghost xs" onClick={() => void remove(account.id)}>移除</button>
+        <Badge variant={account.status === 'ok' ? 'secondary' : account.status === 'unchecked' ? 'outline' : 'destructive'}>
+          {account.checking ? '检测中' : STATUS[account.status]?.label ?? account.status}</Badge>
+        <Button variant="outline" size="xs" disabled={!bridge?.available || account.checking} onClick={() => void check(account.id)}>检测</Button>
+        <Button variant="outline" size="xs" disabled={!bridge?.available || !!waiting} onClick={() => void relogin(account.id)}>重新登录</Button>
+        <Button variant="outline" size="xs" onClick={() => void remove(account.id)}>移除</Button>
       </div>)}</div>}
     {importing && <Sheet label="从薯薯导入" onClose={() => !importBusy && setImporting(null)}>
-      <h3>从薯薯导入登录</h3><div className="sd">只读复制选中的账号分区到拾帧；不会修改或删除薯薯的数据。建议先退出薯薯，避免复制时它还在写入。</div>
+      <h3>从薯薯导入登录</h3><div className="sd">先退出薯薯，再选择要导入的账号。拾帧只复制登录信息，不会改动原账号。</div>
       {!importing.available ? <p role="alert" className="render-status failed">{importing.reason ?? '没有找到薯薯的数据'}</p>
         : importing.accounts.length === 0 ? <div className="muted">薯薯里没有这六个平台的账号。</div>
         : <>
           <div className="agl">{importing.accounts.map(a => <label className="agr" key={a.id} style={{ cursor: 'pointer' }}>
-            <input type="checkbox" checked={picked.includes(a.id)} onChange={e => setPicked(value =>
-              e.target.checked ? [...value, a.id] : value.filter(id => id !== a.id))} />
+            <Checkbox checked={picked.includes(a.id)} onCheckedChange={checked => setPicked(value =>
+              checked ? [...value, a.id] : value.filter(id => id !== a.id))} />
             <AccountAvatar account={{ ...a, status: a.sourceStatus, id: a.id, createdAt: '', updatedAt: '' } as AccountRow} />
             <div style={{ flex: 1 }}>
               <div className="an">{a.nickname}　<span className="muted">{platformLabel(a.platform)}</span></div>
@@ -127,18 +131,19 @@ export function Accounts() {
             </div>
           </label>)}</div>
           <div className="sf" style={{ marginTop: 14 }}>
-            <button className="btn ghost sm" disabled={importBusy} onClick={() => setPicked(importing.accounts.map(a => a.id))}>全选</button>
-            <button className="btn ghost sm" disabled={importBusy} onClick={() => setPicked([])}>清空</button>
-            <button className="btn sm" aria-busy={importBusy} disabled={importBusy || !picked.length} onClick={() => void runImport()}>
-              {importBusy ? '正在复制分区…' : `导入 ${picked.length} 个账号`}</button>
+            <Button variant="outline" size="sm" disabled={importBusy} onClick={() => setPicked(importing.accounts.map(a => a.id))}>全选</Button>
+            <Button variant="outline" size="sm" disabled={importBusy} onClick={() => setPicked([])}>清空</Button>
+            <Button size="sm" aria-busy={importBusy} disabled={importBusy || !picked.length} onClick={() => void runImport()}>
+              {importBusy ? '正在导入…' : `导入 ${picked.length} 个账号`}</Button>
           </div>
         </>}
       {importError && <p role="alert" className="render-status failed" style={{ whiteSpace: 'pre-line', marginTop: 12 }}>{importError}</p>}
     </Sheet>}
     {picking && <Sheet label="添加账号" onClose={() => setPicking(false)}>
-      <h3>添加账号</h3><div className="sd">选择平台后，Mac 会打开登录窗口。已登录的账号会保持原来的浏览器环境。</div>
-      <div className="stack">{PLATFORMS.map(platform => <button className="btn ghost" key={platform}
-        disabled={!bridge?.available} onClick={() => void add(platform)}>{DEST_LABEL[platform]}</button>)}</div>
+      <h3>添加账号</h3><div className="sd">选择平台后，Mac 会打开登录窗口。不会影响已登录的账号。</div>
+      <div className="stack my-4">{PLATFORMS.map(platform => <Button variant="outline" key={platform}
+        disabled={!bridge?.available} onClick={() => void add(platform)}>{DEST_LABEL[platform]}</Button>)}</div>
+      <div className="sf"><Button variant="outline" onClick={() => setPicking(false)}>取消</Button></div>
     </Sheet>}
   </div></section>;
 }

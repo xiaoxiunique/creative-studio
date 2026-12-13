@@ -1,13 +1,12 @@
 import type { ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { Dialog, DialogContent, DialogTitle } from '../components/ui/dialog';
 
 export function Sheet({ label, onClose, children }: { label: string; onClose(): void; children: ReactNode }) {
-  return createPortal(
-    <div className="sheet-bg" onClick={onClose}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-label={label} onClick={e => e.stopPropagation()}>
-        {children}
-      </div>
-    </div>,
-    document.getElementById('s-app')!,
-  );
+  return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+    <DialogContent className="sheet block max-h-[90vh] overflow-auto overscroll-contain px-6 pt-6 pb-0 sm:max-w-[680px]"
+      aria-describedby={undefined} showCloseButton={false}>
+      <DialogTitle className="sr-only">{label}</DialogTitle>
+      {children}
+    </DialogContent>
+  </Dialog>;
 }

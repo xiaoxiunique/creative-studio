@@ -391,7 +391,9 @@ private struct WorkMessageRow: View {
   let work: Work
 
   private var headerLabel: String {
-    if studio.job(work.id)?.active == true { return "拾帧助手 · 处理中" }
+    if let job = studio.job(work.id), job.active {
+      return job.label.hasPrefix("等你回复：") ? "拾帧助手 · 等你回复" : "拾帧助手 · 制作中"
+    }
     if work.current != nil { return "拾帧助手 · 成片已就绪" }
     return "拾帧助手 · 作品"
   }
@@ -426,8 +428,8 @@ struct WorkMessageCard: View {
   }
 
   private var hint: String {
-    if activeJob != nil { return "查看制作进度" }
-    if work.current != nil { return "看片和审片" }
+    if let activeJob { return activeJob.label.hasPrefix("等你回复：") ? "查看提问" : "查看制作进度" }
+    if work.current != nil { return "查看成片" }
     return "继续创作"
   }
 
@@ -442,7 +444,7 @@ struct WorkMessageCard: View {
           .lineLimit(2)
         HStack(spacing: 6) {
           if activeJob != nil {
-            Text("处理中").font(.caption2.bold()).foregroundStyle(Color.ember)
+            Text(activeJob?.label.hasPrefix("等你回复：") == true ? "待回复" : "制作中").font(.caption.bold()).foregroundStyle(Color.ember)
               .padding(.horizontal, 7).padding(.vertical, 2)
               .background(Color.ember.opacity(0.11), in: Capsule())
           } else if let n = work.currentVersion {
@@ -450,7 +452,7 @@ struct WorkMessageCard: View {
               .padding(.horizontal, 7).padding(.vertical, 2)
               .background(Color.ember.opacity(0.11), in: Capsule())
           }
-          Text(hint).font(.caption2).foregroundStyle(.secondary)
+          Text(hint).font(.caption.weight(.medium)).foregroundStyle(Color.ember)
         }
       }
       Spacer(minLength: 4)

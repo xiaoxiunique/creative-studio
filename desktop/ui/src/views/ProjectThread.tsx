@@ -1,3 +1,5 @@
+import { Button } from '../components/ui/button';
+import { Input } from '../components/ui/input';
 import { useEffect, useRef, useState } from 'react';
 import type { Project, ProjectReply } from '../../../server/types';
 import { api, newClientId } from '../api';
@@ -52,19 +54,19 @@ export function ProjectThread({ project }: { project: Project }) {
           <small>{when(r.createdAt)}</small>
           {r.materialIds?.map(id => {
             const m = materials.find(item => item.id === id && item.projectId === project.id);
-            return m && <button className="btn ghost xs" key={id} onClick={() => go('#/lib?focus=' + id)}>
-              {m.filename || m.text?.slice(0, 24) || '查看素材'}</button>;
+            return m && <Button variant="outline" size="xs" key={id} onClick={() => go('#/lib?focus=' + id)}>
+              {m.filename || m.text?.slice(0, 24) || '查看素材'}</Button>;
           })}
           {r.userText && <div className="review-mine">{r.userText}</div>}
           <AssistantText text={r.text} />
           {r.workId && works.some(w => w.id === r.workId && w.projectId === project.id) &&
-            <button className="btn ghost sm" onClick={() => go('#/works/' + r.workId)}>打开作品 →</button>}
+            <Button variant="outline" size="sm" onClick={() => go('#/works/' + r.workId)}>打开作品 →</Button>}
         </article>)}
       </div>
       <form onSubmit={e => { e.preventDefault(); void send(); }}>
-        <input aria-label="继续项目对话" placeholder="继续聊，或告诉我接下来怎么做…" maxLength={2000}
+        <Input aria-label="继续项目对话" placeholder="继续聊，或告诉我接下来怎么做…" maxLength={2000}
           disabled={busy} value={draft} onChange={e => { write(e.target.value); batch.current = ''; }} />
-        <button className="btn sm" disabled={busy || !draft.trim()}>{busy ? '正在回复…' : '发送'}</button>
+        <Button size="sm" disabled={busy || !draft.trim()}>{busy ? '正在回复…' : '发送'}</Button>
       </form>
     </>}
     {error && <p role="alert">{error}</p>}

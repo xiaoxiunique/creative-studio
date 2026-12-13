@@ -1,3 +1,4 @@
+import { Button } from '../components/ui/button';
 import { api } from '../api';
 import { useEffect, useState, type PointerEvent, type RefObject } from 'react';
 import type { Comment } from '../../../server/types';
@@ -89,17 +90,17 @@ export function Player({ video, src, shots, active, time, start, comments, updat
       </div>}
     </div>
     <div className="frame-tools" role="group" aria-label="逐帧与引用">
-      <button title="上一帧（←）" aria-label="上一帧" disabled={!pts.length} onClick={() => step(-1)}>‹</button>
+      <Button size="icon-sm" variant="outline" title="上一帧（←）" aria-label="上一帧" disabled={!pts.length} onClick={() => step(-1)}>‹</Button>
       <time>{at(time).toFixed(3)} s</time>
-      <button title="下一帧（→）" aria-label="下一帧" disabled={!pts.length} onClick={() => step(1)}>›</button>
+      <Button size="icon-sm" variant="outline" title="下一帧（→）" aria-label="下一帧" disabled={!pts.length} onClick={() => step(1)}>›</Button>
       {cite && <>
-        <button onClick={() => {
+        <Button size="sm" variant="outline" onClick={() => {
           video.current?.pause(); cancel();
           cite(frameMention(frameMs(at(current()), total)));
-        }}>＋ 引用当前帧</button>
-        <button aria-pressed={boxing} onClick={() => {
+        }}>＋ 引用当前帧</Button>
+        <Button size="sm" variant={boxing ? 'secondary' : 'outline'} aria-pressed={boxing} onClick={() => {
           video.current?.pause(); cancel(); setBoxing(!boxing);
-        }}>{boxing ? '取消框选' : '框选画面'}</button>
+        }}>{boxing ? '取消框选' : '框选画面'}</Button>
         <small>{range ? span(...range).map(n => (n / 1000).toFixed(2)).join(' – ') + ' 秒' : '拖动时间轴引用片段'}</small>
       </>}
     </div>

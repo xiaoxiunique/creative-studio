@@ -6,7 +6,7 @@
 .production small{font-size:12px;font-weight:400;color:var(--ink2)}
 .production article section{position:relative;padding:0 0 32px 24px;border-left:1px solid var(--line)}
 .production article section:last-child{border:0}
-.production article section:before{content:'';position:absolute;top:5px;left:-5px;border-radius:50%;width:9px;height:9px;background:var(--accent);box-shadow:0 0 0 4px var(--win)}
+.production article section:before{content:'';position:absolute;top:5px;left:-5px;border-radius:50%;width:9px;height:9px;background:var(--ember);box-shadow:0 0 0 4px var(--win)}
 .production h3{font-size:16px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between}
 .production article button:hover{color:#ce471e}
 .process-row del{display:block;color:var(--ink2)}

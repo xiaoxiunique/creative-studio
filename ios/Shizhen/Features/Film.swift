@@ -109,15 +109,16 @@ struct VideoTask: View {
                 files = []
               }
             }
-            Text("普通消息在助手下次查收时读取，最晚本轮结束。打断会停止当前操作，未交付的样片会丢弃。")
+            Text("发送后，助手最晚在本轮结束时查看。打断会停止制作，未交付的样片会丢弃。")
               .font(.caption).foregroundStyle(.secondary)
             TextField("回复或补充要求", text: $message, axis: .vertical).textFieldStyle(.roundedBorder).disabled(sending)
             HStack {
               Button(studio.online ? "发送" : "保存到待发") { send(interrupt: false) }
+                .buttonStyle(.borderedProminent).tint(Color.ember)
               if studio.online && !job.label.hasPrefix("等你回复：") {
                 Button("打断并发送") { send(interrupt: true) }
               }
-            }.buttonStyle(.bordered).disabled(sending || message.utf16.count > 2000 ||
+            }.buttonStyle(.bordered).controlSize(.large).disabled(sending || message.utf16.count > 2000 ||
               (files.isEmpty && attachments.isEmpty && message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
           }
           ForEach(studio.queue.items.filter { $0.jobId == job.id && $0.nextDraft != true }) { item in
@@ -129,7 +130,7 @@ struct VideoTask: View {
           Text("可以离开此页，Mac 会继续制作。").font(.footnote).foregroundStyle(.secondary)
         }
         if job.canCancel {
-          Button("取消制作", role: .destructive) { confirm = true }
+          Button("取消制作", role: .destructive) { confirm = true }.buttonStyle(.bordered).controlSize(.large)
             .disabled(!studio.online || cancelling)
             .confirmationDialog("取消本次制作？", isPresented: $confirm, titleVisibility: .visible) {
               Button("取消并删除未完成的版本", role: .destructive) {

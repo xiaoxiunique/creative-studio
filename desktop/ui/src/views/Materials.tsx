@@ -1,3 +1,9 @@
+import { Input } from '../components/ui/input';
+import { LibraryEmpty } from '../components/LibraryEmpty';
+import { Images } from 'lucide-react';
+import { Button } from '../components/ui/button';
+import { Textarea } from '../components/ui/textarea';
+import { NativeSelect } from '../components/ui/native-select';
 import { uploadFiles } from './uploadFiles';
 import { useEffect, useState } from 'react';
 import { api, fileUrl, newClientId } from '../api';
@@ -38,23 +44,23 @@ function MaterialActions({ m }: { m: Material }) {
     } catch (e) { s.toast((e as Error).message); } finally { wait(false); ask(false); }
   };
   return <fieldset className="stack" disabled={saving}>
-    <form onSubmit={e => { e.preventDefault(); void save({ filename: name }); }}>
-      <input aria-label="素材名称" placeholder="素材名称" value={name} maxLength={255} onChange={e => rename(e.target.value)} />
-      <button className="btn ghost xs" disabled={!name.trim() || m.filename === name}>改名</button>
+    <form className="flex items-center gap-2" onSubmit={e => { e.preventDefault(); void save({ filename: name }); }}>
+      <Input aria-label="素材名称" placeholder="素材名称" value={name} maxLength={255} onChange={e => rename(e.target.value)} />
+      <Button variant="outline" size="xs" disabled={!name.trim() || m.filename === name}>改名</Button>
     </form>
     {(m.kind === 'voice' || (m.kind === 'note' && !m.file)) && <>
       <label htmlFor="material-text">{m.kind === 'voice' ? '语音转写' : '随记'}</label>
-      <textarea id="material-text" rows={6} value={text} maxLength={50000} onChange={e => edit(e.target.value)} />
-      <button className="btn sm" disabled={!text.trim() || text === m.text} onClick={() => save({ text })}>保存修改</button>
+      <Textarea id="material-text" rows={6} value={text} maxLength={50000} onChange={e => edit(e.target.value)} />
+      <Button size="sm" disabled={!text.trim() || text === m.text} onClick={() => save({ text })}>保存修改</Button>
     </>}
-    <select className="fsel" aria-label="移动到项目" value="" onChange={e => void save({ projectId: e.target.value })}>
+    <NativeSelect className="w-full" aria-label="移动到项目" value="" onChange={e => void save({ projectId: e.target.value })}>
       <option value="" disabled>移动到其他项目…</option>
       {[...s.projects, s.freeplay].map(p => p && p.id !== m.projectId && <option key={p.id} value={p.id}>{p.name}</option>)}
-    </select>
+    </NativeSelect>
     {confirm ? <div>永久删除这条素材？
-      <button className="btn ghost xs" onClick={() => ask(false)}>取消</button>
-      <button className="btn xs" onClick={() => void save()}>确认删除</button>
-    </div> : <button className="btn ghost xs" onClick={() => ask(true)}>删除素材</button>}
+      <Button variant="outline" size="xs" onClick={() => ask(false)}>取消</Button>
+      <Button variant="destructive" size="xs" onClick={() => void save()}>确认删除</Button>
+    </div> : <Button variant="outline" size="xs" onClick={() => ask(true)}>删除素材</Button>}
   </fieldset>;
 }
 
@@ -98,32 +104,32 @@ export function Materials() {
     <div className="lib" onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
       onDrop={(e) => { e.preventDefault(); setOver(false); onDrop(e.dataTransfer.files); }}>
       <div className="lib-h"><h2>素材库</h2><span>{list.length} 条</span>
-        <button className="btn ghost sm" style={{ marginLeft: 'auto' }} onClick={() => setNote(note ?? '')}>记想法</button>
-        <label className="btn ghost sm upl">加素材<input type="file" multiple onChange={(e) => e.target.files && onDrop(e.target.files)} /></label></div>
+        <Button variant="outline" size="sm" style={{ marginLeft: 'auto' }} onClick={() => setNote(note ?? '')}>记想法</Button>
+        <Button asChild size="sm" className="upl"><label>加素材<input type="file" multiple onChange={(e) => e.target.files && onDrop(e.target.files)} /></label></Button></div>
       {note !== null && <form className="panel note-editor" onSubmit={e => { e.preventDefault(); addNote(); }}>
-        <textarea autoFocus aria-label="素材笔记" placeholder="最近做了什么？有什么值得讲给别人听的细节？" value={note} onChange={e => setNote(e.target.value)} />
-        <div className="pt"><button type="button" className="btn ghost xs r" onClick={() => setNote(null)}>取消</button>
-          <button className="btn xs" disabled={!note.trim() || saving}>存到素材库</button></div>
+        <Textarea autoFocus aria-label="素材笔记" placeholder="最近做了什么？有什么值得讲给别人听的细节？" value={note} onChange={e => setNote(e.target.value)} />
+        <div className="pt"><Button type="button" variant="outline" size="xs" className="r" onClick={() => setNote(null)}>取消</Button>
+          <Button size="xs" disabled={!note.trim() || saving}>存到素材库</Button></div>
       </form>}
       {!s.current?.inspiration && <div className="filt">
         <button className={scope === 'all' ? 'on' : ''} onClick={() => setScope('all')}>全部项目</button>
         <button className={scope === 'proj' ? 'on' : ''} onClick={() => setScope('proj')}>只看「{s.current?.name}」</button>
       </div>}
       {over && <div className="dropzone over" style={{ marginTop: 12 }}>松手就收进「{s.current?.name}」</div>}
-      {days.map((d) => <div className="day" key={d}><h5>{d}</h5><div className="grid">
+      {days.map((d) => <div className="day" key={d}><h5>{d}</h5><div className="material-grid">
         {list.filter((x) => x.capturedAt.startsWith(d)).map((x) => {
           const u = usedCount(x.id);
           return <div key={x.id} data-mid={x.id} className={`mat ${sel === x.id ? 'on' : ''} ${s.route.focus === x.id ? 'flash' : ''}`} onClick={() => { if (sel !== x.id) { setUses([]); setSel(x.id); } }}>
             <span className="ty">{x.file && x.kind === 'note' ? '文档' : KIND_NAME[x.kind]}</span>{u > 0 && <span className="us">用在 {u} 处</span>}
             <MaterialPreview m={x} />
-            <div className="mb"><b>{x.filename || x.text?.slice(0, 18) || x.file}</b>{!x.filename && (x.text?.length ?? 0) > 18 && <small>已截取</small>}<span>{s.projects.find((p) => p.id === x.projectId)?.name ?? '没归项目'} · {when(x.capturedAt)}</span></div>
+            <div className="mb">{x.kind !== 'note' || x.file ? <b>{x.filename || x.text?.slice(0, 18) || x.file}</b> : null}<span>{s.projects.find((p) => p.id === x.projectId)?.name ?? '没归项目'} · {when(x.capturedAt)}</span></div>
           </div>;
         })}
       </div></div>)}
-      {!list.length && <div className="empty-ws"><b>这里还没有</b>拖入照片、视频或录音，也可以先记下一句话。</div>}
+      {!list.length && <LibraryEmpty icon={Images} title="还没有素材" hint="把照片、视频或录音拖到这里，也可以点「记想法」写下一句话。" />}
     </div>
     <aside className="drawer">
-      {!m ? <><h4 style={{ fontSize: 12, color: 'var(--ink2)' }}>素材详情</h4><div className="muted">点一条素材，看它被哪条片子的第几秒用了。</div></>
+      {!m ? <><h4 style={{ fontSize: 12, color: 'var(--ink2)' }}>素材详情</h4><div className="muted">选择素材，查看内容和它在作品中的使用位置。</div></>
         : <>
           {m.file && <div className="big"><MaterialPreview m={m} big /></div>}
           <div><h3>{m.filename || (m.kind === 'note' ? '素材笔记' : m.text?.slice(0, 30) || m.file)}</h3><div className="muted" style={{ marginTop: 4 }}>{m.file && m.kind === 'note' ? '文档' : KIND_NAME[m.kind]} · {when(m.capturedAt)}</div></div>

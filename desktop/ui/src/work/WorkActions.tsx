@@ -1,3 +1,5 @@
+import { Button } from '../components/ui/button';
+import { NativeSelect } from '../components/ui/native-select';
 import { useState } from 'react';
 import { api } from '../api';
 import { go, useStudio } from '../store';
@@ -25,19 +27,19 @@ export function WorkActions({ work, busy }: { work: Work; busy: boolean }) {
     finally { save(false); }
   };
   return <>
-    <button className="btn ghost sm" onClick={() => show(true)} disabled={busy} aria-label="管理作品">•••</button>
+    <Button variant="outline" size="sm" onClick={() => show(true)} disabled={busy} aria-label="管理作品">•••</Button>
     {open && <Sheet label="管理作品" onClose={() => !saving && show(false)}>
       <h3>管理作品 · {work.title}</h3>
       {work.projectId === studio.freeplay?.id && <div className="stack">
         <p>转入项目会带上所有版本、对话和引用素材。共用素材会复制一份。</p>
-        <select className="fsel" value={target} onChange={e => choose(e.target.value)}>
+        <NativeSelect className="w-full" value={target} onChange={e => choose(e.target.value)}>
           <option value="">选择目标项目</option>
           {studio.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
-        <button className="btn" disabled={busy || saving || !target} onClick={() => change(true)}>转入项目</button>
+        </NativeSelect>
+        <Button disabled={busy || saving || !target} onClick={() => change(true)}>转入项目</Button>
       </div>}
-      <button className="btn ghost sm" disabled={busy || saving} onClick={() => change(false)}>删除作品</button>
-      <button className="btn ghost sm" disabled={saving} onClick={() => show(false)}>取消</button>
+      <Button variant="outline" size="sm" disabled={busy || saving} onClick={() => change(false)}>删除作品</Button>
+      <Button variant="outline" size="sm" disabled={saving} onClick={() => show(false)}>取消</Button>
     </Sheet>}
   </>;
 }

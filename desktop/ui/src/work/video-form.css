@@ -1,20 +1,14 @@
 .video-status{flex:none;display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;margin:6px 0 2px;padding:12px 14px;border:1px solid #f3ddcf;border-radius:12px;background:#fff8f3;font-size:13px}
 .video-message{display:flex;align-items:center;gap:9px}
 .video-message span:last-child{color:#914124}
-.video-status-actions,.cancel-video div{display:flex;align-items:center;justify-content:flex-end;gap:12px}
-.video-status-actions .btn{background:#fff}
-.cancel-video{margin:auto;width:min(410px,90vw);padding:24px;border:0;border-radius:16px;color:var(--ink);box-shadow:0 20px 65px #0002}
-.cancel-video::backdrop{background:#19191e38}
-.cancel-video h3{font-size:17px}
-.cancel-video p{margin:10px 0 22px;color:var(--ink2);font-size:14px;line-height:1.65}
-.cancel-video .btn:last-child{background:#bf3b2b}
+.video-status-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px}
 .video-status time,.video-status small{font-size:12px;color:var(--ink2);font-variant-numeric:tabular-nums}
 .video-status small,.video-steps{grid-column:1/-1}
 .video-steps{display:flex;gap:4px}
 .video-steps i{flex:1;height:4px;border-radius:4px;background:#ebdfd7;overflow:hidden}
-.video-steps .done{background:var(--accent)}
+.video-steps .done{background:var(--ember)}
 .video-steps .active{background:#ffc3a8}
-.video-steps .active::after{content:"";display:block;height:100%;background:linear-gradient(90deg,transparent,var(--accent),transparent);animation:video-sweep 1.6s ease-in-out infinite}
+.video-steps .active::after{content:"";display:block;height:100%;background:linear-gradient(90deg,transparent,var(--ember),transparent);animation:video-sweep 1.6s ease-in-out infinite}
 .video-message .spin,.render-status .spin{display:inline-block;width:15px;height:15px;border:2px solid #ffcbb4;border-top-color:#d74a17;border-radius:50%;animation:spin .8s linear infinite}
 .render-status .spin{vertical-align:middle;margin-right:8px}
 @keyframes video-sweep{from{transform:translateX(-95%)}to{transform:translateX(95%)}}

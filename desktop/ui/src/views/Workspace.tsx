@@ -1,3 +1,6 @@
+import { ArrowUp, Shuffle, SlidersHorizontal } from 'lucide-react';
+import { Button } from '../components/ui/button';
+import { Textarea } from '../components/ui/textarea';
 import { useRef, useState } from 'react';
 import { api, waitJob } from '../api';
 import { AgentPicker, AgentGuide } from './AgentPicker';
@@ -25,10 +28,10 @@ function Spark({ deck, onPick, disabled }: { deck: Inspiration; onPick(idea: str
     <div className="spark-label">✦　随机灵感</div>
     <div key={subject} aria-live="polite"><h2>{subject}</h2><p>{angle}</p></div>
     <div className="spark-actions">
-      <button className="btn sm" disabled={disabled} onClick={() => onPick(subject + '。' + angle)}>用这个想法</button>
-      <button disabled={disabled} onClick={() => {
+      <Button size="sm" disabled={disabled} onClick={() => onPick(subject + '。' + angle)}>用这个想法</Button>
+      <Button variant="ghost" size="sm" disabled={disabled} onClick={() => {
         setSubject(draw(deck.subjects, subject)); setAngle(draw(deck.angles, angle));
-      }}>⤨　换一个</button>
+      }}><Shuffle data-icon="inline-start" />换一个</Button>
     </div>
     <div className="spark-art" aria-hidden="true"><i /><i /><i>✦</i></div>
   </div>;
@@ -93,21 +96,21 @@ export function Workspace() {
         <p>不用建项目。随手抽个灵感，或直接写下你的想法。作品只留在路人模式里。</p></div>
       <Spark deck={deck} disabled={!!pending} onPick={append} />
     </> : <><header><span>{p.name}　/　{DEST_LABEL[p.settings.destination]}</span>
-      <button onClick={() => setEditing(true)} title={AGENT_NAME[p.settings.production.agent]}>项目设置</button></header>
+      <Button variant="ghost" onClick={() => setEditing(true)} title={AGENT_NAME[p.settings.production.agent]}>项目设置</Button></header>
     <div className="compose-title"><h1>今天想分享什么？</h1>
       <p>选择素材，说说你想怎么做。成片后可以继续聊着改。</p></div></>}
     <div className="composer" onDragOver={e => e.preventDefault()}
       onDrop={e => { if (e.dataTransfer.files.length) { e.preventDefault(); addFiles(e.dataTransfer.files); } }}>
-      <textarea id="brief" ref={input} aria-label="视频想法" autoFocus={s.route.view === 'ws'} disabled={!!pending}
+      <Textarea id="brief" ref={input} aria-label="视频想法" autoFocus={s.route.view === 'ws'} disabled={!!pending}
         value={brief} placeholder="描述你想要的视频。比例、配音、配乐也可以一起说…"
         onChange={e => write(e.target.value)} onKeyDown={e => {
           if (e.metaKey && e.key === 'Enter' && brief.trim() && brief.length <= 2000) start();
         }} />
       <MaterialPicker projectId={p.id} ids={materialIds} change={setMaterialIds} />
       <footer>
-        {deck ? <AgentPicker agents={agents} choice={choice} disabled={!!pending} onChange={next => setAgent(next).catch(e => setError(e.message))} /> : <button className="maker-link" title="在项目设置中更换制作助手" onClick={() => setEditing(true)}>{AGENT_NAME[p.settings.production.agent]} ﹀</button>}
+        {deck ? <AgentPicker agents={agents} choice={choice} disabled={!!pending} onChange={next => setAgent(next).catch(e => setError(e.message))} /> : <Button variant="secondary" title="在项目设置中更换制作助手" onClick={() => setEditing(true)}><SlidersHorizontal data-icon="inline-start" />制作选项</Button>}
         {brief.length > 1800 && <span>{brief.length}/2000</span>}
-        <button className="btn" title="⌘ Enter" aria-busy={!!pending} disabled={!!pending || (deck && !auto) || !brief.trim() || brief.length > 2000} onClick={start}>{pending || '开始创作　↑'}</button>
+        <Button title="⌘ Enter" aria-busy={!!pending} disabled={!!pending || (deck && !auto) || !brief.trim() || brief.length > 2000} onClick={start}>{pending || <>开始创作<ArrowUp data-icon="inline-end" /></>}</Button>
       </footer>
     </div>
     <ProjectThread key={p.id} project={p} />
@@ -128,7 +131,7 @@ export function Workspace() {
     {topics.length > 0 && <><header><h2>值得分享的故事</h2></header>
       <div className="stack">{topics.map(t => <div className="topic" key={t.id}>
         <div><b>{t.title}</b><p>{t.why}</p><p>{t.materialIds.length} 条素材 · {when(t.createdAt)}</p></div>
-        <div className="acts"><button className="btn sm" disabled={!!pending} onClick={() => run('正在提交', '/api/topics/' + t.id + '/work')}>就做这条</button></div>
+        <div className="acts"><Button size="sm" disabled={!!pending} onClick={() => run('正在提交', '/api/topics/' + t.id + '/work')}>就做这条</Button></div>
       </div>)}</div></>}
     {mats.length > 0 && <><header><h2>最近素材</h2><button onClick={() => go('#/lib')}>全部素材 ›</button></header>
       <div className="recent-media">{mats.slice(0, 5).map(m => <button key={m.id} onClick={() => go('#/lib?focus=' + m.id)}>

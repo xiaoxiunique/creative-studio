@@ -1,3 +1,6 @@
+import { Alert, AlertDescription } from '../components/ui/alert';
+import { Button } from '../components/ui/button';
+import { Input } from '../components/ui/input';
 import { useRef, useState } from 'react';
 import type { AgentChoice, Job, Version, Work } from '../../../server/types';
 import { api, JobCancelled, videoUrl, waitJob } from '../api';
@@ -59,7 +62,7 @@ export function WorkView({ id, t }: { id: string; t?: number }) {
   const video = videoProgress(pending?.action, videoJob, !!version, !!pending?.jobId);
   const status = video ? <VideoStatus progress={video} job={running || pending?.jobId ? videoJob : undefined} preview={version?.n} />
     : busy ? <p role="status" className="render-status"><span className="spin" />{progress && !progress.startsWith('{') ? progress : busy}</p>
-    : failure && <p className="render-status failed" role="alert">{failure}</p>;
+    : failure && <Alert variant="destructive"><AlertDescription>{failure}</AlertDescription></Alert>;
 
   if (!version) return <CreationChat work={work} busy={!!busy} status={status}
     send={data => run('助手处理中…', () => start('chat', data), 'chat')} />;
@@ -128,24 +131,24 @@ function Editor({ work, version, production, time, busy, status, select, restore
             try { await api.patch('/api/works/' + work.id, { title }); await refresh(); rename(false); }
             catch (err) { toast((err as Error).message); }
           }}>
-            <input autoFocus aria-label="作品标题" value={title} maxLength={64} onChange={e => setTitle(e.target.value)}
+            <Input autoFocus aria-label="作品标题" value={title} maxLength={64} onChange={e => setTitle(e.target.value)}
               onKeyDown={e => { if (e.key === 'Escape') rename(false); }} />
-            <button className="btn xs">保存</button>
-          </form> : <button title="修改作品标题" onClick={() => { setTitle(work.title); rename(true); }}>{work.title} ✎</button>}</h2><span className="sp" />
-        {!old && <button className="btn ghost sm" onClick={() => go('#/works/' + work.id + '?cover&t=' + at)}>封面</button>}
+            <Button size="xs">保存</Button>
+          </form> : <button title="修改作品标题" onClick={() => { setTitle(work.title); rename(true); }}>{work.title} ✎</button>}</h2>
+        {!old && <Button variant="outline" size="sm" onClick={() => go('#/works/' + work.id + '?cover&t=' + at)}>封面</Button>}
         <WorkAssets work={work} version={version.n} pause={() => player.current?.pause()} seek={seek} reset={() => select(work.currentVersion!)} />
         <WorkActions work={work} busy={busy} />
         <CreationRecord film={work} version={version} pause={() => player.current?.pause()} />
-        {parent && <button className="btn ghost sm" onClick={() => { player.current?.pause(); setCompare(true); }}>对比 v{parent.n}</button>}
-        <button className="btn sm" disabled={busy || (!old && (motion?.draft || motion?.passed === false))} onClick={() => {
+        {parent && <Button variant="outline" size="sm" onClick={() => { player.current?.pause(); setCompare(true); }}>对比 v{parent.n}</Button>}
+        <Button size="sm" disabled={busy || (!old && (motion?.draft || motion?.passed === false))} onClick={() => {
           player.current?.pause();
           if (old) restore();
           else publish();
-        }}>{old ? '用这一版' : motion && !motion.passed ? '画面待修正' : motion?.draft ? '历史草稿' : work.preparedVersion === version.n ? '查看发布包' : '准备发布'}</button>
+        }}>{old ? '用这一版' : motion && !motion.passed ? '画面待修正' : motion?.draft ? '历史草稿' : work.preparedVersion === version.n ? '查看发布包' : '准备发布'}</Button>
       </div>
       <VersionTimeline versions={work.versions} selected={version} current={work.currentVersion!} select={select}>
         {!old && version.shotBased && shots.length > 1 && work.versions.some(v => v.n !== version.n && v.shotBased) &&
-          <button className="btn ghost sm splice-open" disabled={busy} onClick={() => { player.current?.pause(); pick(true); }}>挑段拼版</button>}
+          <Button variant="outline" size="sm" className="splice-open" disabled={busy} onClick={() => { player.current?.pause(); pick(true); }}>挑段拼版</Button>}
       </VersionTimeline>
       {picking && !old && <Splice work={work} base={version} close={() => pick(false)}
         submit={picks => { pick(false); void revise('splice', { picks }); }} />}
@@ -169,15 +172,16 @@ function Editor({ work, version, production, time, busy, status, select, restore
       <div className="panel">
         <div className="pt">批注 · {comments.length}</div>
         {!old && <form className="comment-form" onSubmit={e => { e.preventDefault(); saveComment(); }}>
-          <input type="text" value={note} onChange={e => setNote(e.target.value)} placeholder={fmt(at) + '  记下这一刻的想法…'} />
-          <button className="btn ghost xs" disabled={adding || !note.trim()}>添加</button>
+          <Input aria-label="批注内容" type="text" value={note} onChange={e => setNote(e.target.value)} placeholder={fmt(at) + '  记下这一刻的想法…'} />
+          <Button variant="outline" size="xs" disabled={adding || !note.trim()}>添加</Button>
         </form>}
+        {!comments.length && <p className="muted mt-3">{old ? '这一版还没有批注。' : '暂停在想标记的位置，写下批注。添加批注不会改动视频。'}</p>}
         {comments.map(c => <div className="note-row" key={c.id}>
           <button onClick={() => seek(c.atSec)}><b>{fmt(c.atSec)}</b> {c.text}</button>
-          {!old && <button className="btn ghost xs" onClick={() => {
+          {!old && <Button variant="outline" size="xs" onClick={() => {
             seek(c.atSec);
             revise('chat', { message: c.text, at: c.atSec });
-          }}>按这条改</button>}
+          }}>按这条改</Button>}
         </div>)}
       </div>
     </ReviewChat>

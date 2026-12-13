@@ -1,12 +1,9 @@
 .review-rail{width:340px;flex:none;display:flex;flex-direction:column;min-height:0;background:#fff;border-left:1px solid var(--line)}
-.review-rail>header,.review-compose footer,.review-plan>div{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.review-rail>header{padding:17px 18px;border-bottom:1px solid var(--line)}
-.review-rail>header span,.review-answer>span{color:var(--accent);font-size:18px;vertical-align:middle}
-.review-rail>header button,.review-plan>div>button:first-child{font-size:12px;color:var(--ink2);padding:5px}
-.review-rail>header button:hover,.review-plan>div>button:first-child:hover{color:var(--ink)}
+.review-compose footer,.review-plan>div{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.review-answer>span{color:var(--ember);font-size:18px;vertical-align:middle}
 #v-film .review-rail>.insp{width:100%;border:0;flex:1}
 .review-thread{min-height:0;flex:1;display:flex;flex-direction:column}
-#v-film .review-rail [hidden]{display:none}
+#v-film .review-rail > [data-state=inactive],#v-film .review-rail [hidden]{display:none}
 .review-log{min-height:0;flex:1;overflow:auto;padding:20px 18px;scrollbar-width:thin;font-size:14px;line-height:1.7;overflow-wrap:anywhere;user-select:text}
 .review-welcome{margin-top:16px}
 .review-welcome h3{font-size:17px;letter-spacing:-.3px}
@@ -26,8 +23,6 @@
 .review-ref{border-radius:7px;font-size:12px;padding:5px 8px;background:var(--soft);color:var(--ink2);font-variant-numeric:tabular-nums}
 .review-compose textarea{display:block;resize:none;width:100%;min-height:54px;max-height:150px;field-sizing:content;font-size:13px;line-height:1.65;margin:10px 0 6px;border:0;outline:none}
 .review-compose small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.review-compose footer button{flex:none;width:31px;height:31px;border-radius:50%;background:var(--accent);color:#fff;font-size:21px;font-weight:600}
-.review-compose footer button:disabled{background:var(--soft);color:var(--ink3);cursor:default}
 .review-readonly{text-align:center;padding:20px}
 @media(max-width:1150px){.review-rail{width:292px}}
 
@@ -45,7 +40,7 @@
 .mention-options button{display:flex;width:100%;align-items:center;text-align:left;gap:9px;padding:8px;border-radius:9px}
 .mention-options button[aria-selected=true]{background:var(--soft)}
 .mention-options :is(i,img,video){display:grid;place-items:center;flex:none;width:32px;height:36px;object-fit:cover;border-radius:7px;background:#f2f1ef;font-size:12px;font-style:normal;font-weight:600;color:var(--ink2);pointer-events:none}
-.mention-options [aria-selected=true] i{background:var(--accent);color:#231711}
+.mention-options [aria-selected=true] i{background:var(--ember);color:#231711}
 .mention-options span{flex:1;min-width:0}
 .mention-options strong{font-size:13px}
 .mention-options small{display:block;margin-top:3px;font-size:11.5px}

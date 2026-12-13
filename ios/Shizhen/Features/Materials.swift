@@ -154,7 +154,7 @@ struct MaterialsView: View {
     if studio.organizingMaterials {
       HStack(spacing: 9) {
         ProgressView().controlSize(.small).tint(Color.ember)
-        Text("AI 正在根据识别结果整理素材…").font(.caption).foregroundStyle(.secondary)
+        Text("正在按内容整理素材…").font(.caption).foregroundStyle(.secondary)
       }
       .padding(.horizontal, 14).padding(.vertical, 10)
       .background(.white, in: Capsule())
@@ -163,7 +163,7 @@ struct MaterialsView: View {
     if studio.media.isEmpty && studio.pendingUploads.isEmpty {
       ContentUnavailableView(
         "还没有素材", systemImage: "photo.stack",
-        description: Text("在对话里直接发照片、视频、语音或文字，\nAI 会按日期和内容自动整理。"))
+        description: Text("回到对话，发一张照片或记下一句话。\n素材会按日期和内容分组。"))
       Button("去发素材") {
         if let close { close() } else { studio.activeSheet = nil }
       }.buttonStyle(Primary())

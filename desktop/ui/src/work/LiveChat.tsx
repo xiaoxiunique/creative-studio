@@ -1,3 +1,6 @@
+import { Disclosure } from '../components/Disclosure';
+import { Button } from '../components/ui/button';
+import { Input } from '../components/ui/input';
 import { AssistantText } from './AssistantText';
 import { MaterialPicker } from './MaterialPicker';
 import { useStudio } from '../store';
@@ -15,8 +18,8 @@ export function SavedInterjection({ id, restore }: { id: string; restore(text: s
   const draft = JSON.parse(raw);
   function clear() { sessionStorage.removeItem(key(id)); dismiss(true); }
   return <div>插话未发送 · {draft.ids.length} 份附件
-    <button type="button" onClick={() => { restore(draft.text || '请参考补充素材', draft.ids); clear(); }}>带入下一轮草稿</button>
-    <button type="button" onClick={clear}>丢弃</button>
+    <Button type="button" size="sm" variant="secondary" onClick={() => { restore(draft.text || '请参考补充素材', draft.ids); clear(); }}>带入下一轮草稿</Button>
+    <Button type="button" variant="ghost" size="sm" onClick={clear}>丢弃</Button>
   </div>;
 }
 
@@ -54,14 +57,14 @@ export function LiveChat({ job }: { job?: Job }) {
   };
   return <div className="live-chat">
     <div role="log">
-      {lines.length > 5 && <details><summary>之前的进展</summary>{lines.slice(0, -5).filter(l => !l.startsWith('preview:')).map((l,i) => <AssistantText key={i} text={l} />)}</details>}
+      {lines.length > 5 && <Disclosure title="之前的进展">{lines.slice(0, -5).filter(l => !l.startsWith('preview:')).map((l,i) => <AssistantText key={i} text={l} />)}</Disclosure>}
       {frame && <img src={fileUrl('/api/works/' + job.workId + '/previews/' + frame.slice(8))} alt="助手自查画面" />}
       {recent.filter(l => !l.startsWith('preview:')).map((l, i) => <div key={i} className={l.startsWith('等你回复：') ? 'question' : ''}><AssistantText text={l} /></div>)}
     </div>
     {job.canInterject && <>
       {job.projectId && <fieldset disabled={sending} className="live-files">
         <MaterialPicker projectId={job.projectId} ids={ids} change={select} />
-        <label className="btn ghost xs">{sending ? '处理中…' : '上传文件'}
+        <Button asChild variant="outline" size="xs"><label>{sending ? '处理中…' : '上传文件'}
           <input type="file" hidden multiple onChange={async e => {
             const files = Array.from(e.target.files ?? []);
             e.target.value = '';
@@ -75,14 +78,14 @@ export function LiveChat({ job }: { job?: Job }) {
             } catch (err) { setError((err as Error).message); }
             finally { setSending(false); void refresh(); }
           }} />
-        </label>
+        </label></Button>
       </fieldset>}
-      <small>普通消息在助手下次查收时读取，最晚在本轮结束。打断会停止当前操作，未交付的样片会丢弃。</small>
+      <small>{waiting ? '回复后，助手会继续制作。' : '助手最晚在本轮结束时查看消息。打断会停止制作，未交付的样片会丢弃。'}</small>
       <form onSubmit={e => { e.preventDefault(); void send(); }}>
-      <input value={text} maxLength={2000} aria-label="插话" placeholder={waiting ? '回复助手…' : '随时补充想法…'}
+      <Input value={text} maxLength={2000} aria-label="补充要求" placeholder={waiting ? '回复助手…' : '随时补充想法…'}
         onChange={e => write(e.target.value)} disabled={sending} />
-      {!waiting && <button type="button" className="btn ghost sm" disabled={sending || (!text.trim() && !ids.length)} onClick={() => void send(true)}>打断并发送</button>}
-      <button className="btn sm" disabled={sending || (!text.trim() && !ids.length)}>{waiting ? '回复' : '发送'}</button>
+      {!waiting && <Button type="button" variant="outline" size="sm" disabled={sending || (!text.trim() && !ids.length)} onClick={() => void send(true)}>打断并发送</Button>}
+      <Button size="sm" disabled={sending || (!text.trim() && !ids.length)}>{waiting ? '回复' : '发送'}</Button>
     </form></>}
     {error && <p role="alert">{error}</p>}
   </div>;

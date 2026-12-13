@@ -16,7 +16,6 @@
 .project-page h1{font-size:32px;line-height:1.4;letter-spacing:-.03em}
 .project-page p{color:var(--ink2);line-height:1.65;margin-top:6px}
 .project-gallery header{display:flex;align-items:center;justify-content:space-between;gap:24px}
-.project-gallery header .btn{background:white}
 .scenario-list{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin-top:clamp(20px,3.5vh,36px)}
 .scenario,.project-review aside{border-radius:18px;text-align:left;background:#fff;overflow:hidden;box-shadow:0 0 0 1px #1e1d1812,0 3px 10px #30230c06}
 .scenario{display:flex;flex-direction:column;transition:box-shadow .2s,transform .2s;animation:scene-in .26s .08s backwards}
@@ -31,7 +30,7 @@
 .scene-copy p{font-size:13.5px}
 .scenario:hover:not(:disabled){transform:translateY(-4px);box-shadow:0 0 0 1px #1e1d181a,0 12px 22px #30230c10}
 .scenario:hover .scene-art img{transform:scale(1.04)}
-.scenario:hover h2 span{color:var(--accent)}
+.scenario:hover h2 span{color:var(--ember)}
 .project-custom{margin-top:clamp(28px,5vh,50px)}
 .project-custom>label{font-size:18px;font-weight:600}
 .project-prompt{margin-top:15px;padding:18px 20px;border-radius:17px;background:white;border:1px solid #dfdfe1;box-shadow:0 4px 14px #29201705}
@@ -39,7 +38,6 @@
 .project-prompt textarea{display:block;font-size:15px;width:100%;min-height:62px;resize:vertical;line-height:1.65;outline:0;border:none}
 .project-prompt .plan-row{margin-top:12px;justify-content:space-between}
 .project-prompt .agent-picker{max-width:390px}
-.project-prompt .btn{height:38px;border-radius:11px}
 .project-page [role=alert]{color:#b33924;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:14px}
 .project-page button:disabled{cursor:default}
 .project-review{display:grid;grid-template-columns:minmax(300px, .78fr) 1.22fr;gap:7%;align-items:start;animation:scene-in .28s ease-out}
@@ -54,12 +52,7 @@
 .project-detail{min-width:0}
 .project-detail .np-form{margin-top:24px;gap:14px;grid-template-columns:94px minmax(0,1fr)}
 .project-detail .np-form label{font-size:14px;color:var(--ink);font-weight:500}
-.project-detail :is(input,select,textarea){width:100%;min-width:0;border-radius:9px;padding:10px 12px;background:#fff;border:1px solid #dbdbde;outline:none}
-.project-detail :is(input,select,textarea):focus{border-color:#ed996c}
-.project-detail select{height:40px;padding-block:0}
-.project-detail textarea{resize:vertical;line-height:1.6}
-.project-detail details{padding:17px 0;margin-top:20px;border-block:1px solid var(--line)}
-.project-detail summary{cursor:pointer;color:var(--ink2);font-size:13px}
+.project-detail form>[data-slot=collapsible]{padding:17px 0;margin-top:20px;border-block:1px solid var(--line)}
 .project-detail .sf{display:flex;align-items:center;gap:10px;justify-content:flex-end;padding-block:22px;position:sticky;bottom:0;background:var(--win)}
 .project-detail .sf .muted{margin-right:auto;color:var(--ink2);font-size:13px}
 @media(max-height:760px){.project-wrap{padding-bottom:20px}.project-wrap nav{height:48px}.project-page h1{font-size:27px}

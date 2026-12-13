@@ -60,7 +60,8 @@ struct WorkRow: View {
         }
         VStack(alignment: .leading, spacing: 6) {
           Text(work.title).font(.headline).lineLimit(2)
-          Text(studio.status(work)).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+          Text(studio.status(work)).font(.subheadline)
+            .foregroundStyle(studio.job(work.id)?.status == "failed" ? Color.red : Color.secondary).lineLimit(2)
         }
         Spacer()
         Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
@@ -96,9 +97,9 @@ struct WorkDetail: View {
           }.padding()
         }
         if selected == nil, let job = studio.job(id), job.active, job.videoAction == "film" {
-          VStack {
-            Text(work.script)
-            VideoTask(work: work, job: job).id(job.id)
+          VStack(alignment: .leading, spacing: 16) {
+            Text(work.script).card()
+            VideoTask(work: work, job: job).id(job.id).card()
           }.padding()
         } else if let v = work.versions.first(where: { $0.n == selected }) ?? work.current {
           Review(work: work, version: v, selected: $selected, start: selected == v.n ? start : nil)
@@ -283,7 +284,7 @@ private struct Review: View {
         VideoTask(work: work, job: job).id(job.id)
       }
       if let player {
-        VideoPlayer(player: player).frame(height: 340).frame(maxWidth: .infinity)
+        VideoPlayer(player: player).frame(height: 280).frame(maxWidth: .infinity)
           .background(.black).clipShape(RoundedRectangle(cornerRadius: 18))
       }
       GeometryReader { geo in
@@ -295,7 +296,7 @@ private struct Review: View {
               Capsule().fill(i == active ? Color.ember : Color.secondary.opacity(0.28)).frame(
                 height: 7
               )
-              .frame(height: 24).contentShape(Rectangle())
+              .frame(height: 44).contentShape(Rectangle())
             }.frame(
               width: max(
                 1,
@@ -305,10 +306,10 @@ private struct Review: View {
             .accessibilityLabel("第 \(i+1) 段")
           }
         }
-      }.frame(height: 24)
+      }.frame(height: 44)
       if version.edit.segments.indices.contains(active) {
         let shot = version.edit.segments[active]
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: 7) {
           HStack {
             Text("第 \(active+1) 段 · \(clock(position))").font(.subheadline.bold())
             Spacer()
@@ -322,7 +323,7 @@ private struct Review: View {
             }
           }
           SpokenLine(shot: shot, previous: parent?.edit.segments)
-          if shot.original == nil || !shot.caption.isEmpty {
+          if (shot.original == nil || !shot.caption.isEmpty), shot.caption != shot.narration, shot.caption != shot.subtitle {
             Text(shot.caption.isEmpty ? "无字幕" : shot.caption).lineLimit(4)
           }
           if let original = shot.original { OriginalLink(clip: original) { player?.pause() } }
@@ -336,13 +337,14 @@ private struct Review: View {
                   referenceFrame = version.edit.referenceFrame(at: position)
                 } label: {
                   Label("引用当前画面", systemImage: "photo.badge.plus")
-                }.font(.subheadline).disabled(processing || !studio.online || player == nil)
+                }.font(.subheadline).buttonStyle(.bordered).controlSize(.large)
+                .disabled(processing || !studio.online || player == nil)
               }
             HStack {
-              Button("在这里批注") { open(.note) }.buttonStyle(.bordered)
+              Button("添加批注") { open(.note) }.buttonStyle(.bordered)
               Spacer()
-              Button("继续创作") { open(.revise) }.buttonStyle(.borderedProminent).tint(.black)
-            }.disabled(!studio.online || processing)
+              Button("继续创作") { open(.revise) }.buttonStyle(.borderedProminent).tint(Color.ember)
+            }.controlSize(.large).disabled(!studio.online || processing)
           }
         }.card()
       }
@@ -350,15 +352,16 @@ private struct Review: View {
         Text(studio.status(work)).font(.callout).foregroundStyle(.secondary)
       }
       if let parent {
-        Button("对比 v\(parent.n) 和 v\(version.n)") { open(.compare) }
-          .frame(maxWidth: .infinity).padding(.vertical, 6)
+        Button { open(.compare) } label: {
+          Text("对比 v\(parent.n) 和 v\(version.n)").frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+        }
       }
       if current {
         if version.shotBased == true, version.edit.segments.count > 1,
           work.versions.contains(where: { $0.n != version.n && $0.shotBased == true }) {
           Button { open(.splice) } label: {
             Label("挑段拼版", systemImage: "rectangle.split.3x1").frame(maxWidth: .infinity)
-          }.buttonStyle(.bordered).disabled(processing || !studio.online)
+          }.buttonStyle(.bordered).controlSize(.large).disabled(processing || !studio.online)
         }
         if version.canPublish {
           Button(work.preparedVersion == version.n ? "查看发布包" : "准备发布") { open(.publish) }
@@ -598,16 +601,18 @@ private struct SpokenLine: View {
   var body: some View {
     let old = shot.match(in: previous ?? [])
     VStack(alignment: .leading, spacing: 4) {
-      Text("成片转写").font(.caption.bold())
-      if shot.speechPending != true, previous != nil, old?.speech == nil || shot.speech == nil {
-        Text("无法对应").foregroundStyle(.secondary)
+      HStack {
+        Text("成片转写").font(.caption.bold())
+        if shot.speechPending != true, previous != nil, old?.speech == nil || shot.speech == nil {
+          Text("无法与上一版逐句对照").font(.caption).foregroundStyle(.secondary)
+        }
       }
       if let before = old?.speech, let after = shot.speech, before != after {
         Text(before.isEmpty ? "未识别到语音" : before).strikethrough().foregroundStyle(.secondary)
       }
       Text(shot.speechPending == true ? "转写中…" : shot.speech.map { $0.isEmpty ? "未识别到语音" : $0 } ?? "暂无转写，请听原片")
       if shot.narration != nil || shot.subtitle != nil {
-        Text("助手标注，未核实").font(.caption.bold()).foregroundStyle(.secondary)
+        Text("助手标注 · 请听原片核对").font(.caption.bold()).foregroundStyle(.secondary)
         if let line = shot.narration, !line.isEmpty { Text(AttributedString("旁白：") + shot.marked(line)) }
         if let line = shot.subtitle, !line.isEmpty { Text(AttributedString("字幕：") + shot.marked(line)) }
       }

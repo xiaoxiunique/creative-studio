@@ -1,10 +1,16 @@
+import { Switch } from '../components/ui/switch';
+import { Disclosure } from '../components/Disclosure';
+import { Button } from '../components/ui/button';
+import { Textarea } from '../components/ui/textarea';
+import { NativeSelect } from '../components/ui/native-select';
+import { Input } from '../components/ui/input';
 import { useEffect, useRef, useState } from 'react';
 import { planFromSentence, planCredit, useAgents, type Draft } from './projectPlanning';
 import { templates, templateDraft } from './projectTemplates';
 import './new-project.css';
 import { Sheet } from '../shell/Sheet';
 import { api } from '../api';
-import { AGENT_NAME, DEST_LABEL, TYPE_LABEL } from '../meta';
+import { DEST_LABEL, TYPE_LABEL } from '../meta';
 import { go, useStudio } from '../store';
 import { AgentPicker } from './AgentPicker';
 import type { Account, AgentChoice, Project, ProjectSettings, ProjectType, Trigger } from '../../../server/types';
@@ -33,30 +39,30 @@ function SettingsForm({ project, agents, saving, onCancel, onSave }: {
   const editing = !!project.id;
   const more = <>
     <label htmlFor="np-type">项目类型</label>
-    <select id="np-type" className="fsel" value={type} onChange={e => setType(e.target.value as ProjectType)}>
+    <NativeSelect id="np-type" className="w-full" value={type} onChange={e => setType(e.target.value as ProjectType)}>
       {(Object.keys(TYPE_LABEL) as ProjectType[]).map(k => <option key={k} value={k}>{TYPE_LABEL[k]}</option>)}
-    </select>
+    </NativeSelect>
     <label htmlFor="np-sources">素材来源</label>
-    <input id="np-sources" type="text" value={sources} placeholder="用顿号分隔" onChange={e => setSources(e.target.value)} />
+    <Input id="np-sources" type="text" value={sources} placeholder="用顿号分隔" onChange={e => setSources(e.target.value)} />
     <label htmlFor="np-triggers">什么时候开工</label>
-    <select id="np-triggers" className="fsel" value={trigIndex(st.triggers)} onChange={e => set({ triggers: TRIGGERS[Number(e.target.value)].value })}>
+    <NativeSelect id="np-triggers" className="w-full" value={trigIndex(st.triggers)} onChange={e => set({ triggers: TRIGGERS[Number(e.target.value)].value })}>
       {TRIGGERS.map((t, i) => <option key={i} value={i} disabled={t.value[0].kind === 'schedule'}>{t.label}</option>)}
-    </select>
+    </NativeSelect>
     <label htmlFor="np-review">我怎么参与</label>
-    <input id="np-review" type="text" value={st.review} onChange={e => set({ review: e.target.value })} />
+    <Input id="np-review" type="text" value={st.review} onChange={e => set({ review: e.target.value })} />
     <label htmlFor="np-avoid">不要出现</label>
-    <input id="np-avoid" type="text" value={avoid} placeholder="比如：夸大效果、替我编经历" onChange={e => setAvoid(e.target.value)} />
+    <Input id="np-avoid" type="text" value={avoid} placeholder="比如：夸大效果、替我编经历" onChange={e => setAvoid(e.target.value)} />
     <label>定稿后自动发布到</label>
     {accounts.filter(a => a.status === 'ok').length === 0
       ? <div className="muted">还没有有效账号。到「账号」页添加后，再回来选择。</div>
       : <div className="stack">{accounts.filter(a => a.status === 'ok').map(a => <label key={a.id} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-        <input type="checkbox" checked={(st.autoPublishAccounts ?? []).includes(a.id)}
-          onChange={e => set({ autoPublishAccounts: e.target.checked
+        <Switch checked={(st.autoPublishAccounts ?? []).includes(a.id)}
+          onCheckedChange={checked => set({ autoPublishAccounts: checked
             ? [...(st.autoPublishAccounts ?? []), a.id]
             : (st.autoPublishAccounts ?? []).filter(id => id !== a.id) })} />
         {a.nickname} · {DEST_LABEL[a.platform]}
       </label>)}</div>}
-    <div className="muted">默认关闭。在发布包中确认定稿后才自动公开发布，草稿不发；同一版本同一账号不会重复发。</div>
+    <div className="muted col-span-2">默认关闭。在发布包中确认定稿后才自动公开发布，草稿不发；同一版本同一账号不会重复发。</div>
   </>;
   return <form onSubmit={e => {
     e.preventDefault();
@@ -65,33 +71,33 @@ function SettingsForm({ project, agents, saving, onCancel, onSave }: {
   }}>
     <fieldset disabled={saving} className="np-form">
       <label htmlFor="np-name">项目名称</label>
-      <input id="np-name" type="text" placeholder="给项目起个名字" value={name} onChange={e => setName(e.target.value)} />
+      <Input id="np-name" type="text" placeholder="给项目起个名字" value={name} onChange={e => setName(e.target.value)} />
       <label htmlFor="np-goal">创作目标</label>
-      {editing ? <input id="np-goal" type="text" value={st.goal} onChange={e => set({ goal: e.target.value })} />
-        : <textarea id="np-goal" rows={3} placeholder="想做什么样的视频？" value={st.goal} onChange={e => set({ goal: e.target.value })} />}
+      {editing ? <Input id="np-goal" type="text" value={st.goal} onChange={e => set({ goal: e.target.value })} />
+        : <Textarea id="np-goal" rows={3} placeholder="想做什么样的视频？" value={st.goal} onChange={e => set({ goal: e.target.value })} />}
       <label htmlFor="np-audience">给谁看</label>
-      <input id="np-audience" type="text" placeholder="目标观众" value={st.audience} onChange={e => set({ audience: e.target.value })} />
+      <Input id="np-audience" type="text" placeholder="目标观众" value={st.audience} onChange={e => set({ audience: e.target.value })} />
       <label htmlFor="np-destination">交付到哪</label>
-      <select id="np-destination" className="fsel" value={st.destination} onChange={e => set({ destination: e.target.value as ProjectSettings['destination'] })}>
+      <NativeSelect id="np-destination" className="w-full" value={st.destination} onChange={e => set({ destination: e.target.value as ProjectSettings['destination'] })}>
         {Object.entries(DEST_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-      </select>
+      </NativeSelect>
       <label htmlFor="np-ratio">画面比例</label>
-      <select id="np-ratio" value={st.ratio ?? ''} onChange={e => set({ ratio: e.target.value || undefined })}>
+      <NativeSelect id="np-ratio" className="w-full" value={st.ratio ?? ''} onChange={e => set({ ratio: e.target.value || undefined })}>
         <option value="">交给助手</option>
         {[...new Set(['16:9', '9:16', '1:1', '3:4', '4:3', st.ratio].filter(Boolean))].map(r => <option key={r}>{r}</option>)}
-      </select>
+      </NativeSelect>
       <label>制作助手</label><AgentPicker agents={agents} choice={st.production} onChange={production => set({ production })} />
       {editing && more}
     </fieldset>
-    {!editing && <details><summary>更多设置 · 类型、素材来源与审核</summary>
+    {!editing && <Disclosure title="更多设置 · 类型、素材来源与审核">
       <fieldset className="np-form" disabled={saving}>{more}</fieldset>
-    </details>}
+    </Disclosure>}
     <div className="sf">
       <span className="muted">发布前由你确认</span>
-      <button type="button" className="btn ghost" disabled={saving} onClick={onCancel}>{editing ? '取消' : '上一步'}</button>
-      <button className="btn" aria-busy={saving} disabled={saving || !name.trim()}>
+      <Button type="button" variant="outline" disabled={saving} onClick={onCancel}>{editing ? '取消' : '上一步'}</Button>
+      <Button aria-busy={saving} disabled={saving || !name.trim()}>
         {editing ? saving ? '保存中…' : '保存' : saving ? '创建中…' : '创建项目'}
-      </button>
+      </Button>
     </div>
   </form>;
 }
@@ -110,14 +116,14 @@ export function ProjectSettingsSheet({ project, onClose }: { project: Project; o
   return <Sheet label="项目设置" onClose={() => !saving && onClose()}>
     <h3>项目设置</h3><div className="sd">新的作品按新设置来，做好的不受影响。</div>
     <SettingsForm agents={agents} project={project} saving={saving} onCancel={onClose} onSave={save} />
-    <button className="btn ghost sm" disabled={saving} onClick={async () => {
+    <Button variant="outline" size="sm" disabled={saving} onClick={async () => {
       if (!window.confirm('删除「' + project.name + '」及全部作品、对话和本地发布记录？原始素材将保留在路人模式。无法撤销。')) return;
       setSaving(true);
       try {
         await api.delete('/api/projects/' + project.id);
         await s.refresh(); onClose(); go('#/home');
       } catch (e) { s.toast((e as Error).message); setSaving(false); }
-    }}>删除项目</button>
+    }}>删除项目</Button>
   </Sheet>;
 }
 
@@ -169,7 +175,7 @@ export function NewProjectPage({ onClose }: { onClose(): void }) {
       {!draft ? <main className="project-gallery">
         <header>
           <div><h1>新建项目</h1><p>直接描述想做的视频，或从下面的示例里找灵感。</p></div>
-          <button className="btn ghost" disabled={busy} onClick={() => { setError(''); setDraft(templateDraft(undefined, choice)); }}>＋ 从空白开始</button>
+          <Button variant="outline" disabled={busy} onClick={() => { setError(''); setDraft(templateDraft(undefined, choice)); }}>＋ 从空白开始</Button>
         </header>
         <div className="scenario-list">
           {templates.map(t => <button className="scenario" key={t.id} disabled={busy}
@@ -181,12 +187,12 @@ export function NewProjectPage({ onClose }: { onClose(): void }) {
         <div className="project-custom">
           <label htmlFor="project-description">或者，描述你想做的项目</label>
           <div className="project-prompt">
-            <textarea id="project-description" value={text} disabled={busy} onChange={e => { setText(e.target.value); setError(''); }}
+            <Textarea id="project-description" value={text} disabled={busy} onChange={e => { setText(e.target.value); setError(''); }}
               placeholder="说说你想做什么视频、有哪些素材，或希望观众看到什么。" />
             <div className="plan-row"><AgentPicker agents={agents} choice={choice} disabled={busy} onChange={setSelection} />
-              <button className="btn" disabled={busy || !text.trim() || !agents?.some(a => a.id === choice.agent && a.loggedIn)} aria-busy={pending === 'plan'} onClick={plan}>
-                {pending === 'plan' ? '正在整理方案…' : '让 ' + AGENT_NAME[choice.agent] + ' 生成方案'}
-              </button>
+              <Button disabled={busy || !text.trim() || !agents?.some(a => a.id === choice.agent && a.loggedIn)} aria-busy={pending === 'plan'} onClick={plan}>
+                {pending === 'plan' ? '正在整理方案…' : '生成方案'}
+              </Button>
             </div>
           </div>
         </div>

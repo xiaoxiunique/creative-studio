@@ -1,3 +1,4 @@
+import { Button } from '../components/ui/button';
 import { useState } from 'react';
 import type { Version, Work } from '../../../server/types';
 import { fileUrl } from '../api';
@@ -17,7 +18,7 @@ export function Splice({ work, base, close, submit }: {
   return <Sheet label="挑段拼版" onClose={close}>
     <div className="splice">
       <h3>挑段拼版</h3>
-      <p>每行选一个版本，按段号匹配，不识别插段或换序，请先预览。只用已有画面和声音，不调用助手。</p>
+      <p>每行选一段，保留原画面和声音。这里只按段号对齐，插过新段或调过顺序时，请先核对画面。</p>
       <div className="splice-grid" style={{ gridTemplateColumns: '64px repeat(' + versions.length + ', minmax(126px, 1fr))' }}>
         {picks.map((n, i) => <div className="splice-row" key={i}>
           <b>第 {i + 1} 段</b>
@@ -35,9 +36,9 @@ export function Splice({ work, base, close, submit }: {
         </div>)}
       </div>
       <footer>
-        <span>{mixed ? '新版本 · ' + seconds.toFixed(1) + ' 秒 · 保留所有原版' : '从至少两个版本中选段'}</span>
-        <button className="btn ghost" onClick={close}>取消</button>
-        <button className="btn" disabled={!mixed} onClick={() => submit(picks)}>拼成新版本</button>
+        <span>{mixed ? '新版本 · ' + seconds.toFixed(1) + ' 秒 · 保留所有原版' : '换选至少一段，组合两个或更多版本'}</span>
+        <Button variant="outline" onClick={close}>取消</Button>
+        <Button disabled={!mixed} onClick={() => submit(picks)}>拼成新版本</Button>
       </footer>
     </div>
   </Sheet>;

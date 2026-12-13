@@ -21,7 +21,7 @@ export function SpokenLines({ shot, previous }: { shot?: Segment; previous?: Seg
   const old = previous && sourceMatch(shot, previous);
   return <div className="spoken-lines">
     <div><b>成片转写</b>
-      {!shot.speechPending && previous && (!old || old.speech == null || shot.speech == null) && <small>无法对应 · </small>}
+      {!shot.speechPending && previous && (!old || old.speech == null || shot.speech == null) && <small>无法与上一版逐句对照 · </small>}
       {old?.speech != null && shot.speech != null && old.speech !== shot.speech &&
         <><del>{old.speech || '未识别到语音'}</del> → </>}
       {shot.speechPending ? '转写中…' : shot.speech == null ? '暂无转写，请听原片' : shot.speech || '未识别到语音'}

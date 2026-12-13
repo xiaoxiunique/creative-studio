@@ -1,3 +1,4 @@
+import { Button } from '../components/ui/button';
 import { useEffect, useState } from 'react';
 import type { Job, Project, Work } from '../../../server/types';
 import { coverUrl, videoUrl } from '../api';
@@ -92,7 +93,7 @@ export function Home({ onCreate }: { onCreate(): void }) {
             {count > 0 && <span>有 {count} 件事等你确认</span>}
           </p>
         </div>
-        <button className="btn" onClick={onCreate}>＋ 新建项目</button>
+        <Button onClick={onCreate}>＋ 新建项目</Button>
       </header>
       <div className="project-grid">{s.projects.map(p => <ProjectCard project={p} key={p.id} />)}</div>
     </div>

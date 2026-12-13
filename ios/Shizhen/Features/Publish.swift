@@ -55,18 +55,22 @@ struct PublishView: View {
               Label("沿用了拼版前的文案，请按新剪辑核对标题、正文和话题。", systemImage: "text.badge.checkmark")
                 .font(.callout).foregroundStyle(.orange)
             }
-            RemoteImage(path: package.coverUrl).aspectRatio(package.coverAspect, contentMode: .fit).frame(
+            RemoteImage(fit: true, path: package.coverUrl).aspectRatio(package.coverAspect, contentMode: .fit).frame(
               maxHeight: 220
             )
             .clipShape(RoundedRectangle(cornerRadius: 14)).frame(maxWidth: .infinity)
-            VStack(alignment: .leading) {
+            VStack(alignment: .leading, spacing: 8) {
+              Text("标题").font(.caption.bold()).foregroundStyle(.secondary)
               TextField("标题", text: $title)
+              Text("正文").font(.caption.bold()).foregroundStyle(.secondary)
               TextField("正文", text: $copy, axis: .vertical)
+              Text("话题 · 用空格隔开").font(.caption.bold()).foregroundStyle(.secondary)
               TextField("话题，用空格隔开", text: $tags, axis: .vertical)
               Button("保存文案") { Task { await saveCopy(package) } }
+                .buttonStyle(.bordered).controlSize(.large)
                 .disabled(!dirty || saving || publishing || title.isEmpty)
             }.textFieldStyle(.roundedBorder).card().disabled(saving || publishing)
-            Button(saving ? "保存中…" : "把视频和封面存到相册") { Task { await save(package) } }
+            Button(saving ? "保存中…" : "保存视频和封面到相册") { Task { await save(package) } }
               .buttonStyle(Primary()).disabled(saving)
             publishSection
             if !publications.isEmpty { publicationList }
@@ -86,7 +90,7 @@ struct PublishView: View {
 
   @ViewBuilder private var publishSection: some View {
     VStack(alignment: .leading, spacing: 10) {
-      Text("发布到").font(.headline)
+      Text("选择发布账号").font(.headline)
       ForEach(accounts.filter { !$0.canPublish }) { account in
         Text(account.nickname + " · " + account.statusLabel).foregroundStyle(.secondary)
       }
@@ -116,7 +120,7 @@ struct PublishView: View {
             .buttonStyle(.bordered).disabled(dirty || saving || publishing)
         }
       }
-      Text("由 Mac 用对应账号上传视频、封面和文案。同一版本、同一账号不会重复发布。")
+      Text("保存到相册不会发布。选择账号并确认发布后，Mac 才会上传。")
         .font(.caption).foregroundStyle(.secondary)
     }
   }

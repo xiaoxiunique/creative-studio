@@ -1,3 +1,8 @@
+import { Checkbox } from '../components/ui/checkbox';
+import { Field, FieldLabel } from '../components/ui/field';
+import { Button } from '../components/ui/button';
+import { Textarea } from '../components/ui/textarea';
+import { NativeSelect } from '../components/ui/native-select';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { platformLabel } from '../meta';
 import { api, fileUrl } from '../api';
@@ -120,21 +125,25 @@ export function Publish({ data, close }: { data: Package; close(): void }) {
       <img alt="封面" src={cover} style={{ width: '100%', borderRadius: 10 }} />
       <div className="stack">
         {([['标题', title, rename], ['正文', body, revise], ['话题', tags, tag]] as const).map(([label, value, set]) =>
-          <div key={label}><button className="btn ghost xs" onClick={() => copy(value)}>复制{label}</button>
-            <textarea style={{ width: '100%', marginTop: 4 }} disabled={busy} aria-label={label} rows={label === '正文' ? 4 : 1}
-              value={value} onChange={e => { set(e.target.value); mark(true); remember(undefined); }} /></div>)}
-        <button className="btn ghost sm" disabled={busy || !dirty} onClick={async () => {
+          <Field key={label}>
+            <div className="flex items-center justify-between">
+              <FieldLabel htmlFor={'copy-' + label}>{label}</FieldLabel>
+              <Button variant="ghost" size="xs" onClick={() => copy(value)}>复制{label}</Button>
+            </div>
+            <Textarea id={'copy-' + label} className="min-h-9 max-h-36 resize-none" disabled={busy} aria-label={label} rows={label === '正文' ? 4 : 1}
+              value={value} onChange={e => { set(e.target.value); mark(true); remember(undefined); }} /></Field>)}
+        <Button variant="outline" size="sm" disabled={busy || !dirty} onClick={async () => {
           setBusy(true); setError('');
           try { await save(); toast('发布文案已保存'); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
-        }}>保存文案</button>
+        }}>保存文案</Button>
       </div>
     </div>
     <div className="sec2" style={{ marginTop: 18 }}>
       {auto.length > 0 && <div className="agr">
         <span>项目自动发布：{auto.map(id => accounts?.accounts.find(a => a.id === id)?.nickname ?? '账号不可用').join('、')}</span>
-        <button className="btn sm" disabled={busy || dirty || !accounts?.bridge.available || auto.some(id => !publishable.some(a => a.id === id))} onClick={() => void publish(true)}>确认定稿并公开发布</button>
+        <Button size="sm" disabled={busy || dirty || !accounts?.bridge.available || auto.some(id => !publishable.some(a => a.id === id))} onClick={() => void publish(true)}>确认定稿并公开发布</Button>
       </div>}
-      <h3>手动发布到</h3>
+      <h3>选择发布账号</h3>
       {!accounts || accounts.bridge.available ? null
         : <div className="muted" style={{ color: 'var(--warn)' }}>{accounts.bridge.reason ?? '发布需要打开桌面客户端'}</div>}
       {accounts && accounts.bridge.available && publishable.length === 0 &&
@@ -142,15 +151,15 @@ export function Publish({ data, close }: { data: Package; close(): void }) {
       {privateEligible && <div className="agr" style={{ marginTop: 8 }}>
         <div style={{ flex: 1 }}><div className="an">抖音可见范围</div>
           <div className="am">只影响这次发到抖音的作品</div></div>
-        <select className="fsel" value={visibility} onChange={e => { remember(undefined); setVisibility(e.target.value as 'public' | 'private'); }}>
+        <NativeSelect aria-label="抖音可见范围" value={visibility} onChange={e => { remember(undefined); setVisibility(e.target.value as 'public' | 'private'); }}>
           <option value="public">公开</option>
           <option value="private">仅自己可见</option>
-        </select>
+        </NativeSelect>
       </div>}
       {publishable.length > 0 && <div className="stack">{publishable.map(account => {
         const record = latest.find(p => p.accountId === account.id);
         return <label key={account.id} className="agr" style={{ cursor: 'pointer' }}>
-          <input type="checkbox" checked={selected.includes(account.id)} onChange={() => toggle(account.id)} />
+          <Checkbox checked={selected.includes(account.id)} onCheckedChange={() => toggle(account.id)} />
           <div style={{ flex: 1 }}>
             <div className="an">{account.nickname}　<span className="muted">{platformLabel(account.platform)}</span></div>
             <div className="am">{record ? `${PUB_STATUS[record.status]?.label ?? record.status}${record.createdAt ? ' · ' + timeText(record.createdAt) : ''}` : '还没发过这一版'}</div>
@@ -165,17 +174,17 @@ export function Publish({ data, close }: { data: Package; close(): void }) {
         {p.url && <a className="link" href={p.url} target="_blank" rel="noreferrer">打开作品</a>}
       </div>)}</div>}
       {error && <p role="alert" className="render-status failed">{error}</p>}
-      {retry && !!pendingIds?.length && <button className="btn ghost sm" disabled={busy || dirty} onClick={() => void publish(retry.finalize, retry)}>
+      {retry && !!pendingIds?.length && <Button variant="outline" size="sm" disabled={busy || dirty} onClick={() => void publish(retry.finalize, retry)}>
         已核对，重试{retry.visibility === 'private' ? '仅自己可见' : '公开'}发布到 {pendingIds.map(id => accounts?.accounts.find(a => a.id === id)?.nickname ?? id).join('、')}
-      </button>}
+      </Button>}
     </div>
     <div className="sf">
-      <a className="btn ghost sm" download={title + '.jpg'} href={cover}>保存封面</a>
-      <a className="btn ghost sm" download={title + '.mp4'} href={fileUrl(data.videoUrl)}>保存视频</a>
-      <button className="btn ghost sm" onClick={() => copy([title, body, tags].join('\n\n'))}>复制全部文案</button>
-      <button className="btn sm" disabled={!selected.length || busy || !accounts?.bridge.available}
-        onClick={() => void publish(false)}>{busy ? '发布中…' : `发布到 ${selected.length} 个账号`}</button>
-      <button className="btn ghost sm" onClick={close}>完成</button>
+      <Button asChild variant="outline" size="sm"><a download={title + '.jpg'} href={cover}>保存封面</a></Button>
+      <Button asChild variant="outline" size="sm"><a download={title + '.mp4'} href={fileUrl(data.videoUrl)}>保存视频</a></Button>
+      <Button variant="outline" size="sm" onClick={() => copy([title, body, tags].join('\n\n'))}>复制全部文案</Button>
+      <Button size="sm" disabled={!selected.length || busy || !accounts?.bridge.available}
+        onClick={() => void publish(false)}>{busy ? '发布中…' : selected.length ? `发布到 ${selected.length} 个账号` : '发布到所选账号'}</Button>
+      <Button variant="outline" size="sm" onClick={close}>完成</Button>
     </div>
   </Sheet>;
 }

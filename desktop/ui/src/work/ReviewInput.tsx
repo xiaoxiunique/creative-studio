@@ -1,3 +1,4 @@
+import { Textarea } from '../components/ui/textarea';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { AssetGroup, Version } from '../../../server/types';
 import { frameMs, frameMention, reviewMentions, type Mention } from '../../../server/reviewMentions';
@@ -114,7 +115,7 @@ export function ReviewInput({ workId, version, at, input, draft, change, mention
               width: item.box[2] / 10 + '%', height: item.box[3] / 10 + '%' }} />}
           </span>}{item.name}　×</button>)}
     </div>
-    <textarea ref={input} aria-label="给审片助手发消息" placeholder="说说想法，输入 @ 引用片段或素材" maxLength={2000}
+    <Textarea ref={input} aria-label="给审片助手发消息" placeholder="说说想法，输入 @ 引用片段或素材" maxLength={2000}
       aria-autocomplete="list" aria-controls={query ? 'review-options' : undefined}
       aria-activedescendant={options[index] ? 'mention-' + index : undefined}
       readOnly={pending} value={draft} onBlur={() => setQuery(undefined)} onClick={() => setQuery(undefined)}

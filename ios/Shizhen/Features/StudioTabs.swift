@@ -1,8 +1,8 @@
 import SwiftUI
 
 extension Color {
-  static let canvas = Color(red: 0.965, green: 0.965, blue: 0.957)
-  static let ember = Color(red: 0.96, green: 0.32, blue: 0.12)
+  static let canvas = Color(red: 0.986, green: 0.976, blue: 0.96)
+  static let ember = Color(red: 0.78, green: 0.28, blue: 0.08)
 }
 struct Primary: ButtonStyle {
   @Environment(\.isEnabled) private var enabled
@@ -10,7 +10,7 @@ struct Primary: ButtonStyle {
     configuration.label.font(.headline).foregroundStyle(.white).frame(maxWidth: .infinity).frame(
       height: 51
     )
-    .background(Color(white: 0.11), in: Capsule()).opacity(
+    .background(Color.ember, in: Capsule()).opacity(
       !enabled ? 0.3 : configuration.isPressed ? 0.7 : 1)
   }
 }
@@ -61,7 +61,7 @@ struct StudioTabs: View {
     NavigationStack {
       VStack(spacing: 0) {
         Header()
-        if studio.state == .offline {
+        if studio.state == .offline && !studio.projectId.isEmpty {
           Text(studio.pendingUploads.isEmpty ? "请检查 Tailscale 和电脑连接" : "本项目有 \(studio.pendingUploads.count) 条待同步 · 连接后自动补传")
             .font(.caption).frame(maxWidth: .infinity).padding(10).background(.orange.opacity(0.12))
         }
@@ -71,7 +71,17 @@ struct StudioTabs: View {
             Text(studio.online ? busy : "状态未知")
           }.font(.subheadline).padding(10)
         }
-        if studio.projectId.isEmpty {
+        if studio.projectId.isEmpty && studio.state == .checking {
+          ProgressView("正在同步项目…").frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if studio.projectId.isEmpty && studio.state == .offline {
+          ContentUnavailableView {
+            Label("暂时连不上 Mac", systemImage: "desktopcomputer")
+          } description: {
+            Text("请打开 Mac 上的拾帧，并确认两台设备已连接同一个 Tailscale 网络。")
+          } actions: {
+            Button("新建项目") { studio.showProjects = true }.buttonStyle(.bordered)
+          }
+        } else if studio.projectId.isEmpty {
           ContentUnavailableView {
             Label("还没有项目", systemImage: "folder.badge.plus")
           } description: {
@@ -168,7 +178,7 @@ struct Header: View {
           studio.activeSheet = .materials
         } label: {
           Image(systemName: "square.stack").font(.system(size: 16, weight: .medium))
-            .frame(width: 38, height: 38)
+            .frame(width: 44, height: 44).contentShape(Rectangle())
         }.accessibilityLabel("素材")
 
         Button {
@@ -180,7 +190,7 @@ struct Header: View {
                 Circle().fill(Color.ember).frame(width: 7, height: 7).offset(x: 4, y: -3)
               }
             }
-            .frame(width: 38, height: 38)
+            .frame(width: 44, height: 44).contentShape(Rectangle())
         }.accessibilityLabel(hasActiveWork ? "作品 · 有作品制作中" : "作品")
 
         Rectangle().fill(.black.opacity(0.08)).frame(width: 1, height: 18).padding(.horizontal, 2)
@@ -191,7 +201,7 @@ struct Header: View {
           HStack(spacing: 5) {
             Circle().fill(studio.online ? Color.green : .orange).frame(width: 7, height: 7)
             Image(systemName: "person.crop.circle").font(.system(size: 17, weight: .medium))
-          }.padding(.horizontal, 10).frame(height: 38)
+          }.padding(.horizontal, 10).frame(height: 44).contentShape(Rectangle())
         }.accessibilityLabel("我 · " + studio.state.rawValue)
           .accessibilityHint("查看账号、设置和电脑连接状态")
       }

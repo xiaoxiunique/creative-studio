@@ -1,11 +1,7 @@
-.work-assets{margin:auto;width:min(860px,92vw);height:min(630px,84vh);border:0;border-radius:18px;color:var(--ink);box-shadow:0 24px 90px #24212638;overflow:hidden}
-.work-assets[open]{display:flex;flex-direction:column;animation:pop .18s ease}
-.work-assets::backdrop{background:#17171940}
 .work-assets header,.asset-title{display:flex;align-items:center;gap:14px}
 .work-assets header{padding:18px 22px;border-bottom:1px solid var(--line)}
 .work-assets h2,.asset-title h3{font-size:18px;flex:none}
 .work-assets header span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink2);font-size:13px}
-.work-assets select{padding:6px 10px;background:var(--soft);border:none;border-radius:8px;font-size:13px}
 .asset-loading{margin:auto;color:var(--ink2)}
 .asset-split{display:grid;grid-template-columns:210px 1fr;min-height:0;flex:1}
 .asset-split nav,.asset-preview{overflow:auto;overscroll-behavior:contain}
@@ -28,17 +24,15 @@
 .asset-cue span{flex:1}
 .asset-cue small{margin-top:4px}
 .asset-line{display:flex;align-items:center;gap:14px;border-top:1px solid var(--line)}
-.asset-line .btn{flex:none}
 .asset-edit h3{margin:22px 0 16px;font-size:19px}
 .asset-edit blockquote{padding:12px 16px;margin-bottom:18px;border-radius:10px;background:var(--soft);line-height:1.7}
-.asset-edit textarea{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);resize:vertical;line-height:1.6}
 .asset-choices{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:12px;padding:3px}
 .asset-choices button,.asset-voice{padding:6px;border:1px solid var(--line);border-radius:12px;text-align:left}
 .asset-choices img{aspect-ratio:4/3;object-fit:contain;background:#eee;border-radius:7px}
 .asset-choices small{padding:6px 3px 2px}
 .asset-voice{display:flex;width:100%;margin-top:10px;justify-content:space-between;padding:17px}
 .asset-voice span{font-size:12px;color:var(--ink2)}
-.asset-edit button[aria-pressed=true]{background:var(--accent-soft);outline:2px solid var(--accent)}
+.asset-edit button[aria-pressed=true]{background:var(--accent-soft);outline:2px solid var(--ember)}
 .asset-submit{position:sticky;bottom:-24px;padding:18px 0 22px;background:white;line-height:1.7}
 .asset-submit button{margin-top:12px}
 .asset-submit p{color:#a32e14;font-size:13px}

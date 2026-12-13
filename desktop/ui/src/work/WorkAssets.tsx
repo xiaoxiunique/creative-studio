@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { Button } from '../components/ui/button';
+import { NativeSelect } from '../components/ui/native-select';
+import { useEffect, useState } from 'react';
+import { Dialog, DialogContent, DialogTitle } from '../components/ui/dialog';
 import type { Asset, AssetGroup, Work } from '../../../server/types';
 import { api, fileUrl } from '../api';
 import { fmt, when } from '../meta';
@@ -21,7 +23,7 @@ function Preview({ item, jump }: Context & { item: Asset }) {
   const src = item.url && fileUrl(item.url);
   return <div className="asset-preview">
     <div className="asset-title"><h3>{item.title}</h3>
-      {item.materialId && <button className="btn ghost xs" onClick={() => go('#/lib?focus=' + item.materialId)}>在素材库查看 ↗</button>}
+      {item.materialId && <Button variant="outline" size="xs" onClick={() => go('#/lib?focus=' + item.materialId)}>在素材库查看 ↗</Button>}
     </div>
     {item.missing || failed ? <p role="status">{item.missing ? '原文件缺失，仍保留使用记录。' : '预览失败，请检查文件是否可用。'}</p> : src && <>
       {item.kind === 'image' && <img alt={item.title} src={src} onError={() => setFailed(true)} />}
@@ -67,27 +69,27 @@ function Contents({ path, ...context }: Context & { path: string }) {
 export function WorkAssets({ work, version, pause, seek, reset }: {
   work: Work; version: number; pause(): void; seek?(time: number): void; reset?(): void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const [n, setN] = useState<number>();
   function jump(t: number) {
-    dialog.current?.close();
+    setN(undefined);
     if (seek && n === version) seek(t);
     else go('#/works/' + work.id + '?v=' + n + '&t=' + t);
   }
   return <>
-    <button className="btn ghost sm" onClick={() => {
-      pause(); setN(version); dialog.current?.showModal();
-    }}>作品资产</button>
-    {createPortal(<dialog ref={dialog} className="work-assets" aria-label="作品资产" onClose={() => setN(undefined)}>
-      {n != null && <>
-        <header><h2>作品资产</h2><span>{work.title}</span>
-          <select aria-label="查看版本" value={n} onChange={e => setN(Number(e.target.value))}>
+    <Button variant="outline" size="sm" onClick={() => {
+      pause(); setN(version);
+    }}>作品资产</Button>
+    <Dialog open={n != null} onOpenChange={open => { if (!open) setN(undefined); }}>
+      {n != null && <DialogContent className="work-assets flex h-[min(630px,84vh)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[860px]"
+        showCloseButton={false} aria-describedby={undefined} onPointerDownOutside={event => event.preventDefault()}>
+        <header><DialogTitle>作品资产</DialogTitle><span>{work.title}</span>
+          <NativeSelect aria-label="查看版本" value={n} onChange={e => setN(Number(e.target.value))}>
             {work.versions.toReversed().map(v => <option key={v.n} value={v.n}>v{v.n}{work.currentVersion === v.n ? ' 当前' : ''} · {when(v.createdAt)}</option>)}
-          </select>
-          <button className="btn ghost sm" onClick={() => dialog.current?.close()}>关闭</button>
+          </NativeSelect>
+          <Button variant="outline" size="sm" onClick={() => setN(undefined)}>关闭</Button>
         </header>
-        <Contents key={n} work={work} version={n} accepted={() => { dialog.current?.close(); reset?.(); }} path={'/api/works/' + work.id + '/versions/' + n + '/assets'} jump={jump} />
-      </>}
-    </dialog>, document.body)}
+        <Contents key={n} work={work} version={n} accepted={() => { setN(undefined); reset?.(); }} path={'/api/works/' + work.id + '/versions/' + n + '/assets'} jump={jump} />
+      </DialogContent>}
+    </Dialog>
   </>;
 }

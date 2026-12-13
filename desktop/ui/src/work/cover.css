@@ -24,5 +24,5 @@
 .cover-time button:disabled{color:var(--ink3);cursor:default}
 .cover-layout label{display:block;margin-top:24px;padding-top:20px;border-top:1px solid var(--line);font-weight:600}
 .cover-layout label small{font-weight:400}
-.cover-layout input[type=range]{display:block;width:100%;accent-color:var(--accent);margin:14px 0}
-.cover-layout input[type=text]{width:100%;border-radius:9px;padding:10px 12px;font-weight:400;border:1px solid var(--line);margin-top:10px;outline-color:var(--accent)}
+.cover-layout input[type=range]{display:block;width:100%;accent-color:var(--ember);margin:14px 0}
+.cover-layout input[type=text]{width:100%;border-radius:9px;padding:10px 12px;font-weight:400;border:1px solid var(--line);margin-top:10px;outline-color:var(--ember)}

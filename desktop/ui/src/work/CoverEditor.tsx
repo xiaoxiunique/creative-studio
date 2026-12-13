@@ -1,3 +1,5 @@
+import { Button } from '../components/ui/button';
+import { Input } from '../components/ui/input';
 import { titleLayout } from './titleLayout';
 import { useEffect, useRef, useState } from 'react';
 import type { Version, Work } from '../../../server/types';
@@ -95,10 +97,10 @@ export function CoverEditor({ work, version, time, busy }: {
   return <section className="view on cover-editor">
     <header><button onClick={() => go(path + (time ? '?t=' + time : ''))}>‹ 返回审片</button>
       <h2>作品封面</h2><span>v{version.n} · {work.title}</span>
-      {work.coverUpdatedAt && <a className="btn ghost sm" href={coverUrl(work)} download={work.title + '.jpg'}>下载已存封面</a>}
-      <button className="btn sm" disabled={busy || saving || !ready || saved} onClick={save}>
+      {work.coverUpdatedAt && <Button asChild variant="outline" size="sm"><a href={coverUrl(work)} download={work.title + '.jpg'}>下载已存封面</a></Button>}
+      <Button size="sm" disabled={busy || saving || !ready || saved} onClick={save}>
         {saving ? '保存中…' : saved ? '已保存' : '设为封面'}
-      </button>
+      </Button>
     </header>
     <div className="cover-layout">
       <div className="cover-proof">
@@ -141,7 +143,7 @@ export function CoverEditor({ work, version, time, busy }: {
               setOffset(value);
               paint(canvas.current!, video.current ?? photo.current!, value, title.trim());
             }} /></label>
-          <label>封面标题 <small>选填</small><input type="text" placeholder="输入标题，或保留原画面" maxLength={22} value={title} disabled={!ready}
+          <label>封面标题 <small>选填</small><Input type="text" placeholder="输入标题，或保留原画面" maxLength={22} value={title} disabled={!ready}
             onChange={e => {
               setTitle(e.target.value);
               paint(canvas.current!, video.current ?? photo.current!, offset, e.target.value.trim());

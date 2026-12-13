@@ -1,3 +1,4 @@
+import { Button } from '../components/ui/button';
 import { VideoActivity } from './VideoActivity';
 import { go, useStudio } from '../store';
 import { ProjectSwitcher } from './ProjectSwitcher';
@@ -18,10 +19,10 @@ export function Sidebar({ onCreate }: { onCreate(): void }) {
   const waits = s.topics.filter((t) => t.projectId !== s.freeplay?.id && t.status === 'new').length;
   return <aside className="side">
     <ProjectSwitcher onCreate={onCreate} />
-    <button className="btn start-film" onClick={() => {
+    <Button className="start-film" onClick={() => {
       if (v !== 'ws') go('#/ws');
       else document.getElementById('brief')?.focus();
-    }}>＋　开始创作</button>
+    }}>＋　开始创作</Button>
     {s.freeplay && <div className="nav"><button className="roam-link" onClick={() => {
       s.setCurrent(loose ? '' : s.freeplay!.id); go('#/ws');
     }}><span className="ni">{loose ? '←' : '✦'}</span>{loose ? (s.projects.length ? '返回项目' : '退出路人模式') : '路人模式'}</button></div>}
