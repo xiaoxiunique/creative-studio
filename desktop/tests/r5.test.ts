@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { join } from 'node:path';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { CodexAdapter } from '../server/agents/codex';
 import { runCommand, setAgentOverride } from '../server/agents/registry';
 import { saveMaterialFile, saveMaterialText } from '../server/materials';
@@ -22,7 +22,9 @@ const project = () => createProject({ name:'验收', type:'general' }).id;
 const note = (projectId: string, text: string) => saveMaterialText({
   kind:'note', projectId, text, clientId:crypto.randomUUID(), capturedAt:new Date().toISOString(),
 }).material.id;
-const sample = (name: string) => join(import.meta.dir, '../../fixtures/samples', name + '.mp4');
+// 动效用例需要真实样片：用 SHIZHEN_SAMPLES 指向本地目录，没有就跳过
+const sampleDir = process.env.SHIZHEN_SAMPLES ?? join(import.meta.dir, '../fixtures/samples');
+const sample = (name: string) => join(sampleDir, name + '.mp4');
 
 test('8 long notes bypass argv; failed CLI starts never acknowledge a batch', async () => {
   const id = project();
@@ -84,7 +86,7 @@ test('interrupt stops only the current round, retains corrected voice and note, 
   expect(turns[1].message).toBe('先看这些');
 });
 
-const motion = test.skipIf(!process.env.TEST_MOTION);
+const motion = test.skipIf(!process.env.TEST_MOTION || !existsSync(sampleDir));
 const segments = [0,1].map(start => ({id:String(start),src:{start,end:start+1},caption:'',overlays:[],by:{agent:'manual' as const}}));
 const base = (video:string): Version => ({video,edit:{segments},changedSegmentIds:[],n:1,parent:null,createdAt:'',note:'',by:{agent:'manual'}});
 
