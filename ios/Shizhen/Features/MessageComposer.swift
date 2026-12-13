@@ -249,45 +249,35 @@ struct ComposerInput: View {
     }
   }
 
+  /// 主对话的快捷入口：一排等宽小胶囊，和之前一样轻。
   private func quickActionsBar(_ openWorks: @escaping () -> Void) -> some View {
     HStack(spacing: 6) {
-      HStack(spacing: 0) {
-        source("camera", "拍一段") { camera.wrappedValue = true }
-        source("photo", "相册") { album = true }
-        source("folder", "文件") { browser = true }
+      Group {
+        pill("camera.fill", "拍一段") { camera.wrappedValue = true }
+        pill("photo", "相册") { album = true }
+        pill("folder", "文件") { browser = true }
       }.disabled(remaining <= 0)
-      HStack(spacing: 0) {
-        Button { studio.activeSheet = .materials } label: {
-          destination("素材")
-        }
-        Divider().frame(height: 16)
-        Button(action: openWorks) {
-          destination("作品")
-            .overlay(alignment: .topTrailing) {
-              if activeWork { Circle().fill(Color.ink).frame(width: 6, height: 6).padding(7) }
-            }
-        }.accessibilityLabel(activeWork ? "作品 · 制作中" : "作品")
-          .accessibilityHint("也可以在对话区向左滑动")
-      }
-      .background(Color.wash, in: Capsule())
-    }.padding(.horizontal, 4).disabled(busy)
+      pill("square.stack", "素材") { studio.activeSheet = .materials }
+      pill("play.rectangle", "作品", busy: activeWork, tap: openWorks)
+        .accessibilityHint("也可以在对话区向左滑动")
+    }
+    .disabled(busy)
   }
 
-  private func destination(_ title: String) -> some View {
-    HStack(spacing: 4) {
-      Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
-      Image(systemName: "chevron.right").font(.caption2.bold()).foregroundStyle(.secondary)
-    }.frame(minWidth: 44, minHeight: 44).padding(.horizontal, 9).contentShape(Rectangle())
-  }
-
-  private func source(_ symbol: String, _ title: String, tap: @escaping () -> Void) -> some View {
+  private func pill(_ symbol: String, _ title: String, busy: Bool = false,
+    tap: @escaping () -> Void) -> some View {
     Button(action: tap) {
-      VStack(spacing: 3) {
-        Image(systemName: symbol).font(.system(size: 17, weight: .medium))
-        Text(title).font(.caption.weight(.medium)).lineLimit(1)
+      HStack(spacing: 4) {
+        Image(systemName: symbol).font(.system(size: 12, weight: .medium))
+        Text(title).font(.system(size: 12, weight: .medium)).lineLimit(1).minimumScaleFactor(0.85)
+        if busy { Circle().fill(Color.ink).frame(width: 5, height: 5) }
       }
-      .frame(minWidth: 44, maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
-    }.accessibilityLabel(title)
+      .frame(maxWidth: .infinity).frame(height: 30)
+      .background(Color.primary.opacity(0.05), in: Capsule())
+      .contentShape(Capsule())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(busy ? title + " · 制作中" : title)
   }
 
   private var activeWork: Bool {
