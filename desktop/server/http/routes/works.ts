@@ -11,6 +11,7 @@ import { runCommand } from '../../agents/run';
 import { interject } from '../../production/live';
 import { startFilm, continueFilm } from '../../production/agentFilm';
 import { referenceImage, importReviews } from '../../reviewChat';
+import { hasShots, spliceFilm } from '../../production/splice';
 import { setCurrent } from '../../production/produce';
 import { generatePublish, generateTopics } from '../../writing';
 import { creativeSpace } from '../../freeplay';
@@ -34,7 +35,7 @@ function assetVersion(id: string, n: string) {
 }
 
 function forClient(w: Work) {
-  return { ...w, publications: publicationsOf(w.id),
+  return { ...w, versions: w.versions.map(v => ({ ...v, shotBased: hasShots(v) })), publications: publicationsOf(w.id),
     coverUpdatedAt: w.currentVersion ? statSync(coverPath(w.id, w.currentVersion), { throwIfNoEntry: false })?.mtimeMs : undefined,
     preparedVersion: w.preparedVersion && !currentPackage(w) ? undefined : w.preparedVersion };
 }
@@ -104,6 +105,11 @@ export const workRoutes = [
   route('POST', '/api/works/:id/conversation/import', async (req, { id }) => {
     const { source, turns } = await body(req);
     return json(importReviews(work(id), source, turns));
+  }),
+  route('POST', '/api/works/:id/splice', async (req, { id }) => {
+    const request = await body(req);
+    requireIdle(id);
+    return json(spliceFilm(work(id), request));
   }),
   route('POST', '/api/works/:id/chat', async (req, { id }) => {
     return json(continueFilm(work(id), await body(req)));

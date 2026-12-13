@@ -7,7 +7,7 @@ export function LiveChat({ job }: { job?: Job }) {
   const [text, write] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
-  if (!job || job.status !== 'running' || !job.videoAction) return null;
+  if (!job || job.status !== 'running' || job.videoAction !== 'film') return null;
   const lines = job.log.slice(2);
   const recent = lines.slice(-5);
   const frame = lines.findLast(line => line.startsWith('preview:'));

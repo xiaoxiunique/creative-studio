@@ -77,7 +77,7 @@ export const getJob = (id: string) => stores.jobs.get(id);
 
 export async function cancelJob(id: string) {
   const controller = cancellable.get(id);
-  if (!controller || getJob(id)?.videoAction !== 'film') return;
+  if (!controller || !getJob(id)?.videoAction) return;
   controller.abort();
   return waitForJob(id);
 }

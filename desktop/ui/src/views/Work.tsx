@@ -4,6 +4,7 @@ import { api, JobCancelled, videoUrl, waitJob } from '../api';
 import { changes, fmt, maker, when } from '../meta';
 import { go, jobFor, useStudio } from '../store';
 import { WorkAssets } from '../work/WorkAssets';
+import { Splice } from '../work/Splice';
 import { Compare } from '../work/Compare';
 import type { Mention } from '../../../server/reviewMentions';
 import { Player } from '../work/Player';
@@ -69,7 +70,7 @@ export function WorkView({ id, t }: { id: string; t?: number }) {
       time={!s.route.version || s.route.version === version.n ? t : undefined}
       busy={!!busy} status={status} select={n => select(n === work.currentVersion ? null : n)}
       restore={() => run('切换版本…', () => api.post(path + '/current', { versionN: version.n }))}
-      revise={(action, data) => run('助手处理中…', () => start(action, { versionN: version.n, ...data }), action)}
+      revise={(action, data) => run(action === 'splice' ? '正在拼接画面和声音…' : '助手处理中…', () => start(action, { versionN: version.n, ...data }), action)}
       publish={() => run('整理视频和文案…', async () => {
         if (work.preparedVersion !== version.n) await start('publish', { versionN: version.n });
         const pkg = await api.get<Package>(path + '/publish');
@@ -93,6 +94,7 @@ function Editor({ work, version, production, time, busy, status, select, restore
   const shots = timeline(version.edit.segments);
   const start = time ?? (parent && version.changedSegmentIds.length ? changeRange(timeline(parent.edit.segments), shots, version.changedSegmentIds).after[0] : 0);
   const [at, setAt] = useState(start);
+  const [picking, pick] = useState(false);
   const [compare, setCompare] = useState(false);
   const [editing, rename] = useState(false);
   const [title, setTitle] = useState(work.title);
@@ -140,7 +142,12 @@ function Editor({ work, version, production, time, busy, status, select, restore
           else publish();
         }}>{old ? '用这一版' : motion && !motion.passed ? '画面待修正' : motion?.draft ? '历史草稿' : work.preparedVersion === version.n ? '查看发布包' : '准备发布'}</button>
       </div>
-      <VersionTimeline versions={work.versions} selected={version} current={work.currentVersion!} select={select} />
+      <VersionTimeline versions={work.versions} selected={version} current={work.currentVersion!} select={select}>
+        {!old && version.shotBased && shots.length > 1 && work.versions.some(v => v.n !== version.n && v.shotBased) &&
+          <button className="btn ghost sm splice-open" disabled={busy} onClick={() => { player.current?.pause(); pick(true); }}>挑段拼版</button>}
+      </VersionTimeline>
+      {picking && !old && <Splice work={work} base={version} close={() => pick(false)}
+        submit={picks => { pick(false); void revise('splice', { picks }); }} />}
       <div className="revision-info">{old && <b>历史预览 · 只读　</b>}{when(version.createdAt)} · {motion ? version.note : parent ? changes(version) + ' · ' + version.note : '第一版'}</div>
       {!!(version.outsideSegmentIds?.length || version.removedSegments) && <div role="alert" className="scope-warning">
         {!!version.outsideSegmentIds?.length && <>引用范围外的第 {shots.flatMap((s,i) => version.outsideSegmentIds?.includes(s.id) ? [i + 1] : []).join('、')} 段也有变化。</>}
@@ -151,7 +158,7 @@ function Editor({ work, version, production, time, busy, status, select, restore
         <Player video={player} cite={old || busy ? undefined : m => cite.current?.(m)} src={videoUrl(work.id, version.n)} start={start} shots={shots} time={at} comments={comments} active={active} seek={seek} update={setAt} />
         {compare && parent && <Compare id={work.id} version={version} parent={parent} close={() => setCompare(false)} />}
       </div>
-      <SegmentStrip shots={shots} active={active} seek={seek} changed={parent ? version.changedSegmentIds : []} />
+      <SegmentStrip shots={shots} active={active} seek={seek} picked={version.pickedFrom} changed={parent ? version.changedSegmentIds : []} />
     </div>
     <ReviewChat cite={cite} position={() => player.current?.currentTime ?? at} work={work} version={version} active={active} at={at} agent={maker(production)}
       busy={busy} pause={() => player.current?.pause()} seek={seek} revise={revise}>

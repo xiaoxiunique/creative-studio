@@ -203,7 +203,7 @@ private struct ConversationView: View {
 }
 
 private struct ReviewSheet: Identifiable {
-  enum Kind { case note, revise, compare, publish, assets }
+  enum Kind { case note, revise, compare, publish, assets, splice }
   let id = UUID()
   let kind: Kind
   let index: Int
@@ -289,7 +289,7 @@ private struct Review: View {
           HStack {
             Text("第 \(active+1) 段 · \(clock(position))").font(.subheadline.bold())
             Spacer()
-            Text(shot.by.label).lineLimit(1).font(.caption).foregroundStyle(.secondary)
+            Text(version.pickedFrom?.enumerated().first(where: { $0.offset == active }).map { "来自 v\($0.element)" } ?? shot.by.label).lineLimit(1).font(.caption).foregroundStyle(.secondary)
           }
           if shot.original == nil || !shot.caption.isEmpty {
             Text(shot.caption.isEmpty ? "无字幕" : shot.caption).lineLimit(4)
@@ -323,6 +323,12 @@ private struct Review: View {
           .frame(maxWidth: .infinity).padding(.vertical, 6)
       }
       if current {
+        if version.shotBased == true, version.edit.segments.count > 1,
+          work.versions.contains(where: { $0.n != version.n && $0.shotBased == true }) {
+          Button { open(.splice) } label: {
+            Label("挑段拼版", systemImage: "rectangle.split.3x1").frame(maxWidth: .infinity)
+          }.buttonStyle(.bordered).disabled(processing || !studio.online)
+        }
         if version.canPublish {
           Button(work.preparedVersion == version.n ? "查看发布包" : "准备发布") { open(.publish) }
             .buttonStyle(Primary()).disabled(processing || !studio.online)
@@ -381,6 +387,7 @@ private struct Review: View {
           if let parent, let api = studio.api {
             Compare(work: work, before: parent, after: version, api: api)
           }
+        case .splice: SpliceView(work: work, base: version)
         case .assets: WorkAssets(work: work, version: version.n, jump: jump)
         case .publish: PublishView(work: work)
         }

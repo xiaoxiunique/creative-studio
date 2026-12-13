@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { api } from '../src/api';
 import { Ctx } from '../src/store';
 import { Onboarding } from '../src/views/Onboarding';
+import { Splice } from '../src/work/Splice';
 import { ProjectThread } from '../src/views/ProjectThread';
 import { WorkView } from '../src/views/Work';
 
@@ -138,4 +139,20 @@ test('Mac reopens the phone thread with Markdown, material and work links', asyn
   expect(log.querySelector('img')).toBeNull();
   expect(log.textContent).toContain('查看素材');
   expect(log.textContent).toContain('打开作品');
+});
+
+test('shot picker starts on the current cut and submits just the three source versions', async () => {
+  const versions = [1, 2].map(n => ({ n, shotBased: true, edit: {
+    segments: [0, 2, 4].map(start => ({ src: { start, end: start + 2 }, caption: '日落' })),
+  } }));
+  const mount = document.createElement('div');
+  mount.id = 's-app';
+  document.body.append(mount);
+  await act(async () => root.render(<Splice work={{ ...work, versions } as never} base={versions[1] as never}
+    close={() => {}} submit={picks => { sent = picks; }} />));
+  expect(document.querySelector<HTMLButtonElement>('.splice footer .btn:last-child')?.disabled).toBe(true);
+  await click('第 1 段用 v1');
+  await click('第 2 段用 v1');
+  await click('拼成新版本');
+  expect(sent).toEqual([1, 1, 2]);
 });

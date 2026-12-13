@@ -205,6 +205,8 @@ struct Edit: Codable, Hashable {
   }
 }
 struct Version: Codable, Identifiable, Hashable {
+  var shotBased: Bool?
+  var pickedFrom: [Int]?
   var materialIds: [String]?
   struct Motion: Codable, Hashable {
     let draft, passed: Bool
@@ -286,10 +288,11 @@ struct Job: Codable, Identifiable, Hashable {
   let workId, projectId, error, resultWorkId: String?
   let videoAction, resumeFrom: String?
   let log: [String]
-  var canCancel: Bool { active && videoAction == "film" }
+  var canCancel: Bool { active && videoAction != nil }
   var active: Bool { ["queued", "running"].contains(status) }
   var label: String {
     if status == "queued" { return "在 Mac 上排队" }
+    if videoAction == "splice" { return log.last ?? "正在拼版" }
     if videoAction == "film" { return log.last(where: { !$0.hasPrefix("preview:") }) ?? "正在思考" }
     if let step = log.last(where: { $0.hasPrefix("正在配音") || $0 == "转写口播" || $0 == "渲染成片" || $0.hasPrefix("交给 ") }) {
       return step

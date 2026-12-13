@@ -284,7 +284,7 @@ export function continueFilm(w: Work, input: Request) {
     const changes = base ? await compareFilm(base, video, segments, scope, signal)
       : { changedSegmentIds: segments.map(s => s.id) };
     const dir = workDir(w.id);
-    const version: Version = { n, aspectRatio, parent: w.currentVersion, createdAt: new Date().toISOString(), by, materialIds: ids,
+    const version: Version = { n, shotBased: true, aspectRatio, parent: w.currentVersion, createdAt: new Date().toISOString(), by, materialIds: ids,
       video: join(dir, 'v' + n + '-' + jobId + '.mp4'), edit: { segments }, note: input.message, ...changes };
     const copy = outputText('publish.json');
     if (copy) {

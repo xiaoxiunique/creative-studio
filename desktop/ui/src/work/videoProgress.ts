@@ -4,6 +4,10 @@ export function videoProgress(action: string | undefined, job: Pick<Job, 'kind' 
   hasVersion: boolean, submitted = false) {
   const active = job?.kind === 'produce' && (job.status === 'queued' || job.status === 'running');
   if (!active && action !== 'chat') return;
+  if (job?.videoAction === 'splice' || action === 'splice') {
+    const detail = job?.log.at(-1) || '准备中';
+    return { title: '正在拼版', steps: ['拼接画面和声音', '核对改动'], step: detail.includes('核对') ? 1 : 0, detail };
+  }
   const waiting = job?.log.findLast(line => /^(等你回复：|你：)/.test(line))?.startsWith('等你回复：');
   const checking = job?.log.at(-1) === '正在检查成片';
   const title = waiting ? '等你回复' : checking ? hasVersion ? '正在制作新版' : '正在检查成片' : '助手处理中';

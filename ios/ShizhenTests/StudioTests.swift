@@ -451,3 +451,14 @@ import Testing
   #expect(restored.items.count == 1)
   #expect(restored.items.first?.rejected == true)
 }
+
+@Test func splicePreservesTheOrderOfVersionNumbers() throws {
+  var request = SpliceRequest(versionN: 2, picks: [2, 2, 2])
+  #expect(!request.mixed)
+  request.picks[0] = 1
+  request.picks[1] = 1
+  #expect(request.mixed)
+  let payload = try JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any]
+  #expect(payload?["picks"] as? [Int] == [1, 1, 2])
+  #expect(payload?["versionN"] as? Int == 2)
+}

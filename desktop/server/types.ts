@@ -82,6 +82,8 @@ export interface FilmStyle {
 }
 export interface Edit { segments: Segment[]; style?: FilmStyle }
 export interface Version {
+  shotBased?: boolean;
+  pickedFrom?: number[]; // Output slot i uses shot i from this version number.
   publish?: { title: string; body: string; tags: string[] };
   frameChecked?: boolean;
   outsideSegmentIds?: string[];
@@ -125,7 +127,7 @@ export interface Work {
 export type JobKind = 'produce' | 'revise' | 'topics' | 'script' | 'plan-project' | 'publish';
 export interface Job {
   id: string; kind: JobKind; resultWorkId?: string; workId?: string; projectId?: string;
-  videoAction?: 'film';
+  videoAction?: 'film' | 'splice';
   status: 'queued' | 'running' | 'done' | 'failed' | 'cancelled'; error?: string; log: string[];
   createdAt: string; finishedAt?: string;
 }
