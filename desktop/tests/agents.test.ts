@@ -59,7 +59,7 @@ test('runCommand nonzero', async () => {
 
 const fake = ['bun', join(import.meta.dir, 'fixtures/fake-agent.ts')];
 function withLines<T>(lines: object[], fn: () => Promise<T>): Promise<T> {
-  process.env.FAKE_AGENT_LINES = lines.map((l) => JSON.stringify(l)).join('\n');
+  fake[2] = JSON.stringify(lines);
   return fn();
 }
 
@@ -99,4 +99,22 @@ test('agentStatus codex logged in', async () => {
 test('agentStatus treats command failure as logged out', async () => {
   const s = await agentStatus('bp', async () => { throw new Error('bp 退出码 1'); });
   expect(s).toEqual({ loggedIn: false, loginHint: 'bp login opencode' });
+});
+
+test('agent CLI does not inherit fish or unrelated keys', async () => {
+  const before = [process.env.FISH_API_KEY, process.env.UNRELATED_TEST_SECRET];
+  process.env.FISH_API_KEY = process.env.UNRELATED_TEST_SECRET = 'sentinel';
+  try {
+    const adapter = new CodexAdapter(['bun', '-e', `console.log(JSON.stringify({type:'item.completed', item:{type:'agent_message',
+      text:String(!!process.env.PATH && !process.env.FISH_API_KEY && !process.env.UNRELATED_TEST_SECRET)}}))`, '--']);
+    expect((await adapter.run({ cwd: '/tmp', prompt: 'test' })).text).toBe('true');
+  } finally {
+    ['FISH_API_KEY', 'UNRELATED_TEST_SECRET'].forEach((k, i) => {
+      if (before[i] == null) delete process.env[k]; else process.env[k] = before[i];
+    });
+  }
+});
+
+test('negative codex login status is not a usable agent', async () => {
+  expect((await agentStatus('codex', async () => ({ code: 0, stdout: 'Not logged in', stderr: '' }))).loggedIn).toBe(false);
 });

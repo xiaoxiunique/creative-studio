@@ -1,4 +1,6 @@
-import { existsSync } from 'node:fs';
+import { emit } from '../../events';
+import { creativeSpace } from '../../freeplay';
+import { existsSync, rmSync } from 'node:fs';
 import { listMaterials, materialPath, materialUsages, saveMaterialFile, saveMaterialText } from '../../materials';
 import { stores } from '../../store';
 import type { MaterialKind } from '../../types';
@@ -6,12 +8,39 @@ import { body, HttpError, json, route, serveFile } from '../router';
 
 const KINDS: MaterialKind[] = ['photo', 'screenshot', 'video', 'voice', 'note', 'link'];
 
+function editable(id: string, moving: boolean) {
+  const m = stores.materials.get(id);
+  if (!m) throw new HttpError(404, '素材不存在');
+  if (moving && (materialUsages(id).length || stores.works.all().some(w => w.materialIds?.includes(id)) ||
+    stores.topics.all().some(t => t.materialIds.includes(id)) || stores.jobs.active().some(j => j.projectId === m.projectId)))
+    throw new HttpError(409, '素材正在使用或已被作品、选题引用，不能移走或删除');
+  return m;
+}
+
 export const materialRoutes = [
   route('GET', '/api/materials', (_r, _p, url) => json(listMaterials(url.searchParams.get('projectId') ?? undefined))),
+  route('PATCH', '/api/materials/:id', async (req, { id }) => {
+    const { filename, projectId } = await body(req);
+    if (filename !== undefined && (typeof filename !== 'string' || !filename.trim() || filename.length > 255 || /[\/\\]/.test(filename)))
+      throw new HttpError(400, '请填写有效的素材名');
+    if (projectId !== undefined && (typeof projectId !== 'string' || !creativeSpace(projectId))) throw new HttpError(400, '未找到目标项目');
+    const m = editable(id, projectId !== undefined);
+    const updated = stores.materials.put({ ...m, filename: filename?.trim() ?? m.filename, projectId: projectId ?? m.projectId });
+    emit({ type: 'material', id });
+    return json(updated);
+  }),
+  route('DELETE', '/api/materials/:id', (_req, { id }) => {
+    const m = editable(id, true);
+    stores.materials.remove(id);
+    if (m.file) rmSync(materialPath(m), { force: true });
+    emit({ type: 'material', id });
+    return json({ ok: true });
+  }),
   route('POST', '/api/materials', async (req) => {
     const form = await req.formData().catch(() => { throw new HttpError(400, '要用 multipart 上传'); });
     const file = form.get('file');
-    const kind = String(form.get('kind') ?? '') as MaterialKind;
+    // File-backed notes keep the wire format readable by existing phone clients.
+    const kind = form.get('kind') === 'document' ? 'note' : String(form.get('kind') ?? '') as MaterialKind;
     const clientId = String(form.get('clientId') ?? '');
     if (!(file instanceof File)) throw new HttpError(400, '缺少文件');
     if (!KINDS.includes(kind)) throw new HttpError(400, `不认识的素材类型：${kind}`);
@@ -32,7 +61,9 @@ export const materialRoutes = [
   route('GET', '/api/materials/:id/file', (req, { id }) => {
     const m = stores.materials.get(id);
     if (!m?.file || !existsSync(materialPath(m))) throw new HttpError(404, `未找到素材文件 ${id}`);
-    return serveFile(materialPath(m), req);
+    const response = serveFile(materialPath(m), req);
+    if (m.kind === 'note') response.headers.set('Content-Disposition', 'attachment');
+    return response;
   }),
   route('GET', '/api/materials/:id/usages', (_r, { id }) => json(materialUsages(id))),
 ];

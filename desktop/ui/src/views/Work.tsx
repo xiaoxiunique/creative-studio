@@ -90,9 +90,11 @@ function Editor({ work, version, production, time, busy, status, select, restore
   const motion = version.motion;
   const parent = work.versions.find(v => v.n === version.parent);
   const shots = timeline(version.edit.segments);
-  const start = time ?? (parent ? changeRange(timeline(parent.edit.segments), shots, version.changedSegmentIds).after[0] : 0);
+  const start = time ?? (parent && version.changedSegmentIds.length ? changeRange(timeline(parent.edit.segments), shots, version.changedSegmentIds).after[0] : 0);
   const [at, setAt] = useState(start);
   const [compare, setCompare] = useState(false);
+  const [editing, rename] = useState(false);
+  const [title, setTitle] = useState(work.title);
   const [note, setNote] = useState('');
   const [adding, setAdding] = useState(false);
   const active = indexAt(shots, at);
@@ -116,7 +118,16 @@ function Editor({ work, version, production, time, busy, status, select, restore
   return <>
     <div className="stage">
       <div className="w-head">
-        <button className="pp2" onClick={() => go('#/works')}>‹ 作品</button><h2>{work.title}</h2><span className="sp" />
+        <button className="pp2" onClick={() => go('#/works')}>‹ 作品</button><h2>{editing ?
+          <form onSubmit={async e => {
+            e.preventDefault();
+            try { await api.patch('/api/works/' + work.id, { title }); await refresh(); rename(false); }
+            catch (err) { toast((err as Error).message); }
+          }}>
+            <input autoFocus aria-label="作品标题" value={title} maxLength={64} onChange={e => setTitle(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Escape') rename(false); }} />
+            <button className="btn xs">保存</button>
+          </form> : <button title="修改作品标题" onClick={() => { setTitle(work.title); rename(true); }}>{work.title} ✎</button>}</h2><span className="sp" />
         {!old && <button className="btn ghost sm" onClick={() => go('#/works/' + work.id + '?cover&t=' + at)}>封面</button>}
         <WorkAssets work={work} version={version.n} pause={() => player.current?.pause()} seek={seek} reset={() => select(work.currentVersion!)} />
         <CreationRecord film={work} version={version} pause={() => player.current?.pause()} />
@@ -129,6 +140,10 @@ function Editor({ work, version, production, time, busy, status, select, restore
       </div>
       <VersionTimeline versions={work.versions} selected={version} current={work.currentVersion!} select={select} />
       <div className="revision-info">{old && <b>历史预览 · 只读　</b>}{when(version.createdAt)} · {motion ? version.note : parent ? changes(version) + ' · ' + version.note : '第一版'}</div>
+      {!!(version.outsideSegmentIds?.length || version.removedSegments) && <div role="alert" className="scope-warning">
+        {!!version.outsideSegmentIds?.length && <>引用范围外的第 {shots.flatMap((s,i) => version.outsideSegmentIds?.includes(s.id) ? [i + 1] : []).join('、')} 段也有变化。</>}
+        {!!version.removedSegments && <>比上一版少了 {version.removedSegments} 段。</>}请对比原片再确认。
+      </div>}
       {status}
       <div className="screening-area">
         <Player video={player} cite={old || busy ? undefined : m => cite.current?.(m)} src={videoUrl(work.id, version.n)} start={start} shots={shots} time={at} comments={comments} active={active} seek={seek} update={setAt} />

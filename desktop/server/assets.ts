@@ -38,10 +38,10 @@ function sources(w: Work, v: Version, ideas: string[]) {
   return Array.from(refs, ([id, ref], index): Asset => {
     const m = stores.materials.get(id);
     const source = m?.projectId === w.projectId ? m : undefined;
-    const title = (source ? names[source.kind] : '素材') + ' ' + (index + 1);
+    const title = (source?.kind === 'note' && source.file ? '文档' : source ? names[source.kind] : '素材') + ' ' + (index + 1);
     const text = [...ref.labels, source?.text].filter(Boolean).join('\n');
     const missing = source?.file ? !available(materialPath(source)) : !source?.text;
-    const kind = !source?.file ? 'text' : source.kind === 'video' ? 'video' : source.kind === 'voice' ? 'audio' : 'image';
+    const kind = !source?.file || source.kind === 'note' ? 'text' : source.kind === 'video' ? 'video' : source.kind === 'voice' ? 'audio' : 'image';
     return { title, kind, text, cues: ref.cues, missing, materialId: source?.id,
       url: !missing && source?.file ? '/api/materials/' + id + '/file' : undefined };
   });

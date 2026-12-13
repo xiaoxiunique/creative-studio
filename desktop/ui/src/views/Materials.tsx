@@ -10,9 +10,44 @@ const isImage = (m: Material) => !!m.file && /\.(png|jpe?g|webp|gif|heic)$/i.tes
 const isVideo = (m: Material) => !!m.file && /\.(mp4|mov|m4v)$/i.test(m.file);
 
 export function MaterialPreview({ m, big }: { m: Material; big?: boolean }) {
+  if (big && m.kind === 'voice' && m.file)
+    return <audio controls preload="metadata" style={{ maxWidth: '100%' }} src={fileUrl('/api/materials/' + m.id + '/file')} />;
+  if (big && m.kind === 'note' && m.file)
+    return <a href={fileUrl('/api/materials/' + m.id + '/file')} download={m.filename}>下载文档 · {m.filename}</a>;
   if (isImage(m)) return <img className="pvimg" src={fileUrl(`/api/materials/${m.id}/file`)} alt="" style={big ? { aspectRatio: 'auto' } : undefined} />;
   if (isVideo(m)) return <video className="pvimg" src={fileUrl(`/api/materials/${m.id}/file`)} muted preload="metadata" controls={big} />;
   return <div className="note-tx">{m.text ?? m.filename ?? m.file}</div>;
+}
+
+function MaterialActions({ m }: { m: Material }) {
+  const s = useStudio();
+  const [name, rename] = useState(m.filename ?? '');
+  const [confirm, ask] = useState(false);
+  const [saving, wait] = useState(false);
+  const save = async (patch?: object) => {
+    const path = '/api/materials/' + m.id;
+    wait(true);
+    try {
+      if (patch) await api.patch(path, patch);
+      else await api.delete(path);
+      await s.refresh();
+      s.toast(!patch ? '已删除素材' : 'projectId' in patch ? '已移动素材' : '已保存名称');
+    } catch (e) { s.toast((e as Error).message); } finally { wait(false); ask(false); }
+  };
+  return <fieldset className="stack" disabled={saving}>
+    <form onSubmit={e => { e.preventDefault(); void save({ filename: name }); }}>
+      <input aria-label="素材名称" placeholder="素材名称" value={name} maxLength={255} onChange={e => rename(e.target.value)} />
+      <button className="btn ghost xs" disabled={!name.trim() || m.filename === name}>改名</button>
+    </form>
+    <select className="fsel" aria-label="移动到项目" value="" onChange={e => void save({ projectId: e.target.value })}>
+      <option value="" disabled>移动到其他项目…</option>
+      {[...s.projects, s.freeplay].map(p => p && p.id !== m.projectId && <option key={p.id} value={p.id}>{p.name}</option>)}
+    </select>
+    {confirm ? <div>永久删除这条素材？
+      <button className="btn ghost xs" onClick={() => ask(false)}>取消</button>
+      <button className="btn xs" onClick={() => void save()}>确认删除</button>
+    </div> : <button className="btn ghost xs" onClick={() => ask(true)}>删除素材</button>}
+  </fieldset>;
 }
 
 export function Materials() {
@@ -71,9 +106,9 @@ export function Materials() {
         {list.filter((x) => x.capturedAt.startsWith(d)).map((x) => {
           const u = usedCount(x.id);
           return <div key={x.id} data-mid={x.id} className={`mat ${sel === x.id ? 'on' : ''} ${s.route.focus === x.id ? 'flash' : ''}`} onClick={() => { if (sel !== x.id) { setUses([]); setSel(x.id); } }}>
-            <span className="ty">{KIND_NAME[x.kind]}</span>{u > 0 && <span className="us">用在 {u} 处</span>}
+            <span className="ty">{x.file && x.kind === 'note' ? '文档' : KIND_NAME[x.kind]}</span>{u > 0 && <span className="us">用在 {u} 处</span>}
             <MaterialPreview m={x} />
-            <div className="mb"><b>{x.text?.slice(0, 18) || x.file}</b><span>{s.projects.find((p) => p.id === x.projectId)?.name ?? '没归项目'} · {when(x.capturedAt)}</span></div>
+            <div className="mb"><b>{x.filename || x.text?.slice(0, 18) || x.file}</b><span>{s.projects.find((p) => p.id === x.projectId)?.name ?? '没归项目'} · {when(x.capturedAt)}</span></div>
           </div>;
         })}
       </div></div>)}
@@ -83,7 +118,8 @@ export function Materials() {
       {!m ? <><h4 style={{ fontSize: 12, color: 'var(--ink2)' }}>素材详情</h4><div className="muted">点一条素材，看它被哪条片子的第几秒用了。</div></>
         : <>
           {m.file && <div className="big"><MaterialPreview m={m} big /></div>}
-          <div><h3>{m.kind === 'note' ? '素材笔记' : m.text?.slice(0, 30) || m.file}</h3><div className="muted" style={{ marginTop: 4 }}>{KIND_NAME[m.kind]} · {when(m.capturedAt)}</div></div>
+          <div><h3>{m.filename || (m.kind === 'note' ? '素材笔记' : m.text?.slice(0, 30) || m.file)}</h3><div className="muted" style={{ marginTop: 4 }}>{m.file && m.kind === 'note' ? '文档' : KIND_NAME[m.kind]} · {when(m.capturedAt)}</div></div>
+          <MaterialActions key={m.id} m={m} />
           {m.text && <div className="quote" style={{ marginTop: 0 }}>{m.text}</div>}
           <div><h4 style={{ fontSize: 12, color: 'var(--ink2)', fontWeight: 600 }}>用在了哪里</h4>
             {uses.length ? <div className="uses">{uses.map((u, k) => {

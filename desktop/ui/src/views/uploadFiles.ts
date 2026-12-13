@@ -5,6 +5,7 @@ function kindFromFile(f: File): MaterialKind {
   if (f.type.startsWith('image/')) return 'screenshot';
   if (f.type.startsWith('video/')) return 'video';
   if (f.type.startsWith('audio/')) return 'voice';
+  // Use file-backed notes on the wire: older iOS clients decode a closed MaterialKind enum.
   return 'note';
 }
 

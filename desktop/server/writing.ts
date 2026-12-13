@@ -1,3 +1,4 @@
+import { coverSize } from './coverSize';
 import { existsSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { extractJson } from './agents/json';
@@ -53,7 +54,7 @@ export async function generatePublish(workId: string,
     await agentFor(p, deps.agent).ask(publishPrompt(work, v.edit.segments.map((s) => s.caption), destination), { model: p.settings.production.model }));
   const first = v.edit.segments[0];
   const cover = coverPath(workId, v.n);
-  if (!existsSync(cover)) await (deps.cover ?? extractCover)(v.video, segmentOffsets(v.edit)[0] + (first.src.end - first.src.start) / 2, cover);
+  if (!existsSync(cover)) await (deps.cover ?? extractCover)(v.video, segmentOffsets(v.edit)[0] + (first.src.end - first.src.start) / 2, cover, coverSize(v, destination));
   const pkg: PublishPackage = {
     title: [...(raw.title ?? work.title).trim()].slice(0, 20).join(''),
     body: [...(raw.body ?? '').trim()].slice(0, 1000).join(''),

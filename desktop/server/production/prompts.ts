@@ -17,8 +17,8 @@ export function planProjectPrompt(sentence: string): string {
 - ad：一次性的广告片、宣传片
 
 只输出一个 JSON 代码块，字段：
-{"name": "简短的项目名", "type": "general|personal-ip|hot-news|media|ad", "settings": {"goal": "一句话目标", "audience": "给谁看", "avoid": ["不要出现的东西"], "sources": ["素材从哪来"], "review": "人在什么时候参与", "destination": "export|xiaohongshu|douyin|channels|kuaishou|weibo|bilibili"}}
-没提到的字段可以省略。用用户自己的说法，不要编造他没说的事实。`;
+{"name": "简短的项目名", "type": "general|personal-ip|hot-news|media|ad", "settings": {"goal": "一句话目标", "audience": "给谁看", "avoid": ["不要出现的东西"], "sources": ["素材从哪来"], "review": "人在什么时候参与", "ratio": "用户指定的宽:高，例如16:9；未提则省略", "destination": "export|xiaohongshu|douyin|channels|kuaishou|weibo|bilibili"}}
+严格保留用户指定的平台和比例（B站是 bilibili）。没提到的字段可以省略。用用户自己的说法，不要编造他没说的事实。`;
 }
 
 export function topicsPrompt(project: { name: string; settings: { goal: string; audience: string; avoid: string[] } },

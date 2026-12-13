@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Version, Work } from '../../../server/types';
+import { coverSize } from '../../../server/coverSize';
 import { api, coverUrl, videoUrl } from '../api';
 import { firstFrame, fmt } from '../meta';
 import { go, useStudio } from '../store';
@@ -8,18 +9,21 @@ import './cover.css';
 
 function paint(canvas: HTMLCanvasElement, source: HTMLImageElement | HTMLVideoElement, offset: number, title: string) {
   const ctx = canvas.getContext('2d')!;
+  ctx.resetTransform();
   const w = source instanceof HTMLVideoElement ? source.videoWidth : source.naturalWidth;
   const h = source instanceof HTMLVideoElement ? source.videoHeight : source.naturalHeight;
-  const scale = Math.max(1080 / w, 1440 / h);
+  const { width, height } = canvas;
+  const scale = Math.max(width / w, height / h);
   ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, 1080, 1440);
-  ctx.drawImage(source, (1080 - w * scale) * offset, (1440 - h * scale) * offset, w * scale, h * scale);
+  ctx.fillRect(0, 0, width, height);
+  ctx.drawImage(source, (width - w * scale) * offset, (height - h * scale) * offset, w * scale, h * scale);
   if (!title) return;
+  ctx.translate(0, height - 1440);
   const shade = ctx.createLinearGradient(0, 820, 0, 1440);
   shade.addColorStop(0, 'transparent');
   shade.addColorStop(1, '#000d');
   ctx.fillStyle = shade;
-  ctx.fillRect(0, 820, 1080, 620);
+  ctx.fillRect(0, 820, width, 620);
   ctx.fillStyle = 'white';
   ctx.font = 'bold 86px "PingFang SC", sans-serif';
   const chars = [...title];
@@ -31,7 +35,8 @@ function paint(canvas: HTMLCanvasElement, source: HTMLImageElement | HTMLVideoEl
 export function CoverEditor({ work, version, time, busy }: {
   work: Work; version: Version; time?: number; busy: boolean;
 }) {
-  const { refresh, toast } = useStudio();
+  const { refresh, toast, projects } = useStudio();
+  const size = coverSize(version, projects.find(p => p.id === work.projectId)?.settings.destination);
   const canvas = useRef<HTMLCanvasElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const photo = useRef<HTMLImageElement>(null);
@@ -97,9 +102,9 @@ export function CoverEditor({ work, version, time, busy }: {
     </header>
     <div className="cover-layout">
       <div className="cover-proof">
-        <canvas ref={canvas} width="1080" height="1440" aria-label="封面预览" />
+        <canvas ref={canvas} width={size.width} height={size.height} aria-label="封面预览" />
         {!ready && <span role="status">{error || '正在载入画面…'}</span>}
-        <small>{saved ? '当前封面' : '预览 · 尚未保存'}　·　3:4　·　1080 × 1440</small>
+        <small>{saved ? '当前封面' : '预览 · 尚未保存'}　·　{size.ratio}　·　{size.width} × {size.height}</small>
       </div>
       <fieldset disabled={saving}>
         <h3>选择封面画面</h3>

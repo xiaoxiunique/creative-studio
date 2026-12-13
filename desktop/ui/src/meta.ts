@@ -23,7 +23,7 @@ export function changes(v: Version) {
   if (v.motion) return v.motion.draft ? '重新设计全片' : '确认定稿';
   if (v.edit.style && v.note.startsWith('全片风格 · ')) return '全部 ' + v.edit.segments.length + ' 段';
   const parts = v.edit.segments.flatMap((s, i) => v.changedSegmentIds.includes(s.id) ? [i + 1] : []);
-  if (v.materialIds) return parts.length === v.edit.segments.length ? '新版本' : '对比第 ' + parts.join('、') + ' 段';
+  if (v.materialIds) return parts.length ? '音画抽检：第 ' + parts.join('、') + ' 段有变化' : '抽检未发现音画变化';
   const kept = v.edit.segments.length - parts.length;
   return (parts.length ? '改了第 ' + parts.join('、') + ' 段' : '删除片段') + (kept ? ' · 其余 ' + kept + ' 段没动' : '');
 }

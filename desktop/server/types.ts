@@ -26,6 +26,7 @@ export interface Publication {
   createdAt: string; updatedAt: string;
 }
 export interface ProjectSettings {
+  ratio?: string;
   templateId?: string;
   goal: string; audience: string; avoid: string[];
   sources: string[]; triggers: Trigger[];
@@ -55,6 +56,8 @@ export interface FilmStyle {
 }
 export interface Edit { segments: Segment[]; style?: FilmStyle }
 export interface Version {
+  outsideSegmentIds?: string[];
+  removedSegments?: number;
   aspectRatio?: string;
   materialIds?: string[];
   dub?: { n: number; voice: string; title: string };
@@ -67,6 +70,7 @@ export interface Version {
   by: Maker; note: string; changedSegmentIds: string[];
 }
 export type ConversationTurn = {
+  question?: string;
   reply: string;
   materialIds?: string[];
   message: string; versionN?: number; shot?: number; at?: number;

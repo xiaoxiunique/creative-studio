@@ -16,6 +16,7 @@ function platformOf(value: unknown): PublishPlatform {
 export const publishRoutes = [
   route('GET', '/api/accounts/bridge', async () => json(await bridgeStatus())),
   route('GET', '/api/accounts', async () => json({
+    canImport: listImportable().accounts.length > 0,
     accounts: listAccounts().map(account => ({ ...account, checking: isChecking(account.id) })),
     bridge: await bridgeStatus(),
   })),

@@ -2,6 +2,8 @@ import { useState, type ReactNode } from 'react';
 import type { Work } from '../../../server/types';
 import { go, useStudio } from '../store';
 import { MaterialPreview } from '../views/Materials';
+import { LiveChat } from './LiveChat';
+import { useConversation } from './useConversation';
 import './creation-chat.css';
 
 export function MaterialPicker({ projectId, ids, change, exclude }: {
@@ -28,6 +30,7 @@ export function CreationChat({ work, busy, status, send }: {
   const [draft, write] = useState('');
   const [ids, select] = useState<string[]>([]);
   const materials = useStudio().materials;
+  const { job, turns, error } = useConversation(work.id);
   return <section className="view on"><div className="page"><div className="studio-page">
     <header><button onClick={() => go('#/works')}>‹ 作品库</button>创作对话</header>
     <div className="review-mine">{work.creation?.brief || work.script}</div>
@@ -35,12 +38,19 @@ export function CreationChat({ work, busy, status, send }: {
       const m = materials.find(x => x.id === id);
       return m && <div key={id}><MaterialPreview m={m} /></div>;
     })}</div>
+    {turns.map((t, i) => <div key={t.seq}>
+      {t.question && <p>{t.question}</p>}
+      {(i > 0 || t.message !== work.script) && <div className="review-mine">{t.message}</div>}
+      {t.reply && <p className="review-answer">{t.reply}</p>}
+    </div>)}
+    {error && <p role="alert">{error}</p>}
     {status}
+    <LiveChat job={job} />
     {!busy && <div className="composer">
       <textarea value={draft} onChange={e => write(e.target.value)} maxLength={2000} placeholder="补充想法，或直接重试…" />
       <MaterialPicker projectId={work.projectId} ids={ids} change={select} exclude={work.materialIds} />
       <footer><button className="btn" onClick={() => send({ message: draft.trim() || work.script, materialIds: ids })}>
-        {draft.trim() || ids.length ? '继续制作' : '重新制作'}</button></footer>
+        {draft.trim() || ids.length ? '发送' : '重新制作'}</button></footer>
     </div>}
   </div></div></section>;
 }

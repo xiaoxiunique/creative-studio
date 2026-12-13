@@ -3,7 +3,7 @@ import { AGENT_IDS } from '../types';
 import { BpAdapter } from './bp';
 import { ClaudeAdapter } from './claude';
 import { CodexAdapter } from './codex';
-import { runCommand } from './run';
+import { cliEnv, runCommand } from './run';
 import type { AgentAdapter } from './types';
 
 export { runCommand } from './run';
@@ -26,7 +26,7 @@ export function getAgent(choice: AgentChoice): AgentAdapter {
 
 async function bpModels(): Promise<string[]> {
   try {
-    const { stdout } = await runCommand(['bp', 'models'], '/tmp', 15000);
+    const { stdout } = await runCommand(['bp', 'models'], '/tmp', 15000, undefined, undefined, cliEnv('bp'));
     return stdout.split('\n').map((l) => l.trim().split(/\s+/)[0]).filter((m) => m && m.includes('/'));
   } catch { return []; }
 }
@@ -38,25 +38,33 @@ export async function agentStatus(id: AgentId, run: Runner = runCommand): Promis
   const loginHint = LOGIN_HINT[id];
   try {
     if (id === 'claude') {
-      const { stdout } = await run(['claude', 'auth', 'status'], '/tmp', 20000);
+      const { stdout } = await run(['claude', 'auth', 'status'], '/tmp', 20000, undefined, undefined, cliEnv(id));
       return { loggedIn: JSON.parse(stdout).loggedIn === true, loginHint };
     }
     if (id === 'codex') {
-      const { stdout, stderr } = await run(['codex', 'login', 'status'], '/tmp', 20000);
-      return { loggedIn: /logged in/i.test(stdout + stderr), loginHint };
+      const { stdout, stderr } = await run(['codex', 'login', 'status'], '/tmp', 20000, undefined, undefined, cliEnv(id));
+      return { loggedIn: /^logged in/im.test(stdout + stderr), loginHint };
     }
-    const { stdout } = await run(['bp', 'models'], '/tmp', 20000);
+    const { stdout } = await run(['bp', 'models'], '/tmp', 20000, undefined, undefined, cliEnv(id));
     return { loggedIn: stdout.split('\n').some((l) => l.trim().split(/\s+/)[0]?.includes('/')), loginHint };
   } catch {
     return { loggedIn: false, loginHint };
   }
 }
 
+let preferred: AgentId | undefined;
+export function preferredAgent() {
+  return preferred ?? AGENT_IDS.find(id => Bun.which(id)) ?? AGENT_IDS[0];
+}
+
 export async function listAgents(): Promise<{ id: AgentId; available: boolean; loggedIn: boolean; loginHint: string; models: string[] }[]> {
-  return Promise.all(AGENT_IDS.map(async (id) => {
+  const agents = await Promise.all(AGENT_IDS.map(async (id) => {
     const available = Bun.which(id) !== null;
     const models = id === 'claude' ? CLAUDE_MODELS : id === 'codex' ? CODEX_MODELS : available ? await bpModels() : [];
-    const status = available ? await agentStatus(id) : { loggedIn: false, loginHint: LOGIN_HINT[id] };
+    const status = available && id !== 'bp' ? await agentStatus(id)
+      : { loggedIn: models.length > 0 && id === 'bp', loginHint: LOGIN_HINT[id] };
     return { id, available, ...status, models };
   }));
+  preferred = agents.find(a => a.loggedIn)?.id;
+  return agents;
 }

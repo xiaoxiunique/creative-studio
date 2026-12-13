@@ -48,7 +48,25 @@ export async function draftProject(sentence: string, agent: AgentAdapter, choice
     await agent.ask(planProjectPrompt(sentence), { model: choice.model }));
   const type = (raw.type ?? 'general') as ProjectType;
   if (!PROJECT_TYPES.includes(type)) throw new Error(`Agent 给出的项目类型不对：${raw.type}`);
-  return { name: raw.name?.trim() || sentence.slice(0, 12), type, settings: checked({ ...defaultSettings(type), ...clean(raw.settings), production: choice }) };
+  const settings = clean(raw.settings);
+  delete settings.autoPublishAccounts;
+  return { name: raw.name?.trim() || sentence.slice(0, 12), type, settings: checked({ ...defaultSettings(type), ...explicitOutput(sentence), ...settings, production: choice }) };
+}
+
+// Fallback for a manual draft or fields the assistant omitted. Leave ambiguous requests to the author.
+export function explicitOutput(sentence: string): Partial<ProjectSettings> {
+  const settings: Partial<ProjectSettings> = {};
+  if (/不要|不发|别发|改为|改成/.test(sentence)) return settings;
+  const ratio = sentence.match(/(\d{1,4})\s*[:：]\s*(\d{1,4})/);
+  if (ratio && ['16:9','9:16','3:4','4:3','1:1','21:9'].includes(ratio[1] + ':' + ratio[2]))
+    settings.ratio = ratio[1] + ':' + ratio[2];
+  const platforms: Record<string, ProjectSettings['destination']> = {
+    B站: 'bilibili', 哔哩哔哩: 'bilibili', 小红书: 'xiaohongshu', 抖音: 'douyin',
+    视频号: 'channels', 微博: 'weibo', 快手: 'kuaishou',
+  };
+  const platform = sentence.match(/(?:发到|发|投稿到|投到|发布到|上传到)\s*(B站|哔哩哔哩|小红书|抖音|视频号|微博|快手)/i)?.[1];
+  if (platform) settings.destination = platforms[platform.toUpperCase()];
+  return settings;
 }
 
 // Reject invalid model output before either client tries to render the project.
@@ -57,6 +75,7 @@ function checked(s: ProjectSettings): ProjectSettings {
     || ![s.sources, s.avoid].every(a => Array.isArray(a) && a.every(v => typeof v === 'string'))
     || !['xiaohongshu', 'douyin', 'channels', 'kuaishou', 'weibo', 'bilibili', 'export'].includes(s.destination)
     || (s.autoPublishAccounts !== undefined && (!Array.isArray(s.autoPublishAccounts) || s.autoPublishAccounts.some(id => typeof id !== 'string')))
+    || (s.ratio !== undefined && (typeof s.ratio !== 'string' || !/^[1-9]\d{0,3}:[1-9]\d{0,3}$/.test(s.ratio)))
     || !AGENT_IDS.includes(s.production?.agent)
     || (s.production.model !== undefined && typeof s.production.model !== 'string')
     || !Array.isArray(s.triggers) || !s.triggers.every(t => ['manual', 'material', 'schedule'].includes(t?.kind)

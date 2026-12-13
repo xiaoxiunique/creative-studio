@@ -5,9 +5,8 @@ import { emit } from '../events';
 import { HttpError } from '../http/router';
 import { creativeSpace } from '../freeplay';
 import { workDir } from '../paths';
-import { stores } from '../store';
+import { stores, transaction } from '../store';
 import type { Account, Publication, PublishPlatform, PublishVisibility, Work } from '../types';
-import { generatePublish } from '../writing';
 import { bridge, BridgeError, BridgeUnavailable, bridgeStatus, type PublishBridge } from './bridge';
 import { draftFor, PRIVATE_PLATFORMS } from './targets';
 import {
@@ -116,7 +115,7 @@ export function requestPublish(workId: string, versionN: number, accountIds: str
   if (w.currentVersion !== versionN) throw new HttpError(409, '请刷新后选择当前成片');
   const version = w.versions.find(v => v.n === versionN);
   if (!version?.video || !existsSync(version.video)) throw new HttpError(409, '请刷新后选择当前成片');
-  if (version.motion?.draft) throw new HttpError(409, '草稿视频不能发布，请先确认定稿');
+  if (version.motion && (version.motion.draft || !version.motion.passed)) throw new HttpError(409, '草稿视频不能发布，请先确认定稿');
   const pkg = currentPackage(w);
   if (!pkg) throw new HttpError(409, '请为当前版本和平台重新准备发布包');
   const requested = options.visibility ?? 'public';
@@ -125,11 +124,12 @@ export function requestPublish(workId: string, versionN: number, accountIds: str
     throw new HttpError(400, '「仅自己可见」目前只支持抖音，请取消其他平台或改为公开');
   const records: Publication[] = [];
   const skipped: PublishSelection['skipped'] = [];
+  const plan: { account: Account; retry?: string; draft: ReturnType<typeof draftFor> }[] = [];
   for (const id of [...new Set(accountIds)]) {
     const account = getAccount(id);
     if (!account) throw new HttpError(404, `未找到账号 ${id}`);
-    if (!['ok', 'unchecked'].includes(account.status)) {
-      skipped.push({ accountId: id, reason: `${account.nickname} 的登录${account.status === 'expired' ? '已失效' : '状态异常'}，请先重新登录` });
+    if (account.status !== 'ok') {
+      skipped.push({ accountId: id, reason: `${account.nickname} 的登录${account.status === 'expired' ? '已失效' : '状态异常'}，请先检测或重新登录` });
       continue;
     }
     if (active.has(activeKey(workId, versionN, id))) {
@@ -152,23 +152,23 @@ export function requestPublish(workId: string, versionN: number, accountIds: str
         skipped.push({ accountId: id, reason: `${account.nickname} 上次发布结果不确定，请先到平台核对再重试` });
         continue;
       }
-      setPublicationStatus(previous.id, { status: 'failed', error: '已核对，确认重新发布' });
     }
-    const draft = draftFor(account.platform, pkg);
-    const visibility = requested === 'private' && PRIVATE_PLATFORMS.includes(account.platform) ? 'private' : 'public';
-    const record = savePublication({
-      workId, versionN, accountId: id, platform: account.platform, title: draft.title || draft.body.slice(0, 20), visibility,
-    });
-    records.push(record);
-    start(record, account, {
-      workTitle: w.title, versionN, title: draft.title, body: draft.body, tags: draft.tags,
-      video: pkg.video, cover: pkg.cover, visibility,
-    });
+    plan.push({ account, draft: draftFor(account.platform, pkg),
+      retry: previous && ['publishing', 'uncertain'].includes(previous.status) ? previous.id : undefined });
   }
-  if (!records.length) {
-    const reason = skipped.map(s => s.reason).join('；') || '没有可发布的账号';
-    throw new HttpError(409, reason);
-  }
+  if (skipped.length || !plan.length)
+    throw new HttpError(409, skipped.map(s => s.reason).join('；') || '没有可发布的账号');
+  transaction(() => {
+    for (const { account, draft, retry } of plan) {
+      if (retry) setPublicationStatus(retry, { status: 'failed', error: '已核对，确认重新发布' });
+      records.push(savePublication({ workId, versionN, accountId: account.id, platform: account.platform,
+        title: draft.title || draft.body.slice(0, 20), visibility: requested }));
+    }
+  });
+  plan.forEach(({ account, draft }, i) => start(records[i], account, {
+    workTitle: w.title, versionN, title: draft.title, body: draft.body, tags: draft.tags,
+    video: pkg.video, cover: pkg.cover, visibility: requested,
+  }));
   emit({ type: 'work', id: workId });
   return { publications: records, skipped };
 }
@@ -176,29 +176,11 @@ export function requestPublish(workId: string, versionN: number, accountIds: str
 /** Formal versions only. Drafts and projects without selected accounts never publish. */
 export async function autoPublishVersion(workId: string, versionN: number): Promise<Publication[]> {
   const w = stores.works.get(workId);
-  if (!w) return [];
-  const p = creativeSpace(w.projectId);
-  const accountIds = (p?.settings.autoPublishAccounts ?? []).filter(id => !!getAccount(id));
-  if (!p || !accountIds.length) return [];
-  const version = w.versions.find(v => v.n === versionN);
-  if (!version || version.motion?.draft) return [];
-  if (w.currentVersion !== versionN) return [];
-  if (!(await bridgeStatus()).available) {
-    console.error('自动发布跳过：发布需要打开桌面客户端');
-    return [];
-  }
-  if (!currentPackage(w)) {
-    try { await generatePublish(workId); } catch (e) { console.error('自动发布：准备发布包失败', e); return []; }
-  }
-  try {
-    const { publications } = requestPublish(workId, versionN, accountIds);
-    return publications;
-  } catch (e) {
-    // Already published, still uploading, or waiting for the user to check the platform:
-    // none of these should turn a successful render into a failed one.
-    console.error('自动发布跳过：', (e as Error).message);
-    return [];
-  }
+  if (!w) throw new HttpError(404, '作品不存在');
+  const ids = creativeSpace(w.projectId)?.settings.autoPublishAccounts ?? [];
+  if (!ids.length) throw new HttpError(409, '未配置自动发布账号');
+  if (!(await bridgeStatus()).available) throw new HttpError(409, '请先打开桌面客户端');
+  return requestPublish(workId, versionN, ids).publications;
 }
 
 export function publicationsOf(workId: string): Publication[] {

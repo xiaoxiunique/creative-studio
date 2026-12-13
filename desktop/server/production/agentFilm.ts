@@ -1,4 +1,4 @@
-import { constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { copyFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { getAgent, runCommand } from '../agents/registry';
@@ -15,6 +15,8 @@ import { resolveMentions, snapshot } from '../reviewChat';
 import { frameAt, frameMention } from '../reviewMentions';
 import { stores, transaction } from '../store';
 import type { Topic, Version, Work } from '../types';
+import { compareFilm } from '../media/compare';
+import { connectStudio } from './live';
 import { enqueue } from './jobs';
 
 type Shot = { start: number; end: number; description: string };
@@ -46,7 +48,7 @@ export async function stageMaterials(root: string, projectId: string, ids: strin
     const scan = m.file && database().query<{ data: string }, [string, string]>(
       'SELECT data FROM material_scans WHERE material_id=? AND fingerprint=?').get(m.id, fingerprint(m));
     const duration = m.file && ['voice', 'video'].includes(m.kind) ? await probeDuration(path, signal) : null;
-    index.push({ id: m.id, file: 'materials/' + name, filename: m.filename ?? name, kind: m.kind, duration, capturedAt: m.capturedAt,
+    index.push({ id: m.id, file: 'materials/' + name, filename: m.filename ?? name, kind: m.file && m.kind === 'note' ? 'document' : m.kind, duration, capturedAt: m.capturedAt,
       text: m.text, transcript: ['voice', 'video'].includes(m.kind) ? m.text : undefined,
       vision: scan ? JSON.parse(scan.data) : undefined });
   }
@@ -101,7 +103,8 @@ function setup(id: string) {
     if (!existsSync(join(root, name))) cpSync(join(engine, name), join(root, name), { recursive: true });
   }
   if (!existsSync(join(root, 'node_modules'))) symlinkSync(join(engine, 'node_modules'), join(root, 'node_modules'), 'dir');
-  for (const name of ['AGENTS.md', 'fish.mjs', 'request.json', 'readFrames.swift']) rmSync(join(root, name), { force: true });
+  for (const name of ['AGENTS.md', 'studio.mjs', 'fish.mjs', 'request.json', 'readFrames.swift']) rmSync(join(root, name), { force: true });
+  copyFileSync(join(engine, 'studio.mjs'), join(root, 'studio.mjs'));
   copyFileSync(join(engine, 'AGENTS.md'), join(root, 'AGENTS.md'));
   copyFileSync(join(import.meta.dir, '../media/readFrames.swift'), join(root, 'readFrames.swift'));
   // Load credentials in the synthesis process only; never stage .env in a work directory.
@@ -121,7 +124,7 @@ export function startFilm(projectId: string, brief: string, ids: string[], topic
   if (!p) throw new HttpError(404, '未找到项目');
   if (typeof brief !== 'string' || !brief.trim() || brief.length > 2000) throw new HttpError(400, '请用 1–2000 字描述视频');
   const materialIds = materials(projectId, ids).map(m => m.id);
-  const w: Work = { id: newId('wrk'), title: [...brief.trim()].slice(0, 36).join(''), projectId, topicId: topic?.id ?? null,
+  const w: Work = { id: newId('wrk'), title: '未命名作品', projectId, topicId: topic?.id ?? null,
     script: brief.trim(), materialIds, takeFile: null, transcript: null, currentVersion: null, versions: [], comments: [],
     createdAt: new Date().toISOString() };
   transaction(() => {
@@ -151,53 +154,87 @@ export function continueFilm(w: Work, input: Request) {
     if (!refs.length) refs.push(frameMention(Math.round(frameAt(at, duration) * 1000 / 30)));
   }
   const extra = materials(w.projectId, input.materialIds ?? []).map(m => m.id);
-  const ids = [...new Set([...(w.materialIds ?? stores.topics.get(w.topicId ?? '')?.materialIds ?? []),
+  const ids = [...new Set([...(base?.materialIds ?? w.materialIds ?? stores.topics.get(w.topicId ?? '')?.materialIds ?? []),
     ...(base?.motion?.images ?? []), ...extra])];
   if (base && (!base.video || !existsSync(base.video))) throw new HttpError(409, '找不到当前成片，无法继续修改');
   const project = creativeSpace(w.projectId);
   if (!project) throw new HttpError(404, '未找到项目');
   const by = project.settings.production;
-  return enqueue('produce', { workId: w.id, projectId: w.projectId, videoAction: 'film' }, async (log, signal) => {
+  return enqueue('produce', { workId: w.id, projectId: w.projectId, videoAction: 'film' }, async (log, signal, jobId) => {
     const root = setup(w.id);
-    log('正在整理 ' + ids.length + ' 份素材');
-    await stageMaterials(root, w.projectId, ids, signal);
-    signal.throwIfAborted();
+    const live = connectStudio(root, jobId, log);
     const timeline: Shot[] = [];
-    if (base?.video) {
-      await copyFile(base.video, join(root, 'previous/video.mp4'), constants.COPYFILE_FICLONE);
-      let cursor = 0;
-      base.edit.segments.forEach((s, i) => {
-        const start = cursor;
-        cursor += s.src.end - s.src.start;
-        timeline.push({ start, end: cursor, description: s.caption || base.motion?.visuals[i] || '第 ' + (i + 1) + ' 段' });
-      });
-      json(join(root, 'previous/shots.json'), timeline);
-    }
-    const references = [];
-    if (base) for (const [i, ref] of refs.entries()) {
+    let result;
+    try {
+      log('正在整理 ' + ids.length + ' 份素材');
+      await stageMaterials(root, w.projectId, ids, signal);
       signal.throwIfAborted();
-      const file = await snapshot(w, base, ref, join(root, 'previous'), i);
-      const time = ref.at;
-      const segment = time == null ? undefined : timeline.find(s => s.start <= time && time < s.end);
-      references.push({ ...ref, segment, file: file && 'previous/' + file });
-    }
-    const history = stores.works.conversation(w.id);
-    json(join(root, 'request.json'), { message: input.message, at, shot, references, added: extra,
-      brief: w.creation?.brief ?? w.script, baseVersion: w.currentVersion, history, comments: w.comments,
-      project: { destination: project.settings.destination, goal: project.settings.goal, audience: project.settings.audience, avoid: project.settings.avoid } });
-    log('正在制作视频 · ' + by.agent);
-    signal.throwIfAborted();
-    const result = await getAgent(by).run({ cwd: root, model: by.model, signal, allowCommands: true, timeoutMs: 30 * 60_000,
-      prompt: '你是这条作品的创作搭档。请在本目录实际完成视频，读 AGENTS.md 和 request.json。素材索引在 materials/index.json。'
+      if (base?.video) {
+        await copyFile(base.video, join(root, 'previous/video.mp4'), constants.COPYFILE_FICLONE);
+        let cursor = 0;
+        base.edit.segments.forEach((s, i) => {
+          const start = cursor;
+          cursor += s.src.end - s.src.start;
+          timeline.push({ start, end: cursor, description: s.caption || base.motion?.visuals[i] || '第 ' + (i + 1) + ' 段' });
+        });
+        json(join(root, 'previous/shots.json'), timeline);
+      }
+      const references = [];
+      if (base) for (const [i, ref] of refs.entries()) {
+        signal.throwIfAborted();
+        const file = await snapshot(w, base, ref, join(root, 'previous'), i);
+        const time = ref.at;
+        const segment = time == null ? undefined : timeline.find(s => s.start <= time && time < s.end);
+        references.push({ ...ref, segment, file: file && 'previous/' + file });
+      }
+      const lineage = new Set<number>();
+      for (let v = base; v && !lineage.has(v.n); v = w.versions.find(parent => parent.n === v?.parent)) lineage.add(v.n);
+      const history = stores.works.conversation(w.id).filter(t => t.versionN == null || lineage.has(t.versionN));
+      json(join(root, 'request.json'), { message: input.message, at, shot, references, added: extra,
+        brief: w.creation?.brief ?? w.script, baseVersion: w.currentVersion, history, comments: w.comments.filter(c => lineage.has(c.versionN)),
+        project: { ratio: project.settings.ratio, destination: project.settings.destination, goal: project.settings.goal, audience: project.settings.audience, avoid: project.settings.avoid } });
+      log((base ? '正在处理 · ' : '正在制作视频 · ') + by.agent);
+      signal.throwIfAborted();
+      const run = (prompt: string) => getAgent(by).run({ cwd: root, model: by.model, signal, allowCommands: true,
+        onLog: live.onLog, timeoutMs: 30 * 60_000, prompt });
+      result = await run('你是这条作品的创作搭档。读 AGENTS.md、request.json 和 materials/index.json。自行判断是否制作。'
         + (base ? '本次以 previous/ 为准，局部修改请保留未指定的画面和声音。' : '')
-        + '请交付 out/video.mp4 和 out/shots.json。最后用简短中文告诉用户做了什么。用户本次说：\n' + input.message })
-      .finally(() => {
-        if (signal.aborted) {
-          rmSync(join(root, 'out'), { recursive: true, force: true });
-          mkdirSync(join(root, 'out'));
-        }
-      });
+        + '讨论只写 out/reply.txt；制作则交付 out/video.mp4、out/shots.json 和 out/title.txt。'
+        + '可以用 bun studio.mjs 的 step、preview、ask 同步步骤、自查帧和提问。结束前用 inbox 查看插话。最后简短中文回复。用户说：\n' + input.message);
+      while (live.unread().length) {
+        const count = live.turns.length;
+        result = await run('继续本次工作，查看 AGENTS.md 和已有输出。请处理刚收到的插话：' + JSON.stringify(live.unread()));
+        if (count === live.turns.length) break;
+      }
+    } finally {
+      live.close();
+      if (signal.aborted) {
+        rmSync(join(root, 'out'), { recursive: true, force: true });
+        mkdirSync(join(root, 'out'));
+      }
+    }
     signal.throwIfAborted();
+    const outputText = (name: string) => {
+      const file = join(root, 'out', name);
+      const stat = lstatSync(file, { throwIfNoEntry: false });
+      return stat?.isFile() && stat.size < 64000 ? readFileSync(file, 'utf8').trim() : '';
+    };
+    const record = (reply: string, versionN?: number) => {
+      const turns = [{ message: input.message, reply: '', versionN, at, shot, materialIds: extra, mentions: refs },
+        ...live.turns.map(turn => ({ ...turn, versionN }))];
+      turns.at(-1)!.reply = reply;
+      for (const turn of turns) stores.works.addTurn(w.id, turn);
+    };
+    const answer = outputText('reply.txt');
+    if (answer) {
+      transaction(() => {
+        record(answer, base?.n);
+        if (!base) stores.works.update(w.id, item => ({ ...item, materialIds: ids }));
+      });
+      emit({ type: 'work', id: w.id });
+      log('已回复');
+      return { resultWorkId: w.id };
+    }
     log('正在检查成片');
     const { video, aspectRatio, shots } = await delivery(join(root, 'out'), signal);
     signal.throwIfAborted();
@@ -205,28 +242,40 @@ export function continueFilm(w: Work, input: Request) {
     const segments = shots.map(({ start, end, description }, i) => ({
       id: 'shot-' + (i + 1), src: { start, end }, caption: description, overlays: [], by,
     }));
+    const scope = refs.slice();
+    const named = input.message.match(/第\s*(\d+|[一二三四五六七八九十])\s*[段镜]/)?.[1];
+    if (base && (named || !scope.some(r => r.at != null))) {
+      const index = named ? Number(named) || '零一二三四五六七八九十'.indexOf(named) : shot ?? 0;
+      if (named && shot && !input.mentions?.some(id => !id.startsWith('frame:'))) scope.length = 0;
+      const part = timeline[index - 1];
+      if (part) scope.push({ ...frameMention(part.start * 1000), end: part.end });
+    }
+    const changes = base ? await compareFilm(base, video, segments, scope, signal)
+      : { changedSegmentIds: segments.map(s => s.id) };
+    const dir = workDir(w.id);
     const version: Version = { n, aspectRatio, parent: w.currentVersion, createdAt: new Date().toISOString(), by, materialIds: ids,
-      video: join(workDir(w.id), 'v' + n + '.mp4'), edit: { segments }, note: input.message,
-      changedSegmentIds: segments.filter((s, i) => {
-        const prev = base?.edit.segments[i];
-        return !prev || prev.caption !== s.caption || prev.src.start !== s.src.start || prev.src.end !== s.src.end ||
-          refs.some(r => r.at != null && r.at < s.src.end && (r.end ?? r.at + .001) > s.src.start);
-      }).map(s => s.id) };
-    // A soundtrack or grade can change without different shot descriptions.
-    if (base && !version.changedSegmentIds.length) version.changedSegmentIds = segments.map(s => s.id);
-    if (stores.works.get(w.id)?.currentVersion !== w.currentVersion) throw Error('作品版本已切换，未覆盖旧片');
-    await copyFile(video, version.video!, constants.COPYFILE_FICLONE | constants.COPYFILE_EXCL);
+      video: join(dir, 'v' + n + '-' + jobId + '.mp4'), edit: { segments }, note: input.message, ...changes };
+    const title = [...outputText('title.txt').split('\n')[0]].slice(0, 32).join('');
     try {
+      await copyFile(video, version.video!, constants.COPYFILE_FICLONE | constants.COPYFILE_EXCL);
       signal.throwIfAborted();
       transaction(() => {
+        if (stores.works.get(w.id)?.currentVersion !== w.currentVersion) throw Error('作品版本已切换，未覆盖旧片');
         stores.works.appendVersion(w.id, version);
-        stores.works.update(w.id, item => ({ ...item, materialIds: ids }));
-        stores.works.addTurn(w.id, { message: input.message, reply: result.text, versionN: n, at, shot,
-          materialIds: extra, mentions: refs });
+        stores.works.update(w.id, item => ({ ...item, materialIds: ids,
+          title: title && item.title === '未命名作品' ? title : item.title }));
+        record(result.text, n);
       });
     } catch (error) {
       rmSync(version.video!, { force: true });
       throw error;
+    }
+    // Only reclaim host-owned deliveries after the database commit.
+    const keep = new Set(stores.works.get(w.id)!.versions.map(v => v.video));
+    for (const file of readdirSync(dir)) {
+      if (/^v\d+(-job_[a-z0-9]{12})?\.mp4$/.test(file) && !keep.has(join(dir, file))) {
+        try { rmSync(join(dir, file)); } catch { log('未能清理上次中断的文件'); }
+      }
     }
     emit({ type: 'work', id: w.id });
     return { resultWorkId: w.id };

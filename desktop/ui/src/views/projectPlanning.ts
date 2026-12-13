@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { AgentChoice, Project, ProjectType } from '../../../server/types';
 import { api } from '../api';
-import { maker } from '../meta';
+import { AGENT_NAME } from '../meta';
 import type { AgentInfo } from './Settings';
 
 export const NP_EXAMPLES = [
@@ -22,7 +22,7 @@ export async function planFromSentence(sentence: string, choice: AgentChoice, ty
 
 export function planCredit(draft: Draft) {
   const by = draft.plannedBy;
-  return by ? `方案由 ${maker(by)}${by.model ? '' : ' / 命令行默认模型'} 生成` : '手动设置 · 未调用模型';
+  return by ? `方案由 ${AGENT_NAME[by.agent]} 生成` : '手动设置 · 未调用模型';
 }
 
 export function useAgents() {

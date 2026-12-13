@@ -1,14 +1,14 @@
-import { freeplay } from '../../freeplay';
-import { getAgent } from '../../agents/registry';
+import { freeplay, setFreeAgent } from '../../freeplay';
+import { getAgent, preferredAgent } from '../../agents/registry';
 import { emit } from '../../events';
 import { enqueue } from '../../production/jobs';
 import { AGENT_IDS, PROJECT_TYPES, type AgentId, type Project, type ProjectType } from '../../types';
-import { createProject, defaultSettings, draftProject, planProject, updateProject } from '../../projects';
+import { createProject, defaultSettings, explicitOutput, draftProject, planProject, updateProject } from '../../projects';
 import { stores } from '../../store';
 import { body, HttpError, json, route } from '../router';
 
 async function readPlan(req: Request) {
-  const { sentence, agent = 'claude', model, type } = await body<{
+  const { sentence, agent = preferredAgent(), model, type } = await body<{
     sentence?: string; agent?: AgentId; model?: string; type?: ProjectType;
   }>(req);
   if (!sentence?.trim()) throw new HttpError(400, '说一句这个项目想做什么');
@@ -18,13 +18,19 @@ async function readPlan(req: Request) {
 }
 
 export const projectRoutes = [
+  route('PATCH', '/api/freeplay/agent', async req => {
+    setFreeAgent(await body(req));
+    const space = freeplay();
+    emit({ type: 'project', id: space.id });
+    return json(space);
+  }),
   route('GET', '/api/projects', () => json(stores.projects.all())),
   route('GET', '/api/spaces', () => json([...stores.projects.all(), freeplay()])),
   route('POST', '/api/projects/draft', async (req) => {
     const { sentence, choice, type } = await readPlan(req);
     if (type) {
       if (!PROJECT_TYPES.includes(type)) throw new HttpError(400, '请选择项目类型');
-      return json({ name: sentence.slice(0, 16), type, settings: { ...defaultSettings(type), goal: sentence, production: choice } });
+      return json({ name: sentence.slice(0, 16), type, settings: { ...defaultSettings(type), ...explicitOutput(sentence), goal: sentence, production: choice } });
     }
     return json(await draftProject(sentence, getAgent(choice), choice));
   }),

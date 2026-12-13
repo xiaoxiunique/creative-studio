@@ -23,3 +23,11 @@
 - 本地转写：`mlx_whisper INPUT --model mlx-community/whisper-large-v3-turbo --language zh --word-timestamps True --output-format json --output-dir transcripts`。
 - 旁白可直接使用用户提供的音频。合成示例：`bun fish.mjs "合成文本" --voice podcast --out voice.wav --format wav`（Fish 音色见 creation-voices.json），`uvx edge-tts --voice zh-CN-XiaoxiaoNeural --text "合成文本" --write-media voice.mp3`，`say -v Tingting -o voice.aiff "合成文本"`。混音可用 volume、afade、amix、sidechaincompress 给人声让位。
 - Skia：Bun 可导入 @napi-rs/canvas 的 createCanvas、loadImage。kits/ 有 world-map、rank-bars、tap-pop 等可复用绘制代码。使用 film 工具时，目录 projects/demo/film 中的 storyboard.json、shared/ 绘制函数、可选 shared/music.mjs 约定见 tools/film.mjs。在该目录用 `bun ../../../tools/film.mjs preview all` 或 `bun ../../../tools/film.mjs preview intro 0.3,1,2` 看 prev/ 接触表。在作品根运行 `bun lib/build.mjs build film` 渲染。也可以直接用 ffmpeg 抽帧检查任意成片。
+
+## 与作者协作
+
+自己判断是否需要制作。仅讨论、回复或提案时写入非空的 `out/reply.txt`，无需视频。制作时另写 `out/title.txt`（作品短标题，最多 32 字）。可以随时使用：
+
+- `bun studio.mjs step "正在试两种开场"` 向作者同步进展，`bun studio.mjs preview 帧.jpg "开场构图"` 分享自查用的 JPEG 或 PNG（≤ 8MB）。
+- `bun studio.mjs ask "方案一…还是方案二…？"` 提问并等待用户回复。是否提问由你决定。
+- 作者可以随时插话。上面各命令及 `bun studio.mjs inbox` 输出本轮追加消息数组，结束前查看并处理新消息。

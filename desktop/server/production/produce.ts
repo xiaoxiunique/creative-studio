@@ -28,7 +28,7 @@ export function setCurrent(workId: string, versionN: number): Work {
     const version = w.versions.find(v => v.n === versionN);
     if (!version) throw new Error(`作品 ${workId} 没有 v${versionN}`);
     const script = version.motion ? version.edit.segments.map(s => s.caption).join('') : w.script;
-    return { ...w, currentVersion: versionN, script };
+    return { ...w, currentVersion: versionN, materialIds: version.materialIds ?? w.materialIds, script };
   });
   emit({ type: 'work', id: workId });
   return work;

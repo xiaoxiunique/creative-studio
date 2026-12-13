@@ -6,15 +6,29 @@ import type { AgentAdapter, AgentRunOptions } from './types';
 
 export const DEFAULT_TIMEOUT = 20 * 60 * 1000;
 
+const shutdown = new AbortController();
+const children = new Set<Promise<unknown>>();
+export async function stopCommands() {
+  shutdown.abort();
+  await Promise.allSettled([...children]);
+}
+
+export function cliEnv(id: AgentId): NodeJS.ProcessEnv {
+  const allowed = ['PATH', 'HOME', 'USER', 'SHELL', 'LANG', 'LC_ALL', 'TMPDIR', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME',
+    'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'SSL_CERT_FILE',
+    ...({ codex: ['CODEX_HOME', 'OPENAI_API_KEY'], claude: ['CLAUDE_CONFIG_DIR', 'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN'], bp: ['BP_HOME'] })[id]];
+  return Object.fromEntries(allowed.filter(k => process.env[k] !== undefined).map(k => [k, process.env[k]]));
+}
+
 export async function runCommand(argv: string[], cwd: string, timeoutMs: number, onLog?: (l: string) => void, signal?: AbortSignal, env: NodeJS.ProcessEnv = process.env):
   Promise<{ code: number; stdout: string; stderr: string }> {
-  signal?.throwIfAborted();
-  const proc = Bun.spawn(argv, { cwd, detached: !!signal, env, stdout: 'pipe', stderr: 'pipe', stdin: 'ignore' });
+  signal = signal ? AbortSignal.any([signal, shutdown.signal]) : shutdown.signal;
+  signal.throwIfAborted();
+  const proc = Bun.spawn(argv, { cwd, detached: true, env, stdout: 'pipe', stderr: 'pipe', stdin: 'ignore' });
   // Cancellable commands get their own process group, including render workers and ffmpeg.
   const stop = () => {
-    if (!signal) return proc.kill();
     try { process.kill(-proc.pid, 'SIGKILL'); }
-    catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ESRCH') proc.kill(); }
+    catch { if (proc.exitCode === null) proc.kill('SIGKILL'); }
   };
   signal?.addEventListener('abort', stop, { once: true });
   let timedOut = false;
@@ -35,9 +49,20 @@ export async function runCommand(argv: string[], cwd: string, timeoutMs: number,
     if (log && onLog && buf) onLog(buf);
     return all;
   };
-  const [stdout, stderr, code] = await Promise.all([readLines(proc.stdout, true), readLines(proc.stderr, false), proc.exited])
-    .finally(() => { clearTimeout(timer); signal?.removeEventListener('abort', stop); });
-  signal?.throwIfAborted();
+  const child = Promise.all([readLines(proc.stdout, true), readLines(proc.stderr, false), proc.exited])
+    .finally(async () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', stop);
+      if (!signal.aborted && !timedOut) return;
+      // A shell can exit before its grandchildren, even with closed pipes.
+      for (;;) {
+        try { process.kill(-proc.pid, 0); } catch { break; }
+        await Bun.sleep(20);
+      }
+    });
+  children.add(child);
+  const [stdout, stderr, code] = await child.finally(() => children.delete(child));
+  signal.throwIfAborted();
   const name = argv[0];
   if (timedOut) throw new Error(`${name} 超过 ${Math.round(timeoutMs / 60000 * 10) / 10} 分钟没有完成`);
   if (code !== 0) throw new Error(`${name} 退出码 ${code}：${(stderr || stdout).slice(-500)}`);
@@ -54,7 +79,7 @@ export abstract class CliAdapter implements AgentAdapter {
   command(opts: AgentRunOptions): string[] { return [...this.bin, ...this.args(opts)]; }
 
   async run(opts: AgentRunOptions): Promise<{ text: string }> {
-    const { stdout } = await runCommand(this.command(opts), opts.cwd, opts.timeoutMs ?? DEFAULT_TIMEOUT, opts.onLog, opts.signal);
+    const { stdout } = await runCommand(this.command(opts), opts.cwd, opts.timeoutMs ?? DEFAULT_TIMEOUT, opts.onLog, opts.signal, cliEnv(this.id));
     const events = stdout.split('\n').flatMap((l) => {
       try { return [JSON.parse(l)]; } catch { return []; }
     });

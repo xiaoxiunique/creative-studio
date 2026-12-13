@@ -111,4 +111,12 @@ if (!app.requestSingleInstanceLock()) {
   });
 }
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
-app.on('before-quit', () => { accounts?.close(); child?.kill(); });
+let stopping = false;
+app.on('before-quit', event => {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return accounts?.close();
+  event.preventDefault();
+  if (stopping) return;
+  stopping = true;
+  child.once('exit', () => app.quit());
+  child.kill('SIGTERM');
+});

@@ -10,7 +10,7 @@ import { createProject, updateProject } from '../server/projects';
 import { stores } from '../server/store';
 import { database } from '../server/db';
 import type { Publication, PublishPlatform, Version, Work } from '../server/types';
-import { autoPublishVersion, requestPublish, waitForPublishes } from '../server/publish/publish';
+import { requestPublish, waitForPublishes } from '../server/publish/publish';
 import { addVersion } from '../server/production/produce';
 import { setPublishBridgeForTest, BridgeError, type PublishBridge } from '../server/publish/bridge';
 import { saveAccount, updateAccountStatus } from '../server/publish/store';
@@ -174,11 +174,14 @@ test('自动发布只在正式版上触发，草稿不触发', async () => {
   const setVersion = (version: Version) => database().query('UPDATE versions SET data = ? WHERE work_id = ? AND n = ?')
     .run(JSON.stringify(version), work.id, 1);
   setVersion({ ...original, motion: { draft: true, passed: true } as any });
-  expect(await autoPublishVersion(work.id, 1)).toEqual([]);
+  const finalize = () => api('/api/works/' + work.id + '/finalize', {
+    method: 'POST', body: JSON.stringify({ versionN: 1, confirmed: true }),
+  });
+  expect((await finalize()).status).toBe(409);
   expect(bridge.calls).toHaveLength(0);
 
   setVersion(original);
-  const started = await autoPublishVersion(work.id, 1);
+  const started = (await (await finalize()).json()).publications;
   expect(started).toHaveLength(1);
   await waitForPublishes();
   expect(bridge.calls).toHaveLength(1);
@@ -214,6 +217,7 @@ test('抖音可见范围会传到上传器并记录在发布记录里', async ()
 test('从薯薯只读列出并导入账号，源分区不被修改', async () => {
   const root = mkdtempSync(join(tmpdir(), 'shushu-'));
   process.env.SHUSHU_HOME = root;
+  expect((await (await api('/api/accounts')).json()).canImport).toBe(false);
   const partition = 'acct-11111111-2222-3333-4444-555555555555';
   mkdirSync(join(root, 'Partitions', partition), { recursive: true });
   const marker = join(root, 'Partitions', partition, 'Cookies');
@@ -234,6 +238,7 @@ test('从薯薯只读列出并导入账号，源分区不被修改', async () =>
   setPublishBridgeForTest(fakeBridge());
   const listed = await (await api('/api/accounts/importable')).json();
   expect(listed.available).toBe(true);
+  expect((await (await api('/api/accounts')).json()).canImport).toBe(true);
   expect(listed.accounts).toHaveLength(1);
   expect(listed.accounts[0]).toMatchObject({ id: 'weibo:42', nickname: '导入测试号', sourceStatus: 'ok' });
 
@@ -314,4 +319,37 @@ test('长视频上传中即使记录已旧也不会并发重发', async () => {
   expect(bridge.calls).toHaveLength(1);
   release();
   await waitForPublishes();
+});
+
+test('one deleted or expired account prevents the entire batch, including earlier valid accounts', async () => {
+  const bridge = fakeBridge();
+  setPublishBridgeForTest(bridge);
+  const work = formalWork();
+  const good = account('weibo'), bad = account('channels');
+  updateAccountStatus(bad.id, 'expired', '失效');
+  for (const id of ['deleted', bad.id]) {
+    expect(() => requestPublish(work.id, 1, [good.id, id])).toThrow();
+    await waitForPublishes();
+    expect(bridge.calls).toHaveLength(0);
+    expect(await (await api('/api/works/' + work.id + '/publications')).json()).toEqual([]);
+  }
+});
+
+test('edits persist and the uploader receives the edited package, not generated copy', async () => {
+  const bridge = fakeBridge();
+  setPublishBridgeForTest(bridge);
+  const work = formalWork(), a = account('xiaohongshu');
+  const path = '/api/works/' + work.id;
+  const patch = (url: string, b: object) => api(url, { method: 'PATCH', body: JSON.stringify(b) });
+  expect((await patch(path, { title: '手动片名' })).status).toBe(200);
+  expect(stores.works.get(work.id)!.title).toBe('手动片名');
+  const data = { title: '新标题', body: '新正文', tags: ['新话题'], versionN: 1, destination: 'xiaohongshu' };
+  expect((await patch(path + '/publish', { ...data, versionN: 2 })).status).toBe(409);
+  expect((await patch(path + '/publish', data)).status).toBe(200);
+  expect(await (await api(path + '/publish')).json()).toMatchObject(data);
+  let sent = '';
+  bridge.publish = async (_, pkg) => { sent = JSON.stringify(pkg); return {}; };
+  requestPublish(work.id, 1, [a.id]);
+  await waitForPublishes();
+  for (const word of ['新标题', '新正文', '新话题']) expect(sent).toContain(word);
 });

@@ -47,16 +47,16 @@ function SettingsForm({ project, agents, saving, onCancel, onSave }: {
     <label htmlFor="np-avoid">不要出现</label>
     <input id="np-avoid" type="text" value={avoid} placeholder="比如：夸大效果、替我编经历" onChange={e => setAvoid(e.target.value)} />
     <label>定稿后自动发布到</label>
-    {accounts.filter(a => ['ok', 'unchecked'].includes(a.status)).length === 0
+    {accounts.filter(a => a.status === 'ok').length === 0
       ? <div className="muted">还没有有效账号。到「账号」页添加后，再回来选择。</div>
-      : <div className="stack">{accounts.filter(a => ['ok', 'unchecked'].includes(a.status)).map(a => <label key={a.id} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+      : <div className="stack">{accounts.filter(a => a.status === 'ok').map(a => <label key={a.id} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
         <input type="checkbox" checked={(st.autoPublishAccounts ?? []).includes(a.id)}
           onChange={e => set({ autoPublishAccounts: e.target.checked
             ? [...(st.autoPublishAccounts ?? []), a.id]
             : (st.autoPublishAccounts ?? []).filter(id => id !== a.id) })} />
         {a.nickname} · {DEST_LABEL[a.platform]}
       </label>)}</div>}
-    <div className="muted">默认关闭。只有正式版生成成功才自动发布，草稿不发；同一版本同一账号不会重复发。</div>
+    <div className="muted">默认关闭。在发布包中确认定稿后才自动公开发布，草稿不发；同一版本同一账号不会重复发。</div>
   </>;
   return <form onSubmit={e => {
     e.preventDefault();
@@ -75,6 +75,9 @@ function SettingsForm({ project, agents, saving, onCancel, onSave }: {
       <select id="np-destination" className="fsel" value={st.destination} onChange={e => set({ destination: e.target.value as ProjectSettings['destination'] })}>
         {Object.entries(DEST_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
       </select>
+      <label htmlFor="np-ratio">画面比例</label>
+      <input type="text" id="np-ratio" placeholder="按内容决定，如 16:9" value={st.ratio ?? ''}
+        onChange={e => set({ ratio: e.target.value.replace('：', ':') || undefined })} />
       <label>制作助手</label><AgentPicker agents={agents} choice={st.production} onChange={production => set({ production })} />
       {editing && more}
     </fieldset>
@@ -111,7 +114,7 @@ export function ProjectSettingsSheet({ project, onClose }: { project: Project; o
 export function NewProjectPage({ onClose }: { onClose(): void }) {
   const s = useStudio();
   const agents = useAgents();
-  const [selection, setSelection] = useState<AgentChoice | undefined>(s.current?.settings.production);
+  const [selection, setSelection] = useState<AgentChoice>();
   const choice = selection ?? { agent: agents?.find(a => a.loggedIn)?.id ?? 'claude' };
   const [text, setText] = useState('');
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -171,7 +174,7 @@ export function NewProjectPage({ onClose }: { onClose(): void }) {
             <textarea id="project-description" value={text} disabled={busy} onChange={e => { setText(e.target.value); setError(''); }}
               placeholder="说说你想做什么视频、有哪些素材，或希望观众看到什么。" />
             <div className="plan-row"><AgentPicker agents={agents} choice={choice} disabled={busy} onChange={setSelection} />
-              <button className="btn" disabled={busy || !text.trim()} aria-busy={pending === 'plan'} onClick={plan}>
+              <button className="btn" disabled={busy || !text.trim() || !agents?.some(a => a.id === choice.agent && a.loggedIn)} aria-busy={pending === 'plan'} onClick={plan}>
                 {pending === 'plan' ? '正在整理方案…' : '让 ' + AGENT_NAME[choice.agent] + ' 生成方案'}
               </button>
             </div>

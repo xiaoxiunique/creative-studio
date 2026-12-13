@@ -1,7 +1,21 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dataFile } from './paths';
 import { stores } from './store';
+import { preferredAgent } from './agents/registry';
+import { AGENT_IDS, type AgentChoice } from './types';
+import { HttpError } from './http/router';
 import type { Project } from './types';
+
+export function setFreeAgent(choice: AgentChoice) {
+  if (!AGENT_IDS.includes(choice?.agent) || (choice.model != null && typeof choice.model !== 'string'))
+    throw new HttpError(400, '请选择助手');
+  writeFileSync(dataFile('freeplay-agent.json'), JSON.stringify({ agent: choice.agent, model: choice.model }));
+}
+
+function freeAgent(): AgentChoice {
+  const path = dataFile('freeplay-agent.json');
+  return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : { agent: preferredAgent() };
+}
 
 // A local namespace, not a projects row. Queued phone uploads must stay with this Mac.
 export function freeplay(): Project {
@@ -12,7 +26,7 @@ export function freeplay(): Project {
     settings: {
       goal: '按这次的需求和素材创作，不预设身份、风格或发布平台。',
       audience: '', avoid: [], sources: [], triggers: [{ kind: 'manual' }],
-      production: { agent: 'codex' }, review: '由我确认', destination: 'export',
+      production: freeAgent(), review: '由我确认', destination: 'export',
     },
     inspiration: {
       subjects: [

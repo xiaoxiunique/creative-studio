@@ -70,3 +70,15 @@ test.skipIf(!process.env.TEST_MOTION)('cancel a real running command; keep its w
   expect(await Bun.file(video).text()).toBe('original');
   expect((await cancel(job.id)).status).toBe(200);
 }, 8000);
+
+test('shutdown waits until the detached worker and its subprocess are both gone', async () => {
+  const { stopJobs } = await import('../server/production/jobs');
+  const ready = Promise.withResolvers<number>();
+  const job = enqueue('produce', { videoAction: 'film' }, async (_, signal) => {
+    await runCommand(['sh', '-c', 'sleep 60 & echo $!; wait'], '/tmp', 70000, l => ready.resolve(Number(l)), signal);
+  });
+  const pid = await ready.promise;
+  await stopJobs();
+  expect((await waitForJob(job.id)).status).toBe('cancelled');
+  expect(() => process.kill(pid, 0)).toThrow();
+});

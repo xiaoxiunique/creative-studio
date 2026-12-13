@@ -4,11 +4,15 @@ export function videoProgress(action: string | undefined, job: Pick<Job, 'kind' 
   hasVersion: boolean, submitted = false) {
   const active = job?.kind === 'produce' && (job.status === 'queued' || job.status === 'running');
   if (!active && action !== 'chat') return;
-  const title = hasVersion ? '正在制作新版' : '正在制作视频';
+  const waiting = job?.log.findLast(line => /^(等你回复：|你：)/.test(line))?.startsWith('等你回复：');
+  const checking = job?.log.at(-1) === '正在检查成片';
+  const title = waiting ? '等你回复' : hasVersion ? checking ? '正在制作新版' : '助手处理中' : '正在制作视频';
   const steps = ['整理素材', '制作视频', '检查成片'];
-  const detail = active ? job.status === 'queued' ? '在 Mac 上排队' : job.log.at(-1) || '准备中'
-    : submitted ? '正在同步状态…' : '正在提交…';
-  return { title, steps, step: detail.startsWith('正在整理') ? 0 : steps.findIndex(name => detail.includes(name)), detail };
+  const last = job?.log.at(-1);
+  const detail = !active ? submitted ? '正在同步状态…' : '正在提交…'
+    : job.status === 'queued' ? '在 Mac 上排队' : waiting ? '在对话里继续'
+    : last?.startsWith('preview:') ? '正在检查画面' : last?.slice(0, 38) || '准备中';
+  return { title, steps, step: detail.startsWith('正在整理') ? 0 : checking ? 2 : 1, detail };
 }
 
 export type VideoProgress = NonNullable<ReturnType<typeof videoProgress>>;

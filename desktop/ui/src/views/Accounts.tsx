@@ -6,7 +6,7 @@ import { useStudio } from '../store';
 import type { Account, AccountStatus, PublishPlatform } from '../../../server/types';
 
 interface AccountRow extends Account { checking?: boolean }
-interface AccountsPayload { accounts: AccountRow[]; bridge: { available: boolean; reason?: string } }
+interface AccountsPayload { canImport: boolean; accounts: AccountRow[]; bridge: { available: boolean; reason?: string } }
 interface Importable {
   id: string; platform: PublishPlatform; uid: string; nickname: string;
   handle?: string | null; avatarUrl?: string | null; partition: string;
@@ -36,9 +36,9 @@ export function Accounts() {
     catch (e) { setError((e as Error).message); }
   };
   useEffect(() => {
-    void load();
+    const initial = setTimeout(() => void load(), 0);
     const timer = setInterval(() => { void load(); }, 5_000);
-    return () => clearInterval(timer);
+    return () => { clearTimeout(initial); clearInterval(timer); };
   }, []);
   const add = async (platform: PublishPlatform) => {
     setPicking(false); setWaiting(platform); setError('');
@@ -88,7 +88,7 @@ export function Accounts() {
   const bridge = data?.bridge;
   return <section className="view on" style={{ display: 'block' }}><div className="page">
     <div className="lib-h"><h2>账号</h2><div style={{ display: 'flex', gap: 8 }}>
-      <button className="btn ghost sm" disabled={!bridge?.available || !!waiting || importBusy} onClick={() => void openImport()}>从薯薯导入</button>
+      {data?.canImport && <button className="btn ghost sm" disabled={!bridge?.available || !!waiting || importBusy} onClick={() => void openImport()}>从薯薯导入</button>}
       <button className="btn sm" disabled={!bridge?.available || !!waiting} onClick={() => setPicking(true)}>添加账号</button>
     </div></div>
     <p className="muted" style={{ marginBottom: 16 }}>登录只在 Mac 上做。每个账号一个持久的浏览器分区，拾帧不做定时清理，也不会把 Cookie 写进数据库。</p>

@@ -13,7 +13,7 @@ export function videoActivity(jobs: Job[], works: Pick<Work, 'id' | 'title' | 'p
     if (!work) return [];
     const progress = job.videoAction ? videoProgress(undefined, job, !!work.currentVersion) : undefined;
     const stage = job.log.findLast(line => /^(正在配音|渲染成片|转写口播)/.test(line));
-    const [title, detail] = job.status === 'done' ? ['视频制作完成', '查看新版本']
+    const [title, detail] = job.status === 'done' ? job.log.at(-1) === '已回复' ? ['助手已回复', '查看对话'] : ['视频制作完成', '查看新版本']
       : job.status === 'failed' ? ['制作中断', '查看原因']
       : job.status === 'queued' ? ['等待制作', '在 Mac 上排队']
       : progress ? [progress.title, progress.detail]

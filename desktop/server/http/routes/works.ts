@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
+import { coverFilter, coverSize } from '../../coverSize';
+import { existsSync, writeFileSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { coverPath, takePath, versionAssets } from '../../assets';
 import { emit } from '../../events';
@@ -7,6 +8,7 @@ import { workDir } from '../../paths';
 import { cancelJob, enqueue, getJob } from '../../production/jobs';
 import { renderCache } from '../../production/cache';
 import { runCommand } from '../../agents/run';
+import { interject } from '../../production/live';
 import { startFilm, continueFilm } from '../../production/agentFilm';
 import { referenceImage, importReviews } from '../../reviewChat';
 import { setCurrent } from '../../production/produce';
@@ -14,7 +16,7 @@ import { generatePublish, generateTopics } from '../../writing';
 import { creativeSpace } from '../../freeplay';
 import { stores } from '../../store';
 import type { Work } from '../../types';
-import { currentPackage, publicationsOf } from '../../publish/publish';
+import { autoPublishVersion, currentPackage, publicationsOf } from '../../publish/publish';
 import { body, HttpError, json, route, serveFile } from '../router';
 
 function work(id: string): Work {
@@ -47,6 +49,17 @@ export const workRoutes = [
   route('POST', '/api/cache/clear', async req => {
     if ((await body(req))?.confirmed !== true) throw new HttpError(400, '请先确认清理缓存');
     return json(renderCache(true));
+  }),
+  route('POST', '/api/jobs/:id/message', async (req, { id }) => {
+    interject(id, (await body(req)).message);
+    return json({ ok: true });
+  }),
+  route('GET', '/api/works/:id/previews/:name', (req, { id, name }) => {
+    work(id);
+    if (!/^job_[a-z0-9]{12}-[a-f0-9-]{36}\.(jpeg|png)$/.test(name)) throw new HttpError(404, '预览不存在');
+    const file = join(workDir(id), 'previews', name);
+    if (!existsSync(file)) throw new HttpError(404, '预览不存在');
+    return serveFile(file, req, name.endsWith('png') ? 'image/png' : 'image/jpeg');
   }),
   route('GET', '/api/jobs', () => json(stores.jobs.latestByTarget())),
   route('GET', '/api/projects/:id/topics', (_r, { id }) =>
@@ -124,6 +137,34 @@ export const workRoutes = [
     requireIdle(id);
     try { return json(setCurrent(id, Number(b.versionN))); } catch (e) { throw new HttpError(400, (e as Error).message); }
   }),
+  route('PATCH', '/api/works/:id', async (req, { id }) => {
+    const { title } = await body(req);
+    if (typeof title !== 'string' || !title.trim() || [...title.trim()].length > 64) throw new HttpError(400, '请输入 1–64 字的标题');
+    work(id);
+    const updated = stores.works.update(id, w => ({ ...w, title: title.trim() }));
+    emit({ type: 'work', id });
+    return json(forClient(updated));
+  }),
+  route('PATCH', '/api/works/:id/publish', async (req, { id }) => {
+    const { title, body: copy, tags, versionN, destination } = await body(req);
+    requireIdle(id);
+    const pkg = currentPackage(work(id));
+    if (!pkg || pkg.versionN !== versionN || pkg.destination !== destination) throw new HttpError(409, '请重新打开当前发布包');
+    if (typeof title !== 'string' || !title.trim() || typeof copy !== 'string' || !Array.isArray(tags)
+      || tags.some(t => typeof t !== 'string')) throw new HttpError(400, '请填写标题并检查正文、话题');
+    const file = join(workDir(id), 'publish.json');
+    writeFileSync(file + '.tmp', JSON.stringify({ title: title.trim(), body: copy, tags: tags.map(t => t.replace(/^#+/, '').trim()).filter(Boolean),
+      versionN, destination, cover: pkg.cover }));
+    renameSync(file + '.tmp', file);
+    emit({ type: 'work', id });
+    return json({ ok: true });
+  }),
+  route('POST', '/api/works/:id/finalize', async (req, { id }) => {
+    const { versionN, confirmed } = await body(req);
+    requireIdle(id);
+    if (confirmed !== true) throw new HttpError(400, '请确认定稿并发布');
+    return json({ publications: await autoPublishVersion(id, versionN) });
+  }),
   route('GET', '/api/works/:id/publish', (_r, { id }) => {
     const w = work(id);
     const pkg = currentPackage(w);
@@ -158,7 +199,7 @@ export const workRoutes = [
     try {
       await Bun.write(tmp, file);
       await runCommand(['ffmpeg', '-v', 'error', '-f', 'mjpeg', '-i', tmp, '-frames:v', '1',
-        '-vf', 'scale=1080:1440:force_original_aspect_ratio=increase,crop=1080:1440', '-q:v', '2', tmp + '.jpg'], workDir(id), 15000)
+        '-vf', coverFilter(coverSize(v, creativeSpace(w.projectId)?.settings.destination)), '-q:v', '2', tmp + '.jpg'], workDir(id), 15000)
         .catch(() => { throw new HttpError(400, '封面图片读取失败'); });
       if (!existsSync(tmp + '.jpg')) throw new HttpError(400, '封面图片读取失败');
       requireIdle(id);

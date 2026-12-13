@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react';
 import { api, waitJob } from '../api';
-import { DEST_LABEL, maker, when } from '../meta';
+import { AgentPicker, AgentGuide } from './AgentPicker';
+import { useAgents } from './projectPlanning';
+import { DEST_LABEL, AGENT_NAME, when } from '../meta';
 import { go, useStudio } from '../store';
 import type { Inspiration, Job } from '../../../server/types';
 import { ProjectSettingsSheet } from './NewProject';
@@ -35,6 +37,14 @@ export function Workspace() {
   const s = useStudio();
   const p = s.current!;
   const deck = p.inspiration;
+  const agents = useAgents();
+  const ready = agents?.filter(a => a.available && a.loggedIn);
+  const auto = ready?.find(a => a.id === p.settings.production.agent) ?? ready?.[0];
+  const choice = auto && auto.id !== p.settings.production.agent ? { agent: auto.id } : p.settings.production;
+  const setAgent = async (next: typeof choice) => {
+    await api.patch('/api/freeplay/agent', next);
+    await s.refresh();
+  };
   const template = templates.find(t => t.id === p.settings.templateId);
   const key = 'brief:' + p.id;
   const [brief, setBrief] = useState(() => sessionStorage.getItem(key) || '');
@@ -57,6 +67,10 @@ export function Workspace() {
     if (pending) return;
     setBusy(label); setError('');
     try {
+      if (deck) {
+        if (!auto) throw Error('请先安装并登录一个助手');
+        await setAgent(choice);
+      }
       const job = await api.post<Job>(url, direct ? { brief, materialIds } : {});
       const resultWorkId = job.workId ?? (await waitJob(job.id)).resultWorkId;
       await s.refresh();
@@ -78,7 +92,7 @@ export function Workspace() {
         <p>不用建项目。随手抽个灵感，或直接写下你的想法。作品只留在路人模式里。</p></div>
       <Spark deck={deck} disabled={!!pending} onPick={append} />
     </> : <><header><span>{p.name}　/　{DEST_LABEL[p.settings.destination]}</span>
-      <button onClick={() => setEditing(true)} title={maker(p.settings.production)}>项目设置</button></header>
+      <button onClick={() => setEditing(true)} title={AGENT_NAME[p.settings.production.agent]}>项目设置</button></header>
     <div className="compose-title"><h1>今天想分享什么？</h1>
       <p>选择素材，说说你想怎么做。成片后可以继续聊着改。</p></div></>}
     <div className="composer" onDragOver={e => e.preventDefault()}
@@ -90,17 +104,18 @@ export function Workspace() {
         }} />
       <MaterialPicker projectId={p.id} ids={materialIds} change={setMaterialIds} />
       <footer>
-        {deck ? <span className="maker-link">{maker(p.settings.production)}</span> : <button className="maker-link" title="在项目设置中更换制作助手" onClick={() => setEditing(true)}>{maker(p.settings.production)} ﹀</button>}
+        {deck ? <AgentPicker agents={agents} choice={choice} disabled={!!pending} onChange={next => setAgent(next).catch(e => setError(e.message))} /> : <button className="maker-link" title="在项目设置中更换制作助手" onClick={() => setEditing(true)}>{AGENT_NAME[p.settings.production.agent]} ﹀</button>}
         {brief.length > 1800 && <span>{brief.length}/2000</span>}
-        <button className="btn" title="⌘ Enter" aria-busy={!!pending} disabled={!!pending || !brief.trim() || brief.length > 2000} onClick={start}>{pending || '开始创作　↑'}</button>
+        <button className="btn" title="⌘ Enter" aria-busy={!!pending} disabled={!!pending || (deck && !auto) || !brief.trim() || brief.length > 2000} onClick={start}>{pending || '开始创作　↑'}</button>
       </footer>
     </div>
+    {!deck && <AgentGuide agents={agents} />}
     {error && <p role="alert" className="render-status failed">{error}</p>}
     <div className="quick-start">
       {template && <button disabled={!!pending} onClick={() => append(template.starter)}>
         <i>✎</i><b>按示例填写</b><small>{template.label} · {template.duration}</small></button>}
-      <label><i>＋</i><b>导入本地素材</b><small>选择截图、照片或视频，存入素材库</small>
-        <input type="file" disabled={!!pending} multiple accept="image/*,video/*,audio/*" onChange={async e => {
+      <label><i>＋</i><b>导入本地素材</b><small>照片、音视频、PDF 或文档</small>
+        <input type="file" disabled={!!pending} multiple accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.txt,.md,.rtf,.ppt,.pptx,.xls,.xlsx,.csv" onChange={async e => {
           const el = e.currentTarget; if (el.files) await addFiles(el.files); el.value = '';
         }} /></label>
       <button disabled={!!pending} onClick={mats.length ? discover : () => go('#/lib')}>

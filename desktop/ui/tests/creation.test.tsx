@@ -29,7 +29,7 @@ beforeEach(async () => {
   Object.assign(window, { SHIZHEN_TOKEN: 'test' });
   jest.useFakeTimers();
   sent = undefined;
-  spyOn(api, 'get').mockImplementation(async () => ({ status: 'done' }));
+  spyOn(api, 'get').mockImplementation(async () => ({ status: 'done', turns: [] }));
   spyOn(api, 'post').mockImplementation(async (path, data) => {
     if (path.endsWith('/chat')) sent = data;
     return { id: 'job' };
@@ -54,7 +54,7 @@ test('no countdown; retry submits the brief and only newly selected materials in
   expect(choices).toHaveLength(2);
   await act(async () => choices[1].click());
   await act(async () => choices[0].click());
-  await click('继续制作');
+  await click('发送');
   expect(sent).toEqual({ message: '看这里。', materialIds: ['c', 'a'] });
 });
 
@@ -73,5 +73,49 @@ test('an onboarding example supplies text, not an identity or a set of compulsor
   await click('下一步');
   await click('下一步');
   expect(document.querySelectorAll('.sources .src.on')).toHaveLength(0);
-  expect(document.querySelector<HTMLInputElement>('input[type=file]')?.accept).toBe('image/*,video/*,audio/*');
+  expect(document.querySelector<HTMLInputElement>('input[type=file]')?.accept).toBe('image/*,video/*,audio/*,.pdf,.doc,.docx,.txt,.md,.rtf,.ppt,.pptx,.xls,.xlsx,.csv');
+});
+
+test('first use selects the logged in assistant, keeps models in advanced settings and explains setup', async () => {
+  spyOn(api, 'get').mockImplementation(async () => [
+    { id: 'claude', available: false, loggedIn: false, models: [] },
+    { id: 'bp', available: true, loggedIn: true, models: ['test/model'] },
+  ]);
+  const render = (key: number) => act(async () => root.render(<Ctx.Provider value={studio as never}>
+    <Onboarding key={key} onCreate={() => {}} /></Ctx.Provider>));
+  await render(1);
+  await click('一句话开始');
+  expect(document.querySelector<HTMLSelectElement>('select[aria-label=助手]')?.value).toBe('bp');
+  expect(document.querySelector('select[aria-label=模型]')?.closest('details')?.open).toBe(false);
+  spyOn(api, 'get').mockImplementation(async () => []);
+  await render(2);
+  await click('一句话开始');
+  expect(document.body.textContent).toContain('codex login');
+  expect(document.body.textContent).toContain('install');
+});
+
+test('live progress, preview and reply appear in the same conversation', async () => {
+  const data = { ...studio, jobs: { job: { id: 'job', kind: 'produce', videoAction: 'film', workId: 'w',
+    status: 'running', createdAt: new Date().toISOString(), log: ['整理素材', '制作', '测试构图', 'preview:test.png', '等你回复：横屏吗？'] } } };
+  await act(async () => root.render(<Ctx.Provider value={data as never}><WorkView id="w" /></Ctx.Provider>));
+  expect(document.querySelector('.live-chat img')?.getAttribute('src')).toContain('/previews/test.png');
+  expect(document.body.textContent).toContain('测试构图');
+  expect(document.querySelector('.live-chat button')?.textContent).toBe('回复');
+});
+
+test('voice material plays directly in the drawer', async () => {
+  const { MaterialPreview } = await import('../src/views/Materials');
+  await act(async () => root.render(<MaterialPreview big m={{ kind: 'voice', file: 'a.m4a', id: 'voice', projectId: 'p', createdAt: '', capturedAt: '' }} />));
+  expect(document.querySelector('audio')?.controls).toBe(true);
+  expect(document.querySelector('audio')?.getAttribute('src')).toContain('/voice/file');
+});
+
+test('review marks all three changed shots and calls out the two outside the selection', async () => {
+  const segments = [1,2,3].map(n => ({ id: String(n), caption: '镜头', overlays: [], by: { agent: 'codex' }, src: { start: n-1, end: n } }));
+  const base = { n: 1, createdAt: new Date().toISOString(), by: { agent: 'codex' }, note: '', materialIds: [], edit: { segments }, changedSegmentIds: [] };
+  const v = { ...base, n: 2, parent: 1, changedSegmentIds: ['1','2','3'], outsideSegmentIds: ['1','2'] };
+  const data = { ...studio, works: [{ ...work, title: '三次日落', currentVersion: 2, versions: [base,v], comments: [] }] };
+  await act(async () => root.render(<Ctx.Provider value={data as never}><WorkView id="w" /></Ctx.Provider>));
+  expect(document.querySelectorAll('.changed-label')).toHaveLength(3);
+  expect(document.querySelector('[role=alert]')?.textContent).toContain('第 1、2 段');
 });

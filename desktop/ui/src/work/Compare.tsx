@@ -14,7 +14,8 @@ export function Compare({ id, parent, version, close }: {
   const [error, setError] = useState('');
   const box = useRef<HTMLDivElement>(null);
   const ranges = changeRange(timeline(parent.edit.segments), timeline(version.edit.segments), version.changedSegmentIds);
-  const spans = [ranges.before, ranges.after];
+  const whole = !version.changedSegmentIds.length && !version.removedSegments;
+  const spans = whole ? [parent, version].map(v => [0, timeline(v.edit.segments).at(-1)!.until]) : [ranges.before, ranges.after];
   const players = () => Array.from(box.current!.querySelectorAll('video'));
   const pause = () => { players().forEach(v => v.pause()); setPlaying(false); };
   const play = async () => {
@@ -54,7 +55,7 @@ export function Compare({ id, parent, version, close }: {
           <input type="range" aria-label="滑动对比新旧画面" value={split} onChange={e => setSplit(+e.target.value)} /></>}
       </div>
     </div>
-    <div className="sf"><button className="btn sm" onClick={playing ? pause : play}>{playing ? '暂停' : '同时播放改动段'}</button>
-      <span className="muted">{error || (ranges.after[0] === ranges.after[1] ? '新版已删去这段' : '左侧原版 · 右侧新版，仅播放新版声音')}</span></div>
+    <div className="sf"><button className="btn sm" onClick={playing ? pause : play}>{playing ? '暂停' : whole ? '同时播放全片' : '同时播放改动段'}</button>
+      <span className="muted">{error || (!whole && ranges.after[0] === ranges.after[1] ? '新版已删去这段' : '左侧原版 · 右侧新版，仅播放新版声音')}</span></div>
   </div>;
 }

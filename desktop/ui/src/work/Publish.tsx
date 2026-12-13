@@ -18,8 +18,17 @@ const PUB_STATUS: Record<string, { label: string; cls: string }> = {
 };
 
 export function Publish({ data, close }: { data: Package; close(): void }) {
-  const { toast } = useStudio();
-  const tags = data.tags.map(t => '#' + t).join(' ');
+  const { toast, projects } = useStudio();
+  const auto = projects.find(p => p.id === data.projectId)?.settings.autoPublishAccounts ?? [];
+  const [title, rename] = useState(data.title);
+  const [body, revise] = useState(data.body);
+  const [tags, tag] = useState(data.tags.map(t => '#' + t).join(' '));
+  const [dirty, mark] = useState(false);
+  const save = async () => {
+    await api.patch('/api/works/' + data.workId + '/publish', { title, body, tags: tags.split(/[\s,，#]+/).filter(Boolean),
+      versionN: data.versionN, destination: data.destination });
+    mark(false);
+  };
   const [accounts, setAccounts] = useState<AccountsPayload | null>(null);
   const [publications, setPublications] = useState<Publication[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
@@ -43,19 +52,22 @@ export function Publish({ data, close }: { data: Package; close(): void }) {
       setAccounts(a);
       setPublications(p.filter(x => x.versionN === data.versionN));
       if (!touched) {
-        setSelected(a.accounts.filter(x => x.platform === data.destination && ['ok', 'unchecked'].includes(x.status)).map(x => x.id));
+        setSelected(a.accounts.filter(x => x.platform === data.destination && x.status === 'ok').map(x => x.id));
       }
     } catch (e) { setError((e as Error).message); }
   }, [data.workId, data.versionN, data.destination, touched]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const timer = setTimeout(() => void load(), 0);
+    return () => clearTimeout(timer);
+  }, [load]);
   useEffect(() => {
     if (!publications.some(p => p.status === 'queued' || p.status === 'publishing')) return;
     const timer = setInterval(() => { void load(); }, 2_000);
     return () => clearInterval(timer);
   }, [publications, load]);
 
-  const publishable = useMemo(() => (accounts?.accounts ?? []).filter(a => ['ok', 'unchecked'].includes(a.status)), [accounts]);
+  const publishable = useMemo(() => (accounts?.accounts ?? []).filter(a => a.status === 'ok'), [accounts]);
   const selectedPlatforms = selected.map(id => accounts?.accounts.find(a => a.id === id)?.platform);
   const privateEligible = selected.length > 0 && selectedPlatforms.every(platform => platform === 'douyin');
   const effectiveVisibility = privateEligible ? visibility : 'public';
@@ -64,11 +76,13 @@ export function Publish({ data, close }: { data: Package; close(): void }) {
     setTouched(true);
     setSelected(value => value.includes(id) ? value.filter(x => x !== id) : [...value, id]);
   };
-  const publish = async (retryUncertain = false) => {
-    if (!selected.length) return;
+  const publish = async (retryUncertain = false, finalize = false) => {
+    if (!finalize && !selected.length) return;
     setBusy(true); setError(''); setRetryable(false);
     try {
-      const result = await api.post<{ publications: Publication[] }>(`/api/works/${data.workId}/publish-to`, {
+      if (dirty) await save();
+      const result = finalize ? await api.post<{ publications: Publication[] }>('/api/works/' + data.workId + '/finalize',
+        { versionN: data.versionN, confirmed: true }) : await api.post<{ publications: Publication[] }>(`/api/works/${data.workId}/publish-to`, {
         versionN: data.versionN, accountIds: selected, retryUncertain,
         ...(privateEligible ? { visibility: effectiveVisibility } : {}),
       });
@@ -85,11 +99,23 @@ export function Publish({ data, close }: { data: Package; close(): void }) {
     <h3>发布包</h3><div className="sd">{publishHint(selectedPlatforms)}</div>
     <div className="pubg" style={{ display: 'grid', gridTemplateColumns: '160px 1fr', gap: 14, alignItems: 'start' }}>
       <img alt="封面" src={cover} style={{ width: '100%', borderRadius: 10 }} />
-      <div className="stack">{[['标题', data.title], ['正文', data.body], ['话题', tags]].map(([label, value]) =>
-        <div key={label}><button className="btn ghost xs" onClick={() => copy(value)}>复制{label}</button><p className="copy-text">{value}</p></div>)}</div>
+      <div className="stack">
+        {([['标题', title, rename], ['正文', body, revise], ['话题', tags, tag]] as const).map(([label, value, set]) =>
+          <div key={label}><button className="btn ghost xs" onClick={() => copy(value)}>复制{label}</button>
+            <textarea style={{ width: '100%', marginTop: 4 }} disabled={busy} aria-label={label} rows={label === '正文' ? 4 : 1}
+              value={value} onChange={e => { set(e.target.value); mark(true); }} /></div>)}
+        <button className="btn ghost sm" disabled={busy || !dirty} onClick={async () => {
+          setBusy(true); setError('');
+          try { await save(); toast('发布文案已保存'); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+        }}>保存文案</button>
+      </div>
     </div>
     <div className="sec2" style={{ marginTop: 18 }}>
-      <h3>发布到</h3>
+      {auto.length > 0 && <div className="agr">
+        <span>项目自动发布：{auto.map(id => accounts?.accounts.find(a => a.id === id)?.nickname ?? '账号不可用').join('、')}</span>
+        <button className="btn sm" disabled={busy || !accounts?.bridge.available} onClick={() => void publish(false, true)}>确认定稿并公开发布</button>
+      </div>}
+      <h3>手动发布到</h3>
       {!accounts || accounts.bridge.available ? null
         : <div className="muted" style={{ color: 'var(--warn)' }}>{accounts.bridge.reason ?? '发布需要打开桌面客户端'}</div>}
       {accounts && accounts.bridge.available && publishable.length === 0 &&
@@ -123,9 +149,9 @@ export function Publish({ data, close }: { data: Package; close(): void }) {
       {retryable && <button className="btn ghost sm" disabled={busy} onClick={() => void publish(true)}>我已到平台核对，继续重试</button>}
     </div>
     <div className="sf">
-      <a className="btn ghost sm" download={data.title + '.jpg'} href={cover}>保存封面</a>
-      <a className="btn ghost sm" download={data.title + '.mp4'} href={fileUrl(data.videoUrl)}>保存视频</a>
-      <button className="btn ghost sm" onClick={() => copy([data.title, data.body, tags].join('\n\n'))}>复制全部文案</button>
+      <a className="btn ghost sm" download={title + '.jpg'} href={cover}>保存封面</a>
+      <a className="btn ghost sm" download={title + '.mp4'} href={fileUrl(data.videoUrl)}>保存视频</a>
+      <button className="btn ghost sm" onClick={() => copy([title, body, tags].join('\n\n'))}>复制全部文案</button>
       <button className="btn sm" disabled={!selected.length || busy || !accounts?.bridge.available}
         onClick={() => void publish(false)}>{busy ? '发布中…' : `发布到 ${selected.length} 个账号`}</button>
       <button className="btn ghost sm" onClick={close}>完成</button>

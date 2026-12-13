@@ -27,7 +27,7 @@ export function enqueue(kind: JobKind, refs: Pick<Job, 'workId' | 'projectId' | 
 function schedule(job: Job, fn: Worker): Job {
   stores.jobs.put(job);
   const controller = new AbortController();
-  if (job.videoAction === 'film') cancellable.set(job.id, controller);
+  cancellable.set(job.id, controller);
   emit({ type: 'job', id: job.id });
   const log = (line: string) => {
     const cur = stores.jobs.get(job.id);
@@ -49,7 +49,7 @@ function schedule(job: Job, fn: Worker): Job {
         const result = await fn(log, controller.signal, job.id);
         resolve(save(job.id, { ...result, status: 'done', finishedAt: new Date().toISOString() }));
       } catch (e) {
-        if (controller.signal.aborted && e === controller.signal.reason) cancelled();
+        if (controller.signal.aborted) cancelled();
         else resolve(save(job.id, { status: 'failed', error: (e as Error).message, finishedAt: new Date().toISOString() }));
       } finally {
         cancellable.delete(job.id);
@@ -77,7 +77,7 @@ export const getJob = (id: string) => stores.jobs.get(id);
 
 export async function cancelJob(id: string) {
   const controller = cancellable.get(id);
-  if (!controller) return;
+  if (!controller || getJob(id)?.videoAction !== 'film') return;
   controller.abort();
   return waitForJob(id);
 }
@@ -85,6 +85,12 @@ export async function cancelJob(id: string) {
 /** Resolves after the worker has finished, including cancellation cleanup. */
 export function waitForJob(id: string): Promise<Job> {
   return done.get(id) ?? Promise.resolve(stores.jobs.get(id)!);
+}
+
+export async function stopJobs() {
+  // Cancel queued workers first so a freed slot cannot start another job on exit.
+  for (const controller of [...cancellable.values()].reverse()) controller.abort();
+  await Promise.all([...done.values()]);
 }
 
 export function recoverJobs(): void {

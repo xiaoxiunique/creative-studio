@@ -6,7 +6,7 @@
 .cover-editor header a{text-decoration:none}
 .cover-layout{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) clamp(310px,30vw,380px)}
 .cover-proof{background:#f2f2f0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;min-height:0;padding:32px;position:relative}
-.cover-proof canvas{max-width:100%;max-height:calc(100% - 40px);aspect-ratio:3/4;border-radius:12px;box-shadow:0 10px 32px #20180717,0 0 0 1px #2018070a;background:white}
+.cover-proof canvas{max-width:100%;max-height:calc(100% - 40px);object-fit:contain;border-radius:12px;box-shadow:0 10px 32px #20180717,0 0 0 1px #2018070a;background:white}
 .cover-proof span{position:absolute;background:#1d1d1fbd;color:white;padding:6px 12px;border-radius:8px;font-size:13px}
 .cover-layout fieldset{overflow:auto;min-width:0;border:0;background:white;border-left:1px solid var(--line);padding:26px 24px;font-size:13px}
 .cover-layout [hidden]{display:none}
