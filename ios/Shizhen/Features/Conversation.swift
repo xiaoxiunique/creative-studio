@@ -178,7 +178,8 @@ struct Conversation: View {
               case .bundle(let items, let note):
                 bundleMessage(entry, items: items, note: note)
               case .pending(let upload):
-                message(entry, kind: upload.kind, text: upload.text == "" ? "正在发送素材" : upload.text, upload: upload)
+                let count = upload.attachments?.count ?? 0
+                message(entry, kind: upload.kind, text: upload.text == "" ? "已选 \(count) 份素材" : upload.text, upload: upload)
               case .material(let item):
                 message(entry, kind: item.kind, text: item.text, item: item)
               }
@@ -226,6 +227,7 @@ struct Conversation: View {
           }.padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
         }
         .defaultScrollAnchor(.bottom, for: .initialOffset)
+        .defaultScrollAnchor(.bottom, for: .sizeChanges)
         .scrollDismissesKeyboard(.interactively)
         .onTapGesture { typing = false }
         .onChange(of: entries.last?.id) { _, _ in
@@ -235,7 +237,11 @@ struct Conversation: View {
           if thinking { withAnimation { reader.scrollTo("latest", anchor: .bottom) } }
         }
         .onChange(of: typing) { _, focused in
-          if focused { withAnimation { reader.scrollTo("latest", anchor: .bottom) } }
+          if focused { reader.scrollTo("latest", anchor: .bottom) }
+        }
+        // Focus changes before the keyboard has reduced the visible message area.
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { old, new in
+          if typing && new < old { reader.scrollTo("latest", anchor: .bottom) }
         }
         .refreshable { await studio.refresh(); await studio.drain() }
       }
@@ -286,6 +292,7 @@ struct Conversation: View {
     let local = upload?.file.map { studio.queue.directory.appending(path: $0) }
     let path = item.map { "/api/materials/" + $0.id + "/file" }
     return VStack(alignment: .trailing, spacing: 5) {
+      if let upload { QueuedAttachments(upload: upload) }
       Button {
         detail = item
       } label: {
@@ -596,24 +603,39 @@ private struct SparkDraft: View {
   @State var draft: String
   @State var ids: [String] = []
 
+  @State private var selection = ComposerSelection()
+  @State private var submitting = false
+
   var body: some View {
     NavigationStack {
       Form {
         Section {
-          TextField("写下你的想法", text: $draft, axis: .vertical).lineLimit(3...8)
+          ComposerInput(text: $draft, files: $selection.files, placeholder: "写下你的想法",
+            sendLabel: "制作视频", selectedCount: ids.count, requiresText: true,
+            canSubmit: studio.online && studio.busy == nil && studio.planningJob?.active != true,
+            sending: submitting
+          ) { Task { await submit() } }
+          .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
         } footer: {
           Text("可以说说比例、配音和配乐偏好，也可以交给助手决定。")
         }
-        FilmMaterials(project: project, ids: $ids)
-        Button("制作视频") {
-          Task {
-            if await studio.run("/api/projects/\(project)/brief", payload: FilmBrief(brief: draft, materialIds: ids),
-              label: "正在提交…") != nil { dismiss() }
-          }
-        }.disabled(!studio.online || studio.busy != nil || studio.planningJob?.active == true ||
-          draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || draft.utf16.count > 2000)
+        FilmMaterials(project: project, ids: $ids).disabled(submitting)
       }.navigationTitle("制作视频").navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("返回") { dismiss() } } }
+        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("返回") { dismiss() }.disabled(submitting) } }
     }
+    .interactiveDismissDisabled(submitting)
+  }
+
+  private func submit() async {
+    guard let api = studio.api, !submitting else { return }
+    submitting = true
+    defer { submitting = false }
+    do {
+      let uploaded = try await ComposerFiles.upload(selection.files, project: project, api: api)
+      let brief = FilmBrief(brief: draft, materialIds: ids + uploaded)
+      if await studio.run("/api/projects/\(project)/brief", payload: brief, label: "正在提交…") != nil {
+        dismiss()
+      }
+    } catch { studio.report(error) }
   }
 }

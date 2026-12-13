@@ -33,7 +33,8 @@ targets:
           - CFBundleURLSchemes: [shizhen]
         LSApplicationQueriesSchemes: [xhsdiscover]
         NSCameraUsageDescription: 扫码连接电脑、拍摄照片和视频
-        NSMicrophoneUsageDescription: 录制语音和视频声音
+        NSMicrophoneUsageDescription: 录制语音和视频声音。完成录音后可以编辑文字，发送时才会上传原件。
+        NSSpeechRecognitionUsageDescription: 在手机上把录音转成可编辑的文字，用于聊天、批注和创作。
         NSPhotoLibraryUsageDescription: 从相册挑选素材
         NSPhotoLibraryAddUsageDescription: 把成片和封面存到相册
         NSLocalNetworkUsageDescription: 通过 Tailscale 连接 Mac 上的拾帧

@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct Take {
   let kind: MaterialKind
   let url: URL
+  var displayName: String?
 }
 
 struct CameraView: View {

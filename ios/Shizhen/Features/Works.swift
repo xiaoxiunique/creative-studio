@@ -469,39 +469,60 @@ private struct ResponseSheet: View {
   @State private var includeFrame = true
   @State private var saving = false
   @State private var failure = ""
+  @State private var selection = ComposerSelection()
+
+  private var draftCount: Int {
+    draft?.uploadedIds == nil ? draft?.attachments?.count ?? 0 : 0
+  }
 
   var body: some View {
     NavigationStack {
       Form {
         Section {
-          TextField(isNote ? "写下批注" : "说说想怎么做…", text: $text, axis: .vertical).lineLimit(3...8)
-          if let at {
-            if isNote { Text(clock(at)) }
-            else { Toggle("引用画面 · " + clock(frame.map { Double($0) / 30 } ?? at), isOn: $includeFrame) }
-          }
+          ComposerInput(text: $text, files: $selection.files,
+            placeholder: isNote ? "写下批注" : "说说想怎么做…",
+            sendLabel: isNote ? "保存批注" : "发送并制作",
+            selectedCount: ids.count + draftCount, requiresText: isNote,
+            canSubmit: studio.online && studio.busy == nil, sending: saving
+          ) { Task { await submit() } }
+          .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+        } header: {
+          if isNote, let at { Text("批注位置 · " + clock(at)) }
         } footer: {
-          if !isNote { Text("发送后在 Mac 上制作，保留已有版本。") }
+          if isNote && !selection.files.isEmpty {
+            Text("批注只保存文字，附件将另存到项目素材。")
+          } else if !isNote { Text("发送后在 Mac 上制作，保留已有版本。") }
         }
-        if !isNote { FilmMaterials(project: work.projectId, ids: $ids) }
-        if let draft, draft.uploadedIds == nil, let count = draft.attachments?.count, count > 0 {
-          Text("发送时一并上传 \(count) 份本地附件")
+        if !isNote {
+          if let at {
+            Toggle("引用画面 · " + clock(frame.map { Double($0) / 30 } ?? at), isOn: $includeFrame)
+              .disabled(saving)
+          }
+          FilmMaterials(project: work.projectId, ids: $ids).disabled(saving)
+        }
+        if let draft, draftCount > 0 {
+          QueuedAttachments(upload: draft)
+          Text("发送时一并上传 \(draftCount) 份草稿附件")
         }
         if !failure.isEmpty { Text(failure).foregroundStyle(.red) }
-        Button(isNote ? "保存批注" : "发送并制作") {
-          Task { await submit() }
-        }.disabled(saving || studio.busy != nil || !studio.online ||
-          (text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (isNote || (ids.isEmpty && (draft?.uploadedIds != nil || draft?.attachments?.isEmpty != false)))) || text.utf16.count > 2000)
-      }.onAppear { if let draft { ids = draft.uploadedIds ?? draft.existingIds ?? [] } }
-        .navigationTitle(isNote ? "添加批注" : "继续创作")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
+      }
+      .task { if let draft { ids = draft.uploadedIds ?? draft.existingIds ?? [] } }
+      .navigationTitle(isNote ? "添加批注" : "继续创作")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.disabled(saving) } }
     }
+    .interactiveDismissDisabled(saving)
   }
 
   private func submit() async {
-    guard let api = studio.api else { return }
+    guard let api = studio.api, !saving else { return }
     saving = true
+    failure = ""
     defer { saving = false }
+    let uploaded: [String]
+    do {
+      uploaded = try await ComposerFiles.upload(selection.files, project: work.projectId, api: api)
+    } catch { failure = error.localizedDescription; return }
     if isNote, let version, let at {
       do {
         let _: Comment = try await api.post(work.path("comments"), Feedback(versionN: version.n, atSec: at, text: text))
@@ -520,7 +541,7 @@ private struct ResponseSheet: View {
         } catch { failure = error.localizedDescription; return }
       }
       let payload = FilmMessage(message: text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "请参考补充素材" : text,
-        versionN: version?.n, at: includeFrame ? position : nil, materialIds: selected)
+        versionN: version?.n, at: includeFrame ? position : nil, materialIds: selected + uploaded)
       if await studio.run(work.path("chat"), payload: payload, label: "正在提交…") != nil {
         if let draft {
           do { try studio.queue.remove(draft) } catch { studio.report(error) }

@@ -1,4 +1,3 @@
-import AVFoundation
 import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
@@ -14,42 +13,6 @@ struct MediaFile: Transferable, Sendable {
       file.pathExtension)
     try FileManager.default.copyItem(at: file, to: dest)
     return MediaFile(url: dest)
-  }
-}
-
-@MainActor @Observable final class VoiceMemo {
-  private var recorder: AVAudioRecorder?
-  var recording = false
-  func start() async throws {
-    guard await AVAudioApplication.requestRecordPermission() else {
-      throw StudioError.message("请在系统设置里打开麦克风权限")
-    }
-    let audio = AVAudioSession.sharedInstance()
-    try audio.setCategory(.record)
-    try audio.setActive(true)
-    let url = URL.temporaryDirectory.appending(path: UUID().uuidString + ".m4a")
-    recorder = try AVAudioRecorder(
-      url: url,
-      settings: [
-        AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44100, AVNumberOfChannelsKey: 1,
-      ])
-    recording = recorder?.record() == true
-    if !recording {
-      cancel()
-      throw StudioError.message("录音启动失败")
-    }
-  }
-  func stop() throws -> URL {
-    guard let url = recorder?.url else { throw StudioError.message("没有录音") }
-    recorder?.stop()
-    recorder = nil
-    recording = false
-    try? AVAudioSession.sharedInstance().setActive(false)
-    return url
-  }
-  func cancel() {
-    guard recorder != nil else { return }
-    if let url = try? stop() { try? FileManager.default.removeItem(at: url) }
   }
 }
 

@@ -465,7 +465,7 @@ import Testing
 
 @Test @MainActor func liveAttachmentsAndSpokenLines() throws {
   for (ext, kind) in [("wav", MaterialKind.voice),("mp4",.video),("heic",.photo),("pdf",.note)] {
-    #expect(LiveAttachments.kind(URL(filePath: "/tmp/take." + ext)) == kind)
+    #expect(ComposerFiles.kind(URL(filePath: "/tmp/take." + ext)) == kind)
   }
   let data = try JSONEncoder().encode(FilmMessage(message: "", versionN: nil, at: nil, materialIds: ["voice","photo"]))
   #expect((try JSONSerialization.jsonObject(with: data) as? [String: Any])?["materialIds"] as? [String] == ["voice","photo"])
