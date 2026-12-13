@@ -60,7 +60,7 @@ struct MessageComposer: View {
             do {
               studio.attachments[project, default: []].append(Take(kind: .voice, url: try voice.stop()))
             } catch { studio.report(error) }
-          }.fontWeight(.semibold).foregroundStyle(Color.ember).frame(height: 44)
+          }.fontWeight(.semibold).foregroundStyle(Color.ink).frame(height: 44)
         } else {
           PhotosPicker(selection: $selection, maxSelectionCount: max(1, 12 - files.count),
             selectionBehavior: .ordered, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current) {
@@ -74,11 +74,11 @@ struct MessageComposer: View {
             }.accessibilityLabel("拍照或录像").disabled(importing || files.count >= 12)
           }
           .background(.white, in: RoundedRectangle(cornerRadius: 23))
-          .overlay(RoundedRectangle(cornerRadius: 23).stroke(.black.opacity(0.055)))
+          .overlay(RoundedRectangle(cornerRadius: 23).stroke(Color.hairline))
           if hasContent {
             Button(action: send) {
               Image(systemName: "arrow.up").font(.body.bold()).foregroundStyle(.white)
-                .frame(width: 44, height: 44).background(Color.ember, in: Circle())
+                .frame(width: 44, height: 44).background(Color.ink, in: Circle())
             }.accessibilityLabel("发送").disabled(importing || starting)
           } else {
             Button {

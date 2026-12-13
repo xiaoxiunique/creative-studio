@@ -2,7 +2,6 @@ import type { AgentId, ProjectType, Maker, Version } from '../../server/types';
 
 export const TYPE_LABEL: Record<ProjectType, string> = { general: '通用创作', 'personal-ip': '个人 IP', 'hot-news': '热点追踪', media: '媒体号', ad: '广告片' };
 export const TYPE_BADGE: Record<ProjectType, string> = { general: '通', 'personal-ip': '人', 'hot-news': '热', media: '媒', ad: '广' };
-export const TYPE_COLOR: Record<ProjectType, string> = { general: '#367c87', 'personal-ip': '#ff2442', 'hot-news': '#ff9f0a', media: '#07c160', ad: '#5e5ce6' };
 export const platformLabel = (platform: string) => DEST_LABEL[platform] ?? platform;
 
 export const DEST_LABEL: Record<string, string> = {

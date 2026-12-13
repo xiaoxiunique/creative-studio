@@ -153,12 +153,12 @@ struct MaterialsView: View {
     PendingList()
     if studio.organizingMaterials {
       HStack(spacing: 9) {
-        ProgressView().controlSize(.small).tint(Color.ember)
+        ProgressView().controlSize(.small).tint(Color.ink)
         Text("正在按内容整理素材…").font(.caption).foregroundStyle(.secondary)
       }
       .padding(.horizontal, 14).padding(.vertical, 10)
       .background(.white, in: Capsule())
-      .overlay(Capsule().stroke(.black.opacity(0.045)))
+      .overlay(Capsule().stroke(Color.hairline))
     }
     if studio.media.isEmpty && studio.pendingUploads.isEmpty {
       ContentUnavailableView(
@@ -221,9 +221,9 @@ private struct MaterialCategoryCard: View {
       HStack(spacing: 8) {
         Image(systemName: iconName)
           .font(.caption.bold())
-          .foregroundStyle(Color.ember)
+          .foregroundStyle(Color.ink)
           .frame(width: 26, height: 26)
-          .background(Color.ember.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+          .background(Color.wash, in: RoundedRectangle(cornerRadius: 8))
         Text(category.name).font(.subheadline.bold())
         Text("\(items.count)").font(.caption).foregroundStyle(.secondary)
           .padding(.horizontal, 7).padding(.vertical, 2)
@@ -231,7 +231,7 @@ private struct MaterialCategoryCard: View {
         Spacer()
         if category.source == "ai" {
           Label("AI 归类", systemImage: "sparkles")
-            .font(.caption2).foregroundStyle(Color.ember.opacity(0.85))
+            .font(.caption2).foregroundStyle(Color.ink.opacity(0.85))
         }
       }
 
@@ -269,9 +269,9 @@ private struct MaterialCategoryCard: View {
             if idx != 0 { Divider() }
             Button { open(item) } label: {
               HStack(spacing: 10) {
-                Image(systemName: item.kind.icon).font(.subheadline).foregroundStyle(Color.ember)
+                Image(systemName: item.kind.icon).font(.subheadline).foregroundStyle(Color.ink)
                   .frame(width: 34, height: 34)
-                  .background(Color.ember.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
+                  .background(Color.wash, in: RoundedRectangle(cornerRadius: 10))
                 VStack(alignment: .leading, spacing: 3) {
                   Text(item.text?.isEmpty == false ? item.text! : item.kind.label)
                     .font(.subheadline).lineLimit(2).multilineTextAlignment(.leading)
@@ -373,9 +373,9 @@ struct MaterialRow: View {
           RemoteImage(path: "/api/materials/" + item.id + "/file").frame(width: 58, height: 58)
             .clipShape(RoundedRectangle(cornerRadius: 11))
         } else {
-          Image(systemName: item.kind.icon).foregroundStyle(Color.ember).frame(
+          Image(systemName: item.kind.icon).foregroundStyle(Color.ink).frame(
             width: 46, height: 46
-          ).background(Color.ember.opacity(0.09), in: RoundedRectangle(cornerRadius: 13))
+          ).background(Color.wash, in: RoundedRectangle(cornerRadius: 13))
         }
         VStack(alignment: .leading, spacing: 5) {
           Text(item.text ?? item.kind.label).lineLimit(2).font(.body.weight(.medium))

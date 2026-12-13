@@ -86,7 +86,7 @@ struct VideoTask: View {
     VStack(alignment: .leading, spacing: 8) {
       if job.active {
         if !cancelling && job.label.hasPrefix("等你回复：") {
-          AssistantText(job.label).font(.headline).foregroundStyle(Color.ember)
+          AssistantText(job.label).font(.headline).foregroundStyle(Color.ink)
         } else {
           ProgressView { AssistantText(cancelling ? "正在取消…" : studio.status(work)) }
         }
@@ -114,7 +114,7 @@ struct VideoTask: View {
             TextField("回复或补充要求", text: $message, axis: .vertical).textFieldStyle(.roundedBorder).disabled(sending)
             HStack {
               Button(studio.online ? "发送" : "保存到待发") { send(interrupt: false) }
-                .buttonStyle(.borderedProminent).tint(Color.ember)
+                .buttonStyle(.borderedProminent).tint(Color.ink)
               if studio.online && !job.label.hasPrefix("等你回复：") {
                 Button("打断并发送") { send(interrupt: true) }
               }

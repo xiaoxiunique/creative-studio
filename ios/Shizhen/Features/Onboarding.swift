@@ -64,7 +64,7 @@ struct PairingView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 20) {
       Spacer()
-      Image(systemName: "qrcode.viewfinder").font(.system(size: 68)).foregroundStyle(Color.ember)
+      Image(systemName: "qrcode.viewfinder").font(.system(size: 68)).foregroundStyle(Color.ink)
       Text(studio.state == .unauthorized ? "配对口令已失效" : "连接你的 Mac").font(.largeTitle.bold())
       Text("让 iPhone 和 Mac 连接同一个 Tailscale 网络。打开 Mac 上的拾帧，进入「设置 → 连上手机」，扫描配对码。").foregroundStyle(
         .secondary

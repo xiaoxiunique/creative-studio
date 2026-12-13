@@ -149,7 +149,7 @@ private struct AssetPreview: View {
             HStack {
               Button { jump(cue.previewSec ?? cue.atSec) } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 14) {
-                  Text(clock(cue.atSec)).monospacedDigit().font(.footnote).foregroundStyle(Color.ember)
+                  Text(clock(cue.atSec)).monospacedDigit().font(.footnote).foregroundStyle(Color.ink)
                   VStack(alignment: .leading, spacing: 5) {
                     Text(cue.label)
                     if let detail = cue.detail {

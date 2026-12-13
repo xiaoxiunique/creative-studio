@@ -143,7 +143,7 @@ struct Conversation: View {
                       } label: {
                         HStack(spacing: 6) {
                           Image(systemName: "arrow.up.right.circle.fill")
-                            .font(.caption).foregroundStyle(Color.ember)
+                            .font(.caption).foregroundStyle(Color.ink)
                           Text(prompt).font(.caption).foregroundStyle(.primary)
                         }
                         .padding(.horizontal, 11).padding(.vertical, 7)
@@ -171,7 +171,7 @@ struct Conversation: View {
                   }
                 }
                 if let text = reply.userText, !text.isEmpty {
-                  Text(text).padding(13).background(Color.ember.opacity(0.13), in: RoundedRectangle(cornerRadius: 18))
+                  Text(text).padding(13).background(Color.wash, in: RoundedRectangle(cornerRadius: 16))
                     .padding(.leading, 48).frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 AssistantReplyRow(reply: reply, makeVideo: makeVideo)
@@ -187,7 +187,7 @@ struct Conversation: View {
             if studio.thinking {
               AssistantBubble(title: "拾帧助手") {
                 HStack(spacing: 8) {
-                  ProgressView().controlSize(.small).tint(Color.ember)
+                  ProgressView().controlSize(.small).tint(Color.ink)
                   Text("正在看你的消息和素材…").font(.subheadline).foregroundStyle(.secondary)
                 }
               }
@@ -196,7 +196,7 @@ struct Conversation: View {
             if let planning = studio.planningJob, planning.active {
               AssistantBubble(title: "拾帧助手 · 制作准备") {
                 HStack(spacing: 10) {
-                  ProgressView().tint(Color.ember)
+                  ProgressView().tint(Color.ink)
                   VStack(alignment: .leading, spacing: 2) {
                     Text(planning.label).font(.subheadline.weight(.medium))
                     Text("Mac 正在处理，完成后会发到这里").font(.caption).foregroundStyle(.secondary)
@@ -209,7 +209,7 @@ struct Conversation: View {
               AssistantBubble(title: "拾帧助手 · 选题建议") {
                 NavigationLink { IdeaPicker() } label: {
                   HStack(spacing: 8) {
-                    Image(systemName: "lightbulb.fill").foregroundStyle(Color.ember)
+                    Image(systemName: "lightbulb.fill").foregroundStyle(Color.ink)
                     Text("为你挑了 \(studio.ideas.count) 个选题，点开看看").font(.subheadline.weight(.medium))
                     Spacer(minLength: 4)
                     Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
@@ -268,7 +268,7 @@ struct Conversation: View {
         Button { detail = note } label: {
           Text(text).lineLimit(8).multilineTextAlignment(.leading).lineSpacing(3)
             .padding(.horizontal, 15).padding(.vertical, 11)
-            .background(Color(red: 1, green: 0.89, blue: 0.82), in: RoundedRectangle(cornerRadius: 18))
+            .background(Color.wash, in: RoundedRectangle(cornerRadius: 16))
         }.buttonStyle(.plain)
       }
       HStack(spacing: 7) {
@@ -292,12 +292,12 @@ struct Conversation: View {
         if let text {
           Text(text).lineLimit(8).multilineTextAlignment(.leading).lineSpacing(3)
             .padding(.horizontal, 15).padding(.vertical, 11)
-            .background(Color(red: 1, green: 0.89, blue: 0.82), in: RoundedRectangle(cornerRadius: 18))
+            .background(Color.wash, in: RoundedRectangle(cornerRadius: 16))
         } else if kind == .voice {
           Label("语音消息", systemImage: "waveform").padding(14).background(.white, in: Capsule())
         } else {
           MessagePreview(kind: kind, local: local, path: path)
-            .frame(width: 174, height: 166).clipShape(RoundedRectangle(cornerRadius: 18))
+            .frame(width: 174, height: 166).clipShape(RoundedRectangle(cornerRadius: 16))
         }
       }.buttonStyle(.plain).disabled(item == nil)
       HStack(spacing: 7) {
@@ -325,9 +325,9 @@ private struct AssistantAvatar: View {
   var body: some View {
     Image(systemName: "sparkles")
       .font(.system(size: 13, weight: .semibold))
-      .foregroundStyle(Color.ember)
+      .foregroundStyle(Color.ink)
       .frame(width: 28, height: 28)
-      .background(Color.ember.opacity(0.12), in: Circle())
+      .background(Color.wash, in: Circle())
   }
 }
 
@@ -342,8 +342,8 @@ private struct AssistantBubble<Content: View>: View {
         Text(title).font(.caption2.weight(.medium)).foregroundStyle(.secondary).padding(.leading, 2)
         content()
           .padding(.horizontal, 14).padding(.vertical, 12)
-          .background(.white, in: RoundedRectangle(cornerRadius: 19))
-          .overlay(RoundedRectangle(cornerRadius: 19).stroke(.black.opacity(0.045)))
+          .background(.white, in: RoundedRectangle(cornerRadius: 16))
+          .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.hairline))
       }
     }
     .padding(.trailing, 32)
@@ -375,9 +375,9 @@ private struct AssistantReplyRow: View {
               makeVideo(ids)
             } label: {
               Label("做成视频", systemImage: "film")
-                .font(.caption.weight(.medium)).foregroundStyle(Color.ember)
+                .font(.caption.weight(.medium)).foregroundStyle(Color.ink)
                 .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(Color.ember.opacity(0.10), in: Capsule())
+                .background(Color.wash, in: Capsule())
             }.buttonStyle(.plain)
           }
         }
@@ -444,30 +444,30 @@ struct WorkMessageCard: View {
           .lineLimit(2)
         HStack(spacing: 6) {
           if activeJob != nil {
-            Text(activeJob?.label.hasPrefix("等你回复：") == true ? "待回复" : "制作中").font(.caption.bold()).foregroundStyle(Color.ember)
+            Text(activeJob?.label.hasPrefix("等你回复：") == true ? "待回复" : "制作中").font(.caption.bold()).foregroundStyle(Color.ink)
               .padding(.horizontal, 7).padding(.vertical, 2)
-              .background(Color.ember.opacity(0.11), in: Capsule())
+              .background(Color.wash, in: Capsule())
           } else if let n = work.currentVersion {
-            Text("v\(n)").font(.caption2.bold()).foregroundStyle(Color.ember)
+            Text("v\(n)").font(.caption2.bold()).foregroundStyle(Color.ink)
               .padding(.horizontal, 7).padding(.vertical, 2)
-              .background(Color.ember.opacity(0.11), in: Capsule())
+              .background(Color.wash, in: Capsule())
           }
-          Text(hint).font(.caption.weight(.medium)).foregroundStyle(Color.ember)
+          Text(hint).font(.caption.weight(.medium)).foregroundStyle(Color.ink)
         }
       }
       Spacer(minLength: 4)
       Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
     }
     .padding(13)
-    .background(.white, in: RoundedRectangle(cornerRadius: 20))
-    .overlay(RoundedRectangle(cornerRadius: 20).stroke(.black.opacity(0.045)))
+    .background(.white, in: RoundedRectangle(cornerRadius: 16))
+    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.hairline))
   }
 
   @ViewBuilder private var thumb: some View {
     if activeJob != nil {
       ZStack {
-        RoundedRectangle(cornerRadius: 13).fill(Color.ember.opacity(0.10))
-        ProgressView().tint(Color.ember)
+        RoundedRectangle(cornerRadius: 13).fill(Color.wash)
+        ProgressView().tint(Color.ink)
       }.frame(width: 48, height: 58)
     } else if let v = work.preparedVersion, v == work.currentVersion {
       RemoteImage(path: work.path("versions/\(v)/cover"))
@@ -486,7 +486,7 @@ struct WorkMessageCard: View {
       Image(systemName: work.current == nil ? "text.quote" : "play.fill")
         .font(.headline).foregroundStyle(.white)
         .frame(width: 46, height: 46)
-        .background(Color.ember, in: Circle())
+        .background(Color.ink, in: Circle())
     }
   }
 }
@@ -558,13 +558,13 @@ private struct SparkBubble: View {
       VStack(alignment: .leading, spacing: 10) {
         HStack {
           Text("没想好聊什么？试试这个灵感").font(.caption.weight(.medium))
-            .foregroundStyle(Color(red: 0.65, green: 0.25, blue: 0.12))
+            .foregroundStyle(Color.ink)
           Spacer()
           Button {
             withAnimation(.easeInOut(duration: 0.2)) { idea = deck.draw(after: idea) }
           } label: {
             Label("换一个", systemImage: "shuffle").font(.caption)
-              .foregroundStyle(Color(red: 0.65, green: 0.25, blue: 0.12))
+              .foregroundStyle(Color.ink)
           }
         }
         VStack(alignment: .leading, spacing: 4) {
@@ -574,13 +574,11 @@ private struct SparkBubble: View {
         Button("用这个想法聊聊") {
           editing = true
         }.font(.caption.bold()).foregroundStyle(.white).padding(.horizontal, 14)
-          .padding(.vertical, 8).background(.black.opacity(0.88), in: Capsule())
+          .padding(.vertical, 8).background(Color.ink, in: Capsule())
       }
       .padding(16)
-      .background(
-        LinearGradient(colors: [Color(red: 1, green: 0.96, blue: 0.90), Color(red: 1, green: 0.90, blue: 0.85)],
-          startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 20))
-      .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.ember.opacity(0.12)))
+      .background(.white, in: RoundedRectangle(cornerRadius: 16))
+      .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.hairline))
     }
     .padding(.trailing, 24)
     .frame(maxWidth: .infinity, alignment: .leading)

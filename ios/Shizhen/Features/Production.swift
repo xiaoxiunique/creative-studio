@@ -134,7 +134,7 @@ struct CreationRecord: View {
             WorkDetail(id: work.id, version: version.n, start: at)
           } label: {
             HStack(alignment: .firstTextBaseline) {
-              Text(clock(at)).monospacedDigit().foregroundStyle(Color.ember)
+              Text(clock(at)).monospacedDigit().foregroundStyle(Color.ink)
               VStack(alignment: .leading, spacing: 4) {
                 Text(shot.original != nil && shot.original?.sentence == nil ? "片头原始素材" : shot.caption.isEmpty ? "无字幕" : shot.caption)
                 if let motion = version.motion, motion.visuals.indices.contains(i) {
@@ -174,7 +174,7 @@ struct CreationRecord: View {
                   WorkDetail(id: work.id, version: v.n, start: v.edit.offsets[i])
                 } label: {
                   VStack(alignment: .leading, spacing: 6) {
-                    Text("第 \(i+1) 段 · 内容").font(.caption.bold()).foregroundStyle(Color.ember)
+                    Text("第 \(i+1) 段 · 内容").font(.caption).changeBadge()
                     Text(before.caption.isEmpty ? "无字幕" : before.caption).strikethrough()
                       .foregroundStyle(.secondary)
                     Text(shot.caption.isEmpty ? "无字幕" : shot.caption)

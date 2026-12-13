@@ -49,7 +49,7 @@ struct PublishView: View {
             ProgressView("正在整理发布包…").frame(maxWidth: .infinity)
           } else if let package {
             if let summary = work.versions.first(where: { $0.n == package.versionN })?.changeSummary, !summary.isEmpty {
-              Label(summary, systemImage: "eye").font(.footnote).foregroundStyle(Color.ember)
+              Label(summary, systemImage: "eye").font(.footnote).foregroundStyle(Color.ink)
             }
             if work.versions.first(where: { $0.n == work.currentVersion })?.inheritedPublish == true {
               Label("沿用了拼版前的文案，请按新剪辑核对标题、正文和话题。", systemImage: "text.badge.checkmark")
@@ -111,7 +111,7 @@ struct PublishView: View {
                 Text("\(account.nickname) · \(account.platformLabel)")
                 Text(account.statusLabel).font(.caption).foregroundStyle(.secondary)
               }
-            }.tint(Color.ember)
+            }.tint(Color.ink)
         }
         Button(publishing ? "发布中…" : "发布到已选账号") { Task { await publish(retryUncertain: false) } }
           .buttonStyle(Primary()).disabled(dirty || saving || publishing || selected.isEmpty)

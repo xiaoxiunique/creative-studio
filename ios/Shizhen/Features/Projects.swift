@@ -4,18 +4,25 @@ struct ProjectsView: View {
   @Environment(Studio.self) var studio
   @Environment(\.dismiss) var dismiss
   @State private var creating = false
+  @State private var listHeight: CGFloat = 250
+
+  // Fit short lists below the inline navigation bar. Longer lists can scroll or expand.
+  private var detents: Set<PresentationDetent> {
+    creating ? [.large] : [.height(min(listHeight + 64, 560)), .large]
+  }
+
   @State private var removal: Project?
   var body: some View {
     NavigationStack {
       ScrollView {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 10) {
           if let space = studio.projects.first(where: { $0.inspiration != nil }) {
             Button {
               studio.choose(space.id)
               dismiss()
             } label: {
               HStack(spacing: 12) {
-                Image(systemName: "sparkles").font(.title2).foregroundStyle(Color.ember)
+                Image(systemName: "sparkles").font(.title2).foregroundStyle(Color.ink)
                   .frame(width: 43, height: 43).background(.white, in: Circle())
                 VStack(alignment: .leading, spacing: 4) {
                   Text(space.name).font(.headline)
@@ -23,7 +30,7 @@ struct ProjectsView: View {
                 }
                 Spacer()
                 if studio.projectId == space.id { Image(systemName: "checkmark.circle.fill") }
-              }.padding(14).background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 18))
+              }.switcherRow(selected: studio.projectId == space.id)
             }.buttonStyle(.plain)
           }
           ForEach(ProjectType.allCases, id: \.self) { type in
@@ -38,18 +45,14 @@ struct ProjectsView: View {
                   HStack(spacing: 12) {
                     Avatar(p: p)
                     VStack(alignment: .leading, spacing: 4) {
-                      Text(p.name).font(.headline)
+                      Text(p.name).font(.headline).lineLimit(2)
                       Text(p.settings.goal.isEmpty ? p.settings.platform : p.settings.goal).font(
                         .caption
                       ).lineLimit(1).foregroundStyle(.secondary)
                     }
                     Spacer()
                     if p.id == studio.projectId { Image(systemName: "checkmark.circle.fill") }
-                  }.card().overlay {
-                    if p.id == studio.projectId {
-                      RoundedRectangle(cornerRadius: 22).stroke(lineWidth: 1.5)
-                    }
-                  }
+                  }.switcherRow(selected: studio.projectId == p.id)
                 }.buttonStyle(.plain)
                   .contextMenu {
                     Button("删除项目", role: .destructive) { removal = p }
@@ -66,7 +69,9 @@ struct ProjectsView: View {
                 RoundedRectangle(cornerRadius: 16).stroke(
                   .secondary, style: StrokeStyle(dash: [5, 4])))
           }.disabled(!studio.online)
-        }.padding()
+        }
+        .padding(16)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
       }.background(Color.canvas)
         .confirmationDialog("删除「\(removal?.name ?? "")」？",
           isPresented: Binding(get: { removal != nil }, set: { if !$0 { removal = nil } }),
@@ -83,14 +88,24 @@ struct ProjectsView: View {
         .navigationTitle("切换项目").navigationBarTitleDisplayMode(.inline)
         .toolbar {
           ToolbarItem(placement: .cancellationAction) { Button("收起") { dismiss() } }
-          ToolbarItem(placement: .primaryAction) {
-            Button("新建", systemImage: "plus") { creating = true }.disabled(!studio.online)
-          }
         }
         .navigationDestination(isPresented: $creating) { NewProject { dismiss() } }
     }
+    .presentationDetents(detents)
+    .presentationDragIndicator(creating ? .hidden : .visible)
+    .presentationContentInteraction(.scrolls)
   }
 }
+
+private extension View {
+  func switcherRow(selected: Bool) -> some View {
+    let shape = RoundedRectangle(cornerRadius: 14)
+    return padding(12)
+      .background(selected ? Color.wash : .white, in: shape)
+      .overlay(shape.stroke(selected ? Color.ink : .hairline, lineWidth: 1))
+  }
+}
+
 struct AgentFields: View {
   @Environment(Studio.self) var studio
   @Binding var choice: Maker

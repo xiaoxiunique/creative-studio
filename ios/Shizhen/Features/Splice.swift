@@ -72,8 +72,8 @@ struct SpliceView: View {
           Text("v\(version.n) · \(shot.duration, specifier: "%.1f") 秒")
         }.font(.subheadline.bold())
       }
-      .padding(6).foregroundStyle(selected ? Color.ember : Color.secondary)
-      .background(Color.ember.opacity(selected ? 0.12 : 0), in: RoundedRectangle(cornerRadius: 12))
+      .padding(6).foregroundStyle(selected ? Color.ink : Color.secondary)
+      .background(Color.ink.opacity(selected ? 0.12 : 0), in: RoundedRectangle(cornerRadius: 12))
     }.buttonStyle(.plain).accessibilityLabel("第 \(index + 1) 段用 v\(version.n)")
       .accessibilityAddTraits(selected ? .isSelected : [])
   }

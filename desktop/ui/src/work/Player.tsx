@@ -20,8 +20,8 @@ function rect(a: Point, b: Point) {
   return { left: x * 100 + '%', top: y * 100 + '%', width: Math.abs(a.x - b.x) * 100 + '%', height: Math.abs(a.y - b.y) * 100 + '%' };
 }
 
-export function Player({ video, src, shots, active, time, start, comments, update, seek, cite }: {
-  video: RefObject<HTMLVideoElement | null>; src: string; shots: Shot[]; active: number; cite?(item: Mention): void;
+export function Player({ video, src, shots, changed, active, time, start, comments, update, seek, cite }: {
+  video: RefObject<HTMLVideoElement | null>; src: string; shots: Shot[]; changed?: string[]; active: number; cite?(item: Mention): void;
   time: number; start: number; comments: Comment[]; update(t: number): void; seek(t: number): void;
 }) {
   const total = shots.at(-1)!.until;
@@ -122,7 +122,7 @@ export function Player({ video, src, shots, active, time, start, comments, updat
           reference('rangeMs:' + a + ':' + b);
         } else { seek(t); cancel(); }
       }}>
-        {shots.map((s, i) => <button key={s.id} aria-label={'跳到第 ' + (i + 1) + ' 段'} className={'sg' + (active === i ? ' sel' : '')}
+        {shots.map((s, i) => <button key={s.id} aria-label={'跳到第 ' + (i + 1) + ' 段'} className={'sg' + (changed?.includes(s.id) ? ' chg' : '') + (active === i ? ' sel' : '')}
           style={{ flex: s.until - s.at }} onClick={e => { if (!e.detail) seek(s.at); }}>
           <i style={{ width: Math.min(100, Math.max(0, 100 * (time - s.at) / (s.until - s.at))) + '%' }} /></button>)}
         {range && cite && <i className="selected-time" style={{ left: Math.min(...range) / total * 100 + '%',

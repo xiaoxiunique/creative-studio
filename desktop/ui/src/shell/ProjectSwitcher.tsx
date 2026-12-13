@@ -25,7 +25,7 @@ export function ProjectSwitcher({ onCreate }: { onCreate(): void }) {
       <div style={{ minWidth: 0 }}><div className="pn">{p.name}<span className="sw">⇆</span></div><div className="ps">{p.inspiration ? '随手试试' : sub(p)}</div></div>
     </button>
     {open && <div className="pmenu on" style={{ top: 60 }} onClick={(e) => e.stopPropagation()}>
-      <div className="ph"><b>切换项目</b><button title="新建项目" onClick={() => { setOpen(false); onCreate(); }}>＋</button></div>
+      <div className="ph"><b>切换项目</b></div>
       {groups.map(([t, list]) => <div key={t}>
         <div className="pg"><span className="pbadge" style={{ position: 'static', boxShadow: '0 0 0 1px var(--line)' }}>{TYPE_BADGE[t]}</span>{TYPE_LABEL[t]}</div>
         {list.map((x) => <button key={x.id} className={`pi ${x.id === p.id ? 'on' : ''}`} onClick={() => pick(x.id)}>

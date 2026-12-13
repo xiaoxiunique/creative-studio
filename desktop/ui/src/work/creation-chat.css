@@ -2,12 +2,12 @@
 .film-picker [data-slot=collapsible-content] > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px,1fr)); gap: 8px; max-height: 220px; overflow: auto; margin-top: 10px; }
 .film-picker [aria-pressed] { position: relative; height: 90px; background: #8881; border-radius: 10px; overflow: hidden; }
 .film-picker :is(img, video) { width: 100%; height: 100%; object-fit: cover; }
-.film-picker button[aria-pressed=true] { background: #ff693333; }
-.film-picker b { position: absolute; top: 6px; right: 6px; background: #ff6933; color: white; border-radius: 50%; width: 21px; line-height: 21px; }
+.film-picker button[aria-pressed=true] { background: var(--accent); outline: 2px solid var(--ink); }
+.film-picker b { position: absolute; top: 6px; right: 6px; background: var(--primary); color: white; border-radius: 50%; width: 21px; line-height: 21px; }
 .live-chat { margin: 14px 0; line-height: 1.65; font-size: 13px; color: var(--ink2); overflow-wrap: anywhere; }
 .live-chat p { margin: 6px 0; white-space: pre-wrap; }
 .live-chat img { max-width: 100%; max-height: 210px; border-radius: 12px; display: block; margin: 10px 0; }
-.live-chat .question, .scope-warning { background: #fff1de; color: #a5380a; padding: 10px 14px; border-radius: 10px; font-weight: 600; }
+.live-chat .question, .scope-warning { background: var(--accent); color: var(--ink); padding: 10px 14px; border-radius: 10px; font-weight: 600; }
 .scope-warning { margin: 6px 0; font-size: 13px; max-height: 76px; overflow: auto; flex: none; }
 .live-files { border:0; display:flex; align-items:center; gap:8px; margin:8px 0; padding:0; min-width:0 }
 .live-files .film-picker { flex:1; min-width:0; margin:0 }
@@ -23,4 +23,4 @@
 .live-chat form { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .live-chat > small { color: var(--ink2); font-size: 12px; }
 .live-chat .question { margin: 12px 0; }
-.spoken-lines mark { background: #ffdaac; color: #702e0d; border-radius: 3px; }
+.spoken-lines mark { background: var(--primary); color: var(--primary-foreground); font-weight: 600; border-radius: 3px; }

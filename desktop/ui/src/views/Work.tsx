@@ -96,7 +96,8 @@ function Editor({ work, version, production, time, busy, status, select, restore
   const motion = version.motion;
   const parent = work.versions.find(v => v.n === version.parent);
   const shots = timeline(version.edit.segments);
-  const start = time ?? (parent && version.changedSegmentIds.length ? changeRange(timeline(parent.edit.segments), shots, version.changedSegmentIds).after[0] : 0);
+  const changed = parent ? version.changedSegmentIds : [];
+  const start = time ?? (parent && changed.length ? changeRange(timeline(parent.edit.segments), shots, changed).after[0] : 0);
   const [at, setAt] = useState(start);
   const [picking, pick] = useState(false);
   const [compare, setCompare] = useState(false);
@@ -161,11 +162,11 @@ function Editor({ work, version, production, time, busy, status, select, restore
       </div>}
       {status}
       <div className="screening-area">
-        <Player video={player} cite={old || busy ? undefined : m => cite.current?.(m)} src={videoUrl(work.id, version.n)} start={start} shots={shots} time={at} comments={comments} active={active} seek={seek} update={setAt} />
+        <Player changed={changed} video={player} cite={old || busy ? undefined : m => cite.current?.(m)} src={videoUrl(work.id, version.n)} start={start} shots={shots} time={at} comments={comments} active={active} seek={seek} update={setAt} />
         {compare && parent && <Compare id={work.id} version={version} parent={parent} close={() => setCompare(false)} />}
       </div>
       {!compare && <SpokenLines shot={shots[active]} previous={parent?.edit.segments} />}
-      <SegmentStrip unchecked={version.uncheckedSegmentIds ?? (parent && version.materialIds && !version.frameChecked ? shots.map(s => s.id) : [])} shots={shots} active={active} seek={seek} picked={version.pickedFrom} changed={parent ? version.changedSegmentIds : []} />
+      <SegmentStrip unchecked={version.uncheckedSegmentIds ?? (parent && version.materialIds && !version.frameChecked ? shots.map(s => s.id) : [])} shots={shots} active={active} seek={seek} picked={version.pickedFrom} changed={changed} />
     </div>
     <ReviewChat cite={cite} position={() => player.current?.currentTime ?? at} work={work} version={version} active={active} at={at} agent={maker(production)}
       busy={busy} pause={() => player.current?.pause()} seek={seek} revise={revise}>

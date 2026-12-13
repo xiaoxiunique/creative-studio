@@ -1,3 +1,4 @@
+import { Lock } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { useStudio } from '../store';
 import { MaterialPreview } from '../views/Materials';
@@ -16,7 +17,7 @@ export function SegmentStrip({ shots, active, seek, changed, unchecked, editing,
       return <button key={s.id} className={'shot in' + (i === active ? ' sel' : '')}
         onClick={() => seek(s.at)} aria-pressed={active === i}>
         <div className="row"><span className="no">{String(i + 1).padStart(2, '0')}</span>
-          {editing && s.id !== editing.id ? <span title="锁定">🔒</span> : unchecked?.includes(s.id) ? <span>待核实</span> : changed.includes(s.id) && <span className="changed-label">已改</span>}
+          {editing && s.id !== editing.id ? <span title="锁定"><Lock size={12} aria-label="锁定" /></span> : unchecked?.includes(s.id) ? <span>待核实</span> : changed.includes(s.id) && <span className="changed-label">已改</span>}
           <span className="du">{(s.until - s.at).toFixed(1)} 秒</span></div>
         {m && <div className="shot-image"><MaterialPreview m={m} /></div>}
         <div className="shot-caption">{s.original && s.original.sentence == null ? s.original.kind === 'video' ? '原片 · 保留原声' : '片头原图' : s.caption || '无字幕'}</div>

@@ -1,8 +1,10 @@
 import SwiftUI
 
 extension Color {
-  static let canvas = Color(red: 0.986, green: 0.976, blue: 0.96)
-  static let ember = Color(red: 0.78, green: 0.28, blue: 0.08)
+  static let canvas = Color(white: 0.975)
+  static let ink = Color(white: 0.09)
+  static let wash = Color(white: 0.93)
+  static let hairline = Color.black.opacity(0.09)
 }
 struct Primary: ButtonStyle {
   @Environment(\.isEnabled) private var enabled
@@ -10,22 +12,28 @@ struct Primary: ButtonStyle {
     configuration.label.font(.headline).foregroundStyle(.white).frame(maxWidth: .infinity).frame(
       height: 51
     )
-    .background(Color.ember, in: Capsule()).opacity(
+    .background(Color.ink, in: Capsule()).opacity(
       !enabled ? 0.3 : configuration.isPressed ? 0.7 : 1)
   }
 }
 extension View {
+  func changeBadge() -> some View {
+    fontWeight(.semibold).foregroundStyle(.white)
+      .padding(.horizontal, 6).padding(.vertical, 2)
+      .background(Color.ink, in: RoundedRectangle(cornerRadius: 5))
+  }
+
   func card() -> some View {
-    padding(18).frame(maxWidth: .infinity, alignment: .leading)
-      .background(.white, in: RoundedRectangle(cornerRadius: 22))
-      .overlay(RoundedRectangle(cornerRadius: 22).stroke(.black.opacity(0.045)))
+    padding(16).frame(maxWidth: .infinity, alignment: .leading)
+      .background(.white, in: RoundedRectangle(cornerRadius: 16))
+      .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.hairline))
   }
 }
 struct FrameArt: View {
   var symbol = "video.fill"
   var body: some View {
     ZStack {
-      RoundedRectangle(cornerRadius: 13).fill(Color(red: 0.99, green: 0.76, blue: 0.55)).frame(
+      RoundedRectangle(cornerRadius: 13).fill(Color(white: 0.81)).frame(
         width: 82, height: 93
       ).rotationEffect(.degrees(-14)).offset(x: -12, y: -2)
       RoundedRectangle(cornerRadius: 13).fill(.white).frame(width: 87, height: 97).shadow(
@@ -33,17 +41,13 @@ struct FrameArt: View {
       )
       .overlay {
         VStack(spacing: 7) {
-          RoundedRectangle(cornerRadius: 9).fill(
-            LinearGradient(
-              colors: [Color(red: 1, green: 0.56, blue: 0.29), .ember], startPoint: .topLeading,
-              endPoint: .bottomTrailing)
-          )
+          RoundedRectangle(cornerRadius: 9).fill(Color.ink)
           .frame(width: 74, height: 66).overlay {
             Image(systemName: symbol).font(.title).foregroundStyle(.white)
           }
           HStack(spacing: 3) {
             ForEach(0..<9) { i in
-              Capsule().fill(Color.ember.opacity(0.65)).frame(
+              Capsule().fill(Color.ink.opacity(0.65)).frame(
                 width: 3, height: [4, 7, 11, 6, 9, 4, 7, 10, 4][i])
             }
           }
@@ -120,19 +124,10 @@ struct StudioTabs: View {
 }
 struct Avatar: View {
   let p: Project
-  var color: Color {
-    switch p.type {
-    case .general: .teal
-    case .personalIp: .pink
-    case .media: .green
-    case .ad: .indigo
-    case .hotNews: .orange
-    }
-  }
   var body: some View {
     Text(String(p.name.prefix(1))).font(.headline).foregroundStyle(.white).frame(
       width: 43, height: 43
-    ).background(color, in: Circle())
+    ).background(Color.ink, in: Circle())
       .overlay(alignment: .bottomTrailing) {
         Text(p.type == .personalIp ? "人" : String(p.type.title.prefix(1))).font(
           .system(size: 10, weight: .bold)
@@ -156,8 +151,8 @@ struct Header: View {
         HStack(spacing: 11) {
           if let p = studio.current {
             if p.inspiration != nil {
-              Image(systemName: "sparkles").font(.title3).foregroundStyle(Color.ember)
-                .frame(width: 40, height: 40).background(.orange.opacity(0.12), in: Circle())
+              Image(systemName: "sparkles").font(.title3).foregroundStyle(Color.ink)
+                .frame(width: 40, height: 40).background(Color.wash, in: Circle())
             } else { Avatar(p: p) }
           }
           VStack(alignment: .leading, spacing: 2) {
@@ -187,7 +182,7 @@ struct Header: View {
           Image(systemName: "play.rectangle").font(.system(size: 16, weight: .medium))
             .overlay(alignment: .topTrailing) {
               if hasActiveWork {
-                Circle().fill(Color.ember).frame(width: 7, height: 7).offset(x: 4, y: -3)
+                Circle().fill(Color.ink).frame(width: 7, height: 7).offset(x: 4, y: -3)
               }
             }
             .frame(width: 44, height: 44).contentShape(Rectangle())
@@ -208,7 +203,7 @@ struct Header: View {
       .foregroundStyle(.primary)
       .padding(.horizontal, 4)
       .background(.white, in: Capsule())
-      .overlay(Capsule().stroke(.black.opacity(0.055)))
+      .overlay(Capsule().stroke(Color.hairline))
     }.padding(.horizontal, 16).padding(.vertical, 10)
   }
 }

@@ -1,8 +1,8 @@
 import type { Project } from '../../../server/types';
-import { TYPE_BADGE, TYPE_COLOR } from '../meta';
+import { TYPE_BADGE } from '../meta';
 
 export function ProjectIcon({ p, size }: { p: Project; size?: number }) {
-  return <div className="picon" style={{ background: TYPE_COLOR[p.type], ...(size ? { width: size, height: size } : {}) }}>{[...p.name][0]}</div>;
+  return <div className="picon" style={size ? { width: size, height: size } : undefined}>{[...p.name][0]}</div>;
 }
 
 export function ProjectAvatar({ p, badge = true }: { p: Project; badge?: boolean }) {

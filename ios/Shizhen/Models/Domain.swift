@@ -178,12 +178,14 @@ struct Segment: Codable, Identifiable, Hashable {
     let prefix = zip(a, b).prefix { $0 == $1 }.count
     let suffix = zip(a.dropFirst(prefix).reversed(), b.dropFirst(prefix).reversed()).prefix { $0 == $1 }.count
     guard a.count == positions.count, prefix + suffix < a.count else {
-      result.backgroundColor = .yellow.opacity(0.4)
+      result.backgroundColor = .ink
+      result.foregroundColor = .white
       return result
     }
     let start = result.characters.index(result.startIndex, offsetBy: positions[prefix])
     let end = result.characters.index(result.startIndex, offsetBy: positions[a.count - suffix - 1] + 1)
-    result[start..<end].backgroundColor = .yellow.opacity(0.4)
+    result[start..<end].backgroundColor = .ink
+    result[start..<end].foregroundColor = .white
     return result
   }
 

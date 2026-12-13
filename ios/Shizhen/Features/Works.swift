@@ -55,8 +55,8 @@ struct WorkRow: View {
             RoundedRectangle(cornerRadius: 10))
         } else {
           Image(systemName: work.current == nil ? "text.quote" : "play.fill")
-            .font(.title3).foregroundStyle(Color.ember).frame(width: 56, height: 70).background(
-              Color.ember.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
+            .font(.title3).foregroundStyle(Color.ink).frame(width: 56, height: 70).background(
+              Color.wash, in: RoundedRectangle(cornerRadius: 12))
         }
         VStack(alignment: .leading, spacing: 6) {
           Text(work.title).font(.headline).lineLimit(2)
@@ -278,14 +278,14 @@ private struct Review: View {
         }
       }
       if !version.changeSummary.isEmpty {
-        Label(version.changeSummary, systemImage: "eye").font(.footnote).foregroundStyle(Color.ember)
+        Label(version.changeSummary, systemImage: "eye").font(.footnote).foregroundStyle(Color.ink)
       }
       if current, let job = studio.job(work.id), job.status != "done" {
         VideoTask(work: work, job: job).id(job.id)
       }
       if let player {
         VideoPlayer(player: player).frame(height: 280).frame(maxWidth: .infinity)
-          .background(.black).clipShape(RoundedRectangle(cornerRadius: 18))
+          .background(.black).clipShape(RoundedRectangle(cornerRadius: 16))
       }
       GeometryReader { geo in
         HStack(spacing: 4) {
@@ -293,10 +293,14 @@ private struct Review: View {
             Button {
               jump(version.edit.offsets[i])
             } label: {
-              Capsule().fill(i == active ? Color.ember : Color.secondary.opacity(0.28)).frame(
-                height: 7
-              )
-              .frame(height: 44).contentShape(Rectangle())
+              Capsule().fill(i == active ? Color.ink : Color(white: 0.85))
+                .frame(height: 7)
+                .overlay {
+                  if version.changedSegmentIds.contains(segment.id) {
+                    Capsule().stroke(Color.ink, lineWidth: 1.5).padding(-2)
+                  }
+                }
+                .frame(height: 44).contentShape(Rectangle())
             }.frame(
               width: max(
                 1,
@@ -319,7 +323,7 @@ private struct Review: View {
             if version.uncheckedSegmentIds?.contains(shot.id) ?? (version.materialIds != nil && version.frameChecked != true) {
               Label("本段无法核实，请回看", systemImage: "eye").foregroundStyle(.orange)
             } else if version.changedSegmentIds.contains(shot.id) {
-              Text("本段有变化 · 对比 v\(parent.n)").font(.caption.bold())
+              Text("本段有变化 · 对比 v\(parent.n)").font(.caption).changeBadge()
             }
           }
           SpokenLine(shot: shot, previous: parent?.edit.segments)
@@ -343,7 +347,7 @@ private struct Review: View {
             HStack {
               Button("添加批注") { open(.note) }.buttonStyle(.bordered)
               Spacer()
-              Button("继续创作") { open(.revise) }.buttonStyle(.borderedProminent).tint(Color.ember)
+              Button("继续创作") { open(.revise) }.buttonStyle(.borderedProminent).tint(Color.ink)
             }.controlSize(.large).disabled(!studio.online || processing)
           }
         }.card()
@@ -383,7 +387,7 @@ private struct Review: View {
           Button {
             jump(c.atSec)
           } label: {
-            Text(clock(c.atSec)).monospacedDigit().foregroundStyle(Color.ember)
+            Text(clock(c.atSec)).monospacedDigit().foregroundStyle(Color.ink)
             Text(c.text).multilineTextAlignment(.leading)
           }
           Spacer()

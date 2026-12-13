@@ -5,7 +5,7 @@ import { NativeSelect } from '../components/ui/native-select';
 import { Input } from '../components/ui/input';
 import { useState } from 'react';
 import { api } from '../api';
-import { AGENT_NAME, DEST_LABEL, TYPE_COLOR, TYPE_LABEL } from '../meta';
+import { AGENT_NAME, DEST_LABEL, TYPE_LABEL } from '../meta';
 import { go, useStudio } from '../store';
 import { AgentGuide, AgentPicker } from './AgentPicker';
 import { PROJECT_TYPES, type AgentChoice, type AgentId, type Project, type ProjectType } from '../../../server/types';
@@ -69,7 +69,7 @@ export function Onboarding({ onCreate }: { onCreate(): void }) {
       <h1>你想做什么？</h1><p className="lead">说说你的想法。下面只是例子，不用选，也不用先定风格。</p>
       <Textarea className="mt-5 min-h-24 resize-none" id="obT" value={text} disabled={busy} onChange={(e) => { setText(e.target.value); setProj(null); setErr(''); }} placeholder="描述想做的视频，可以说说手边的素材和想达到的效果" />
       <div className="obex">{NP_EXAMPLES.map(({ label, text }) => <button key={label} disabled={busy} onClick={() => { setText(text); setProj(null); setErr(''); }}>
-        <div className="picon" style={{ background: TYPE_COLOR.general }}>{label[0]}</div><div><div className="tl">{label}</div><div className="tx">{text}</div></div></button>)}</div>
+        <div className="picon">{label[0]}</div><div><div className="tl">{label}</div><div className="tx">{text}</div></div></button>)}</div>
       {!proj && <div className="plan-row"><AgentPicker agents={agents} choice={choice} disabled={busy}
         onChange={next => { setSelection(next); setErr(''); }} /></div>}
       {proj && <div className="recog"><div className="rl">{planCredit(proj)}</div><div className="rr">
