@@ -37,7 +37,6 @@ export function ReviewChat({ cite, position, work, version, active, at, agent, b
       item = { ...item, name: item.name + '·' + suffix };
     }
     const next = draft.replace(/[@＠]$/, '') + '@' + item.name + ' ';
-    if (next.length > 2000) { setError('请缩短消息再添加引用。'); return; }
     setError(''); setDraft(next); setMentions([...mentions, item]);
     requestAnimationFrame(() => input.current?.focus());
   });

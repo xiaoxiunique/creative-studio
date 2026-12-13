@@ -60,7 +60,14 @@ export interface MaterialGroupsResult {
   days: MaterialDayGroup[];
   needsOrganize: boolean;
 }
+export interface ConversationSummary {
+  id: string; title: string; updatedAt: string; workId?: string;
+}
 export interface ProjectReply {
+  /** Actual attachments, as distinct from materialIds selected for production. */
+  attachmentIds?: string[];
+  referenceIds?: string[];
+  conversationId?: string;
   batchId?: string;
   userText?: string;
   /** 开工回执对应的提议，两端重复确认时复用同一个任务。 */
@@ -114,6 +121,7 @@ export interface Version {
   by: Maker; note: string; changedSegmentIds: string[];
 }
 export type ConversationTurn = {
+  createdAt?: string;
   steps?: string[];
   discussion?: boolean;
   question?: string;
@@ -140,6 +148,8 @@ export interface Work {
 }
 export type JobKind = 'produce' | 'revise' | 'topics' | 'script' | 'plan-project' | 'publish';
 export interface Job {
+  batchId?: string;
+  request?: { message: string; materialIds: string[]; shot?: number; at?: number };
   canInterject?: boolean;
   id: string; kind: JobKind; resultWorkId?: string; workId?: string; projectId?: string;
   videoAction?: 'film' | 'splice';

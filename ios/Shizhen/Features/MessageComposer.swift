@@ -4,33 +4,50 @@ import SwiftUI
 struct MessageComposer: View {
   @Environment(Studio.self) private var studio
   let project: String
+  let conversationID: String
   let typing: FocusState<Bool>.Binding
   @Binding var suggestedDraft: String
   @AppStorage private var draft: String
   let openWorks: () -> Void
 
-  init(project: String, typing: FocusState<Bool>.Binding,
+  init(project: String, conversationID: String, typing: FocusState<Bool>.Binding,
     suggestedDraft: Binding<String>, openWorks: @escaping () -> Void) {
     self.project = project
+    self.conversationID = conversationID
     self.typing = typing
     self.openWorks = openWorks
     _suggestedDraft = suggestedDraft
-    _draft = AppStorage(wrappedValue: "", "ideaDraft." + project)
+    _draft = AppStorage(wrappedValue: "", "ideaDraft." + conversationID)
+  }
+
+  private func submit(interrupt: Bool = false) {
+    do {
+      guard studio.conversationID == conversationID else { return }
+      try studio.sendMessage(project: project, text: draft.trimmingCharacters(in: .whitespacesAndNewlines),
+        files: studio.attachments[conversationID] ?? [], ids: studio.references[conversationID] ?? [], interrupt: interrupt)
+      studio.attachments[conversationID] = []
+      studio.references[conversationID] = []
+      draft = ""
+      typing.wrappedValue = false
+    } catch { studio.report(error) }
   }
 
   var body: some View {
-    let files = Binding(get: { studio.attachments[project] ?? [] }, set: { studio.attachments[project] = $0 })
-    ComposerInput(text: $draft, files: files, openWorks: openWorks,
-      focus: typing, sendLabel: studio.online ? "发送" : "保存到待发") {
-      do {
-        try studio.sendMessage(project: project, text: draft.trimmingCharacters(in: .whitespacesAndNewlines),
-          files: studio.attachments[project] ?? [])
-        // 临时文件的删除交给队列：入队拷贝完成之后它才删得掉。
-        studio.attachments[project] = []
-        draft = ""
-        typing.wrappedValue = false
-      } catch { studio.report(error) }
+    let files = Binding(get: { studio.attachments[conversationID] ?? [] }, set: { studio.attachments[conversationID] = $0 })
+    let ids = studio.references[conversationID] ?? []
+    let job = studio.chatWork.flatMap { studio.job($0.id) }
+    let canInterrupt = job?.canInterject == true && studio.online && job?.label.hasPrefix("等你回复：") != true
+    if !ids.isEmpty {
+      Button { studio.references[conversationID] = [] } label: {
+        Label("已引用 \(ids.count) 份素材 · 移除", systemImage: "xmark.circle")
+      }.font(.footnote).padding(6)
     }
+    ComposerInput(text: $draft, files: files, openWorks: openWorks, focus: typing,
+      placeholder: studio.chatWork == nil ? "写下想法或粘贴链接…" : "回复制作助手或提出修改…",
+      sendLabel: studio.online ? "发送" : "保存到待发", selectedCount: ids.count,
+      canSubmit: job?.active != true || job?.canInterject == true,
+      interrupt: canInterrupt ? { submit(interrupt: true) } : nil
+    ) { submit() }
     .overlay(alignment: .bottom) {
       // 装饰用的彩虹条画在卡片下方那截留白里，不占布局高度，输入卡位置和加它之前一样。
       if !typing.wrappedValue {
@@ -59,7 +76,7 @@ enum ComposerAction: Equatable {
       if fileCount == 0 { return .microphone }
       if requiresText { return .blocked }
     }
-    return text.utf16.count > 2000 ? .blocked : .send
+    return .send
   }
 }
 
@@ -125,8 +142,8 @@ struct ComposerInput: View {
             }
           }
         }.font(.caption).foregroundStyle(.secondary)
-      } else if !warning.isEmpty || text.utf16.count > 2000 {
-        Text(text.utf16.count > 2000 ? "最多 2000 字，请精简后再发。" : warning)
+      } else if !warning.isEmpty {
+        Text(warning)
           .font(.caption).foregroundStyle(.secondary)
       } else if !files.isEmpty && !voice.recording && !studio.online {
         Text("离线 · 发送后排队，连接后自动上传").font(.caption).foregroundStyle(.secondary)
@@ -140,6 +157,8 @@ struct ComposerInput: View {
       }
       composerCard
       if let interrupt {
+        Text("发送后，助手最晚在本轮结束时查看。打断会丢弃未交付的样片。")
+          .font(.caption).foregroundStyle(.secondary)
         Button { submit(interrupt) } label: {
           Text("打断并发送").frame(minHeight: 44).contentShape(Rectangle())
         }.disabled(!canSend).font(.subheadline.weight(.medium))

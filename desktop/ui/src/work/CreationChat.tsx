@@ -37,7 +37,7 @@ export function CreationChat({ work, busy, status, send }: {
     <LiveChat key={job?.id} job={job} />
     {!busy && <div className="composer">
       <SavedInterjection key={job?.id} id={work.id} restore={(text, ids) => { write(s => [s, text].filter(Boolean).join('\n')); select(s => [...new Set([...s, ...ids])]); }} />
-      <Textarea aria-label="补充想法" value={draft} onChange={e => write(e.target.value)} maxLength={2000} placeholder="补充想法，或直接重试…" />
+      <Textarea aria-label="补充想法" value={draft} onChange={e => write(e.target.value)} placeholder="补充想法，或直接重试…" />
       <MaterialPicker projectId={work.projectId} ids={ids} change={select} exclude={work.materialIds} />
       <footer><Button onClick={() => send({ message: draft.trim() || work.script, materialIds: ids })}>
         {draft.trim() || ids.length ? '发送' : '重新制作'}</Button></footer>

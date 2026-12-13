@@ -65,7 +65,7 @@ export function importReviews(w: Work, source: string, turns: ConversationTurn[]
   let added = 0;
   transaction(() => {
     turns.forEach((t, index) => {
-      if (typeof t?.message !== 'string' || !t.message.trim() || t.message.length > 2000 ||
+      if (typeof t?.message !== 'string' || !t.message.trim() ||
           typeof t.reply !== 'string' || !t.reply.trim()) return;
       const version = w.versions.find(v => v.n === (t.versionN ?? fallback));
       if (!version) return;

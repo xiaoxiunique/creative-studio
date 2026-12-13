@@ -22,10 +22,11 @@ struct StartBrief: Encodable {
   var brief: String
   var materialIds: [String]
   var proposalId: String?
+  var conversationId: String?
 }
 
 enum StudioSheet: String, Identifiable {
-  case materials, profile, queue
+  case materials, profile, queue, conversations
   var id: String { rawValue }
 }
 
@@ -61,6 +62,7 @@ private struct OrganizeMaterialsRequest: Encodable, Sendable {
 }
 
 private struct ProjectChatRequest: Encodable, Sendable {
+  let conversationId: String?
   let batchId: String
   let tzOffset: Int
   let text: String?
@@ -104,7 +106,48 @@ private struct ProjectChatRequest: Encodable, Sendable {
   var organizingMaterials = false
   var replies: [ProjectReply] = []
   private(set) var proposals = ProposalProgress()
-  var thinking = false
+  var conversations: [ConversationSummary] = []
+  private(set) var selectedID: String?
+  var conversationID: String { selectedID ?? projectId }
+  var activeConversation: ConversationSummary? { conversations.first { $0.id == conversationID } }
+  var chatWork: Work? { films.first { $0.id == conversationID } }
+  var workChat: WorkConversation?
+  var references: [String: [String]] = [:]
+  var returnToChat = 0
+  var chatUploads: [Upload] {
+    pendingUploads.filter { ($0.conversationId ?? $0.workId ?? $0.projectId) == conversationID }
+  }
+  private func clearChat() {
+    selectedID = nil
+    conversations = []
+    replies = []
+    workChat = nil
+  }
+
+  func openConversation(_ id: String) {
+    serial += 1
+    if conversationID != id {
+      replies = []
+      workChat = nil
+    }
+    selectedID = id
+    if !Self.isEphemeralDebug { UserDefaults.standard.set(id, forKey: "chat." + projectId) }
+    returnToChat += 1
+    Task { await refresh() }
+  }
+
+  func createConversation() async {
+    guard let api, online else { return }
+    let project = projectId
+    do {
+      let chat: ConversationSummary = try await api.post("/api/projects/\(project)/conversations", [String: String]())
+      guard self.api == api, projectId == project else { return }
+      if !conversations.contains(where: { $0.id == chat.id }) { conversations.insert(chat, at: 0) }
+      activeSheet = nil
+      openConversation(chat.id)
+    } catch { report(error) }
+  }
+
   var works: [Work] = []
   var topics: [Topic] = []
   var jobs: [Job] = []
@@ -142,8 +185,8 @@ private struct ProjectChatRequest: Encodable, Sendable {
     groupsKey = ""
     materialGroupsNeedOrganize = false
     organizingMaterials = false
-    replies = []
-    thinking = false
+    clearChat()
+    references = [:]
     proposals = ProposalProgress()
     topics = []
     jobs = []
@@ -170,10 +213,11 @@ private struct ProjectChatRequest: Encodable, Sendable {
   }
   func choose(_ id: String) {
     guard id != projectId else { return }
+    serial += 1
     projectId = id
     activeSheet = nil
     topics = []
-    replies = []
+    clearChat()
     materialGroups = []
     groupsKey = ""
     materialGroupsNeedOrganize = false
@@ -199,7 +243,17 @@ private struct ProjectChatRequest: Encodable, Sendable {
       let (list, media, films, tasks) = try await (allProjects, allMaterials, allWorks, allJobs)
       let id = list.contains { $0.id == projectId } ? projectId : (list.first?.id ?? "")
       let ideas: [Topic] = id.isEmpty ? [] : try await api.get("/api/projects/\(id)/topics")
-      let chatReplies: [ProjectReply] = id.isEmpty ? [] : ((try? await api.get("/api/projects/\(id)/replies")) ?? [])
+      let chats: [ConversationSummary] = id.isEmpty ? [] : try await api.get("/api/projects/\(id)/conversations")
+      let remembered = Self.isEphemeralDebug ? nil : UserDefaults.standard.string(forKey: "chat." + id)
+      let preferred = (id == projectId ? selectedID : nil) ?? remembered
+      let chat = chats.first { $0.id == preferred } ?? chats.first
+      var chatReplies: [ProjectReply] = []
+      var turns: WorkConversation?
+      if let work = chat?.workId {
+        turns = try await api.get("/api/works/\(work)/conversation")
+      } else if let chat {
+        chatReplies = try await api.get("/api/projects/\(id)/replies", query: [URLQueryItem(name: "conversationId", value: chat.id)])
+      }
       guard revision == serial, state != .unauthorized, !Task.isCancelled else { return }
       // 事件很密时，相同数据重复赋值会让整个界面重算一遍。
       if projects != list { projects = list }
@@ -208,6 +262,9 @@ private struct ProjectChatRequest: Encodable, Sendable {
       if works != films { works = films }
       if jobs != tasks { jobs = tasks }
       if topics != ideas { topics = ideas }
+      if conversations != chats { conversations = chats }
+      if selectedID != chat?.id { selectedID = chat?.id }
+      if workChat != turns { workChat = turns }
       if replies != chatReplies { replies = chatReplies }
       if state != .online { state = .online }
       // 分组只跟素材集合有关：集合没变就不再请求一次。
@@ -219,14 +276,22 @@ private struct ProjectChatRequest: Encodable, Sendable {
     } catch { if revision == serial { report(error) } }
   }
 
-  func sendMessage(project: String, text: String, files: [Take] = [], ids: [String] = []) throws {
-    guard !project.isEmpty, text.utf16.count <= 2000 else { throw StudioError.message("请选择项目并控制在 2000 字以内") }
+  func sendMessage(project: String, text: String, files: [Take] = [], ids: [String] = [], interrupt: Bool = false) throws {
+    let target = conversationID, work = chatWork
+    guard project == projectId, activeConversation?.workId == work?.id else { throw StudioError.message("请等作品同步后再发送") }
+    let active = work.flatMap { job($0.id) }.flatMap { $0.active ? $0 : nil }
+    if let active, active.canInterject != true { throw StudioError.message("制作助手还未就绪，请稍后发送") }
+    guard !project.isEmpty else { throw StudioError.message("请选择项目") }
+    guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !files.isEmpty || !ids.isEmpty else {
+      throw StudioError.message("请发送素材或文字")
+    }
     // 连点发送时保持顺序：上一条入队完成再处理下一条。
     let previous = outbox
     outbox = Task {
       _ = await previous.value
       do {
-        try await queue.enqueueMessage(project: project, text: text, files: files, ids: ids)
+        try await queue.enqueueMessage(project: project, text: text, files: files, ids: ids,
+          workId: work?.id, conversationId: target, versionN: work?.currentVersion, jobId: active?.id, interrupt: interrupt)
         // 入队真正拷贝文件是异步的。拷贝落定之前删临时件，录像会报「文件不存在」。
         ComposerFiles.discard(files)
         await drain()
@@ -348,14 +413,22 @@ private struct ProjectChatRequest: Encodable, Sendable {
             guard ack["ok"] == true else { throw StudioError.message("未收到插话回执") }
             return
           }
-          thinking = true
-          defer { if self.api == api { thinking = false } }
+          if let work = item.workId {
+            let message = item.text ?? ""
+            let job: Job = try await api.post("/api/works/\(work)/chat",
+              FilmMessage(batchId: item.id, projectId: item.projectId,
+                message: message.isEmpty ? "请参考补充素材" : message,
+                versionN: item.versionN, at: nil, materialIds: ids))
+            guard job.workId == work, job.batchId == item.id else { throw StudioError.message("未收到作品消息回执") }
+            return
+          }
           let reply: ProjectReply = try await api.post("/api/projects/\(item.projectId)/chat",
-            ProjectChatRequest(batchId: item.id, tzOffset: TimeZone.current.secondsFromGMT() / 60,
+            ProjectChatRequest(conversationId: item.conversationId, batchId: item.id, tzOffset: TimeZone.current.secondsFromGMT() / 60,
               text: item.text, materialIds: ids))
           guard reply.batchId == item.id else { throw StudioError.message("请更新 Mac 客户端") }
-          if self.api == api, projectId == item.projectId, !replies.contains(where: { $0.id == reply.id }) {
-            replies.append(reply)
+          if self.api == api, projectId == item.projectId, conversationID == (item.conversationId ?? item.projectId) {
+            if !replies.contains(where: { $0.id == reply.id }) { replies.append(reply) }
+            if reply.proposalId != nil, let work = reply.workId { openConversation(work) }
           }
           return
         }
@@ -431,16 +504,18 @@ private struct ProjectChatRequest: Encodable, Sendable {
 extension Studio {
   /// 用户点「开始制作」：直接用助手提议里的要求开工，不再经过一次对话判断。
   func startProposal(_ reply: ProjectReply) async {
+    let origin = conversationID
     guard let api, online, let brief = reply.brief, reply.projectId == projectId,
       proposals.begin(reply, replies: replies) else { return }
     do {
-      guard !brief.isEmpty, brief.utf16.count <= 2000 else {
-        throw StudioError.message("制作要求需在 1–2000 字以内")
+      guard !brief.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        throw StudioError.message("请填写制作要求")
       }
       let job: Job = try await api.post("/api/projects/\(reply.projectId)/brief",
-        StartBrief(brief: brief, materialIds: reply.materialIds ?? [], proposalId: reply.id))
+        StartBrief(brief: brief, materialIds: reply.materialIds ?? [], proposalId: reply.id, conversationId: origin))
       guard self.api == api else { return }
       proposals.finish(reply.id, workID: job.workId ?? job.resultWorkId)
+      if conversationID == origin, let work = job.workId ?? job.resultWorkId { openConversation(work) }
       await refresh()
     } catch {
       guard self.api == api else { return }

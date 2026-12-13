@@ -147,7 +147,15 @@ struct MaterialGroupsResponse: Codable, Hashable, Sendable {
   let days: [MaterialDayGroup]
   let needsOrganize: Bool
 }
+struct ConversationSummary: Codable, Identifiable, Equatable, Sendable {
+  let id, title, updatedAt: String
+  let workId: String?
+}
+
 struct ProjectReply: Codable, Identifiable, Hashable, Sendable {
+  var conversationId: String?
+  var attachmentIds: [String]?
+  var isSilent: Bool { text.isEmpty && brief == nil && workId == nil && script == nil }
   var userText, batchId, workId, jobId, brief, script, proposalId: String?
   let id, projectId, text, createdAt: String
   let materialIds: [String]?
@@ -291,15 +299,18 @@ struct Version: Codable, Identifiable, Hashable {
   var changedIndex: Int? { edit.segments.firstIndex { changedSegmentIds.contains($0.id) } }
 }
 struct Comment: Codable, Identifiable, Hashable {
+  var createdAt: String?
   let id, text: String
   let versionN: Int
   let atSec: Double
 }
-struct WorkConversation: Decodable, Sendable {
+struct WorkConversation: Decodable, Equatable, Sendable {
   let brief: String?
   let turns: [Turn]
 
-  struct Turn: Decodable, Identifiable, Sendable {
+  struct Turn: Decodable, Identifiable, Equatable, Sendable {
+    var createdAt: String?
+    var materialIds: [String]?
     var question: String?
     var steps: [String]?
     let seq: Int
@@ -310,7 +321,7 @@ struct WorkConversation: Decodable, Sendable {
     var id: Int { seq }
   }
 
-  struct Mention: Decodable, Sendable {
+  struct Mention: Decodable, Equatable, Sendable {
     let name: String
     let detail: String?
   }
@@ -349,6 +360,13 @@ struct Work: Codable, Identifiable, Hashable {
   func path(_ action: String) -> String { "/api/works/\(id)/" + action }
 }
 struct Job: Codable, Identifiable, Hashable {
+  struct Request: Codable, Hashable {
+    let message: String
+    let materialIds: [String]
+    let shot: Int?
+  }
+  var request: Request?
+  var batchId: String?
   let id, kind, status: String
   let workId, projectId, error, resultWorkId: String?
   let videoAction, resumeFrom: String?

@@ -20,6 +20,7 @@ export function cliEnv(id: AgentId): NodeJS.ProcessEnv {
   return Object.fromEntries(allowed.filter(k => process.env[k] !== undefined).map(k => [k, process.env[k]]));
 }
 
+/** A zero timeout leaves lifetime to the caller’s AbortSignal and service shutdown. */
 export async function runCommand(argv: string[], cwd: string, timeoutMs: number, onLog?: (l: string) => void, signal?: AbortSignal, env: NodeJS.ProcessEnv = process.env):
   Promise<{ code: number; stdout: string; stderr: string }> {
   signal = signal ? AbortSignal.any([signal, shutdown.signal]) : shutdown.signal;
@@ -32,7 +33,7 @@ export async function runCommand(argv: string[], cwd: string, timeoutMs: number,
   };
   signal?.addEventListener('abort', stop, { once: true });
   let timedOut = false;
-  const timer = setTimeout(() => { timedOut = true; stop(); }, timeoutMs);
+  const timer = timeoutMs === 0 ? undefined : setTimeout(() => { timedOut = true; stop(); }, timeoutMs);
   const readLines = async (stream: ReadableStream<Uint8Array>, log: boolean) => {
     let all = '', buf = '';
     const dec = new TextDecoder();

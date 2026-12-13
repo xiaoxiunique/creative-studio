@@ -82,7 +82,7 @@ export function LiveChat({ job }: { job?: Job }) {
       </fieldset>}
       <small>{waiting ? '回复后，助手会继续制作。' : '助手最晚在本轮结束时查看消息。打断会停止制作，未交付的样片会丢弃。'}</small>
       <form onSubmit={e => { e.preventDefault(); void send(); }}>
-      <Input value={text} maxLength={2000} aria-label="补充要求" placeholder={waiting ? '回复助手…' : '随时补充想法…'}
+      <Input value={text} aria-label="补充要求" placeholder={waiting ? '回复助手…' : '随时补充想法…'}
         onChange={e => write(e.target.value)} disabled={sending} />
       {!waiting && <Button type="button" variant="outline" size="sm" disabled={sending || (!text.trim() && !ids.length)} onClick={() => void send(true)}>打断并发送</Button>}
       <Button size="sm" disabled={sending || (!text.trim() && !ids.length)}>{waiting ? '回复' : '发送'}</Button>

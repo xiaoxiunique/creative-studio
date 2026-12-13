@@ -77,7 +77,6 @@ export function ReviewInput({ workId, version, at, input, draft, change, mention
     if (!query || mentions.length >= 6) return;
     const token = '@' + item.name + ' ';
     const text = draft.slice(0, query.start) + token + draft.slice(query.end);
-    if (text.length > 2000) return;
     change(text); select([...mentions, item]); setQuery(undefined);
     focus(query.start + token.length);
   }
@@ -102,7 +101,7 @@ export function ReviewInput({ workId, version, at, input, draft, change, mention
         </div>}
     </div>}
     <div className="mention-chips">
-      <button type="button" className="mention-open" disabled={pending || mentions.length >= 6 || draft.length >= 2000}
+      <button type="button" className="mention-open" disabled={pending || mentions.length >= 6}
         aria-label="引用片段或素材" title="引用片段或素材" onMouseDown={e => e.preventDefault()} onClick={addAt}>@</button>
       {mentions.map(item => <button key={item.id} className="review-ref" type="button" aria-pressed="true"
         title={'移除 @' + item.name} disabled={pending} onClick={() => {
@@ -115,7 +114,7 @@ export function ReviewInput({ workId, version, at, input, draft, change, mention
               width: item.box[2] / 10 + '%', height: item.box[3] / 10 + '%' }} />}
           </span>}{item.name}　×</button>)}
     </div>
-    <Textarea ref={input} aria-label="给审片助手发消息" placeholder="说说想法，输入 @ 引用片段或素材" maxLength={2000}
+    <Textarea ref={input} aria-label="给审片助手发消息" placeholder="说说想法，输入 @ 引用片段或素材"
       aria-autocomplete="list" aria-controls={query ? 'review-options' : undefined}
       aria-activedescendant={options[index] ? 'mention-' + index : undefined}
       readOnly={pending} value={draft} onBlur={() => setQuery(undefined)} onClick={() => setQuery(undefined)}

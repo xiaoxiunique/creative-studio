@@ -15,7 +15,7 @@ import { startFilm, continueFilm } from '../../production/agentFilm';
 import { referenceImage, importReviews } from '../../reviewChat';
 import { hasShots, spliceFilm } from '../../production/splice';
 import { setCurrent } from '../../production/produce';
-import { listProjectReplies, saveProjectReply } from '../../projectChat';
+import { listProjectReplies, proposalHistory, saveProjectReply } from '../../projectChat';
 import { generatePublish, generateTopics } from '../../writing';
 import { creativeSpace } from '../../freeplay';
 import { stores, transaction } from '../../store';
@@ -84,20 +84,21 @@ export const workRoutes = [
   route('GET', '/api/projects/:id/topics', (_r, { id }) =>
     json(stores.topics.forProject(id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)))),
   route('POST', '/api/projects/:id/brief', async (req, { id }) => {
-    const { brief, materialIds = [], proposalId } = await body(req);
-    if (proposalId == null) return json(startFilm(id, brief, materialIds));
+    const { brief, materialIds = [], proposalId, conversationId } = await body(req);
+    if (proposalId == null && conversationId == null) return json(startFilm(id, brief, materialIds));
     return json(transaction(() => {
-      const replies = listProjectReplies(id);
-      const receipt = replies.find(r => r.proposalId === proposalId);
+      const replies = listProjectReplies(id, conversationId);
+      const receipt = proposalId && replies.find(r => r.proposalId === proposalId);
       if (receipt?.jobId) {
         const job = getJob(receipt.jobId);
         if (!job) throw new HttpError(409, '原制作任务已不存在');
         return job;
       }
-      if (!replies.some(r => r.id === proposalId && r.brief && !r.workId))
-        throw new HttpError(404, '未找到制作提议');
-      const job = startFilm(id, brief, materialIds);
-      saveProjectReply({ id: newId('rep'), projectId: id, proposalId, text: '已交给制作助手。', materialIds,
+      const proposal = replies.find(r => r.id === proposalId && r.brief && !r.workId);
+      if (proposalId != null && !proposal) throw new HttpError(404, '未找到制作提议');
+      const ids = proposal?.materialIds ?? materialIds;
+      const job = startFilm(id, proposal?.brief ?? brief, ids, undefined, proposal && proposalHistory(replies, proposal));
+      saveProjectReply({ id: newId('rep'), projectId: id, conversationId, proposalId, text: '已开始制作', materialIds: ids,
         workId: job.workId, jobId: job.id, createdAt: new Date().toISOString() });
       return job;
     }));
@@ -120,8 +121,10 @@ export const workRoutes = [
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(forClient).map(({ transcript, ...rest }) => rest));
   }),
   route('GET', '/api/works/:id', (_r, { id }) => json(forClient(work(id)))),
-  route('GET', '/api/works/:id/conversation', (_r, { id }) =>
-    json({ brief: work(id).creation?.brief, turns: stores.works.conversation(id) })),
+  route('GET', '/api/works/:id/conversation', (_r, { id }) => {
+    const w = work(id);
+    return json({ brief: w.creation?.brief ?? w.script, turns: stores.works.conversation(id), comments: w.comments });
+  }),
   route('POST', '/api/works/:id/conversation/import', async (req, { id }) => {
     const { source, turns } = await body(req);
     return json(importReviews(work(id), source, turns));
@@ -132,7 +135,16 @@ export const workRoutes = [
     return json(spliceFilm(work(id), request));
   }),
   route('POST', '/api/works/:id/chat', async (req, { id }) => {
-    return json(continueFilm(work(id), await body(req)));
+    const input = await body(req);
+    const w = work(id);
+    if (input?.projectId != null && w.projectId !== input.projectId) throw new HttpError(409, '作品所属项目已变化');
+    const batchId = input?.batchId;
+    if (batchId != null) {
+      if (typeof batchId !== 'string' || !batchId) throw new HttpError(400, '无效批次');
+      const prior = stores.jobs.byBatch(id, batchId);
+      if (prior) return json(prior);
+    }
+    return json(continueFilm(w, input));
   }),
   route('GET', '/api/works/:id/versions/:n/frames/:frame', async (req, { id, n, frame }) => {
     const v = stores.works.version(id, Number(n));

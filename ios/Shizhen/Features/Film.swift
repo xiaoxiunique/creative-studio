@@ -9,11 +9,14 @@ struct LiveRequest: Encodable {
 }
 
 struct FilmBrief: Encodable {
+  var conversationId: String?
   let brief: String
   let materialIds: [String]
 }
 
 struct FilmMessage: Encodable {
+  var batchId, projectId: String?
+  var shot: Int?
   let message: String
   let versionN: Int?
   let at: Double?
@@ -63,26 +66,6 @@ struct VideoTask: View {
   let job: Job
   @State private var confirm = false
   @State private var cancelling = false
-  @State private var attachments: [String] = []
-  @State private var files: [Take] = []
-  @State private var camera = false
-
-  private func send(interrupt: Bool, draft: Bool = false) {
-    let text = message, pending = files, ids = attachments
-    files = []
-    message = ""
-    attachments = []
-    Task {
-      do {
-        try await studio.queue.enqueueMessage(project: work.projectId, text: text, files: pending, ids: ids,
-          workId: work.id, jobId: job.id, interrupt: interrupt, nextDraft: draft)
-        ComposerFiles.discard(pending)
-        if !draft { await studio.drain() }
-      } catch { studio.report(error) }
-    }
-  }
-  @State private var message = ""
-
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       if job.active {
@@ -100,16 +83,6 @@ struct VideoTask: View {
             if line != job.label && !line.hasPrefix("preview:") {
               AssistantText(line).font(.footnote).foregroundStyle(.secondary)
             }
-          }
-          if job.canInterject == true {
-            FilmMaterials(project: work.projectId, ids: $attachments)
-            Text("发送后，助手最晚在本轮结束时查看。打断会停止制作，未交付的样片会丢弃。")
-              .font(.caption).foregroundStyle(.secondary)
-            ComposerInput(text: $message, files: $files, placeholder: "回复或补充要求",
-              sendLabel: studio.online ? "发送" : "保存到待发", selectedCount: attachments.count,
-              cameraPresented: $camera,
-              interrupt: studio.online && !job.label.hasPrefix("等你回复：") ? { send(interrupt: true) } : nil
-            ) { send(interrupt: false) }
           }
           ForEach(studio.queue.items.filter { $0.jobId == job.id && $0.nextDraft != true }) { item in
             QueuedAttachments(upload: item)
@@ -142,17 +115,6 @@ struct VideoTask: View {
       } else if job.status == "cancelled" {
         Text("已取消制作，未新增版本。").foregroundStyle(.secondary)
       }
-    }
-    .onChange(of: job.canInterject) { _, value in
-      if value != true { saveDraft() }
-    }
-    // Presenting the full-screen camera is not leaving the conversation.
-    .onDisappear { if !camera { saveDraft() } }
-  }
-
-  private func saveDraft() {
-    if !message.isEmpty || !attachments.isEmpty || !files.isEmpty {
-      send(interrupt: false, draft: true)
     }
   }
 }

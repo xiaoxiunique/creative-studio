@@ -102,16 +102,16 @@ struct Conversation: View {
   @State private var detail: Material?
   @State private var selection: FilmSelection?
   private func attach(_ take: Take) {
-    var list = studio.attachments[project] ?? []
+    var list = studio.attachments[studio.conversationID] ?? []
     ComposerFiles.append(take, to: &list)
-    studio.attachments[project] = list
+    studio.attachments[studio.conversationID] = list
   }
   @State private var suggestedPrompt = ""
   @State private var prompting: PromptRequest?
   @FocusState private var typing: Bool
 
   private var hasUserChat: Bool {
-    !studio.media.isEmpty || !studio.pendingUploads.isEmpty || !studio.projectReplies.isEmpty
+    !studio.chatUploads.isEmpty || !studio.projectReplies.isEmpty
   }
 
   private var quickPrompts: [String] {
@@ -147,15 +147,15 @@ struct Conversation: View {
 
   var body: some View {
     let entries = ConversationEntry.timeline(
-      media: studio.media,
-      uploads: studio.pendingUploads,
-      works: studio.films,
+      media: [],
+      uploads: studio.chatUploads,
+      works: [],
       replies: studio.projectReplies)
     VStack(spacing: 0) {
       ScrollViewReader { reader in
         ScrollView {
           LazyVStack(spacing: 14) {
-            if studio.projectReplies.isEmpty && studio.pendingUploads.isEmpty && studio.films.isEmpty {
+            if entries.isEmpty {
               welcome
             }
 
@@ -165,16 +165,16 @@ struct Conversation: View {
                 case .work(let work):
                   WorkMessageRow(work: work)
                 case .reply(let reply):
-                  if reply.batchId != nil {
+                  if reply.batchId != nil || reply.isSilent {
                     // 语音只是这条消息的输入方式，转成的文字已经作为正文显示，不再单独占一条气泡。
                     let said = reply.userText?.isEmpty == false
-                    let attached = (reply.materialIds ?? []).compactMap { id in studio.media.first { $0.id == id } }
+                    let attached = (reply.attachmentIds ?? reply.materialIds ?? []).compactMap { id in studio.media.first { $0.id == id } }
                       .filter { !($0.kind == .voice && said) }
                     if attached.count > 1 && attached.allSatisfy({ [.photo, .screenshot, .video].contains($0.kind) }) {
-                      bundleMessage(entry, items: attached, note: nil)
+                      bundleMessage(entry, items: attached, note: nil, quiet: reply.isSilent)
                     } else {
                       ForEach(attached) { item in
-                        message(entry, kind: item.kind, text: item.text, item: item)
+                        message(entry, kind: item.kind, text: item.text, item: item, quiet: reply.isSilent)
                       }
                     }
                   }
@@ -182,7 +182,23 @@ struct Conversation: View {
                     Text(text).padding(13).background(Color.wash, in: RoundedRectangle(cornerRadius: 16))
                       .padding(.leading, 48).frame(maxWidth: .infinity, alignment: .trailing)
                   }
-                  AssistantReplyRow(reply: reply) { text in prompting = PromptRequest(text: text) }
+                  if reply.isSilent {
+                    Image(systemName: "checkmark").font(.caption).foregroundStyle(.secondary)
+                      .accessibilityLabel("已收到").frame(maxWidth: .infinity, alignment: .trailing)
+                  } else if let id = reply.workId, let film = studio.films.first(where: { $0.id == id }) {
+                    let started = reply.proposalId != nil || reply.text == "已开始制作"
+                    if !started { AssistantText(reply.text) }
+                    Button { studio.openConversation(id) } label: {
+                      VStack(alignment: .leading, spacing: 9) {
+                        let title = studio.conversations.first { $0.id == id }?.title ?? film.title
+                        Text((started ? "已开始制作" : "") + "《" + title + "》")
+                          .font(.headline)
+                        Label("进入作品对话", systemImage: "arrow.right.circle").font(.subheadline)
+                      }.card()
+                    }.buttonStyle(.plain)
+                  } else {
+                    AssistantReplyRow(reply: reply) { text in prompting = PromptRequest(text: text) }
+                  }
                 case .bundle(let items, let note):
                   bundleMessage(entry, items: items, note: note)
                 case .pending(let upload):
@@ -199,15 +215,6 @@ struct Conversation: View {
               }.fixedSize(horizontal: false, vertical: true)
             }
 
-            if studio.thinking {
-              AssistantBubble(title: "拾帧助手") {
-                HStack(spacing: 8) {
-                  ProgressView().controlSize(.small).tint(Color.ink)
-                  Text("正在看你的消息和素材…").font(.subheadline).foregroundStyle(.secondary)
-                }
-              }
-            }
-
             if let planning = studio.planningJob, planning.active {
               AssistantBubble(title: "拾帧助手 · 制作准备") {
                 HStack(spacing: 10) {
@@ -220,7 +227,7 @@ struct Conversation: View {
               }
             }
 
-            if !studio.ideas.isEmpty {
+            if studio.conversationID == project && !studio.ideas.isEmpty {
               AssistantBubble(title: "拾帧助手 · 选题建议") {
                 NavigationLink { IdeaPicker() } label: {
                   HStack(spacing: 8) {
@@ -249,9 +256,6 @@ struct Conversation: View {
         .onChange(of: entries.last?.id, initial: true) { _, _ in
           reader.scrollTo("latest", anchor: .bottom)
         }
-        .onChange(of: studio.thinking) { _, thinking in
-          if thinking { reader.scrollTo("latest", anchor: .bottom) }
-        }
         .onChange(of: typing) { _, focused in
           if focused { reader.scrollTo("latest", anchor: .bottom) }
         }
@@ -261,7 +265,7 @@ struct Conversation: View {
         }
         .refreshable { await studio.refresh(); await studio.drain() }
       }
-      MessageComposer(project: project, typing: $typing, suggestedDraft: $suggestedPrompt, openWorks: openWorks)
+      MessageComposer(project: project, conversationID: studio.conversationID, typing: $typing, suggestedDraft: $suggestedPrompt, openWorks: openWorks)
     }
 
     .background(Color.canvas)
@@ -282,7 +286,7 @@ struct Conversation: View {
     t.width < -96 && abs(t.height) < abs(t.width) / 3
   }
 
-  private func bundleMessage(_ entry: ConversationEntry, items: [Material], note: Material?) -> some View {
+  private func bundleMessage(_ entry: ConversationEntry, items: [Material], note: Material?, quiet: Bool = false) -> some View {
     let columns = items.count == 1 ? 1 : (items.count == 2 || items.count == 4 ? 2 : 3)
     let tileSize: CGFloat = columns == 1 ? 186 : (columns == 2 ? 112 : 76)
     let allIds = items.map(\.id) + (note.map { [$0.id] } ?? [])
@@ -307,12 +311,14 @@ struct Conversation: View {
             .background(Color.wash, in: RoundedRectangle(cornerRadius: 16))
         }.buttonStyle(.plain)
       }
-      HStack(spacing: 7) {
-        filmButton(allIds)
-        Spacer(minLength: 6)
-        Text(entry.time, format: .dateTime.hour().minute())
-        Image(systemName: "checkmark").accessibilityLabel("已同步")
-      }.font(.caption).foregroundStyle(.secondary)
+      if !quiet {
+        HStack(spacing: 7) {
+          filmButton(allIds)
+          Spacer(minLength: 6)
+          Text(entry.time, format: .dateTime.hour().minute())
+          Image(systemName: "checkmark").accessibilityLabel("已同步")
+        }.font(.caption).foregroundStyle(.secondary)
+      }
     }.padding(.leading, 48).frame(maxWidth: .infinity, alignment: .trailing)
   }
 
@@ -327,7 +333,7 @@ struct Conversation: View {
   }
 
   private func message(_ entry: ConversationEntry, kind: MaterialKind, text: String?,
-    upload: Upload? = nil, item: Material? = nil) -> some View {
+    upload: Upload? = nil, item: Material? = nil, quiet: Bool = false) -> some View {
     let local = upload?.file.map { studio.queue.directory.appending(path: $0) }
     let path = item.map { "/api/materials/" + $0.id + "/file" }
     return VStack(alignment: .trailing, spacing: 5) {
@@ -353,7 +359,7 @@ struct Conversation: View {
           } else {
             Text(studio.queue.status(upload))
           }
-        } else {
+        } else if !quiet {
           if let item {
             filmButton([item.id])
             Spacer(minLength: 6)
@@ -412,7 +418,7 @@ struct Conversation: View {
 }
 
 /// 只接管从左滑开始的手势，竖向阅读交还 ScrollView；横滑经过按钮不能触发点按。
-private struct WorksSwipe: UIGestureRecognizerRepresentable {
+struct WorksSwipe: UIGestureRecognizerRepresentable {
   let open: () -> Void
 
   final class Coordinator: NSObject, UIGestureRecognizerDelegate {
@@ -453,7 +459,7 @@ private struct PromptRequest: Identifiable {
   let text: String
 }
 
-private struct AssistantBubble<Content: View>: View {
+struct AssistantBubble<Content: View>: View {
   let title: String
   @ViewBuilder var content: () -> Content
 
@@ -521,10 +527,8 @@ private struct AssistantReplyRow: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
             switch studio.proposals.phase(for: reply, replies: studio.projectReplies) {
-            case .started(let id):
-              NavigationLink(value: id) {
-                Label("已开始 · 打开作品", systemImage: "play.rectangle")
-              }.buttonStyle(Secondary(expand: true))
+            case .started:
+              Label("已确认", systemImage: "checkmark").font(.caption).foregroundStyle(.secondary)
             case .starting:
               HStack {
                 ProgressView().tint(Color.onInk)
@@ -781,12 +785,14 @@ struct FilmDraft: View {
     defer { submitting = false }
     do {
       let uploaded = try await ComposerFiles.upload(selection.files, project: project, api: api)
-      let brief = FilmBrief(brief: draft, materialIds: ids + uploaded)
+      let origin = studio.conversationID
+      let brief = FilmBrief(conversationId: studio.chatWork == nil ? origin : nil, brief: draft, materialIds: ids + uploaded)
       guard let job = await studio.run("/api/projects/\(project)/brief", payload: brief, label: "正在提交…"),
         job.status != "failed" else {
         failure = studio.error ?? "还未提交，请稍后重试。"
         return
       }
+      if studio.conversationID == origin, let id = job.workId { studio.openConversation(id) }
       onStarted?()
       dismiss()
     } catch { failure = error.localizedDescription }

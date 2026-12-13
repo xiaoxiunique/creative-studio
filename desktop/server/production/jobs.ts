@@ -20,7 +20,7 @@ function save(id: string, patch: Partial<Job>): Job {
 
 type Worker = (log: (l: string) => void, signal: AbortSignal, jobId: string) => Promise<void | { resultWorkId: string }>;
 
-export function enqueue(kind: JobKind, refs: Pick<Job, 'workId' | 'projectId' | 'videoAction'>, fn: Worker): Job {
+export function enqueue(kind: JobKind, refs: Pick<Job, 'workId' | 'projectId' | 'videoAction' | 'batchId' | 'request'>, fn: Worker): Job {
   return schedule({ id: newId('job'), kind, ...refs, status: 'queued', log: [], createdAt: new Date().toISOString() }, fn);
 }
 

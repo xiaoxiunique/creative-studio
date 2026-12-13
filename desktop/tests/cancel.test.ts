@@ -55,7 +55,7 @@ test.skipIf(!process.env.TEST_MOTION)('cancel a real running command; keep its w
   setAgentOverride(fakeAgent({ async act({ cwd, signal }) {
     stage = cwd;
     writeFileSync(join(cwd, 'out/video.mp4'), 'partial');
-    await runCommand(['/bin/sh', '-c', 'sleep 20 & echo ready; wait'], cwd, 25000, () => started.resolve(), signal);
+    await runCommand(['/bin/sh', '-c', 'sleep 20 & echo ready; wait'], cwd, 0, () => started.resolve(), signal);
   } }));
   const response = await post('works/' + id + '/chat', { versionN: 1, message: '换画面' });
   expect(response.status).toBe(200);

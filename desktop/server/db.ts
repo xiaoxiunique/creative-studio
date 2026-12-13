@@ -154,7 +154,21 @@ function chatReceipts(db: Database) {
     FROM project_replies WHERE json_type(data,'$.batchId')='text';`);
 }
 
-const migrations = [initialSchema, workHistory, materialIndex, conversationStore, accountsAndPublications, materialGroupCache, projectReplyStore, chatReceipts];
+// Legacy JSON stays byte-for-byte intact, including proposal and batch IDs.
+// Work conversations already have a unique owner in conversation_turns.
+function multipleConversations(db: Database) {
+  db.exec(`
+    CREATE TABLE idea_conversations (
+      id TEXT PRIMARY KEY, project_id TEXT NOT NULL, created_at TEXT NOT NULL
+    );
+    CREATE INDEX ideas_project ON idea_conversations(project_id);
+    ALTER TABLE project_replies ADD COLUMN conversation_id TEXT AS
+      (coalesce(json_extract(data, '$.conversationId'), project_id));
+    CREATE INDEX replies_conversation ON project_replies(conversation_id, seq);
+  `);
+}
+
+const migrations = [initialSchema, workHistory, materialIndex, conversationStore, accountsAndPublications, materialGroupCache, projectReplyStore, chatReceipts, multipleConversations];
 let connection: Database | undefined;
 
 export function database(): Database {

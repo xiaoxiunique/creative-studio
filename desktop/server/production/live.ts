@@ -11,7 +11,7 @@ export const canInterject = (id: string) => mailboxes.has(id);
 
 export function interject(id: string, message: string, materials: string[] = [], options: Delivery = {}) {
   if (Array.isArray(materials) && materials.length && (!message || typeof message === 'string' && !message.trim())) message = '请参考补充素材';
-  if (typeof message !== 'string' || !message.trim() || message.length > 2000) throw new HttpError(400, '请输入 1–2000 字');
+  if (typeof message !== 'string' || !message.trim()) throw new HttpError(400, '请输入消息');
   const send = mailboxes.get(id);
   if (!send) throw new HttpError(409, '助手不在对话中，请稍后发送');
   send(message.trim(), materials, options);

@@ -88,6 +88,7 @@ struct StudioTabs: View {
   @Environment(Studio.self) private var studio
   @State private var openProjectsAfterDismiss = false
   @State private var path = NavigationPath()
+  @State private var stackID = 0
 
   var body: some View {
     @Bindable var studio = studio
@@ -133,13 +134,27 @@ struct StudioTabs: View {
           }
           .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-          Conversation(project: studio.projectId, openWorks: { path.append(HomeRoute.works) })
-            .id(studio.projectId).tint(.primary)
+          Group {
+            if let work = studio.chatWork {
+              WorkChat(work: work) { path.append(HomeRoute.works) }
+            } else if studio.activeConversation?.workId != nil || studio.conversationID.hasPrefix("wrk_") {
+              ProgressView("正在同步作品…").frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+              Conversation(project: studio.projectId, openWorks: { path.append(HomeRoute.works) })
+            }
+          }.id(studio.conversationID).tint(.primary)
         }
       }.background(Color.canvas)
         .navigationDestination(for: String.self) { id in WorkDetail(id: id) }
         .navigationDestination(for: HomeRoute.self) { _ in WorksPage { path.removeLast() } }
         .toolbar(.hidden, for: .navigationBar)
+    }
+    .id(stackID)
+    .onChange(of: studio.returnToChat) {
+      // 版本卡、批注定位和创作记录还会推入不在 NavigationPath 里的视图。
+      // 一并回到聊天根页，而不是只弹出按作品 ID 打开的审片页。
+      path = NavigationPath()
+      stackID = studio.returnToChat
     }
     .onChange(of: path.count) { _, _ in
       UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
@@ -152,6 +167,8 @@ struct StudioTabs: View {
       }
     }) { destination in
       switch destination {
+      case .conversations:
+        ConversationList()
       case .materials:
         MaterialsSheet()
       case .queue:
@@ -203,19 +220,29 @@ struct Header: View {
           }
           VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
-              Text(studio.current?.name ?? "拾帧").font(.headline).lineLimit(1)
+              Text(studio.activeConversation?.title ?? studio.current?.name ?? "拾帧").font(.headline).lineLimit(1)
               if !studio.projects.isEmpty || studio.online {
                 Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(.secondary)
               }
             }
             if let p = studio.current {
-              Text(p.inspiration == nil ? p.type.title + " · " + p.settings.platform : "不归入任何项目")
+              Text(p.name)
                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
           }
         }.frame(minHeight: 44).contentShape(Rectangle())
       }.disabled(studio.projects.isEmpty && !studio.online).accessibilityLabel("切换项目")
       Spacer(minLength: 8)
+      if !studio.projectId.isEmpty {
+        HStack(spacing: 0) {
+          Button { studio.activeSheet = .conversations } label: {
+            Image(systemName: "list.bullet").frame(width: 44, height: 44)
+          }.accessibilityLabel("对话列表")
+          Button { Task { await studio.createConversation() } } label: {
+            Image(systemName: "square.and.pencil").frame(width: 44, height: 44)
+          }.accessibilityLabel("新对话").disabled(!studio.online)
+        }.font(.title3)
+      }
       HStack(spacing: 2) {
         Button {
           studio.activeSheet = .profile

@@ -143,7 +143,7 @@ class Works extends ProjectItems<Work> {
   addTurn(id: string, turn: ConversationTurn, legacyKey?: string) {
     return database().query(`INSERT INTO conversation_turns(work_id, data, legacy_key)
       VALUES (?, ?, ?) ON CONFLICT(work_id, legacy_key) DO NOTHING`)
-      .run(id, JSON.stringify(turn), legacyKey ?? null).changes;
+      .run(id, JSON.stringify({ createdAt: new Date().toISOString(), ...turn }), legacyKey ?? null).changes;
   }
 
   conversation(id: string, limit = -1) {
@@ -158,6 +158,10 @@ class Jobs extends Collection<Job> {
 
   latestProduce(id: string): Job | undefined {
     return this.select("WHERE work_id = ? AND kind = 'produce' AND json_extract(data, '$.videoAction') IS NULL ORDER BY seq DESC LIMIT 1", id)[0];
+  }
+
+  byBatch(workId: string, batchId: string) {
+    return this.select("WHERE work_id=? AND json_extract(data, '$.batchId')=? LIMIT 1", workId, batchId)[0];
   }
 
   latestForWork(id: string): Job | undefined {

@@ -9,6 +9,8 @@ struct Upload: Codable, Identifiable, Sendable {
   let file: String?
   var text: String?
   let workId: String?
+  var conversationId: String?
+  var versionN: Int?
   var jobId: String?
   var interrupt: Bool?
   var nextDraft: Bool?
@@ -104,7 +106,7 @@ extension APIClient {
   private func manifest(_ item: Upload) -> URL { directory.appending(path: item.id + ".json") }
   func enqueue(
     project: String, kind: MaterialKind, text: String? = nil, file: URL? = nil,
-    workId: String? = nil, jobId: String? = nil, interrupt: Bool? = nil, nextDraft: Bool? = nil, attachments: [Upload]? = nil, existingIds: [String]? = nil
+    workId: String? = nil, conversationId: String? = nil, versionN: Int? = nil, jobId: String? = nil, interrupt: Bool? = nil, nextDraft: Bool? = nil, attachments: [Upload]? = nil, existingIds: [String]? = nil
   ) throws {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let id = UUID().uuidString
@@ -120,7 +122,7 @@ extension APIClient {
     let stamp = max(now, previous?.addingTimeInterval(0.002) ?? now)
     let item = Upload(
       id: id, projectId: project, kind: kind, capturedAt: stamp.ISO8601Format(.init(includingFractionalSeconds: true)), file: name,
-      text: text, workId: workId, jobId: jobId, interrupt: interrupt, nextDraft: nextDraft, attachments: attachments, existingIds: existingIds)
+      text: text, workId: workId, conversationId: conversationId, versionN: versionN, jobId: jobId, interrupt: interrupt, nextDraft: nextDraft, attachments: attachments, existingIds: existingIds)
     try JSONEncoder().encode(item).write(to: manifest(item), options: .atomic)
     items.append(item)
   }
@@ -132,7 +134,7 @@ extension APIClient {
   }
 
   func enqueueMessage(project: String, text: String, files: [Take], ids: [String] = [],
-    workId: String? = nil, jobId: String? = nil, interrupt: Bool = false, nextDraft: Bool = false) async throws {
+    workId: String? = nil, conversationId: String? = nil, versionN: Int? = nil, jobId: String? = nil, interrupt: Bool = false, nextDraft: Bool = false) async throws {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     var children: [Upload] = []
     do {
@@ -144,7 +146,7 @@ extension APIClient {
           capturedAt: Date().ISO8601Format(.init(includingFractionalSeconds: true)),
           file: url.lastPathComponent, text: nil, workId: nil))
       }
-      try enqueue(project: project, kind: .note, text: text, workId: workId, jobId: jobId, interrupt: interrupt, nextDraft: nextDraft, attachments: children, existingIds: ids)
+      try enqueue(project: project, kind: .note, text: text, workId: workId, conversationId: conversationId, versionN: versionN, jobId: jobId, interrupt: interrupt, nextDraft: nextDraft, attachments: children, existingIds: ids)
     } catch {
       for name in children.compactMap(\.file) { try? FileManager.default.removeItem(at: directory.appending(path: name)) }
       if let missing = error as? CocoaError, missing.code == .fileReadNoSuchFile {
@@ -178,8 +180,9 @@ extension APIClient {
     guard item.failure != nil else { return }
     var updated = item
     if let text {
-      guard text.utf16.count <= 2000, !text.isEmpty || item.attachments?.isEmpty == false || item.existingIds?.isEmpty == false
-      else { throw StudioError.message("请输入有效的消息（最多 2000 字）") }
+      guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        || item.attachments?.isEmpty == false || item.existingIds?.isEmpty == false
+      else { throw StudioError.message("请发送素材或文字") }
       updated.text = text
     }
     updated.failure = nil

@@ -62,7 +62,7 @@ test('current material keeps its ending while older unrelated notes stay bounded
   const id = project(), agent = fakeAgent({answer: () => '好'});
   note(id,'A'.repeat(800)+'旧尾');
   const doc = await saveMaterialFile({projectId:id, kind:'note', filename:'review.txt', bytes:new TextEncoder().encode('C'.repeat(900)+'文档结论'), capturedAt:'',clientId:'doc'});
-  await replyInProjectChat(id,{agent, materialIds:[note(id,'B'.repeat(800)+'新尾'),doc.material.id]});
+  await replyInProjectChat(id,{agent, text:'帮我核对文档结论', materialIds:[note(id,'B'.repeat(800)+'新尾'),doc.material.id]});
   expect(agent.prompts[0]).toContain('文档结论');
   expect(agent.prompts[0]).toContain('新尾');
   expect(agent.prompts[0]).not.toContain('旧尾');

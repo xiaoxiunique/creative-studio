@@ -1,0 +1,68 @@
+import { database } from './db';
+import { emit } from './events';
+import { creativeSpace } from './freeplay';
+import { HttpError } from './http/router';
+import { newId } from './ids';
+import { stores } from './store';
+import type { ConversationSummary, ProjectReply, Work } from './types';
+
+// The original idea uses the project ID (including freeplay). A work is its own
+// conversation: moving or deleting it never requires copying or syncing turns.
+export function requireIdea(projectId: string, id = projectId) {
+  if (id !== projectId && (typeof id !== 'string' || !database()
+    .query('SELECT 1 FROM idea_conversations WHERE project_id=? AND id=?').get(projectId, id)))
+    throw new HttpError(404, '未找到本项目的想法对话');
+  return id;
+}
+
+export function createConversation(projectId: string): ConversationSummary {
+  if (!creativeSpace(projectId)) throw new HttpError(404, '未找到项目');
+  const id = newId('cnv'), updatedAt = new Date().toISOString();
+  database().query('INSERT INTO idea_conversations(id, project_id, created_at) VALUES (?,?,?)')
+    .run(id, projectId, updatedAt);
+  emit({ type: 'project', id: projectId });
+  return { id, title: '新对话', updatedAt };
+}
+
+function shortTitle(text: string) {
+  return [...text.trim().replace(/\s+/g, ' ')].slice(0, 22).join('');
+}
+
+export function listConversations(projectId: string, films: Work[] = stores.works.forProject(projectId)) {
+  const project = creativeSpace(projectId);
+  if (!project) throw new HttpError(404, '未找到项目');
+  const ideas = database().query<{ id: string; created: string; first: string | null; last: string | null }, string[]>(`
+    WITH ideas(id, created) AS (
+      SELECT ?, ? UNION ALL SELECT id, created_at FROM idea_conversations WHERE project_id=?
+    )
+    SELECT id, created,
+      (SELECT data FROM project_replies WHERE conversation_id=ideas.id ORDER BY seq LIMIT 1) AS first,
+      (SELECT json_extract(data,'$.createdAt') FROM project_replies WHERE conversation_id=ideas.id ORDER BY seq DESC LIMIT 1) AS last
+    FROM ideas`).all(projectId, project.createdAt, projectId);
+  const threads: ConversationSummary[] = ideas.map(({ id, created, first, last }) => {
+    const r: ProjectReply | null = first && JSON.parse(first);
+    const m = r?.materialIds?.[0] && stores.materials.get(r.materialIds[0]);
+    const title = r ? shortTitle(r.userText || (m && m.projectId === projectId && (m.filename || m.text)) || r.brief || r.text) : '';
+    return { id, title: title || '新对话', updatedAt: last || created };
+  });
+  for (const w of films) {
+    const job = stores.jobs.latestForWork(w.id);
+    const updatedAt = [w.createdAt, w.comments.at(-1)?.createdAt, w.versions.at(-1)?.createdAt,
+      stores.works.conversation(w.id, 1)[0]?.createdAt, job?.finishedAt ?? job?.createdAt]
+      .reduce<string>((max, value) => value && value > max ? value : max, '');
+    threads.push({ id: w.id, workId: w.id, title: w.title === '未命名作品' ? shortTitle(w.script) || w.title : w.title, updatedAt });
+  }
+  return threads.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+export function projectOverview(projectId: string, currentId: string, films = stores.works.forProject(projectId)) {
+  const conversations = listConversations(projectId, films);
+  const counts: Record<string, number> = {};
+  for (const m of stores.materials.forProject(projectId)) counts[m.kind] = (counts[m.kind] ?? 0) + 1;
+  return {
+    materialCounts: counts,
+    otherConversations: conversations.filter(c => c.id !== currentId).map(c => c.title),
+    workList: films.map(w => ({ id: w.id, title: w.title, version: w.currentVersion,
+      status: stores.jobs.latestForWork(w.id)?.status ?? (w.currentVersion ? '待审片' : '待制作') })),
+  };
+}

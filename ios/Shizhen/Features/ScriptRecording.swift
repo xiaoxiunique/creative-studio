@@ -76,7 +76,6 @@ struct ScriptTake: View {
           ClipPlayer(url: take.url).id(take.url)
           instructions
           if !problem.isEmpty { Text(problem).foregroundStyle(.red) }
-          if message.utf16.count > 2000 { Text("要求不能超过 2000 字。").foregroundStyle(.red) }
         }.padding(.horizontal, 18).padding(.vertical, 10)
       }
       .scrollDismissesKeyboard(.interactively)
@@ -94,7 +93,7 @@ struct ScriptTake: View {
           } label: {
             Label("只附加录像", systemImage: "plus.bubble")
           }.buttonStyle(Secondary(expand: true))
-            .disabled((studio.attachments[project]?.count ?? 0) >= ComposerFiles.limit)
+            .disabled((studio.attachments[studio.conversationID]?.count ?? 0) >= ComposerFiles.limit)
             .accessibilityHint("只添加录像，稍后和其他素材一起发送")
         }.padding(.horizontal, 18).padding(.vertical, 10).background(.bar)
       }
@@ -106,7 +105,7 @@ struct ScriptTake: View {
         ToolbarItem(placement: .confirmationAction) {
           Button(saving ? "保存中…" : studio.online ? "发送给助手" : "存入待发") {
             send(take)
-          }.disabled(message.utf16.count > 2000 || saving)
+          }.disabled(saving)
         }
       }
       .disabled(saving)
@@ -125,7 +124,7 @@ struct ScriptTake: View {
       defer { saving = false }
       do {
         try await studio.queue.enqueueMessage(project: project,
-          text: message.trimmingCharacters(in: .whitespacesAndNewlines), files: [take])
+          text: message.trimmingCharacters(in: .whitespacesAndNewlines), files: [take], conversationId: studio.conversationID)
         completion(nil)
         clip.discard()
         Task { await studio.drain() }

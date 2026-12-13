@@ -132,6 +132,10 @@ struct MaterialsSheet: View {
     HStack(spacing: 14) {
       Button("删除", role: .destructive) { confirming = true }
         .buttonStyle(Secondary()).disabled(!studio.online)
+      Button("引用到对话") {
+        studio.references[studio.conversationID] = selected
+        dismiss()
+      }.buttonStyle(Secondary())
       Button(deleting ? "正在删除…" : "制作视频") {
         selection = FilmSelection(ids: selected)
       }.buttonStyle(Primary())

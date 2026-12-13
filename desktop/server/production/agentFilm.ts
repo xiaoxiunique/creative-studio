@@ -2,6 +2,7 @@ import { constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, read
 import { copyFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { getAgent, runCommand } from '../agents/registry';
+import { projectOverview } from '../conversations';
 import { database } from '../db';
 import { emit } from '../events';
 import { creativeSpace } from '../freeplay';
@@ -21,7 +22,7 @@ import { connectStudio } from './live';
 import { enqueue } from './jobs';
 
 type Shot = { start: number; end: number; description: string; sourceId?: string; narration?: string; subtitle?: string };
-type Request = { projectHistory?: ProjectReply[]; message: string; versionN?: number; materialIds?: string[]; mentions?: string[]; at?: number; shot?: number };
+type Request = { batchId?: string; projectHistory?: ProjectReply[]; message: string; versionN?: number; materialIds?: string[]; mentions?: string[]; at?: number; shot?: number };
 const engine = resolve(import.meta.dir, '../../../engine');
 const json = (path: string, data: unknown) => writeFileSync(path, JSON.stringify(data, null, 2));
 
@@ -180,7 +181,7 @@ process.exit(await child.exited);
 export function startFilm(projectId: string, brief: string, ids: string[], topic?: Topic, projectHistory?: ProjectReply[]) {
   const p = creativeSpace(projectId);
   if (!p) throw new HttpError(404, '未找到项目');
-  if (typeof brief !== 'string' || !brief.trim() || brief.length > 2000) throw new HttpError(400, '请用 1–2000 字描述视频');
+  if (typeof brief !== 'string' || !brief.trim()) throw new HttpError(400, '请描述想制作的视频');
   const materialIds = materials(projectId, ids).map(m => m.id);
   const w: Work = { id: newId('wrk'), title: '未命名作品', projectId, topicId: topic?.id ?? null,
     script: brief.trim(), materialIds, takeFile: null, transcript: null, currentVersion: null, versions: [], comments: [],
@@ -195,8 +196,8 @@ export function startFilm(projectId: string, brief: string, ids: string[], topic
 }
 
 export function continueFilm(w: Work, input: Request) {
-  if (typeof input?.message !== 'string' || !input.message.trim() || input.message.length > 2000)
-    throw new HttpError(400, '请输入 1–2000 字的想法');
+  if (typeof input?.message !== 'string' || !input.message.trim())
+    throw new HttpError(400, '请输入想法');
   if ((input.versionN ?? null) !== w.currentVersion) throw new HttpError(409, '作品已更新，请打开当前版本');
   if (stores.jobs.active().some(j => j.workId === w.id)) throw new HttpError(409, '正在制作，请稍后再试');
   const base = w.versions.find(v => v.n === w.currentVersion);
@@ -220,7 +221,8 @@ export function continueFilm(w: Work, input: Request) {
   const project = creativeSpace(w.projectId);
   if (!project) throw new HttpError(404, '未找到项目');
   const by = project.settings.production;
-  return enqueue('produce', { workId: w.id, projectId: w.projectId, videoAction: 'film' }, async (log, signal, jobId) => {
+  return enqueue('produce', { workId: w.id, projectId: w.projectId, videoAction: 'film', batchId: input.batchId,
+    request: { message: input.message, materialIds: extra, shot, at } }, async (log, signal, jobId) => {
     const root = setup(w.id);
     const live = connectStudio(root, jobId, log, (added, deliver) => appendFiles(root, w.projectId, added, deliver));
     const timeline: Shot[] = [];
@@ -254,11 +256,13 @@ export function continueFilm(w: Work, input: Request) {
         .map(t => ({ ...t, steps: undefined }));
       json(join(root, 'request.json'), { message: input.message, projectHistory: input.projectHistory, at, shot, references, added: extra,
         brief: w.creation?.brief ?? w.script, baseVersion: w.currentVersion, history, comments: w.comments.filter(c => lineage.has(c.versionN)),
-        project: { ratio: project.settings.ratio, destination: project.settings.destination, goal: project.settings.goal, audience: project.settings.audience, avoid: project.settings.avoid } });
+        project: { ...projectOverview(w.projectId, w.id), name: project.name, ratio: project.settings.ratio,
+          destination: project.settings.destination, goal: project.settings.goal,
+          audience: project.settings.audience, avoid: project.settings.avoid } });
       log('正在思考 · ' + by.agent);
       signal.throwIfAborted();
       const run = (message: string) => live.run(signal, (prompt, round) => getAgent(by).run({ cwd: root, model: by.model, signal: round, allowCommands: true,
-        onLog: live.onLog, timeoutMs: 30 * 60_000, prompt }), message);
+        onLog: live.onLog, timeoutMs: 0, prompt }), message);
       result = await run('你是这条作品的创作搭档。读 AGENTS.md、request.json 和 materials/index.json。自行判断是否制作。'
         + (base ? '本次以 previous/ 为准，局部修改请保留未指定的画面和声音。' : '')
         + '讨论只写 out/reply.txt；制作则交付 out/video.mp4、out/shots.json、out/title.txt 和依照最后成片、对话写的 out/publish.json（title、body 为字符串，tags 为字符串数组）。'
@@ -285,7 +289,9 @@ export function continueFilm(w: Work, input: Request) {
       for (const id of t.materialIds ?? []) if (!ids.includes(id)) ids.push(id);
     }
     const record = (reply: string, versionN?: number, discussion = false) => {
-      const turns = [{ discussion, steps: stores.jobs.get(jobId)?.log, message: input.message, reply: '', versionN, at, shot, materialIds: extra, mentions: refs },
+      const job = stores.jobs.get(jobId);
+      const turns = [{ discussion, createdAt: job?.createdAt, steps: job?.log, message: input.message,
+        reply: '', versionN, at, shot, materialIds: extra, mentions: refs },
         ...live.turns.map(turn => ({ ...turn, discussion, versionN }))];
       turns[0].reply = live.turns.length ? '收到，开始做。' : reply;
       for (const turn of turns) stores.works.addTurn(w.id, turn);

@@ -7,7 +7,7 @@ import Testing
   #expect(ComposerAction.resolve(text: "保留原声", fileCount: 0) == .send)
   #expect(ComposerAction.resolve(text: "", fileCount: 1) == .send)
   #expect(ComposerAction.resolve(text: "", fileCount: 1, requiresText: true) == .blocked)
-  #expect(ComposerAction.resolve(text: String(repeating: "字", count: 2001), fileCount: 1) == .blocked)
+  #expect(ComposerAction.resolve(text: String(repeating: "字", count: 2001), fileCount: 1) == .send)
 }
 
 @Test @MainActor func cameraIgnoresDraft() {
@@ -212,4 +212,23 @@ import Testing
   #expect(queue.pending.map(\.projectId) == ["p1", "p2"])
   try queue.remove(queue.pending[1])
   #expect(queue.pending.count == 1 && queue.items.count == 2)
+}
+
+@Test @MainActor func queuedChatKeepsItsDestinationAfterRestart() async throws {
+  let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let queue = UploadQueue(directory: folder)
+  try await queue.enqueueMessage(project: "p", text: "随记", files: [], conversationId: "idea")
+  try await queue.enqueueMessage(project: "p", text: "改开头", files: [], workId: "w", conversationId: "w", versionN: 3)
+  let restored = UploadQueue(directory: folder)
+  #expect(restored.items.map(\.conversationId) == ["idea", "w"])
+  #expect(restored.items.last?.versionN == 3)
+  #expect(restored.items.first?.workId == nil)
+}
+
+@Test func quietReceiptIsNotAnAssistantBubble() {
+  let note = ProjectReply(userText: "下雨了", id: "r", projectId: "p", text: "", createdAt: "", materialIds: [])
+  #expect(note.isSilent)
+  let card = ProjectReply(workId: "w", id: "a", projectId: "p", text: "", createdAt: "", materialIds: [])
+  #expect(!card.isSilent)
 }

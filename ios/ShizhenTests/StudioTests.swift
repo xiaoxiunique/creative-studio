@@ -463,9 +463,10 @@ import Testing
   let restored = UploadQueue(directory: root)
   let failed = try #require(restored.items.first)
   #expect(failed.rejected == true)
-  #expect(throws: StudioError.self) { try restored.retry(failed, text: String(repeating: "字", count: 1999) + "😀") }
-  try restored.retry(failed, text: "改过的消息")
-  #expect(restored.items.first?.text == "改过的消息")
+  #expect(throws: StudioError.self) { try restored.retry(failed, text: "") }
+  let revised = String(repeating: "字", count: 3999) + "😀"
+  try restored.retry(failed, text: revised)
+  #expect(UploadQueue(directory: root).items.first?.text == revised)
   try restored.remove(failed)
   #expect(UploadQueue(directory: root).items.isEmpty)
 }
@@ -592,4 +593,18 @@ import Testing
   let ready = try JSONDecoder().decode(Material.self,
     from: Data(#"{"id":"m2","capturedAt":"","kind":"note","stage":"ready"}"#.utf8))
   #expect(ready.processed)
+}
+
+@Test func workChatInterleavesReviewsAndProductionWithoutCopyingNotes() throws {
+  let work = try JSONDecoder().decode(Work.self, from: Data("""
+    {"id":"w","projectId":"p","title":"落日","script":"海面","currentVersion":1,"createdAt":"01",
+      "versions":[{"n":1,"edit":{"segments":[]},"by":{"agent":"codex"},"note":"","createdAt":"03","changedSegmentIds":[]}],
+      "comments":[{"id":"note","versionN":1,"atSec":0,"text":"留白","createdAt":"04"}]}
+    """.utf8))
+  let conversation = try JSONDecoder().decode(WorkConversation.self, from: Data("""
+    {"turns":[{"seq":1,"message":"原始想法","reply":"好"},
+      {"seq":2,"message":"修改","reply":"已完成","createdAt":"05","shot":1}]}
+    """.utf8))
+  let events = FilmEvent.timeline(work, conversation)
+  #expect(events.map(\.id) == ["turn-1", "v1", "note", "turn-2"])
 }

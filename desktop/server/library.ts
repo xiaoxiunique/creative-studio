@@ -49,6 +49,7 @@ export function deleteProject(id: string) {
     for (const t of stores.topics.forProject(id)) stores.topics.remove(t.id);
     database().query('DELETE FROM jobs WHERE project_id=?').run(id);
     database().query('DELETE FROM project_replies WHERE project_id=?').run(id);
+    database().query('DELETE FROM idea_conversations WHERE project_id=?').run(id);
     database().query("DELETE FROM material_groups WHERE instr(scope, ? || ':')=1").run(id);
     stores.projects.remove(id);
   });

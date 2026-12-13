@@ -139,8 +139,12 @@ struct WorkDetail: View {
             }
           }
         }
-        NavigationLink("创作记录") { CreationRecord(workID: id) }
+        Button("作品对话") {
+          studio.activeSheet = nil
+          studio.openConversation(id)
+        }
         Menu {
+          NavigationLink("创作记录") { CreationRecord(workID: id) }
           if studio.projects.first(where: { $0.id == studio.works.first(where: { $0.id == id })?.projectId })?.inspiration != nil {
             Menu("转入项目") {
               ForEach(studio.projects.filter { $0.inspiration == nil }) { p in
@@ -599,7 +603,8 @@ private struct ResponseSheet: View {
           }
         } catch { failure = error.localizedDescription; return }
       }
-      let payload = FilmMessage(message: text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "请参考补充素材" : text,
+      let shot = includeFrame ? at.flatMap { version?.edit.index(at: $0) }.map { $0 + 1 } : nil
+      let payload = FilmMessage(shot: shot, message: text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "请参考补充素材" : text,
         versionN: version?.n, at: includeFrame ? at : nil, materialIds: selected + uploaded)
       if await studio.run(work.path("chat"), payload: payload, label: "正在提交…") != nil {
         if let draft {

@@ -104,13 +104,12 @@ export function Workspace() {
       <Textarea id="brief" ref={input} aria-label="视频想法" autoFocus={s.route.view === 'ws'} disabled={!!pending}
         value={brief} placeholder="描述你想要的视频。比例、配音、配乐也可以一起说…"
         onChange={e => write(e.target.value)} onKeyDown={e => {
-          if (e.metaKey && e.key === 'Enter' && brief.trim() && brief.length <= 2000) start();
+          if (e.metaKey && e.key === 'Enter' && brief.trim()) start();
         }} />
       <MaterialPicker projectId={p.id} ids={materialIds} change={setMaterialIds} />
       <footer>
         {deck ? <AgentPicker agents={agents} choice={choice} disabled={!!pending} onChange={next => setAgent(next).catch(e => setError(e.message))} /> : <Button variant="secondary" title="在项目设置中更换制作助手" onClick={() => setEditing(true)}><SlidersHorizontal data-icon="inline-start" />制作选项</Button>}
-        {brief.length > 1800 && <span>{brief.length}/2000</span>}
-        <Button title="⌘ Enter" aria-busy={!!pending} disabled={!!pending || (deck && !auto) || !brief.trim() || brief.length > 2000} onClick={start}>{pending || <>开始创作<ArrowUp data-icon="inline-end" /></>}</Button>
+        <Button title="⌘ Enter" aria-busy={!!pending} disabled={!!pending || (deck && !auto) || !brief.trim()} onClick={start}>{pending || <>开始创作<ArrowUp data-icon="inline-end" /></>}</Button>
       </footer>
     </div>
     <ProjectThread key={p.id} project={p} />

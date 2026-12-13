@@ -30,7 +30,7 @@ test('8 long notes bypass argv; failed CLI starts never acknowledge a batch', as
   const id = project();
   const materialIds = Array.from({length:8}, (_, i) => note(id,'长'.repeat(47995)+'结论'+i));
   const batchId = 'large-retry';
-  await expect(replyInProjectChat(id, { materialIds, batchId, agent:new CodexAdapter(['not-a-studio-binary']) })).rejects.toThrow('重试');
+  await expect(replyInProjectChat(id, { text:'帮我读完笔记', materialIds, batchId, agent:new CodexAdapter(['not-a-studio-binary']) })).rejects.toThrow('重试');
   expect(listProjectReplies(id)).toEqual([]);
   const agent = new CodexAdapter(['bun','-e',`
     const input = process.argv.at(-1);
@@ -38,7 +38,7 @@ test('8 long notes bypass argv; failed CLI starts never acknowledge a batch', as
     const text = [input.length < 400, prompt.includes("结论7"), prompt.includes("结论0")].join(",");
     console.log(JSON.stringify({type:"item.completed",item:{type:"agent_message",text}}));
   `, '--']);
-  const reply = await replyInProjectChat(id, { materialIds,batchId,agent });
+  const reply = await replyInProjectChat(id, { text:'帮我读完笔记', materialIds,batchId,agent });
   expect(reply.text).toBe('true,true,true');
   expect((await replyInProjectChat(id,{materialIds,batchId,agent})).id).toBe(reply.id);
 });

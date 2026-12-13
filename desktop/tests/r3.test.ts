@@ -86,7 +86,7 @@ test('batch receipt survives move and deletion without storing any user text', a
   const agent = fakeAgent({ answer: () => JSON.stringify({ action: 'start', reply: '开始' }),
     act({ cwd }) { writeFileSync(join(cwd,'out/reply.txt'), '完成'); } });
   setAgentOverride(agent);
-  const chat = () => replyInProjectChat(f.id, { text: 'private message', batchId: 'batch1' });
+  const chat = () => replyInProjectChat(f.id, { text: '帮我做成视频 private message', batchId: 'batch1' });
   const first = await chat();
   expect(first.jobId).toBeUndefined();
   const job = await (await api('projects/' + f.id + '/brief', 'POST',
@@ -103,7 +103,7 @@ test('batch receipt survives move and deletion without storing any user text', a
   expect(JSON.stringify(database().query('SELECT * FROM chat_receipts').all())).not.toContain('private message');
 });
 
-test('voice corrections and note edits reach the film, UTF-16 limits match the phone', async () => {
+test('voice corrections and note edits reach the film, long messages keep their final emoji', async () => {
   const p = createProject({ name: 'A', type: 'general' });
   const a = saveMaterialText({ projectId: p.id, kind: 'note', text: 'old', capturedAt: '', clientId: '1' }).material;
   const b = saveMaterialText({ projectId: p.id, kind: 'voice', text: 'old', capturedAt: '', clientId: '2' }).material;
@@ -111,7 +111,10 @@ test('voice corrections and note edits reach the film, UTF-16 limits match the p
     expect((await api('materials/' + m.id,'PATCH',{ text: ' ' })).status).toBe(400);
     expect((await api('materials/' + m.id,'PATCH',{ text: '更新' + m.kind })).ok).toBe(true);
   }
-  expect((await api('projects/' + p.id + '/chat','POST',{ text: '字'.repeat(1999) + '😀' })).status).toBe(400);
+  const text = '字'.repeat(3999) + '😀';
+  setAgentOverride(fakeAgent({ answer: () => '{"action":"silent"}' }));
+  expect((await api('projects/' + p.id + '/chat', 'POST', { text })).status).toBe(200);
+  expect((await (await api('projects/' + p.id + '/replies')).json())[0].userText).toBe(text);
   let index = '';
   setAgentOverride(fakeAgent({ act({cwd}) {
     index = readFileSync(join(cwd, 'materials/index.json'),'utf8');

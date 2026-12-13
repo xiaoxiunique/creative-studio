@@ -142,7 +142,8 @@ test('review marks all three changed shots and calls out the two outside the sel
 
 test('Mac reopens the phone thread with Markdown, material and work links', async () => {
   spyOn(api, 'get').mockImplementation(async path => {
-    expect(path).toBe('/api/projects/p/replies');
+    if (path === '/api/projects/p/conversations') return [{ id: 'p', title: '拍什么？' }];
+    expect(path).toBe('/api/projects/p/replies?conversationId=p');
     return [{ id: 'r', userText: '拍什么？', text: '**清晨**\n\n- 码头\n- 渡船\n\n<img src="x">',
       workId: 'w', materialIds: ['a'], createdAt: new Date().toISOString() }];
   });
