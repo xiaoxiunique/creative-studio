@@ -79,3 +79,10 @@ import Testing
   ComposerFiles.remove(take, from: &files)
   #expect(!FileManager.default.fileExists(atPath: take.url.path))
 }
+
+@Test func onlyAClearLeftSwipeOpensWorks() {
+  #expect(Conversation.isWorksSwipe(CGSize(width: -120, height: 10)))
+  #expect(!Conversation.isWorksSwipe(CGSize(width: 120, height: 0)))
+  #expect(!Conversation.isWorksSwipe(CGSize(width: -40, height: 0)))
+  #expect(!Conversation.isWorksSwipe(CGSize(width: -120, height: -90)))
+}

@@ -92,6 +92,7 @@ struct ConversationEntry: Identifiable {
 struct Conversation: View {
   @Environment(Studio.self) private var studio
   let project: String
+  var openWorks: () -> Void = {}
   @State private var detail: Material?
   private func makeVideo(_ ids: [String]) {
     typing = false
@@ -244,12 +245,21 @@ struct Conversation: View {
           if typing && new < old { reader.scrollTo("latest", anchor: .bottom) }
         }
         .refreshable { await studio.refresh(); await studio.drain() }
+        // Swipe left on the messages to open the works list, like pushing a page.
+        .simultaneousGesture(
+          DragGesture(minimumDistance: 24).onEnded { v in
+            if Conversation.isWorksSwipe(v.translation) { openWorks() }
+          })
       }
       MessageComposer(project: project, typing: $typing, suggestedDraft: $suggestedPrompt)
     }
 
     .background(Color.canvas)
     .sheet(item: $detail) { MaterialDetail(item: $0) }
+  }
+
+  static func isWorksSwipe(_ t: CGSize) -> Bool {
+    t.width < -80 && abs(t.height) < abs(t.width) / 2
   }
 
   private func bundleMessage(_ entry: ConversationEntry, items: [Material], note: Material?) -> some View {

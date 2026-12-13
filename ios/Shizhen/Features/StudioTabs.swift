@@ -59,10 +59,11 @@ struct FrameArt: View {
 struct StudioTabs: View {
   @Environment(Studio.self) private var studio
   @State private var openProjectsAfterDismiss = false
+  @State private var path = NavigationPath()
 
   var body: some View {
     @Bindable var studio = studio
-    NavigationStack {
+    NavigationStack(path: $path) {
       VStack(spacing: 0) {
         Header()
         if studio.state == .offline && !studio.projectId.isEmpty {
@@ -95,10 +96,12 @@ struct StudioTabs: View {
           }
           .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-          Conversation(project: studio.projectId).id(studio.projectId).tint(.primary)
+          Conversation(project: studio.projectId, openWorks: { path.append(HomeRoute.works) })
+            .id(studio.projectId).tint(.primary)
         }
       }.background(Color.canvas)
         .navigationDestination(for: String.self) { id in WorkDetail(id: id) }
+        .navigationDestination(for: HomeRoute.self) { _ in WorksPage { path.removeLast() } }
         .toolbar(.hidden, for: .navigationBar)
     }
     .sheet(isPresented: $studio.showProjects) { ProjectsView() }
@@ -122,6 +125,8 @@ struct StudioTabs: View {
     }
   }
 }
+enum HomeRoute: Hashable { case works }
+
 struct Avatar: View {
   let p: Project
   var body: some View {

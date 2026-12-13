@@ -29,6 +29,30 @@ struct WorksSheet: View {
   }
 }
 
+/// The works list pushed from the chat by swiping left; swipe back returns.
+struct WorksPage: View {
+  @Environment(Studio.self) private var studio
+  var close: () -> Void
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 14) {
+        WorksView(close: close)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.horizontal, 18).padding(.vertical, 14)
+    }
+    .background(Color.canvas)
+    .refreshable {
+      await studio.refresh()
+      await studio.drain()
+    }
+    .navigationTitle("作品")
+    .navigationBarTitleDisplayMode(.inline)
+    .toolbar(.visible, for: .navigationBar)
+  }
+}
+
 struct WorksView: View {
   @Environment(Studio.self) private var studio
   var close: (() -> Void)? = nil
