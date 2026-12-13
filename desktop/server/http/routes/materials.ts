@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { getMaterialGroups, organizeMaterialGroups } from '../../materialGroups';
 import { listMaterials, materialPath, materialUsages, saveMaterialFile, saveMaterialText } from '../../materials';
 import { stores } from '../../store';
 import type { MaterialKind } from '../../types';
@@ -8,6 +9,18 @@ const KINDS: MaterialKind[] = ['photo', 'screenshot', 'video', 'voice', 'note', 
 
 export const materialRoutes = [
   route('GET', '/api/materials', (_r, _p, url) => json(listMaterials(url.searchParams.get('projectId') ?? undefined))),
+  route('GET', '/api/materials/groups', (_r, _p, url) => json(getMaterialGroups({
+    projectId: url.searchParams.get('projectId') ?? undefined,
+    tzOffset: url.searchParams.get('tzOffset'),
+  }))),
+  route('POST', '/api/materials/organize', async (req) => {
+    const b = await body<{ projectId?: string; tzOffset?: number; force?: boolean }>(req).catch(() => ({}));
+    return json(await organizeMaterialGroups({
+      projectId: b.projectId || undefined,
+      tzOffset: b.tzOffset,
+      force: Boolean(b.force),
+    }));
+  }),
   route('POST', '/api/materials', async (req) => {
     const form = await req.formData().catch(() => { throw new HttpError(400, '要用 multipart 上传'); });
     const file = form.get('file');

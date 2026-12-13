@@ -37,9 +37,14 @@ struct APIClient: Sendable, Equatable {
 
   var headers: [String: String] { ["Authorization": "Bearer " + pairing.token] }
 
-  func request(_ path: String) -> URLRequest {
+  func request(_ path: String, query: [URLQueryItem] = []) -> URLRequest {
+    var url = endpoint.appending(path: path)
+    if !query.isEmpty, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+      components.queryItems = query
+      if let composed = components.url { url = composed }
+    }
     var r = URLRequest(
-      url: endpoint.appending(path: path), cachePolicy: .reloadIgnoringLocalCacheData,
+      url: url, cachePolicy: .reloadIgnoringLocalCacheData,
       timeoutInterval: 12)
     r.allHTTPHeaderFields = headers
     return r
@@ -53,13 +58,13 @@ struct APIClient: Sendable, Equatable {
       throw StudioError.message(reason ?? "电脑返回错误 \(status)")
     }
   }
-  func data(_ path: String) async throws -> Data {
-    let (data, response) = try await URLSession.shared.data(for: request(path))
+  func data(_ path: String, query: [URLQueryItem] = []) async throws -> Data {
+    let (data, response) = try await URLSession.shared.data(for: request(path, query: query))
     try check(response, data: data)
     return data
   }
-  func get<T: Decodable & Sendable>(_ path: String) async throws -> T {
-    try JSONDecoder().decode(T.self, from: await data(path))
+  func get<T: Decodable & Sendable>(_ path: String, query: [URLQueryItem] = []) async throws -> T {
+    try JSONDecoder().decode(T.self, from: await data(path, query: query))
   }
   private func postRequest(_ path: String, _ payload: some Encodable & Sendable) throws -> URLRequest {
     var r = request(path)

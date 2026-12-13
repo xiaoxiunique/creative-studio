@@ -40,6 +40,28 @@ export interface Material {
   id: string; projectId: string | null; kind: MaterialKind; file?: string; filename?: string; text?: string;
   capturedAt: string; createdAt: string; clientId?: string;
 }
+export interface MaterialScanFrame { time: number; text: string; labels: string[] }
+export interface MaterialScan { duration?: number; frames: MaterialScanFrame[] }
+export interface MaterialCategoryGroup {
+  name: string;
+  source: 'ai' | 'rule';
+  materialIds: string[];
+}
+export interface MaterialDayGroup {
+  date: string;
+  categories: MaterialCategoryGroup[];
+}
+export interface MaterialGroupsResult {
+  days: MaterialDayGroup[];
+  needsOrganize: boolean;
+}
+export interface ProjectReply {
+  id: string;
+  projectId: string;
+  text: string;
+  materialIds?: string[];
+  createdAt: string;
+}
 export interface Topic {
   id: string; projectId: string; title: string; why: string; materialIds: string[];
   status: 'new' | 'used' | 'dismissed'; createdAt: string;

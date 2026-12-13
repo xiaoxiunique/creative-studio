@@ -19,23 +19,56 @@ struct Feedback: Encodable {
   var text: String
 }
 
+enum StudioSheet: String, Identifiable {
+  case materials, works, profile
+  var id: String { rawValue }
+}
+
+private struct OrganizeMaterialsRequest: Encodable, Sendable {
+  let projectId: String
+  let tzOffset: Int
+  let force: Bool
+}
+
+private struct ProjectChatRequest: Encodable, Sendable {
+  let text: String?
+  let materialIds: [String]
+}
+
 @MainActor @Observable final class Studio {
+  private static var isEphemeralDebug: Bool {
+    #if DEBUG
+      Pairing.ephemeralDevelopmentPairing != nil
+    #else
+      false
+    #endif
+  }
   private(set) var api = Pairing.load().map(APIClient.init)
   var projects: [Project] =
-    UserDefaults.standard.data(forKey: "projects")
-    .flatMap { try? JSONDecoder().decode([Project].self, from: $0) } ?? []
+    Studio.isEphemeralDebug ? [] :
+    (UserDefaults.standard.data(forKey: "projects")
+    .flatMap { try? JSONDecoder().decode([Project].self, from: $0) } ?? [])
   {
     didSet {
-      if projects != oldValue {
+      if !Studio.isEphemeralDebug && projects != oldValue {
         UserDefaults.standard.set(try? JSONEncoder().encode(projects), forKey: "projects")
       }
     }
   }
-  var projectId = UserDefaults.standard.string(forKey: "project") ?? "" {
-    didSet { UserDefaults.standard.set(projectId, forKey: "project") }
+  var projectId = Studio.isEphemeralDebug ? "" : (UserDefaults.standard.string(forKey: "project") ?? "") {
+    didSet {
+      if !Studio.isEphemeralDebug {
+        UserDefaults.standard.set(projectId, forKey: "project")
+      }
+    }
   }
   var current: Project? { projects.first { $0.id == projectId } }
   var materials: [Material] = []
+  var materialGroups: [MaterialDayGroup] = []
+  var materialGroupsNeedOrganize = false
+  var organizingMaterials = false
+  var replies: [ProjectReply] = []
+  var thinking = false
   var works: [Work] = []
   var topics: [Topic] = []
   var jobs: [Job] = []
@@ -44,7 +77,7 @@ struct Feedback: Encodable {
   var online: Bool { state == .online }
   var busy: String?
   var error: String?
-  var tab = 0
+  var activeSheet: StudioSheet?
   var attachments: [String: [Take]] = [:]
   var showProjects = false
   var showPermissions = false
@@ -69,10 +102,15 @@ struct Feedback: Encodable {
     projects = []
     works = []
     materials = []
+    materialGroups = []
+    materialGroupsNeedOrganize = false
+    organizingMaterials = false
+    replies = []
+    thinking = false
     topics = []
     jobs = []
     agents = []
-    tab = 0
+    activeSheet = nil
     busy = nil
     error = nil
   }
@@ -95,8 +133,11 @@ struct Feedback: Encodable {
   func choose(_ id: String) {
     guard id != projectId else { return }
     projectId = id
-    tab = 0
+    activeSheet = nil
     topics = []
+    replies = []
+    materialGroups = []
+    materialGroupsNeedOrganize = false
     Task { await refresh() }
   }
   func refresh() async {
@@ -119,6 +160,7 @@ struct Feedback: Encodable {
       let (list, media, films, tasks) = try await (allProjects, allMaterials, allWorks, allJobs)
       let id = list.contains { $0.id == projectId } ? projectId : (list.first?.id ?? "")
       let ideas: [Topic] = id.isEmpty ? [] : try await api.get("/api/projects/\(id)/topics")
+      let chatReplies: [ProjectReply] = id.isEmpty ? [] : ((try? await api.get("/api/projects/\(id)/replies")) ?? [])
       guard revision == serial, state != .unauthorized, !Task.isCancelled else { return }
       projects = list
       projectId = id
@@ -126,8 +168,67 @@ struct Feedback: Encodable {
       works = films
       jobs = tasks
       topics = ideas
+      replies = chatReplies
       state = .online
+      if !id.isEmpty {
+        Task { await self.loadMaterialGroups(projectId: id) }
+      }
     } catch { if revision == serial { report(error) } }
+  }
+
+  func requestReply(project id: String, text: String?, materialIds: [String]) async {
+    guard let api, online, !id.isEmpty else { return }
+    let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard (trimmed?.isEmpty == false) || !materialIds.isEmpty else { return }
+    thinking = true
+    defer { if self.api == api { thinking = false } }
+    do {
+      let reply: ProjectReply = try await api.post(
+        "/api/projects/\(id)/chat",
+        ProjectChatRequest(text: trimmed, materialIds: materialIds))
+      guard self.api == api, self.projectId == id else { return }
+      if !replies.contains(where: { $0.id == reply.id }) {
+        replies.append(reply)
+      }
+      await loadMaterialGroups(projectId: id)
+    } catch {
+      // Older servers or transient errors shouldn't disrupt sending materials.
+    }
+  }
+
+  func loadMaterialGroups(projectId id: String) async {
+    guard let api, !id.isEmpty, state != .unauthorized else { return }
+    let tzOffset = TimeZone.current.secondsFromGMT() / 60
+    do {
+      let result: MaterialGroupsResponse = try await api.get(
+        "/api/materials/groups",
+        query: [
+          URLQueryItem(name: "projectId", value: id),
+          URLQueryItem(name: "tzOffset", value: String(tzOffset)),
+        ])
+      guard self.api == api, self.projectId == id else { return }
+      materialGroups = result.days
+      materialGroupsNeedOrganize = result.needsOrganize
+    } catch {
+      // Fall back to local date+kind grouping when offline or connected to an older server.
+    }
+  }
+
+  func organizeMaterials(projectId id: String, force: Bool = false) async {
+    guard let api, online, !id.isEmpty, !organizingMaterials else { return }
+    organizingMaterials = true
+    defer { if self.api == api { organizingMaterials = false } }
+    let tzOffset = TimeZone.current.secondsFromGMT() / 60
+    do {
+      let result: MaterialGroupsResponse = try await api.post(
+        "/api/materials/organize",
+        OrganizeMaterialsRequest(projectId: id, tzOffset: tzOffset, force: force))
+      guard self.api == api, self.projectId == id else { return }
+      materialGroups = result.days
+      materialGroupsNeedOrganize = result.needsOrganize
+    } catch {
+      if force, self.api == api { report(error) }
+    }
   }
   func monitor() async {
     guard let api else { return }
@@ -224,6 +325,7 @@ struct Feedback: Encodable {
       return nil
     }
   }
+  var projectReplies: [ProjectReply] { replies.filter { $0.projectId == projectId } }
   var pendingUploads: [Upload] { queue.items.filter { $0.projectId == projectId } }
   var media: [Material] { materials.filter { $0.projectId == projectId } }
   var films: [Work] { works.filter { $0.projectId == projectId } }

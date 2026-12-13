@@ -54,53 +54,56 @@ struct FrameArt: View {
 }
 struct StudioTabs: View {
   @Environment(Studio.self) private var studio
+  @State private var openProjectsAfterDismiss = false
+
   var body: some View {
     @Bindable var studio = studio
     NavigationStack {
       VStack(spacing: 0) {
-        if studio.tab != 4 { Header() }
+        Header()
         if studio.state == .offline {
           Text(studio.pendingUploads.isEmpty ? "请检查 Tailscale 和电脑连接" : "本项目有 \(studio.pendingUploads.count) 条待同步 · 连接后自动补传")
             .font(.caption).frame(maxWidth: .infinity).padding(10).background(.orange.opacity(0.12))
         }
         if let busy = studio.busy {
-          HStack {
+          HStack(spacing: 8) {
             ProgressView()
             Text(studio.online ? busy : "状态未知")
           }.font(.subheadline).padding(10)
         }
-        TabView(selection: $studio.tab) {
-          Tab("随记", systemImage: "bubble.left", value: 0) {
-            if studio.projectId.isEmpty { page { EmptyView() } }
-            else { Conversation(project: studio.projectId).id(studio.projectId).tint(.primary) }
+        if studio.projectId.isEmpty {
+          ContentUnavailableView {
+            Label("还没有项目", systemImage: "folder.badge.plus")
+          } description: {
+            Text("创建一个项目，开始收集素材和聊天创作。")
+          } actions: {
+            Button("新建项目") { studio.showProjects = true }.buttonStyle(.bordered)
           }
-          Tab("素材", systemImage: "square.stack", value: 1) { page { MaterialsView() } }
-          Tab("作品", systemImage: "play.rectangle", value: 3) { page { WorksView() } }
-          Tab("我", systemImage: "person", value: 4) { Profile().tint(.primary) }
-        }.tint(Color.ember)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+          Conversation(project: studio.projectId).id(studio.projectId).tint(.primary)
+        }
       }.background(Color.canvas)
         .navigationDestination(for: String.self) { id in WorkDetail(id: id) }
         .toolbar(.hidden, for: .navigationBar)
     }
     .sheet(isPresented: $studio.showProjects) { ProjectsView() }
-  }
-
-  @ViewBuilder private func page<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-    if studio.projectId.isEmpty {
-      ContentUnavailableView {
-        Label("还没有项目", systemImage: "folder.badge.plus")
-      } description: {
-        Text("创建一个项目，开始收集素材。")
-      } actions: {
-        Button("新建项目") { studio.showProjects = true }.buttonStyle(.bordered)
+    .sheet(item: $studio.activeSheet, onDismiss: {
+      if openProjectsAfterDismiss {
+        openProjectsAfterDismiss = false
+        studio.showProjects = true
       }
-    } else {
-      ScrollView {
-        VStack(alignment: .leading, spacing: 18, content: content)
-          .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18).padding(.vertical, 14)
-      }.scrollDismissesKeyboard(.interactively).background(Color.canvas).tint(.primary).refreshable {
-        await studio.refresh()
-        await studio.drain()
+    }) { destination in
+      switch destination {
+      case .materials:
+        MaterialsSheet()
+      case .works:
+        WorksSheet()
+      case .profile:
+        ProfileSheet {
+          openProjectsAfterDismiss = true
+          studio.activeSheet = nil
+        }
       }
     }
   }
@@ -130,45 +133,73 @@ struct Avatar: View {
 }
 struct Header: View {
   @Environment(Studio.self) var studio
+
+  private var hasActiveWork: Bool {
+    studio.films.contains { studio.job($0.id)?.active == true }
+  }
+
   var body: some View {
     HStack(spacing: 12) {
       Button {
         studio.showProjects = true
       } label: {
-        HStack(spacing: 12) {
+        HStack(spacing: 11) {
           if let p = studio.current {
             if p.inspiration != nil {
-              Image(systemName: "sparkles").font(.title2).foregroundStyle(Color.ember)
-                .frame(width: 43, height: 43).background(.orange.opacity(0.12), in: Circle())
+              Image(systemName: "sparkles").font(.title3).foregroundStyle(Color.ember)
+                .frame(width: 40, height: 40).background(.orange.opacity(0.12), in: Circle())
             } else { Avatar(p: p) }
           }
-          VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 5) {
+          VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 4) {
               Text(studio.current?.name ?? "拾帧").font(.headline).lineLimit(1)
-              Image(systemName: "chevron.down").font(.caption.bold()).foregroundStyle(
-                .secondary)
+              Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(.secondary)
             }
             if let p = studio.current {
-              Text(p.inspiration == nil ? p.type.title + " · " + p.settings.platform : "不归入任何项目").font(.caption).foregroundStyle(
-                .secondary)
+              Text(p.inspiration == nil ? p.type.title + " · " + p.settings.platform : "不归入任何项目")
+                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
           }
         }
       }.accessibilityLabel("切换项目")
-      Spacer(minLength: 1)
-      if studio.tab == 0, let film = studio.films.first(where: { studio.job($0.id)?.active == true }) {
-        NavigationLink(value: film.id) {
-          Label("制作中", systemImage: "film").font(.caption.bold()).foregroundStyle(Color.ember)
-        }.accessibilityLabel("制作中：" + film.title)
+      Spacer(minLength: 8)
+      HStack(spacing: 2) {
+        Button {
+          studio.activeSheet = .materials
+        } label: {
+          Image(systemName: "square.stack").font(.system(size: 16, weight: .medium))
+            .frame(width: 38, height: 38)
+        }.accessibilityLabel("素材")
+
+        Button {
+          studio.activeSheet = .works
+        } label: {
+          Image(systemName: "play.rectangle").font(.system(size: 16, weight: .medium))
+            .overlay(alignment: .topTrailing) {
+              if hasActiveWork {
+                Circle().fill(Color.ember).frame(width: 7, height: 7).offset(x: 4, y: -3)
+              }
+            }
+            .frame(width: 38, height: 38)
+        }.accessibilityLabel(hasActiveWork ? "作品 · 有作品制作中" : "作品")
+
+        Rectangle().fill(.black.opacity(0.08)).frame(width: 1, height: 18).padding(.horizontal, 2)
+
+        Button {
+          studio.activeSheet = .profile
+        } label: {
+          HStack(spacing: 5) {
+            Circle().fill(studio.online ? Color.green : .orange).frame(width: 7, height: 7)
+            Image(systemName: "person.crop.circle").font(.system(size: 17, weight: .medium))
+          }.padding(.horizontal, 10).frame(height: 38)
+        }.accessibilityLabel("我 · " + studio.state.rawValue)
+          .accessibilityHint("查看账号、设置和电脑连接状态")
       }
-      Button { studio.tab = 4 } label: {
-        HStack(spacing: 6) {
-          Circle().fill(studio.online ? Color.green : .orange).frame(width: 7, height: 7)
-          Text(studio.state.rawValue).font(.caption).foregroundStyle(.secondary)
-        }.fixedSize().padding(.horizontal, 11).padding(.vertical, 8)
-          .background(.thinMaterial, in: Capsule())
-      }.accessibilityHint("查看连接设置")
-    }.padding(.horizontal, 20).padding(.vertical, 12)
+      .foregroundStyle(.primary)
+      .padding(.horizontal, 4)
+      .background(.white, in: Capsule())
+      .overlay(Capsule().stroke(.black.opacity(0.055)))
+    }.padding(.horizontal, 16).padding(.vertical, 10)
   }
 }
 struct SectionTitle: View {

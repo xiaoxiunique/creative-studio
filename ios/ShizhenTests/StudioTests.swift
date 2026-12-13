@@ -269,3 +269,74 @@ import Testing
   #expect(type.title == "通用创作")
   #expect(ProjectType(rawValue: "personal-ip") == .personalIp)
 }
+
+@Test func materialDayGroupDisplayTitles() throws {
+  var cal = Calendar(identifier: .gregorian)
+  cal.timeZone = TimeZone(secondsFromGMT: 8 * 3600)!
+  let now = try #require(cal.date(from: DateComponents(year: 2026, month: 12, day: 13, hour: 11)))
+  #expect(MaterialDayGroup.displayTitle(for: "2026-12-13", now: now, calendar: cal) == "今天")
+  #expect(MaterialDayGroup.displayTitle(for: "2026-12-12", now: now, calendar: cal) == "昨天")
+  #expect(MaterialDayGroup.displayTitle(for: "2026-12-08", now: now, calendar: cal) == "12月8日")
+  #expect(MaterialDayGroup.displayTitle(for: "2025-11-05", now: now, calendar: cal) == "2025年11月5日")
+  #expect(MaterialDayGroup.displayTitle(for: "未知日期", now: now, calendar: cal) == "未知日期")
+}
+
+@Test func materialGroupsFallbackAndDecoding() throws {
+  let raw = """
+    {"needsOrganize":false,"days":[
+      {"date":"2026-12-13","categories":[
+        {"name":"人物","source":"ai","materialIds":["m1","m2"]},
+        {"name":"语音","source":"ai","materialIds":["m3"]}
+      ]}
+    ]}
+    """
+  let decoded = try JSONDecoder().decode(MaterialGroupsResponse.self, from: Data(raw.utf8))
+  #expect(!decoded.needsOrganize)
+  #expect(decoded.days.count == 1)
+  #expect(decoded.days[0].categories.map(\.name) == ["人物", "语音"])
+
+  var cal = Calendar(identifier: .gregorian)
+  cal.timeZone = TimeZone(secondsFromGMT: 8 * 3600)!
+  let items = [
+    Material(id: "a", capturedAt: "2026-12-13T02:00:00Z", kind: .photo, projectId: "p", file: "a.jpg", text: nil, clientId: nil),
+    Material(id: "b", capturedAt: "2026-12-13T03:00:00Z", kind: .screenshot, projectId: "p", file: "b.png", text: nil, clientId: nil),
+    Material(id: "c", capturedAt: "2026-12-12T05:00:00Z", kind: .voice, projectId: "p", file: "c.m4a", text: "语音转写", clientId: nil),
+  ]
+  let grouped = MaterialDayGroup.fallback(from: items, calendar: cal)
+  #expect(grouped.map(\.date) == ["2026-12-13", "2026-12-12"])
+  #expect(grouped[0].categories.map(\.name) == ["照片", "截图"])
+  #expect(grouped[1].categories.map(\.name) == ["语音"])
+}
+
+@Test func apiClientAppendsQueryItemsWithoutEscapingDelimiter() throws {
+  let p = try Pairing(
+    link: #require(URL(string: "shizhen://pair?url=http%3A%2F%2F100.64.0.10%3A4411&token=test")))
+  let req = APIClient(pairing: p).request(
+    "/api/materials/groups",
+    query: [URLQueryItem(name: "projectId", value: "prj_1"), URLQueryItem(name: "tzOffset", value: "480")])
+  #expect(req.url?.absoluteString == "http://100.64.0.10:4411/api/materials/groups?projectId=prj_1&tzOffset=480")
+}
+
+@Test func conversationBundlesMultiPhotosWithNoteAndInterleavesReplies() throws {
+  let media = [
+    Material(id: "m1", capturedAt: "2026-12-13T03:00:00Z", kind: .photo, projectId: "p", file: "1.jpg", text: nil, clientId: nil),
+    Material(id: "m2", capturedAt: "2026-12-13T03:00:05Z", kind: .photo, projectId: "p", file: "2.jpg", text: nil, clientId: nil),
+    Material(id: "m3", capturedAt: "2026-12-13T03:00:08Z", kind: .note, projectId: "p", file: nil, text: "帮我整理这组照片", clientId: nil),
+  ]
+  let reply = ProjectReply(
+    id: "rep_1", projectId: "p", text: "已按日期和内容归类好了。",
+    createdAt: "2026-12-13T03:00:15Z", materialIds: ["m1", "m2"])
+  let entries = ConversationEntry.timeline(media: media, uploads: [], works: [], replies: [reply])
+  #expect(entries.count == 2)
+  if case .bundle(let photos, let note) = entries[0].content {
+    #expect(photos.map(\.id) == ["m1", "m2"])
+    #expect(note?.text == "帮我整理这组照片")
+  } else {
+    Issue.record("Expected photos + trailing note to bundle into one chat entry")
+  }
+  if case .reply(let r) = entries[1].content {
+    #expect(r.id == "rep_1")
+  } else {
+    Issue.record("Expected assistant reply after user bundle")
+  }
+}

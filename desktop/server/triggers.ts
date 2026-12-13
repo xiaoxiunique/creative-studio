@@ -1,16 +1,24 @@
-import { onEvent } from './events';
+import { emit, onEvent } from './events';
+import { cachedScan, scanMaterial } from './media/footage';
 import { enqueue } from './production/jobs';
 import { stores } from './store';
 import { generateTopics, transcribeVoice } from './writing';
 
 const DEFAULT_DEBOUNCE = 300_000;
+const VISUAL_KINDS = new Set(['photo', 'screenshot', 'video']);
 
 /** New material in a project whose settings include a material trigger → one topics job per quiet period. */
-export function startTriggers(opts: { debounceMs?: number; generate?: (projectId: string) => Promise<unknown> } = {}): () => void {
+export function startTriggers(opts: {
+  debounceMs?: number;
+  generate?: (projectId: string) => Promise<unknown>;
+  scan?: (materialId: string) => Promise<unknown>;
+} = {}): () => void {
   const wait = opts.debounceMs ?? DEFAULT_DEBOUNCE;
   const generate = opts.generate ?? ((projectId: string) =>
     Promise.resolve(enqueue('topics', { projectId }, () => generateTopics(projectId).then(() => {}))));
+  const scan = opts.scan ?? scanMaterial;
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  const scanning = new Set<string>();
   const off = onEvent((e) => {
     if (e.type !== 'material') return;
     const m = stores.materials.get(e.id);
@@ -18,6 +26,13 @@ export function startTriggers(opts: { debounceMs?: number; generate?: (projectId
     if (m.kind === 'voice' && m.file && !m.text) {
       transcribeVoice(m.id).catch((err) => console.error('语音转写失败', err));
       return; // the transcription emits another material event
+    }
+    if (VISUAL_KINDS.has(m.kind) && m.file && !cachedScan(m) && !scanning.has(m.id)) {
+      scanning.add(m.id);
+      Promise.resolve(scan(m.id))
+        .then((res) => { if (res) emit({ type: 'material', id: m.id }); })
+        .catch((err) => console.error('素材识别失败', err))
+        .finally(() => scanning.delete(m.id));
     }
     const p = m.projectId ? stores.projects.get(m.projectId) : undefined;
     if (!p?.settings.triggers.some((t) => t.kind === 'material')) return;
