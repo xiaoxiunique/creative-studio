@@ -15,3 +15,16 @@ ios/*.xcodeproj/
 ios/build/
 ios/Shizhen/Info.plist
 desktop/electron/dist/
+
+# 只留在本机的工作记录，不进版本库
+.omx/
+desktop/ui/prd.md
+docs/trial/
+docs/trial-prompt.md
+docs/reviews/
+docs/plans/
+docs/product-v1.md
+docs/review-2026-12-12.md
+docs/superpowers/
+experience.html
+assets/

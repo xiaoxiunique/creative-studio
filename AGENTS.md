@@ -10,7 +10,7 @@
 - `desktop/ui/src/`：React + TypeScript。页面在 `views/`，审片组件在 `work/`，共享状态在 `store.tsx`。沿用两空格、单引号，组件用 PascalCase，函数用 camelCase。
 - `desktop/server/`：Bun 本机服务。`types.ts` 定义数据，`store.ts` + `db.ts` 负责 SQLite 持久化，`http/routes/` 处理接口，`production/` 管理任务和版本，`media/` 负责剪辑渲染。
 - `desktop/tests/`：服务、时间轴、渲染回归。`ios/Shizhen/`：SwiftUI 客户端（`Models/`、`Net/`、`Features/`、`App/`），`ios/ShizhenTests/` 是单元测试；工程配置改 `ios/project.yml`，`Shizhen.xcodeproj` 由 XcodeGen 生成，不手改。
-- `assets/` 存放项目资源。原型和 `experiments/`、`spikes/` 不代表运行中的客户端；`docs/` 含产品目标与评审记录，`README` 才是当前事实。
+- `experiments/`、`spikes/` 不代表运行中的客户端；`docs/` 放使用记录与截图，`README` 才是当前事实。
 
 ## 制作与数据约束
 
