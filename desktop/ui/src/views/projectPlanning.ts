@@ -4,7 +4,12 @@ import { api } from '../api';
 import { maker } from '../meta';
 import type { AgentInfo } from './Settings';
 
-export const NP_EXAMPLES = ['我在做一个 App，想把开发过程讲给同行听，发小红书', '帮我盯着 AI 编程工具的大更新，2 小时内出一条解读', '做个冷知识号，每天 4 条，视频号和抖音', '给新鞋 AERO 01 做一条 30 秒广告，突出鞋底缓震'];
+export const NP_EXAMPLES = [
+  { label: '记录', text: '把最近拍的日常片段剪在一起，保留现场的声音' },
+  { label: '教学', text: '用照片和笔记把步骤讲清楚，方便第一次尝试的人跟着做' },
+  { label: '展示', text: '用几张图片展示作品的细节和前后变化' },
+  { label: '分享', text: '把旅途中的视频配上我录的声音，分享给家人' },
+];
 
 export type Draft = Pick<Project, 'name' | 'type' | 'settings'> & { id?: string; plannedBy?: AgentChoice };
 export async function planFromSentence(sentence: string, choice: AgentChoice, type?: ProjectType) {

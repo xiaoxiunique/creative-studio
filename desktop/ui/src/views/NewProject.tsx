@@ -155,7 +155,7 @@ export function NewProjectPage({ onClose }: { onClose(): void }) {
       <nav><button onClick={back} disabled={busy}><span>‹</span> {draft ? '返回选择' : '返回'}</button></nav>
       {!draft ? <main className="project-gallery">
         <header>
-          <div><h1>新建项目</h1><p>选一个创作场景，看看第一条视频怎么做。所有设置都可以修改。</p></div>
+          <div><h1>新建项目</h1><p>直接描述想做的视频，或从下面的示例里找灵感。</p></div>
           <button className="btn ghost" disabled={busy} onClick={() => { setError(''); setDraft(templateDraft(undefined, choice)); }}>＋ 从空白开始</button>
         </header>
         <div className="scenario-list">
@@ -169,7 +169,7 @@ export function NewProjectPage({ onClose }: { onClose(): void }) {
           <label htmlFor="project-description">或者，描述你想做的项目</label>
           <div className="project-prompt">
             <textarea id="project-description" value={text} disabled={busy} onChange={e => { setText(e.target.value); setError(''); }}
-              placeholder="比如：我是厨师，想把每天拍的备菜和出锅片段，做成新手也学得会的家常菜教程。" />
+              placeholder="说说你想做什么视频、有哪些素材，或希望观众看到什么。" />
             <div className="plan-row"><AgentPicker agents={agents} choice={choice} disabled={busy} onChange={setSelection} />
               <button className="btn" disabled={busy || !text.trim()} aria-busy={pending === 'plan'} onClick={plan}>
                 {pending === 'plan' ? '正在整理方案…' : '让 ' + AGENT_NAME[choice.agent] + ' 生成方案'}

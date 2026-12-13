@@ -231,18 +231,17 @@ struct Feedback: Encodable {
   func job(_ id: String) -> Job? { jobs.first { $0.workId == id } }
   func status(_ work: Work) -> String {
     if let upload = queue.items.first(where: { $0.workId == work.id && $0.projectId == work.projectId }) {
-      return "口播 · " + queue.status(upload)
+      return "视频 · " + queue.status(upload)
     }
     if !online { return "状态未知 · 电脑未连接" }
     if let task = job(work.id) {
       if task.active { return task.label }
-      if task.canResume { return task.resumeFrom == "review" ? "制作中断 · 可继续质检" : "制作中断 · 可继续渲染" }
       if task.status == "failed" { return "制作失败 · " + (task.error ?? "请重试") }
     }
-    guard let n = work.currentVersion else { return "脚本就绪 · 制作视频或录口播" }
+    guard let n = work.currentVersion else { return "待制作 · 继续创作" }
     if let motion = work.current?.motion {
       if !motion.passed { return "v\(n) · 画面待修正" }
-      if motion.draft { return "草稿 v\(n) · 等你确认定稿" }
+      if motion.draft { return "草稿 v\(n) · 历史版本" }
     }
     let published = (work.publications ?? []).filter { $0.versionN == n && $0.status == "success" }
     if !published.isEmpty {

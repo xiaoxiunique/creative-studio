@@ -43,7 +43,7 @@ export function Sidebar({ onCreate }: { onCreate(): void }) {
           </button>}
           <button className="recent-title" title={w.title} onClick={() => go(path)}>
             <span>{w.title}</span>
-            <small>{version ? 'v' + version.n + (w.coverUpdatedAt ? ' · 已设封面' : ' · 封面待选') : '脚本'}</small>
+            <small>{version ? 'v' + version.n + (w.coverUpdatedAt ? ' · 已设封面' : ' · 封面待选') : '创作中'}</small>
           </button>
         </div>;
       })}

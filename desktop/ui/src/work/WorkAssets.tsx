@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { Asset, AssetCue, AssetGroup, Work } from '../../../server/types';
+import type { Asset, AssetGroup, Work } from '../../../server/types';
 import { api, fileUrl } from '../api';
 import { fmt, when } from '../meta';
 import { go } from '../store';
-import { AssetEditor, EditLabel } from './AssetEditor';
 import './assets.css';
 
 const icons = {
@@ -17,12 +16,8 @@ const icons = {
 
 type Context = { work: Work; version: number; jump(t: number): void; accepted(): void };
 
-function Preview({ item, work, version, jump, accepted }: Context & { item: Asset }) {
-  const [editing, edit] = useState<AssetCue | 'voice'>();
-  const current = work.currentVersion === version;
+function Preview({ item, jump }: Context & { item: Asset }) {
   const [failed, setFailed] = useState(false);
-  if (editing) return <AssetEditor work={work} version={version} item={item} cue={editing === 'voice' ? undefined : editing}
-    back={() => edit(undefined)} accepted={accepted} />;
   const src = item.url && fileUrl(item.url);
   return <div className="asset-preview">
     <div className="asset-title"><h3>{item.title}</h3>
@@ -33,15 +28,13 @@ function Preview({ item, work, version, jump, accepted }: Context & { item: Asse
       {item.kind === 'video' && <video controls src={src} onError={() => setFailed(true)} />}
       {item.kind === 'audio' && <audio controls src={src} onError={() => setFailed(true)} />}
     </>}
-    {current && !!item.voices?.length && <button className="btn sm" onClick={() => edit('voice')}>更换配音</button>}
     {item.text && <p>{item.text}</p>}
-    {item.kind === 'text' && !item.text && !item.missing && <p>没有保存脚本。</p>}
+    {item.kind === 'text' && !item.text && !item.missing && <p>没有保存文字。</p>}
     {!!item.cues?.length && <>
       <small>{item.kind === 'timeline' ? item.cues.length + ' 段' : '入镜 ' + item.cues.length + ' 次'} · 点击定位到审片台</small>
       {item.cues.map((cue, i) => <div className="asset-line" key={i}><button className="asset-cue" onClick={() => jump(cue.previewSec ?? cue.atSec)}>
         <time>{fmt(cue.atSec)}</time><span>{cue.label}{cue.detail && <small>{cue.detail}</small>}</span>›
       </button>
-        {current && cue.target && <button className="btn ghost xs" onClick={() => edit(cue)}><EditLabel action={cue.target.action} /></button>}
       </div>)}
     </>}
   </div>;

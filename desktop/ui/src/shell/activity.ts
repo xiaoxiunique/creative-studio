@@ -14,9 +14,9 @@ export function videoActivity(jobs: Job[], works: Pick<Work, 'id' | 'title' | 'p
     const progress = job.videoAction ? videoProgress(undefined, job, !!work.currentVersion) : undefined;
     const stage = job.log.findLast(line => /^(正在配音|渲染成片|转写口播)/.test(line));
     const [title, detail] = job.status === 'done' ? ['视频制作完成', '查看新版本']
-      : job.status === 'failed' ? ['制作中断', job.resumeFrom ? '可继续制作' : '查看原因']
+      : job.status === 'failed' ? ['制作中断', '查看原因']
       : job.status === 'queued' ? ['等待制作', '在 Mac 上排队']
-      : progress ? [progress.title, progress.detail.replace('正在设计画面 · ', '画面 · ')]
+      : progress ? [progress.title, progress.detail]
       : ['正在制作视频', stage ?? (job.kind === 'revise' ? '调整画面与剪辑' : '正在剪辑')];
     return [{ work, job, title, detail, active, progress }];
   }).sort((a, b) => priority[a.job.status] - priority[b.job.status] ||

@@ -118,12 +118,6 @@ class Works extends ProjectItems<Work> {
       'SELECT seq, data FROM conversation_turns WHERE work_id = ? ORDER BY seq DESC LIMIT ?')
       .all(id, limit).reverse().map(({ seq, data }) => ({ ...JSON.parse(data) as ConversationTurn, seq }));
   }
-
-  dismissPlan(id: string, seq: number) {
-    return database().query(`UPDATE conversation_turns SET data = json_remove(data, '$.plan')
-      WHERE work_id = ? AND seq = ? AND seq = (SELECT max(seq) FROM conversation_turns WHERE work_id = ?)`)
-      .run(id, seq, id).changes;
-  }
 }
 
 class Jobs extends Collection<Job> {

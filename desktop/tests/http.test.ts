@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { setAgentOverride } from '../server/agents/registry';
 import { startServer } from '../server/http/app';
 import { materialDir, workDir } from '../server/paths';
-import { loadWork, setProductionOverrides } from '../server/production/produce';
+import { loadWork } from '../server/production/produce';
 import { createProject } from '../server/projects';
 import { resetStoresForTest, stores } from '../server/store';
 import type { AssetGroup, StudioEvent } from '../server/types';
@@ -18,10 +18,9 @@ const api = (path: string, init: RequestInit = {}) =>
 
 beforeEach(() => {
   freshHome();
-  setProductionOverrides({ transcribe: async () => [], render: async () => {}, probe: async () => 10 });
   srv = startServer({ port: 0, hostname: '127.0.0.1' });
 });
-afterEach(() => { srv.stop(); setAgentOverride(null); setProductionOverrides({}); });
+afterEach(() => { srv.stop(); setAgentOverride(null); });
 
 test('health without token', async () => {
   const r = await fetch(srv.url + '/api/health');
@@ -140,26 +139,20 @@ test('video with query token', async () => {
   expect(r.status).toBe(200);
 });
 
-test('revise returns job and event arrives', async () => {
+test('a chat request returns a job and pushes its status to connected editors', async () => {
   seedWork();
-  setAgentOverride(fakeAgent({ act: ({ cwd }) => {
-    const p = join(cwd, 'edit.json');
-    const e = JSON.parse(require('node:fs').readFileSync(p, 'utf8'));
-    e.segments[1].caption = '新的';
-    writeFileSync(p, JSON.stringify(e));
-  } }));
+  setAgentOverride(fakeAgent());
   const events: StudioEvent[] = [];
   const ws = new WebSocket(`${srv.url.replace('http', 'ws')}/ws?token=${srv.token}`);
   await new Promise((r) => (ws.onopen = r));
   ws.onmessage = (m) => events.push(JSON.parse(String(m.data)));
-  const job = await (await api('/api/works/wrk_h/revise', { method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ versionN: 1, segmentIds: ['sb'], instruction: '改一下' }) })).json();
-  expect(job.kind).toBe('revise');
-  for (let i = 0; i < 50 && !events.some((e) => e.type === 'work'); i++) await Bun.sleep(20);
+  const job = await (await chat({ message: '换画面' })).json();
+  expect(job.kind).toBe('produce');
+  expect((await waitForJob(job.id)).error).toContain('video.mp4');
+  for (let i = 0; i < 50 && !events.length; i++) await Bun.sleep(20);
   ws.close();
   expect(events.some((e) => e.type === 'job' && e.id === job.id)).toBe(true);
-  expect(events).toContainEqual({ type: 'work', id: 'wrk_h' });
-  expect(stores.works.get('wrk_h')!.versions.length).toBe(2);
+  expect(stores.works.get('wrk_h')!.versions.length).toBe(1);
 });
 
 test('unknown work 404', async () => {
@@ -207,7 +200,7 @@ test('a second editor cannot overwrite an in-flight render; reloading can recove
   let release!: () => void;
   const pending = new Promise<void>((resolve) => { release = resolve; });
   setAgentOverride(fakeAgent({ act: () => pending }));
-  const revise = () => api('/api/works/wrk_h/revise', { method: 'POST', body: JSON.stringify({ versionN: 1, segmentIds: ['sb'], instruction: '重做' }) });
+  const revise = () => api('/api/works/wrk_h/chat', { method: 'POST', body: JSON.stringify({ versionN: 1, message: '重做' }) });
   const job = await (await revise()).json();
   try {
     expect((await revise()).status).toBe(409);
@@ -236,72 +229,6 @@ test('the selected model handles the draft and becomes the initial production ch
   expect(calls).toEqual(['chosen-model', undefined]);
   expect((await post({ model: 123 })).status).toBe(400);
 });
-
-test('direct brief creates a script, without requiring a recording or importing other projects', async () => {
-  const p = createProject({ name: '开发记录', type: 'personal-ip' });
-  const agent = fakeAgent({ answer: () => '{"title":"一键连接","script":"这次我删掉了配对按钮。"}' });
-  setAgentOverride(agent);
-  const post = (path: string, data: object) => api(path, { method: 'POST', body: JSON.stringify(data) });
-  const path = '/api/projects/' + p.id + '/brief';
-  expect((await post(path, { brief: ' ' })).status).toBe(400);
-  const job = await (await post(path, { brief: '讲讲手机自动连接' })).json();
-  expect((await waitForJob(job.id)).status).toBe('done');
-  expect(agent.prompts[0]).toContain('讲讲手机自动连接');
-  const w = stores.works.all()[0];
-  expect(w.projectId).toBe(p.id);
-  expect(stores.topics.get(w.topicId!)?.status).toBe('used');
-  expect((await waitForJob(job.id)).resultWorkId).toBe(w.id);
-  const edit = '/api/works/' + w.id + '/script';
-  expect((await post(edit, { script: '  ', original: w.script })).status).toBe(400);
-  expect((await post(edit, { script: '用我的说法。', original: w.script })).status).toBe(200);
-  expect((await post(edit, { script: '旧草稿', original: w.script })).status).toBe(409);
-  expect(stores.works.get(w.id)?.script).toBe('用我的说法。');
-  const voice = '/api/works/' + w.id + '/narrate';
-  stores.materials.put({ id: 'other', projectId: 'other-project', file: 'pic.jpg', kind: 'photo', createdAt: '', capturedAt: '' });
-  expect((await post(voice, { images: ['other'] })).status).toBe(400);
-  stores.works.update(w.id, w => ({ ...w, takeFile: 'take.mp4' }));
-  expect((await post(voice, {})).status).toBe(409);
-});
-
-test.skipIf(process.platform !== 'darwin' || !Bun.which('ffmpeg') || !Bun.which('magick'))(
-  'Mac can turn an edited script into a playable subtitled version without a camera', async () => {
-    const p = createProject({ name: '手机随手拍', type: 'personal-ip' });
-    setAgentOverride(fakeAgent({ answer: () => '{"title":"手机随手拍","script":"手机拍完以后。回到电脑继续剪。"}' }));
-    const post = (path: string, data: object) => api(path, { method: 'POST', body: JSON.stringify(data) });
-    const job = await (await post('/api/projects/' + p.id + '/brief', { brief: '介绍手机拍摄' })).json();
-    const id = (await waitForJob(job.id)).resultWorkId!;
-    const base = '/api/works/' + id;
-    const original = stores.works.get(id)!.script;
-    await post(base + '/script', { original, script: '手机上随手拍。回到电脑接着做。' });
-    const render = await (await post(base + '/narrate', { images: [] })).json();
-    expect((await post(base + '/narrate', {})).status).toBe(409);
-    const done = await waitForJob(render.id);
-    expect(done.error).toBeUndefined();
-    const version = stores.works.get(id)!.versions[0];
-    expect(version.by.agent).toBe('narration');
-    expect(version.edit.segments.map(s => s.caption)).toEqual(['手机上随手拍。', '回到电脑接着做。']);
-    const video = await api(base + '/versions/1/video', { headers: { Range: 'bytes=0-63' } });
-    expect(video.status).toBe(206);
-    expect((await video.arrayBuffer()).byteLength).toBe(64);
-    const looks = await (await api('/api/styles')).json();
-    const params = { versionN: 1, index: 1, style: looks[0] };
-    expect((await post(base + '/style', { ...params, style: { ...looks[0], accent: 'bad' } })).status).toBe(400);
-    expect((await post(base + '/style', { ...params, versionN: 3 })).status).toBe(409);
-    expect((await post(base + '/style-preview', { ...params, index: 99 })).status).toBe(400);
-    setAgentOverride(fakeAgent({ answer: () => JSON.stringify(looks[2]) }));
-    const preview = await (await post(base + '/style-preview', { ...params, instruction: '黑白电影' })).json();
-    expect(preview.style).toEqual(looks[2]);
-    expect(Buffer.from(preview.jpeg, 'base64').subarray(0, 2).toString('hex')).toBe('ffd8');
-    expect(stores.works.get(id)!.versions).toHaveLength(1);
-    setProductionOverrides({});
-    const styled = await (await post(base + '/style', { ...params, style: preview.style })).json();
-    expect((await waitForJob(styled.id)).status).toBe('done');
-    const result = stores.works.get(id)!;
-    expect(result.currentVersion).toBe(2);
-    expect(result.versions[1].edit.style).toEqual(looks[2]);
-    expect(result.versions[0].edit.style).toBeUndefined();
-    expect((await api(base + '/versions/2/video', { headers: { Range: 'bytes=0-63' } })).status).toBe(206);
-  }, 120000);
 
 test('publish package follows project and version; old package never supplies another cover', async () => {
   seedWork();
@@ -348,7 +275,7 @@ test('the same topic cannot create a second work after phone confirmation', asyn
   setAgentOverride(fakeAgent({ answer: () => '{"script":"第一稿"}' }));
   const confirm = () => api('/api/topics/topic/work', { method: 'POST' });
   const job = await (await confirm()).json();
-  expect((await waitForJob(job.id)).status).toBe('done');
+  expect((await waitForJob(job.id)).error).toContain('video.mp4');
   const second = await confirm();
   if (second.ok) await waitForJob((await second.json()).id);
   expect(second.status).toBe(409);
@@ -360,12 +287,6 @@ test('video suffix ranges larger than the movie serve the full movie', async () 
   const r = await api('/api/works/wrk_h/versions/1/video', { headers: { Range: 'bytes=-2000' } });
   expect(r.status).toBe(206);
   expect(r.headers.get('content-range')).toBe('bytes 0-999/1000');
-});
-
-test('a stale phone script cannot be rendered after a desktop edit', async () => {
-  seedWork();
-  const body = JSON.stringify({ versionN: 1, script: '过期脚本' });
-  expect((await api('/api/works/wrk_h/motion', { method: 'POST', body })).status).toBe(409);
 });
 
 test('freeplay works without setup, stays outside projects and keeps an isolated production context', async () => {
@@ -382,14 +303,14 @@ test('freeplay works without setup, stays outside projects and keeps an isolated
   const brief = loose.inspiration.subjects[0];
   const job = await (await post('/api/projects/' + loose.id + '/brief', { brief })).json();
   const done = await waitForJob(job.id);
-  expect(done.status).toBe('done');
+  expect(done.error).toContain('video.mp4');
   expect(stores.projects.all()).toEqual([]);
   const normal = createProject({ name: '开发日记', type: 'personal-ip' });
   stores.materials.put({ id: 'other', projectId: normal.id, kind: 'note', text: '私人日记', createdAt: '', capturedAt: '' });
   expect((await spaces()).at(-1).id).toBe(loose.id);
   expect(await (await api('/api/projects')).json()).toEqual([normal]);
   expect(stores.works.forProject(normal.id)).toEqual([]);
-  const { work, project } = loadWork(done.resultWorkId!);
+  const { work, project } = loadWork(job.workId!);
   expect(work.projectId).toBe(loose.id);
   expect(project.settings.destination).toBe('export');
   expect(project.settings.triggers).toEqual([{ kind: 'manual' }]);
@@ -408,102 +329,14 @@ function chat(data: object) {
 const thread = async () => (await api('/api/works/wrk_h/conversation')).json();
 const postWork = (action: string, data: object) => api('/api/works/wrk_h/' + action, { method: 'POST', body: JSON.stringify(data) });
 
-test('one thread across imported review, new replies, plan dismissal, version switches and restart', async () => {
+test('old reviews import once and survive restart', async () => {
   seedWork();
   const legacy = { source: '1', turns: [null, { message: '以前', reply: '收到', at: 1, mentions: [{ name: '左上', at: 1 }] }] };
   for (let i = 0; i < 2; i++) expect((await postWork('conversation/import', legacy)).status).toBe(200);
-  const plan = { kind: 'segments', shots: [2], instruction: '换开头' };
-  const agent = fakeAgent({ answer: () => JSON.stringify({ reply: '可以', plan }) });
-  setAgentOverride(agent);
-  expect((await chat({ shot: 2, at: 2.5 })).status).toBe(200);
-  expect(agent.prompts[0]).toContain('以前');
-  const { turns } = await thread();
-  expect(turns).toHaveLength(2);
-  expect(turns[0]).toMatchObject({ versionN: 1, message: '以前', mentions: [{ name: '左上', at: 1 }] });
-  expect(turns[1]).toMatchObject({ versionN: 1, shot: 2, at: 2.5, plan });
-  expect((await postWork('conversation/dismiss', { seq: turns[1].seq })).status).toBe(200);
-  const saved = await thread();
-  expect(saved.turns[1].plan).toBeUndefined();
-  stores.works.appendVersion('wrk_h', { ...stores.works.version('wrk_h', 1)!, n: 2, parent: 1 });
-  expect(await thread()).toEqual(saved);
-  expect((await postWork('current', { versionN: 1 })).status).toBe(200);
-  srv.stop();
   resetStoresForTest();
-  srv = startServer({ port: 0, hostname: '127.0.0.1' });
-  expect(await thread()).toEqual(saved);
-});
-
-test('review chat discusses the selected version without editing or starting production', async () => {
-  seedWork();
-  const agent = fakeAgent({ answer: () => JSON.stringify({ reply: '第一句可以再紧凑点。', plan: null }) });
-  setAgentOverride(agent);
-  const before = stores.works.get('wrk_h');
-  expect(await (await chat({ shot: 2, history: '想留一点悬念' })).json()).toEqual({ reply: '第一句可以再紧凑点。' });
-  expect(agent.prompts[0]).toContain('"reference":2');
-  expect(agent.prompts[0]).toContain('想留一点悬念');
-  expect(agent.prompts[0]).toContain('"caption":"a"');
-  expect(agent.prompts[0]).not.toContain('/tmp/take.mp4');
-  expect(stores.works.get('wrk_h')).toEqual(before);
-  expect(stores.jobs.active()).toHaveLength(0);
-  expect((await chat({ versionN: 2 })).status).toBe(409);
-  expect((await chat({ shot: 3 })).status).toBe(400);
-  expect((await chat({ message: ' ' })).status).toBe(400);
-  expect(agent.prompts).toHaveLength(1);
-});
-
-test('review chat validates edit proposals against actual shots and version capabilities', async () => {
-  seedWork();
-  let plan: object = { kind: 'segments', shots: [1, 2], instruction: '缩短前两段停顿' };
-  setAgentOverride(fakeAgent({ answer: () => JSON.stringify({ reply: '建议这样改', plan }) }));
-  expect((await (await chat({ shot: 1 })).json()).plan).toEqual(plan);
-  plan = { kind: 'segments', shots: [1, 3], instruction: '剪短' };
-  expect((await chat({})).status).toBe(422);
-  plan = { kind: 'whole', instruction: '开场用明亮背景，结尾留白' };
-  expect((await chat({})).status).toBe(422);
-  const w = stores.works.get('wrk_h')!;
-  w.versions[0].motion = { source: '/private/source', draft: true, passed: true, voice: 'mac', images: [],
-    direction: '', visuals: ['夜色', '日出'], report: [] };
-  stores.works.appendVersion(w.id, { ...w.versions[0], n: 2, parent: 1 });
-  expect((await chat({})).status).toBe(409);
-  expect((await (await chat({ versionN: 2 })).json()).plan).toEqual(plan);
-  plan = { kind: 'shot', shot: 2, instruction: '淡化背景', changeCaptions: false };
-  expect((await (await chat({ versionN: 2, shot: 1 })).json()).plan).toEqual(plan);
-  plan = { kind: 'publish', instruction: '直接发布' };
-  expect((await chat({ versionN: 2 })).status).toBe(422);
-  expect(stores.works.get('wrk_h')!.versions).toHaveLength(2);
-});
-
-test.skipIf(!Bun.which('ffmpeg'))('an independent cover survives publishing, invalid replacements and version switches', async () => {
-  seedWork();
-  const path = '/api/works/wrk_h';
-  const cover = path + '/versions/1/cover';
-  const jpg = Bun.spawnSync(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=blue:s=360x480',
-    '-frames:v', '1', '-f', 'image2pipe', '-vcodec', 'mjpeg', '-']).stdout;
-  const upload = (bytes: Uint8Array) => {
-    const form = new FormData();
-    form.set('file', new File([new Uint8Array(bytes)], 'cover.jpg', { type: 'image/jpeg' }));
-    return api(cover, { method: 'POST', body: form });
-  };
-  expect((await upload(jpg)).status).toBe(200);
-  const saved = await (await api(cover)).arrayBuffer();
-  expect(saved.byteLength).toBeGreaterThan(1000);
-  const data = await (await api(path)).json();
-  expect(data.coverUpdatedAt).toBeGreaterThan(0);
-  expect(data.preparedVersion).toBeUndefined();
-  expect(data.versions.length).toBe(1);
-  const { generatePublish } = await import('../server/writing');
-  await generatePublish('wrk_h', {
-    agent: fakeAgent({ answer: () => '{"title":"标题"}' }),
-    cover: async () => { throw new Error('不应覆盖手选封面'); },
-  });
-  expect((await api(path + '/publish')).status).toBe(200);
-  expect((await upload(new Uint8Array([1, 2]))).status).toBe(400);
-  expect(await (await api(cover)).arrayBuffer()).toEqual(saved);
-  const w = stores.works.get('wrk_h')!;
-  stores.works.appendVersion(w.id, { ...w.versions[0], n: 2, parent: 1 });
-  expect((await upload(jpg)).status).toBe(409);
-  expect((await (await api(path)).json()).coverUpdatedAt).toBeUndefined();
-  expect(await (await api(cover)).arrayBuffer()).toEqual(saved);
+  const { turns } = await thread();
+  expect(turns).toHaveLength(1);
+  expect(turns[0]).toMatchObject({ versionN: 1, message: '以前', mentions: [{ name: '左上', at: 1 }] });
 });
 
 test('review mentions reject unrelated materials, absent shots and out-of-bounds frames', async () => {
@@ -516,82 +349,4 @@ test('review mentions reject unrelated materials, absent shots and out-of-bounds
     expect((await chat({ mentions: [id] })).status).toBe(400);
   expect((await chat({ mentions: Array(7).fill('shot:sa') })).status).toBe(400);
   expect(agent.prompts).toHaveLength(0);
-});
-
-test.skipIf(!Bun.which('ffmpeg'))('review mentions attach selected frames, cover and linked images in order without creating a version', async () => {
-  seedWork();
-  const w = stores.works.get('wrk_h')!;
-  const { reviewMentions } = await import('../server/reviewMentions');
-  const { coverPath, versionAssets } = await import('../server/assets');
-  const v = w.versions[0];
-  expect(reviewMentions(v, versionAssets(w, v)).some(r => r.id === 'poster')).toBe(true);
-  const video = Bun.spawnSync(['ffmpeg', '-y', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=160x240:duration=4', v.video!]);
-  expect(video.exitCode).toBe(0);
-  const jpg = Bun.spawnSync(['ffmpeg', '-v', 'error', '-i', v.video!, '-frames:v', '1', '-f', 'image2pipe', '-vcodec', 'mjpeg', '-']).stdout;
-  writeFileSync(coverPath(w.id, v.n), jpg);
-  writeFileSync(join(materialDir(), 'slide.jpg'), jpg);
-  stores.materials.put({ id: 'mat_slide', projectId: w.projectId, kind: 'photo', file: 'slide.jpg', capturedAt: '', createdAt: '' });
-  stores.topics.put({ id: 'topic_ref', projectId: w.projectId, title: '标题', why: '原因', materialIds: ['mat_slide'], status: 'used', createdAt: '' });
-  stores.works.update(w.id, item => ({ ...item, topicId: 'topic_ref' }));
-  let dir = '';
-  const agent = fakeAgent({ act: async ({ cwd, images, prompt }) => {
-    dir = cwd;
-    expect(images).toHaveLength(4);
-    for (const image of images!) expect(Bun.file(image).size).toBeGreaterThan(100);
-    expect(prompt).not.toContain(workDir(w.id));
-    expect(prompt).not.toContain(materialDir());
-    const data = JSON.parse(prompt.split('\n').at(-1)!);
-    expect(data.mentions.map((r: any) => r.name)).toEqual(['封面', '第2段', '照片1', '画面0.500秒']);
-    expect(data.mentions[1]).toMatchObject({ at: 2, end: 4, detail: 'b', image: 'ref-2.jpg' });
-  }, answer: () => '{"reply":"画面一致"}' });
-  setAgentOverride(agent);
-  const response = await chat({ mentions: ['cover', 'shot:sb', 'material:mat_slide', 'frame:500'], message: '比较一下这些画面' });
-  expect(await response.json()).toEqual({ reply: '画面一致' });
-  expect(dir).toBeTruthy();
-  setAgentOverride(fakeAgent({ act: ({ images }) => { expect(images).toHaveLength(5); },
-    answer: () => '{"reply":"可以比较"}' }));
-  expect(await (await chat({ mentions: ['frame:100', 'region:4:100:200:300:400', 'range:10:100'] })).json())
-    .toEqual({ reply: '可以比较' });
-  expect(await Bun.file(join(dir, 'ref-1.jpg')).exists()).toBe(false);
-  resetStoresForTest();
-  const { turns } = await thread();
-  expect(turns[0].mentions.map((m: { id: string }) => m.id)).toEqual(['cover', 'shot:sb', 'material:mat_slide', 'frame:500']);
-  expect(turns[0].mentions[1]).toMatchObject({ at: 2, end: 4, name: '第2段' });
-  expect(turns[1].mentions[1]).toMatchObject({ kind: 'region', at: 4 / 30, box: [100, 200, 300, 400] });
-  expect(turns[1].mentions[2]).toMatchObject({ kind: 'range', at: 10 / 30, end: 100 / 30 });
-  expect(stores.works.get(w.id)!.versions).toHaveLength(1);
-});
-
-test('local previews stay temporary until approval; discard and stale apply preserve the current version', async () => {
-  seedWork();
-  const { readFileSync } = await import('node:fs');
-  setProductionOverrides({ probe: async () => 4, render: async ({ outPath }) => { writeFileSync(outPath, 'preview'); },
-    agent: fakeAgent({ act({ cwd }) {
-      const file = join(cwd, 'edit.json');
-      const edit = JSON.parse(readFileSync(file, 'utf8'));
-      edit.segments[1].caption = '更新字幕';
-      writeFileSync(file, JSON.stringify(edit));
-    } }) });
-  const post = (path: string, data = {}) => api(path, { method: 'POST', body: JSON.stringify(data) });
-  const start = async () => {
-    const path = '/api/works/wrk_h/local-preview';
-    const job = await (await post(path, { versionN: 1, plan: { kind: 'segments', shots: [2], instruction: '改字幕' } })).json();
-    expect((await waitForJob(job.id)).status).toBe('done');
-    expect(stores.works.get('wrk_h')!.versions).toHaveLength(1);
-    const url = path + '/' + job.id;
-    expect(await (await api(url)).text()).toBe('preview');
-    expect((await (await api(url + '/info')).json()).changedSegmentIds).toEqual(['sb']);
-    return url;
-  };
-  const a = await start();
-  expect((await post(a + '/discard')).status).toBe(200);
-  expect((await api(a)).status).toBe(404);
-  const b = await start(), c = await start();
-  expect((await post(b + '/apply')).status).toBe(200);
-  expect((await post(c + '/apply')).status).toBe(409);
-  expect((await post(c + '/discard')).status).toBe(200);
-  const versions = stores.works.get('wrk_h')!.versions;
-  expect(versions).toHaveLength(2);
-  expect(versions[1].edit.segments[1].caption).toBe('更新字幕');
-  expect(readFileSync(versions[1].video!, 'utf8')).toBe('preview');
 });

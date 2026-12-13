@@ -6,18 +6,18 @@ const now = Date.now();
 const works = [{ id: 'one', projectId: 'free', title: '十年', currentVersion: null },
   { id: 'two', projectId: 'other', title: '个人创作', currentVersion: 1 }];
 const job: Job = { id: 'a', workId: 'one', createdAt: new Date(now).toISOString(),
-  kind: 'produce', videoAction: 'motion', log: ['制作 · 交给 codex 设计分镜与画面'], status: 'running' };
+  kind: 'produce', videoAction: 'film', log: ['正在整理 2 份素材'], status: 'running' };
 
 test('sidebar shows a real production stage across spaces, running before queued', () => {
   const list = videoActivity([{ ...job, workId: 'two', id: 'b', status: 'queued' }, job], works, now);
   expect(list.map(row => row.work.projectId)).toEqual(['free', 'other']);
-  expect(list[0].detail).toBe('设计分镜');
+  expect(list[0].detail).toBe('正在整理 2 份素材');
   expect(list[0].progress?.step).toBe(0);
   expect(list[1].detail).toBe('在 Mac 上排队');
-  const drawing = { ...job, log: ['制作 · 正在设计画面 · 已规划 12 镜'] };
-  expect(videoActivity([drawing], works, now)[0].detail).toBe('画面 · 已规划 12 镜');
-  const changed = { ...job, workId: 'two', log: ['制作 · 正在逐帧渲染草稿'] };
-  expect(videoActivity([changed], works, now)[0]).toMatchObject({ title: '正在重做全片', detail: '渲染草稿' });
+  const drawing = { ...job, log: ['正在制作视频 · codex'] };
+  expect(videoActivity([drawing], works, now)[0].detail).toBe('正在制作视频 · codex');
+  const changed = { ...job, workId: 'two', log: ['正在检查成片'] };
+  expect(videoActivity([changed], works, now)[0]).toMatchObject({ title: '正在制作新版', detail: '正在检查成片' });
 });
 
 test('non-motion jobs do not invent milestones; other activity stays out', () => {

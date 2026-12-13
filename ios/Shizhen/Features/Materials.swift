@@ -73,7 +73,7 @@ struct PendingList: View {
       HStack {
         Image(systemName: item.kind.icon)
         VStack(alignment: .leading) {
-          Text(item.text ?? (item.workId == nil ? item.kind.label : "口播视频")).lineLimit(2)
+          Text(item.text ?? item.kind.label).lineLimit(2)
           Text(studio.queue.status(item)).font(.caption)
             .foregroundStyle(item.failure == nil ? Color.secondary : .orange)
         }

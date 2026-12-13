@@ -8,9 +8,9 @@ export function freeplay(): Project {
   const file = dataFile('freeplay-id');
   if (!existsSync(file)) writeFileSync(file, 'free_' + crypto.randomUUID(), { flag: 'wx' });
   return {
-    id: readFileSync(file, 'utf8'), name: '路人模式', type: 'media', createdAt: '',
+    id: readFileSync(file, 'utf8'), name: '路人模式', type: 'general', createdAt: '',
     settings: {
-      goal: '独立短片，按这次的想法自由创作，不预设账号人设或平台。',
+      goal: '按这次的需求和素材创作，不预设身份、风格或发布平台。',
       audience: '', avoid: [], sources: [], triggers: [{ kind: 'manual' }],
       production: { agent: 'codex' }, review: '由我确认', destination: 'export',
     },

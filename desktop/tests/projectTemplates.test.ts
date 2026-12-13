@@ -24,5 +24,5 @@ test('previewing a template is read-only; confirmation saves the edited project 
 test('starting from scratch keeps the selected assistant without template content', () => {
   const draft = templateDraft(undefined, choice);
   expect(draft.settings.templateId).toBeUndefined();
-  expect(draft).toMatchObject({ name: '', settings: { goal: '', sources: [], production: choice } });
+  expect(draft).toMatchObject({ name: '', type: 'general', settings: { goal: '', sources: [], destination: 'export', production: choice } });
 });

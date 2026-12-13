@@ -109,6 +109,7 @@ struct Avatar: View {
   let p: Project
   var color: Color {
     switch p.type {
+    case .general: .teal
     case .personalIp: .pink
     case .media: .green
     case .ad: .indigo

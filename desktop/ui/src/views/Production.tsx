@@ -6,7 +6,6 @@ import { changes, fmt, maker, when } from '../meta';
 import { go, useStudio } from '../store';
 import { timeline } from '../work/timeline';
 import type { Package } from '../work/Publish';
-import { OriginalLink } from '../work/Original';
 import { MaterialPreview } from './Materials';
 import './production.css';
 
@@ -19,7 +18,7 @@ function CaptionChanges({ work, version }: { work: Work; version: Version }) {
     return <button key={shot.id} className="process-row"
       onClick={() => go('#/works/' + work.id + '?v=' + version.n + '&t=' + shot.at)}>
       <time>{fmt(shot.at)}</time>
-      <span><small>第 {i + 1} 段 · 字幕</small><del>{before.caption || '无字幕'}</del>{shot.caption || '无字幕'}</span>›
+      <span><small>第 {i + 1} 段 · 内容</small><del>{before.caption || '无字幕'}</del>{shot.caption || '无字幕'}</span>›
     </button>;
   });
 }
@@ -48,7 +47,7 @@ export function CreationRecord({ film, version, pause }: { film: Work; version?:
   const v = version;
   const shots = timeline(v?.edit.segments ?? []);
   const ready = v && film.preparedVersion === v.n;
-  const used = new Set([...(topic?.materialIds ?? []), ...(v?.motion?.images ?? []), ...shots.flatMap(x => x.original ? [x.original.materialId] : x.overlays.map(o => o.materialId))]);
+  const used = new Set([...(topic?.materialIds ?? []), ...(v?.materialIds ?? v?.motion?.images ?? film.materialIds ?? []), ...shots.flatMap(x => x.original ? [x.original.materialId] : x.overlays.map(o => o.materialId))]);
   const media = s.materials.filter(m => m.projectId === film.projectId && used.has(m.id));
   const link = '#/works/' + film.id;
   return <>
@@ -63,13 +62,12 @@ export function CreationRecord({ film, version, pause }: { film: Work; version?:
           <div className="process-media">{media.map(m => <button key={m.id} onClick={() => go('#/lib?focus=' + m.id)}>
             <MaterialPreview m={m} /><small>{when(m.capturedAt)}</small></button>)}</div>
         </section>}
-        <section><h3>视频脚本 <small>{when(film.createdAt)}</small></h3><p>{film.script}</p></section>
-        {v && <section><h3>成片 v{v.n} · {shots.length} 段 <small>点字幕定位画面</small></h3>
+        <section><h3>创作需求 <small>{when(film.createdAt)}</small></h3><p>{film.script}</p></section>
+        {v && <section><h3>成片 v{v.n} · {shots.length} 段 <small>点片段定位画面</small></h3>
           {v.motion?.concept && <p>创意：{v.motion.concept}</p>}
           {v.motion && <p>{v.note} · {v.motion.report.join(' · ')}</p>}
           {shots.map((x, i) => <div key={x.id}><button className="process-row" onClick={() => go(link + '?v=' + v.n + '&t=' + x.at)}>
-            <time>{fmt(x.at)}</time><span>{x.original && x.original.sentence == null ? '片头原始素材' : x.caption || '无字幕'}<small>{maker(x.by)} · {v.motion ? v.motion.visuals[i] : x.overlays.length ? x.overlays.map(o => o.layout === 'pip' ? '画中画' : '全屏素材').join('、') : '原口播画面'}</small></span>›</button>
-            {x.original && <OriginalLink clip={x.original} />}
+            <time>{fmt(x.at)}</time><span>{x.original && x.original.sentence == null ? '片头原始素材' : x.caption || '无字幕'}<small>{maker(x.by)} · {v.motion ? v.motion.visuals[i] : x.overlays.length ? x.overlays.map(o => o.layout === 'pip' ? '画中画' : '全屏素材').join('、') : '成片画面'}</small></span>›</button>
           </div>)}
         </section>}
         {v && <section><h3>修改记录</h3>{[...film.versions].reverse().map(x => <div key={x.n}>

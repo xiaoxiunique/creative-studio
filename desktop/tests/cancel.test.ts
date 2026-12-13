@@ -26,7 +26,7 @@ test('cancelling a queued video removes it without waiting for a worker or touch
   const block = () => enqueue('topics', {}, () => gate.promise);
   const workers = [block(), block()];
   let started = false;
-  const queued = enqueue('produce', { workId: 'wrk_test', videoAction: 'motion' }, async () => { started = true; });
+  const queued = enqueue('produce', { workId: 'wrk_test', videoAction: 'film' }, async () => { started = true; });
   try {
     expect((await cancel(workers[0].id)).status).toBe(409);
     expect((await cancel(queued.id)).status).toBe(200);
@@ -39,7 +39,7 @@ test('cancelling a queued video removes it without waiting for a worker or touch
   expect((await cancel(workers[0].id)).status).toBe(409);
 });
 
-test.skipIf(!process.env.TEST_MOTION)('cancel a real running command; discard only its workspaces and preserve v1', async () => {
+test.skipIf(!process.env.TEST_MOTION)('cancel a real running command; keep its workspace and preserve v1', async () => {
   const p = createProject({ name: '测试', type: 'personal-ip' });
   const id = 'wrk_cancel';
   const dir = workDir(id);
@@ -54,9 +54,10 @@ test.skipIf(!process.env.TEST_MOTION)('cancel a real running command; discard on
   let stage = '';
   setAgentOverride(fakeAgent({ async act({ cwd, signal }) {
     stage = cwd;
+    writeFileSync(join(cwd, 'out/video.mp4'), 'partial');
     await runCommand(['/bin/sh', '-c', 'sleep 20 & echo ready; wait'], cwd, 25000, () => started.resolve(), signal);
   } }));
-  const response = await post('works/' + id + '/motion', { versionN: 1, voice: 'mac', direction: '换画面', images: [] });
+  const response = await post('works/' + id + '/chat', { versionN: 1, message: '换画面' });
   expect(response.status).toBe(200);
   const job = await response.json();
   await started.promise;
@@ -64,7 +65,8 @@ test.skipIf(!process.env.TEST_MOTION)('cancel a real running command; discard on
   expect((await cancel(job.id)).status).toBe(200);
   expect((await waitForJob(job.id)).status).toBe('cancelled');
   expect(stores.works.get(id)).toEqual(work);
-  expect(readdirSync(dir)).toEqual(['v1.mp4']);
+  expect(readdirSync(dir).sort()).toEqual(['agent', 'v1.mp4']);
+  expect(readdirSync(join(stage, 'out'))).toEqual([]);
   expect(await Bun.file(video).text()).toBe('original');
   expect((await cancel(job.id)).status).toBe(200);
 }, 8000);

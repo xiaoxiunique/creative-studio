@@ -24,14 +24,10 @@ export function enqueue(kind: JobKind, refs: Pick<Job, 'workId' | 'projectId' | 
   return schedule({ id: newId('job'), kind, ...refs, status: 'queued', log: [], createdAt: new Date().toISOString() }, fn);
 }
 
-export function resumeJob(job: Job, fn: Worker, discard: () => void) {
-  return schedule({ ...job, status: 'queued', finishedAt: undefined, error: undefined }, fn, discard);
-}
-
-function schedule(job: Job, fn: Worker, discard?: () => void): Job {
+function schedule(job: Job, fn: Worker): Job {
   stores.jobs.put(job);
   const controller = new AbortController();
-  if (job.videoAction === 'preview' || job.videoAction === 'asset' || job.videoAction === 'motion' || job.videoAction === 'motion-shot') cancellable.set(job.id, controller);
+  if (job.videoAction === 'film') cancellable.set(job.id, controller);
   emit({ type: 'job', id: job.id });
   const log = (line: string) => {
     const cur = stores.jobs.get(job.id);
@@ -41,8 +37,7 @@ function schedule(job: Job, fn: Worker, discard?: () => void): Job {
     const cancelled = () => {
       cancellable.delete(job.id);
       try {
-        discard?.();
-        resolve(save(job.id, { status: 'cancelled', resumeFrom: undefined, finishedAt: new Date().toISOString() }));
+        resolve(save(job.id, { status: 'cancelled', finishedAt: new Date().toISOString() }));
       } catch (e) {
         resolve(save(job.id, { status: 'failed', error: (e as Error).message, finishedAt: new Date().toISOString() }));
       }

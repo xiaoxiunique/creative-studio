@@ -7,7 +7,7 @@ struct Intro: View {
   let finish: () -> Void
   @State private var page = 0
   private let pages = [
-    ("camera.fill", "随手收，随时录", "记下灵感，拍下过程。\n录口播时，稿子就在镜头旁。"),
+    ("camera.fill", "随手收，随时录", "随手拍一段、发张照片，\n也可以只记下一句话。"),
     ("desktopcomputer", "剪辑留给电脑", "把素材交给 Mac，你可以先去忙。\n暂时连不上，素材就先留在手机。"),
     ("play.rectangle.fill", "你来拍板", "看片、圈出想改的地方、对比前后版本。\n准备好以后，由你决定什么时候发。"),
   ]
@@ -138,8 +138,8 @@ struct Permissions: View {
       Image(systemName: "checkmark.circle.fill").font(.largeTitle).foregroundStyle(.green)
       Text("已连上电脑").font(.title.bold())
       Text("按需开启，稍后也能在系统设置中更改。").foregroundStyle(.secondary)
-      permission("相机", "拍素材、录口播") { await AVCaptureDevice.requestAccess(for: .video) }
-      permission("麦克风", "记录语音想法和口播") { await AVCaptureDevice.requestAccess(for: .audio) }
+      permission("相机", "拍摄照片和视频") { await AVCaptureDevice.requestAccess(for: .video) }
+      permission("麦克风", "录制语音和视频声音") { await AVCaptureDevice.requestAccess(for: .audio) }
       permission("照片", "保存视频和封面") {
         await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized
       }

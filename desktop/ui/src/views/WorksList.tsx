@@ -24,6 +24,6 @@ export function WorksList() {
   const works = s.works.filter(w => w.projectId === s.currentId);
   return <section className="view on"><div className="page"><div className="studio-page">
     <header><h2>作品库</h2><button className="btn" onClick={() => go('#/ws')}>＋ 开始创作</button></header>
-    {works.length ? <FilmGrid works={works} /> : <div className="empty-ws"><b>从一句话到第一条视频</b>写下想法，确认脚本后制作视频。脚本和成片都会保存在这里。</div>}
+    {works.length ? <FilmGrid works={works} /> : <div className="empty-ws"><b>从一句话到第一条视频</b>选好素材，说说想法。对话和成片都会保存在这里。</div>}
   </div></div></section>;
 }

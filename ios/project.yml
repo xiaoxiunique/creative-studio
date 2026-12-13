@@ -32,8 +32,8 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLSchemes: [shizhen]
         LSApplicationQueriesSchemes: [xhsdiscover]
-        NSCameraUsageDescription: 扫码连接电脑、拍摄素材和录口播
-        NSMicrophoneUsageDescription: 录制口播的声音和语音想法
+        NSCameraUsageDescription: 扫码连接电脑、拍摄照片和视频
+        NSMicrophoneUsageDescription: 录制语音和视频声音
         NSPhotoLibraryUsageDescription: 从相册挑选素材
         NSPhotoLibraryAddUsageDescription: 把成片和封面存到相册
         NSLocalNetworkUsageDescription: 通过 Tailscale 连接 Mac 上的拾帧

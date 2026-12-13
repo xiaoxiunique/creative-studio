@@ -42,3 +42,11 @@ test('malformed project data does not break native decoding or overwrite valid s
   expect(() => updateProject(p.id, { settings: { destination: 'unknown' as never } })).toThrow('项目设置');
   expect(stores.projects.get(p.id)).toEqual(p);
 });
+
+test('an unspecified creator stays unclassified without an account, platform or schedule', async () => {
+  const agent = fakeAgent({ answer: () => JSON.stringify({ name: '春天', settings: { goal: '把春天的声音配上照片' } }) });
+  const project = await planProject('把春天的声音配上照片', agent);
+  expect(project.type).toBe('general');
+  expect(project.settings).toMatchObject({ sources: [], audience: '', destination: 'export', triggers: [{ kind: 'manual' }] });
+  expect(agent.prompts[0]).toContain('general');
+});

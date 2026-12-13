@@ -152,18 +152,11 @@ import Testing
   }
 }
 
-@Test func motionJobControls() throws {
-  let raw = """
-    [{"id":"a","kind":"produce","videoAction":"motion","status":"running","log":["制作 · 正在逐帧渲染草稿","制作 · rendered 1"]},
-     {"id":"b","kind":"produce","videoAction":"motion-final","status":"failed","resumeFrom":"review","log":[]},
-     {"id":"c","kind":"produce","status":"running","log":[]},
-     {"id":"d","kind":"produce","videoAction":"motion-shot","status":"running","log":[]}]
-    """
+@Test func filmJobControls() throws {
+  let raw = #"[{"id":"a","kind":"produce","videoAction":"film","status":"running","log":["正在制作视频 · codex"]},{"id":"b","kind":"produce","videoAction":"film","status":"failed","log":[]}]"#
   let jobs = try JSONDecoder().decode([Job].self, from: Data(raw.utf8))
-  #expect(jobs[0].canCancel && jobs[0].label == "正在逐帧渲染草稿")
-  #expect(!jobs[1].canCancel && jobs[1].canResume)
-  #expect(!jobs[2].canCancel && !jobs[2].canResume)
-  #expect(jobs[3].canCancel && jobs[3].label == "正在重做这一镜")
+  #expect(jobs[0].canCancel && jobs[0].label == "正在制作视频 · codex")
+  #expect(!jobs[1].canCancel)
 }
 
 @Test func openingKeepsSourceTimeSeparateFromPlaybackTime() throws {
@@ -180,31 +173,12 @@ import Testing
   #expect(try JSONDecoder().decode(Original.self, from: JSONEncoder().encode(clip)) == clip)
 }
 
-@Test func recommendationKeepsEvidenceTimeSeparateFromClipRange() throws {
-  let payload = """
-    {"scanned":2,"skipped":1,"matches":[{
-      "clip":{"materialId":"video","kind":"video","start":5,"end":10},
-      "time":7.5,"quote":"打开会话监控","evidence":"会话监控"
-    }],"note":{"materialId":"note","evidence":"我把列表放在首页"}}
-    """
-  let result = try JSONDecoder().decode(FootageResult.self, from: Data(payload.utf8))
-  let pick = try #require(result.matches.first)
-  #expect(pick.clip.valid(for: 10))
-  #expect(pick.time == 7.5)
-  #expect(pick.clip.start == 5)
-  #expect(result.note?.materialId == "note")
-  let none = try JSONDecoder().decode(FootageResult.self, from: Data(#"{"scanned":0,"skipped":0,"matches":[]}"#.utf8))
-  #expect(none.matches.isEmpty && none.note == nil)
-}
-
-@Test func sentencePlacementPreservesOtherClipsAndDecodesLegacy() throws {
-  let legacy = #"{"materialId":"old","kind":"image","start":0,"end":2}"#
-  let first = try JSONDecoder().decode(Original.self, from: Data(legacy.utf8))
-  let next = Original(materialId: "a", kind: "video", start: 2, end: 4, sentence: 0)
-  let replaced = Original(materialId: "b", kind: "image", start: 0, end: 2, sentence: 0)
-  #expect(first.sentence == nil)
-  #expect(replaced.placed(in: [first, next]) == [first, replaced])
-  #expect(try JSONDecoder().decode(Original.self, from: JSONEncoder().encode(next)).sentence == 0)
+@Test func filmMessagesCarryOrderedMaterialsAndTime() throws {
+  let body = FilmMessage(message: "这里换成第二张照片", versionN: 2, at: 5.5, materialIds: ["b", "a"])
+  let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(body)) as? [String: Any]
+  #expect(json?["at"] as? Double == 5.5)
+  #expect(json?["materialIds"] as? [String] == ["b", "a"])
+  #expect(json?["versionN"] as? Int == 2)
 }
 
 @Test @MainActor func offlineRecordingStaysPendingUntilAcknowledged() async throws {
@@ -290,19 +264,8 @@ import Testing
   #expect(cached.inspiration == deck)
 }
 
-@Test func storyboardArrivesInStages() throws {
-  let fields = #""id":"job_test","workId":"w","kind":"produce","videoAction":"motion","status":"running","log":[]"#
-  let early = try JSONDecoder().decode(Job.self, from: Data("{\(fields)}".utf8))
-  #expect(early.preview == nil)
-  let json = """
-    {\(fields),"preview":{"concept":"从早到晚","shots":[
-      {"visual":"朝阳","caption":"天亮了。","voice":true,"frame":true},
-      {"visual":"晚霞","caption":"天黑了。","voice":true,"frame":false}
-    ]}}
-    """
-  let current = try JSONDecoder().decode(Job.self, from: Data(json.utf8))
-  let plan = try #require(current.preview)
-  #expect(plan.shots.filter(\.frame).count == 1)
-  #expect(plan.shots.last?.voice == true)
-  #expect(current.canCancel)
+@Test func generalProjectsDoNotRequireACreatorProfile() throws {
+  let type = try JSONDecoder().decode(ProjectType.self, from: Data(#""general""#.utf8))
+  #expect(type.title == "通用创作")
+  #expect(ProjectType(rawValue: "personal-ip") == .personalIp)
 }

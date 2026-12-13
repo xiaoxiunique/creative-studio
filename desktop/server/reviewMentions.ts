@@ -34,7 +34,7 @@ export function reviewMentions(v: Version, groups: AssetGroup[]): Mention[] {
     ...refs.filter(r => r.kind === 'text' || r.kind === 'audio')];
 }
 
-// Both renderers output 30 fps. Selections use half-open frame intervals and thousandths of the picture.
+// Selections use a 30 Hz time grid independent of the source frame rate. Use half-open frame intervals and thousandths of the picture.
 export function frameAt(seconds: number, duration: number) {
   return Math.max(0, Math.min(Math.round(duration * 30) - 1, Math.floor(seconds * 30 + .0001)));
 }
@@ -54,23 +54,4 @@ export function selectionMention(id: string, duration: number): Mention | undefi
     return { id, kind, at, box, name: at.toFixed(2) + '秒·' + ['左上','上方','右上','左侧','中央','右侧','左下','下方','右下'][
       Math.floor((y + h / 2) * 3 / 1000) * 3 + Math.floor((x + w / 2) * 3 / 1000)],
       detail: '橙框位置：左、上、宽、高分别为画面的 ' + box.map(n => n / 10 + '%').join('、') };
-}
-
-export type ShotSelection = { id: string; windows?: number[][]; boxes?: number[][] };
-
-export function selectedShots(v: Version, selections: Mention[]) {
-  const ranges = selections.filter(m => m.kind === 'range');
-  const targets: ShotSelection[] = [];
-  let t = 0;
-  for (const s of v.edit.segments) {
-    const first = Math.round(t * 30);
-    t += s.src.end - s.src.start;
-    const end = Math.round(t * 30);
-    const windows = ranges.map(m => [Math.max(first, Math.round(m.at! * 30)) - first,
-      Math.min(end, Math.round(m.end! * 30)) - first]).filter(([a, b]) => a < b);
-    const boxes = selections.filter(m => m.box && Math.round(m.at! * 30) >= first && Math.round(m.at! * 30) < end).map(m => m.box!);
-    if (ranges.length ? windows.length : boxes.length)
-      targets.push({ id: s.id, windows, boxes });
-  }
-  return targets;
 }

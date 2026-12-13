@@ -3,8 +3,8 @@ import type { Mention } from './reviewMentions';
 export type Ratio = '9:16' | '16:9' | '1:1';
 export type FilmOptions = { ratio: Ratio; music: boolean; voice: string; direction: string };
 
-export type ProjectType = 'personal-ip' | 'hot-news' | 'media' | 'ad';
-export const PROJECT_TYPES: ProjectType[] = ['personal-ip', 'hot-news', 'media', 'ad'];
+export type ProjectType = 'general' | 'personal-ip' | 'hot-news' | 'media' | 'ad';
+export const PROJECT_TYPES: ProjectType[] = ['general', 'personal-ip', 'hot-news', 'media', 'ad'];
 export type AgentId = 'claude' | 'codex' | 'bp';
 export const AGENT_IDS: AgentId[] = ['claude', 'codex', 'bp'];
 export interface AgentChoice { agent: AgentId; model?: string }
@@ -37,7 +37,7 @@ export interface Inspiration { subjects: string[]; angles: string[] }
 export interface Project { inspiration?: Inspiration; id: string; name: string; type: ProjectType; settings: ProjectSettings; createdAt: string }
 export type MaterialKind = 'photo' | 'screenshot' | 'video' | 'voice' | 'note' | 'link';
 export interface Material {
-  id: string; projectId: string | null; kind: MaterialKind; file?: string; text?: string;
+  id: string; projectId: string | null; kind: MaterialKind; file?: string; filename?: string; text?: string;
   capturedAt: string; createdAt: string; clientId?: string;
 }
 export interface Topic {
@@ -48,14 +48,6 @@ export interface Word { text: string; start: number; end: number }
 /** from/to are seconds relative to the segment start */
 export interface Overlay { materialId: string; from: number; to: number; layout: 'full' | 'pip' }
 export interface Original { sentence?: number; materialId: string; kind: 'video' | 'image'; start: number; end: number }
-export interface FootageMatch {
-  clip: Original; quote: string; evidence: string; time: number; sentence?: number; visual?: boolean;
-}
-export interface FootageResult {
-  matches: FootageMatch[];
-  note?: { materialId: string; evidence: string };
-  scanned: number; skipped: number;
-}
 export interface Segment { original?: Original; id: string; src: { start: number; end: number }; caption: string; overlays: Overlay[]; by: Maker }
 export interface FilmStyle {
   name: string; layout: 'journal' | 'terminal' | 'cinema'; background: string; ink: string; accent: string;
@@ -63,6 +55,8 @@ export interface FilmStyle {
 }
 export interface Edit { segments: Segment[]; style?: FilmStyle }
 export interface Version {
+  aspectRatio?: string;
+  materialIds?: string[];
   dub?: { n: number; voice: string; title: string };
   motion?: {
     ratio?: Ratio; music?: boolean;
@@ -72,14 +66,9 @@ export interface Version {
   n: number; parent: number | null; createdAt: string; edit: Edit; video: string | null;
   by: Maker; note: string; changedSegmentIds: string[];
 }
-export type ReviewPlan = { instruction: string } & (
-  | { kind: 'shot'; shot: number; changeCaptions: boolean; referenceFrame?: number }
-  | { kind: 'shots'; shots: number[]; changeCaptions: boolean; selections: string[]; referenceFrame?: number }
-  | { kind: 'whole' }
-  | { kind: 'segments'; shots: number[] }
-);
-export type ReviewReply = { reply: string; plan?: ReviewPlan };
-export type ConversationTurn = ReviewReply & {
+export type ConversationTurn = {
+  reply: string;
+  materialIds?: string[];
   message: string; versionN?: number; shot?: number; at?: number;
   mentions?: (Mention | Pick<Mention, 'name' | 'at'>)[];
 };
@@ -90,6 +79,7 @@ export interface Creation {
   turns: { message: string; reply: string }[];
 }
 export interface Work {
+  materialIds?: string[];
   creation?: Creation;
   coverUpdatedAt?: number;
   id: string; projectId: string; topicId: string | null; title: string; script: string;
@@ -99,12 +89,9 @@ export interface Work {
   publications?: Publication[];
 }
 export type JobKind = 'produce' | 'revise' | 'topics' | 'script' | 'plan-project' | 'publish';
-export interface DraftShot { caption: string; visual: string; frame: boolean; voice: boolean }
 export interface Job {
-  preview?: { concept: string; shots: DraftShot[] };
   id: string; kind: JobKind; resultWorkId?: string; workId?: string; projectId?: string;
-  videoAction?: 'preview' | 'asset' | 'motion' | 'motion-shot' | 'motion-final';
-  resumeFrom?: 'render' | 'review';
+  videoAction?: 'film';
   status: 'queued' | 'running' | 'done' | 'failed' | 'cancelled'; error?: string; log: string[];
   createdAt: string; finishedAt?: string;
 }

@@ -48,7 +48,7 @@ export function templateDraft(template: Scenario | undefined, production: AgentC
   const settings: ProjectSettings = {
     templateId: template?.id, production, triggers: [{ kind: 'manual' }],
     goal: template?.goal ?? '', audience: template?.audience ?? '', sources: template?.sources ?? [],
-    review: template?.review ?? '发布前我确认', destination: template?.destination ?? 'xiaohongshu', avoid: template?.avoid ?? [],
+    review: template?.review ?? '发布前我确认', destination: template?.destination ?? 'export', avoid: template?.avoid ?? [],
   };
-  return { name: template?.name ?? '', type: template?.type ?? 'personal-ip', settings };
+  return { name: template?.name ?? '', type: template?.type ?? 'general', settings };
 }

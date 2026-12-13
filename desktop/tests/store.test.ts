@@ -63,7 +63,7 @@ test('latest job uses insertion order even when an older job logs a late update'
   expect(stores.jobs.all()).toHaveLength(201);
   expect(stores.jobs.active().map(j => j.id)).toEqual(['queued']);
   expect(stores.jobs.latestByTarget().map(j => j.id)).toEqual(['job_199', 'queued']);
-  stores.jobs.put({ ...job, id: 'redo', videoAction: 'motion' });
+  stores.jobs.put({ ...job, id: 'redo', videoAction: 'film' });
   expect(stores.jobs.latestForWork('w')?.id).toBe('redo');
   expect(stores.jobs.latestProduce('w')?.id).toBe('job_199');
 });

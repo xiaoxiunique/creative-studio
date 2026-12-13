@@ -1,5 +1,5 @@
 import { rmSync, writeFileSync } from 'node:fs';
-import { extname, join } from 'node:path';
+import { basename, extname, join } from 'node:path';
 import { emit } from './events';
 import { newId } from './ids';
 import { segmentOffsets } from './media/edit';
@@ -17,7 +17,7 @@ export async function saveMaterialFile(input: {
   const path = join(materialDir(), file);
   writeFileSync(path, input.bytes, { flag: 'wx' });
   try {
-    return { material: store({ id, file, kind: input.kind, projectId: input.projectId, capturedAt: input.capturedAt, clientId: input.clientId }), created: true };
+    return { material: store({ id, file, filename: basename(input.filename), kind: input.kind, projectId: input.projectId, capturedAt: input.capturedAt, clientId: input.clientId }), created: true };
   } catch (e) {
     rmSync(path, { force: true });
     throw e;
@@ -48,6 +48,7 @@ export const materialPath = (m: Material) => join(materialDir(), m.file ?? '');
 export function versionLinks(v: Version) {
   const offsets = segmentOffsets(v.edit);
   const links: { materialId: string; role: string; overlayIndex?: number; position?: { segmentId: string; atSec: number } }[] = [];
+  for (const materialId of v.materialIds ?? []) links.push({ materialId, role: '创作素材' });
   for (const materialId of new Set(v.motion?.images)) links.push({ materialId, role: '视觉参考' });
   v.edit.segments.forEach((s, i) => {
     const at = (from = 0) => ({ segmentId: s.id, atSec: Math.round((offsets[i] + from) * 1000) / 1000 });

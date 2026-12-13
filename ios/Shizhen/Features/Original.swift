@@ -1,49 +1,6 @@
 import AVKit
 import SwiftUI
 
-struct OpeningPicker: View {
-  let photos: [Material]
-  let videos: [Material]
-  @Binding var clips: [Original]
-  @Binding var editing: Original?
-
-  private func captured(_ item: Material) -> String {
-    let date = (try? Date(item.capturedAt, strategy: .iso8601.time(includingFractionalSeconds: true)))
-      ?? (try? Date(item.capturedAt, strategy: .iso8601))
-    return date?.formatted(date: .abbreviated, time: .shortened) ?? item.capturedAt
-  }
-
-  private var selectedImages: Binding<[String]> {
-    Binding(get: { clips.map(\.materialId) }) { ids in
-      clips = ids.map { Original(materialId: $0, kind: "image", start: 0, end: 2) }
-    }
-  }
-
-  var body: some View {
-    Section {
-      if let video = clips.first, video.kind == "video" {
-        Button { editing = video } label: {
-          Label("原片 · " + video.rangeLabel + "　调整", systemImage: "scissors")
-        }
-      } else if !photos.isEmpty {
-        PhotoStrip(photos: photos, images: selectedImages, limit: 2)
-      }
-      if !videos.isEmpty {
-        Menu {
-          ForEach(Array(videos.enumerated()), id: \.element.id) { i, item in
-            Button("视频 \(i + 1) · " + captured(item)) {
-              editing = Original(materialId: item.id, kind: "video", start: 0, end: 0)
-            }
-          }
-        } label: { Label("从项目视频截取片段", systemImage: "film") }
-      }
-      if !clips.isEmpty { Button("清除片头") { clips = [] }.foregroundStyle(.secondary) }
-    } header: { Text("手选画面 · 可选") }
-      footer: { Text("选后可指定配给哪句。默认放片头：一段视频保留原声，或 1–2 张图片，每张 2 秒。") }
-
-  }
-}
-
 struct OriginalLink: View {
   let clip: Original
   var pause: () -> Void = {}
@@ -135,48 +92,5 @@ struct OriginalPreview: View {
         if let value = player?.currentTime().seconds, value.isFinite { time.wrappedValue = floor(value * 100) / 100 }
       }.font(.caption)
     }
-  }
-}
-
-struct PlacementSection: View {
-  @Binding var clips: [Original]
-  let lines: [String]
-  @Binding var editing: Original?
-
-  var body: some View {
-    let opening = clips.filter { $0.sentence == nil }
-    let count = clips.count - opening.count
-    Section {
-      ForEach(clips) { clip in
-        VStack(alignment: .leading, spacing: 8) {
-          HStack {
-            if clip.kind == "image" {
-              RemoteImage(path: "/api/materials/" + clip.id + "/file")
-                .frame(width: 38, height: 48).clipShape(RoundedRectangle(cornerRadius: 6))
-              OriginalLink(clip: clip)
-            } else {
-              Button("调整 · " + clip.rangeLabel) { editing = clip }
-            }
-            Spacer()
-            Button("移除") { clips.removeAll { $0.id == clip.id } }.foregroundStyle(.secondary)
-          }.buttonStyle(.borderless)
-          Picker("位置", selection: Binding(get: { clip.sentence }, set: { value in
-            if let i = clips.firstIndex(where: { $0.id == clip.id }) { clips[i].sentence = value }
-          })) {
-            if clip.sentence == nil || opening.isEmpty || (clip.kind == "image" && opening.count == 1 && opening.first?.kind == "image") {
-              Text("片头 · 旁白之前").tag(nil as Int?)
-            }
-            ForEach(lines.indices, id: \.self) { i in
-              if clip.sentence == i || ((clip.sentence != nil || count < 12) && !clips.contains(where: { $0.sentence == i })) {
-                Text("第 \(i + 1) 句 · " + lines[i]).tag(Optional(i))
-              }
-            }
-          }.pickerStyle(.menu)
-        }
-      }
-    } header: { Text("已选画面 · \(clips.count)") }
-      footer: {
-        if count > 0 { Text("正文素材随句子展示，视频自动变速，保留旁白和配乐。") }
-      }
   }
 }

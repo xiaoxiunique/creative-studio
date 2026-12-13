@@ -9,7 +9,7 @@ struct Upload: Codable, Identifiable, Sendable {
   let file, text, workId: String?
   var failure: String?
   var path: String {
-    if let workId { return "/api/works/\(workId)/take" }
+    // Recordings queued by older versions are still ordinary video materials.
     return file == nil ? "/api/materials/text" : "/api/materials"
   }
   var fields: [String: String] {
@@ -61,12 +61,7 @@ extension APIClient {
     req.setValue("multipart/form-data; boundary=" + boundary, forHTTPHeaderField: "Content-Type")
     let (data, response) = try await URLSession.shared.upload(for: req, fromFile: file)
     try check(response, data: data)
-    if item.workId == nil {
-      return try JSONDecoder().decode(Material.self, from: data)
-    } else {
-      _ = try JSONDecoder().decode(Job.self, from: data)
-      return nil
-    }
+    return try JSONDecoder().decode(Material.self, from: data)
   }
 }
 

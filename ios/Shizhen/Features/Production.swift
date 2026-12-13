@@ -18,8 +18,8 @@ struct IdeaPicker: View {
             Button("就做这条") {
               Task {
                 let job = await studio.run(
-                  "/api/topics/" + idea.id + "/work", payload: [String: String](), label: "正在写脚本…")
-                if let id = job?.resultWorkId { result = id }
+                  "/api/topics/" + idea.id + "/work", payload: [String: String](), label: "正在提交…")
+                if let id = job?.workId ?? job?.resultWorkId { result = id }
               }
             }.buttonStyle(Primary()).disabled(
               !studio.online || studio.busy != nil || studio.planningJob?.active == true)
@@ -69,7 +69,7 @@ struct CreationRecord: View {
   @ViewBuilder private func history(_ work: Work) -> some View {
     let topic = studio.topics.first { $0.id == work.topicId }
     let overlays = work.current?.edit.segments.flatMap { $0.overlays.map(\.materialId) } ?? []
-    let refs = work.current?.motion?.images ?? []
+    let refs = work.current?.materialIds ?? work.current?.motion?.images ?? work.materialIds ?? []
     let originals = work.current?.edit.segments.compactMap { $0.original?.materialId } ?? []
     let used = Set((topic?.materialIds ?? []) + refs + overlays + originals)
     let sources = studio.media.filter { used.contains($0.id) }
@@ -102,13 +102,13 @@ struct CreationRecord: View {
       }
     }
     VStack(alignment: .leading, spacing: 10) {
-      Text("视频脚本").font(.headline)
+      Text("创作需求").font(.headline)
       Text(work.script).lineSpacing(4).textSelection(.enabled)
 
     }.card()
     if let version = work.current {
       motionReport(version)
-      Text("分镜 v\(version.n) · 点字幕看画面").font(.headline)
+      Text("分镜 v\(version.n) · 点片段看画面").font(.headline)
       VStack(spacing: 12) {
         ForEach(Array(version.edit.segments.enumerated()), id: \.element.id) { i, shot in
           let at = version.edit.offsets[i]
@@ -157,7 +157,7 @@ struct CreationRecord: View {
                   WorkDetail(id: work.id, version: v.n, start: v.edit.offsets[i])
                 } label: {
                   VStack(alignment: .leading, spacing: 6) {
-                    Text("第 \(i+1) 段 · 字幕").font(.caption.bold()).foregroundStyle(Color.ember)
+                    Text("第 \(i+1) 段 · 内容").font(.caption.bold()).foregroundStyle(Color.ember)
                     Text(before.caption.isEmpty ? "无字幕" : before.caption).strikethrough()
                       .foregroundStyle(.secondary)
                     Text(shot.caption.isEmpty ? "无字幕" : shot.caption)

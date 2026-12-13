@@ -21,9 +21,6 @@
 .review-answer>span{position:absolute;left:0;top:-4px}
 .review-answer small,.review-compose small,.review-plan small,.review-readonly{color:var(--ink2);font-size:12px}
 .review-log [role=alert]{font-size:13px;color:#af3815}
-.review-plan{margin-left:22px;background:#fbf8f5;border-radius:14px;padding:14px;font-size:13px}
-.review-plan p{white-space:pre-wrap;margin:5px 0}
-.review-plan>div{margin-top:14px}
 .review-compose{margin:12px 14px 16px;padding:12px;background:white;border-radius:17px;box-shadow:0 0 0 1px var(--line),0 4px 18px #00000009}
 .review-compose:focus-within{box-shadow:0 0 0 1px #ffad90,0 4px 18px #ea662610}
 .review-ref{border-radius:7px;font-size:12px;padding:5px 8px;background:var(--soft);color:var(--ink2);font-variant-numeric:tabular-nums}

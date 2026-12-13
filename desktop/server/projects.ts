@@ -16,6 +16,7 @@ export function defaultSettings(type: ProjectType): ProjectSettings {
     case 'personal-ip': return { ...base, triggers: [{ kind: 'manual' }, { kind: 'material' }] };
     case 'hot-news':
     case 'media': return base;
+    case 'general':
     case 'ad': return { ...base, destination: 'export' };
   }
 }
@@ -45,8 +46,8 @@ export async function planProject(sentence: string, agent: AgentAdapter, choice?
 export async function draftProject(sentence: string, agent: AgentAdapter, choice: AgentChoice = { agent: agent.id }) {
   const raw = extractJson<{ name?: string; type?: string; settings?: Partial<ProjectSettings> }>(
     await agent.ask(planProjectPrompt(sentence), { model: choice.model }));
-  if (!PROJECT_TYPES.includes(raw.type as ProjectType)) throw new Error(`Agent 给出的项目类型不对：${raw.type}`);
-  const type = raw.type as ProjectType;
+  const type = (raw.type ?? 'general') as ProjectType;
+  if (!PROJECT_TYPES.includes(type)) throw new Error(`Agent 给出的项目类型不对：${raw.type}`);
   return { name: raw.name?.trim() || sentence.slice(0, 12), type, settings: checked({ ...defaultSettings(type), ...clean(raw.settings), production: choice }) };
 }
 

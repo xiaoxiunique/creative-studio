@@ -22,7 +22,7 @@ function ProjectCard({ project }: { project: Project }) {
   const job = featured && jobFor(s.jobs, featured.id);
   const version = featured?.versions.find(v => v.n === featured.currentVersion);
   const duration = version?.edit.segments.reduce((t, x) => t + x.src.end - x.src.start, 0);
-  const action = active(job) ? '看进度' : job?.status === 'failed' ? '查看详情' : !version ? '看脚本'
+  const action = active(job) ? '看进度' : job?.status === 'failed' ? '查看详情' : !version ? '看对话'
     : version.motion && !version.motion.passed ? '去修改' : pending(featured) ? '去审片' : '查看作品';
   const more = [...waiting, ...running, ...works.slice(0, 3).filter(w => !pending(w) && !running.includes(w))]
     .filter(w => w !== featured);

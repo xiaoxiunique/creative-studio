@@ -120,8 +120,6 @@ private struct AssetPreview: View {
   let work: Work
   let version: Int
   let accepted: () -> Void
-  @State private var editing = false
-  @State private var cueToEdit: AssetGroup.Cue?
   let jump: (Double) -> Void
   @State private var player: AVPlayer?
   @State private var image: UIImage?
@@ -145,9 +143,6 @@ private struct AssetPreview: View {
       } else if item.kind == "text" && item.missing != true {
         Text("没有保存脚本。").foregroundStyle(.secondary)
       }
-      if version == work.currentVersion, item.voices?.isEmpty == false {
-        Button("更换配音") { player?.pause(); editing = true }
-      }
       if let cues = item.cues, !cues.isEmpty {
         Section("轻点定位到审片台") {
           ForEach(Array(cues.enumerated()), id: \.offset) { _, cue in
@@ -164,20 +159,10 @@ private struct AssetPreview: View {
                 }
               }.buttonStyle(.plain)
               Spacer()
-              if version == work.currentVersion, let target = cue.target {
-                Button(target.label) {
-                  player?.pause()
-                  cueToEdit = cue
-                  editing = true
-                }.buttonStyle(.bordered).controlSize(.small).fixedSize()
-              }
             }
           }
         }
       }
-    }
-    .navigationDestination(isPresented: $editing) {
-      AssetEditor(work: work, version: version, cue: cueToEdit, voices: item.voices ?? [], accepted: accepted)
     }
     .navigationTitle(item.title).navigationBarTitleDisplayMode(.inline)
     .task {

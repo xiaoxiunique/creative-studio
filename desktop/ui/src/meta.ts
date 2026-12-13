@@ -1,8 +1,8 @@
 import type { AgentId, ProjectType, Maker, Version } from '../../server/types';
 
-export const TYPE_LABEL: Record<ProjectType, string> = { 'personal-ip': '个人 IP', 'hot-news': '热点追踪', media: '媒体号', ad: '广告片' };
-export const TYPE_BADGE: Record<ProjectType, string> = { 'personal-ip': '人', 'hot-news': '热', media: '媒', ad: '广' };
-export const TYPE_COLOR: Record<ProjectType, string> = { 'personal-ip': '#ff2442', 'hot-news': '#ff9f0a', media: '#07c160', ad: '#5e5ce6' };
+export const TYPE_LABEL: Record<ProjectType, string> = { general: '通用创作', 'personal-ip': '个人 IP', 'hot-news': '热点追踪', media: '媒体号', ad: '广告片' };
+export const TYPE_BADGE: Record<ProjectType, string> = { general: '通', 'personal-ip': '人', 'hot-news': '热', media: '媒', ad: '广' };
+export const TYPE_COLOR: Record<ProjectType, string> = { general: '#367c87', 'personal-ip': '#ff2442', 'hot-news': '#ff9f0a', media: '#07c160', ad: '#5e5ce6' };
 export const platformLabel = (platform: string) => DEST_LABEL[platform] ?? platform;
 
 export const DEST_LABEL: Record<string, string> = {
@@ -23,6 +23,7 @@ export function changes(v: Version) {
   if (v.motion) return v.motion.draft ? '重新设计全片' : '确认定稿';
   if (v.edit.style && v.note.startsWith('全片风格 · ')) return '全部 ' + v.edit.segments.length + ' 段';
   const parts = v.edit.segments.flatMap((s, i) => v.changedSegmentIds.includes(s.id) ? [i + 1] : []);
+  if (v.materialIds) return parts.length === v.edit.segments.length ? '新版本' : '对比第 ' + parts.join('、') + ' 段';
   const kept = v.edit.segments.length - parts.length;
   return (parts.length ? '改了第 ' + parts.join('、') + ' 段' : '删除片段') + (kept ? ' · 其余 ' + kept + ' 段没动' : '');
 }

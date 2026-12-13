@@ -1,11 +1,13 @@
 import Foundation
 
 enum ProjectType: String, Codable, CaseIterable {
+  case general
   case personalIp = "personal-ip"
   case hotNews = "hot-news"
   case media, ad
   var title: String {
     switch self {
+    case .general: "通用创作"
     case .personalIp: "个人 IP"
     case .hotNews: "热点追踪"
     case .media: "媒体号"
@@ -74,6 +76,7 @@ enum MaterialKind: String, Codable {
   }
 }
 struct Material: Codable, Identifiable, Hashable {
+  var filename: String?
   let id, capturedAt: String
   let kind: MaterialKind
   let projectId, file, text, clientId: String?
@@ -137,6 +140,7 @@ struct Edit: Codable, Hashable {
   }
 }
 struct Version: Codable, Identifiable, Hashable {
+  var materialIds: [String]?
   struct Motion: Codable, Hashable {
     let draft, passed: Bool
     let separateCaptions: Bool?
@@ -199,7 +203,7 @@ struct Publication: Codable, Identifiable, Hashable {
   }
 }
 struct Work: Codable, Identifiable, Hashable {
-  var scriptLines: [String]?
+  var materialIds: [String]?
   var createdAt: String?
   var publications: [Publication]? = nil
   let id, projectId, title, script: String
@@ -210,37 +214,16 @@ struct Work: Codable, Identifiable, Hashable {
   var current: Version? { versions.first { $0.n == currentVersion } }
   func path(_ action: String) -> String { "/api/works/\(id)/" + action }
 }
-struct StoryPreview: Codable, Hashable {
-  struct Shot: Codable, Hashable {
-    let visual, caption: String
-    let frame, voice: Bool
-  }
-  let concept: String
-  let shots: [Shot]
-}
-
 struct Job: Codable, Identifiable, Hashable {
-  var preview: StoryPreview? = nil
   let id, kind, status: String
   let workId, projectId, error, resultWorkId: String?
   let videoAction, resumeFrom: String?
   let log: [String]
-  var canCancel: Bool { active && (videoAction == "asset" || videoAction == "motion" || videoAction == "motion-shot") }
-  var canResume: Bool { status == "failed" && (resumeFrom == "render" || resumeFrom == "review") }
+  var canCancel: Bool { active && videoAction == "film" }
   var active: Bool { ["queued", "running"].contains(status) }
   var label: String {
     if status == "queued" { return "在 Mac 上排队" }
-    if videoAction != nil {
-      for line in log.reversed() where line.hasPrefix("制作 · ") {
-        let step = String(line.dropFirst("制作 · ".count))
-        if step.hasPrefix("交给 ") { return "正在设计分镜与画面" }
-        if step.contains("正在准备") { return "正在准备旁白和镜头" }
-        if step.hasPrefix("正在") || step.hasPrefix("检查") { return step }
-      }
-      if videoAction == "asset" { return "正在更新作品" }
-      if videoAction == "motion-shot" { return "正在重做这一镜" }
-      return videoAction == "motion-final" ? "正在制作正式版" : "正在制作草稿"
-    }
+    if videoAction == "film" { return log.last ?? "正在制作视频" }
     if let step = log.last(where: { $0.hasPrefix("正在配音") || $0 == "转写口播" || $0 == "渲染成片" || $0.hasPrefix("交给 ") }) {
       return step
     }

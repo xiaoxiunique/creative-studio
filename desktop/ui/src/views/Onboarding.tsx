@@ -3,18 +3,12 @@ import { api } from '../api';
 import { AGENT_NAME, TYPE_COLOR, TYPE_LABEL } from '../meta';
 import { go, useStudio } from '../store';
 import { AgentPicker } from './AgentPicker';
-import type { AgentChoice, AgentId, Project, ProjectType } from '../../../server/types';
+import { PROJECT_TYPES, type AgentChoice, type AgentId, type Project, type ProjectType } from '../../../server/types';
 import { NP_EXAMPLES, planCredit, planFromSentence, useAgents, type Draft } from './projectPlanning';
 import { PairingBox } from './Settings';
 import { uploadFiles } from './uploadFiles';
 
-const EX_TYPES: ProjectType[] = ['personal-ip', 'hot-news', 'media', 'ad'];
-const SOURCES: Record<ProjectType, string[]> = {
-  'personal-ip': ['代码仓库', '截图和录屏', '手机相册', '语音备忘'],
-  'hot-news': ['官方博客和更新日志', 'X 上关注的账号', 'Hacker News 首页'],
-  media: ['选题池', '热点雷达'],
-  ad: ['产品图', '参考片'],
-};
+const SOURCES = ['照片', '视频', '录音', '文字和链接'];
 
 export function Onboarding({ onCreate }: { onCreate(): void }) {
   const s = useStudio();
@@ -25,7 +19,7 @@ export function Onboarding({ onCreate }: { onCreate(): void }) {
   const [err, setErr] = useState('');
   const [proj, setProj] = useState<Draft | null>(null);
   const [name, setName] = useState('');
-  const [type, setType] = useState<ProjectType>('personal-ip');
+  const [type, setType] = useState<ProjectType>('general');
   const [selection, setSelection] = useState<AgentChoice | null>(null);
   const [sources, setSources] = useState<string[]>([]);
   const agents = useAgents();
@@ -33,13 +27,12 @@ export function Onboarding({ onCreate }: { onCreate(): void }) {
   const { agent, model } = choice;
 
   const [files, setFiles] = useState<File[]>([]);
-  const [example, setExample] = useState<ProjectType>('personal-ip');
   const recognize = async (manual = false) => {
     setPending(manual ? 'manual' : 'agent'); setErr('');
     try {
       setSelection(choice);
-      const p = await planFromSentence(text.trim(), choice, manual ? example : undefined);
-      setProj(p); setName(p.name); setType(p.type); setSources(SOURCES[p.type]);
+      const p = await planFromSentence(text.trim(), choice, manual ? 'general' : undefined);
+      setProj(p); setName(p.name); setType(p.type); setSources(p.settings.sources);
     } catch (e) { setErr((e as Error).message); } finally { setPending(null); }
   };
   const finish = async () => {
@@ -50,7 +43,7 @@ export function Onboarding({ onCreate }: { onCreate(): void }) {
       const settings = { ...proj.settings, ...defaults, sources, production: choice };
       const p = await api.post<Project>('/api/projects/confirm', { name: name.trim(), type, settings });
       s.setCurrent(p.id); go('#/ws');
-      if (type === 'ad' && files.length) await uploadFiles(files, p.id).catch(() => s.toast('请在素材库重新添加文件'));
+      if (files.length) await uploadFiles(files, p.id).catch(() => s.toast('请在素材库重新添加文件'));
       await s.refresh();
     } catch (e) { s.toast((e as Error).message); } finally { setPending(null); }
   };
@@ -67,16 +60,16 @@ export function Onboarding({ onCreate }: { onCreate(): void }) {
     </div>}
 
     {step === 2 && <div className="ob">
-      <h1>你想做什么？</h1><p className="lead">一句话就行，说你想让谁看到什么。剩下的我先定一版，你再改。</p>
-      <textarea id="obT" value={text} disabled={busy} onChange={(e) => { setText(e.target.value); setProj(null); setErr(''); }} placeholder="比如：我在做一个 App，想把开发过程讲给同行听" />
-      <div className="obex">{NP_EXAMPLES.map((e, i) => <button key={e} disabled={busy} onClick={() => { setText(e); setExample(EX_TYPES[i]); setProj(null); setErr(''); }}>
-        <div className="picon" style={{ background: TYPE_COLOR[EX_TYPES[i]] }}>{TYPE_LABEL[EX_TYPES[i]][0]}</div><div><div className="tl">{TYPE_LABEL[EX_TYPES[i]]}</div><div className="tx">{e}</div></div></button>)}</div>
+      <h1>你想做什么？</h1><p className="lead">说说你的想法。下面只是例子，不用选，也不用先定风格。</p>
+      <textarea id="obT" value={text} disabled={busy} onChange={(e) => { setText(e.target.value); setProj(null); setErr(''); }} placeholder="描述想做的视频，可以说说手边的素材和想达到的效果" />
+      <div className="obex">{NP_EXAMPLES.map(({ label, text }) => <button key={label} disabled={busy} onClick={() => { setText(text); setProj(null); setErr(''); }}>
+        <div className="picon" style={{ background: TYPE_COLOR.general }}>{label[0]}</div><div><div className="tl">{label}</div><div className="tx">{text}</div></div></button>)}</div>
       {!proj && <div className="plan-row">生成方案<AgentPicker agents={agents} choice={choice} disabled={busy}
         onChange={next => { setSelection(next); setErr(''); }} /></div>}
       {proj && <div className="recog"><div className="rl">{planCredit(proj)}</div><div className="rr">
         <label>项目名</label><input value={name} onChange={(e) => setName(e.target.value)} />
-        <label>类型</label><div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><select value={type} onChange={(e) => { setType(e.target.value as ProjectType); setSources(SOURCES[e.target.value as ProjectType]); }}>
-          {EX_TYPES.map((k) => <option key={k} value={k}>{TYPE_LABEL[k]}</option>)}</select><span className="muted" style={{ fontSize: 12 }}>决定默认设置和示例</span></div>
+        <label>类型</label><div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><select value={type} onChange={(e) => { setType(e.target.value as ProjectType); }}>
+          {PROJECT_TYPES.map((k) => <option key={k} value={k}>{TYPE_LABEL[k]}</option>)}</select><span className="muted" style={{ fontSize: 12 }}>用于整理项目，不限制创作方式</span></div>
       </div></div>}
       <div className="foot">
         {proj ? <button className="btn" disabled={!name.trim()} onClick={() => setStep(3)}>下一步</button>
@@ -89,7 +82,7 @@ export function Onboarding({ onCreate }: { onCreate(): void }) {
     </div>}
 
     {step === 3 && <div className="ob">
-      <h1>后续制作交给谁？</h1><p className="lead">选题、口播稿和剪辑默认用这里的设置。换助手或模型不会改动刚才的方案。</p>
+      <h1>后续制作交给谁？</h1><p className="lead">选题和视频制作默认用这里的设置。换助手或模型不会改动刚才的方案。</p>
       <div className="agl">{(agents ?? (['claude', 'codex', 'bp'] as AgentId[]).map((id) => ({ id, available: false, loggedIn: false, loginHint: '', models: [], loading: true }))).map((a) =>
         <div className="agr" key={a.id}><div style={{ minWidth: 0 }}><div className="an">{AGENT_NAME[a.id]}</div>
           <div className="am">{'loading' in a ? `${a.id} 命令行` : !a.available ? '这台电脑上没装' : a.loggedIn ? '已登录' : '装好了，还没登录'}</div>
@@ -100,12 +93,12 @@ export function Onboarding({ onCreate }: { onCreate(): void }) {
     </div>}
 
     {step === 4 && <div className="ob">
-      <h1>{type === 'ad' ? '给我点东西看' : '素材从哪来'}</h1>
-      <p className="lead">{type === 'ad' ? '先选几张产品图或喜欢的参考片，也可以留到创作空间再加。' : type === 'personal-ip' ? '你平时做的事就是素材。也可以随时在手机上收，或者把文件拖进素材库。' : '选出这个项目想关注的来源。'}</p>
-      {type === 'ad' ? <label className="dropzone" style={{ display: 'block', marginTop: 20, cursor: 'pointer' }}>
-        {files.length ? `选好了 ${files.length} 个文件` : '点这里选产品图和参考片'}<input type="file" multiple style={{ display: 'none' }} onChange={(e) => setFiles(Array.from(e.target.files ?? []))} /></label>
-        : <div className="sources">{SOURCES[type].map((x) => <div key={x} className={`src ${sources.includes(x) ? 'on' : ''}`} onClick={() => setSources(sources.includes(x) ? sources.filter((y) => y !== x) : [...sources, x])}>
-          <div><div className="nm">{x}</div></div><div className="tg" /></div>)}</div>}
+      <h1>有哪些素材？</h1>
+      <p className="lead">可以先选素材来源或添加文件，也可以直接下一步，稍后再选。</p>
+      <div className="sources">{[...new Set([...SOURCES, ...(proj?.settings.sources ?? [])])].map((x) => <div key={x} className={`src ${sources.includes(x) ? 'on' : ''}`} onClick={() => setSources(sources.includes(x) ? sources.filter((y) => y !== x) : [...sources, x])}>
+        <div><div className="nm">{x}</div></div><div className="tg" /></div>)}</div>
+      <label className="dropzone" style={{ display: 'block', marginTop: 20, cursor: 'pointer' }}>
+        {files.length ? `选好了 ${files.length} 个文件` : '选择照片、视频或录音'}<input type="file" multiple accept="image/*,video/*,audio/*" style={{ display: 'none' }} onChange={(e) => setFiles(Array.from(e.target.files ?? []))} /></label>
       <div className="foot"><button className="btn" onClick={() => setStep(5)}>下一步</button><span className="note">确认项目后保存设置，不会自动扫描文件。</span></div>
     </div>}
 
@@ -118,7 +111,7 @@ export function Onboarding({ onCreate }: { onCreate(): void }) {
       <h1>从「{name}」开始</h1>
       <p className="lead">{TYPE_LABEL[type]} · {AGENT_NAME[agent]}{model && ' / ' + model}</p>
       <div className="quote">{text}</div>
-      <p className="lead">{type === 'personal-ip' ? '写一句想法，或从 Git 提交记录开始。确认脚本后就能制作视频。' : '进创作空间添加素材，随时可以调整项目设置。'}</p>
+      <p className="lead">写一句想法，选好素材，就能开始制作。</p>
       <div className="foot"><button className="btn" aria-busy={pending === 'create'} disabled={busy} onClick={finish}>{busy ? '正在创建…' : '创建并进入创作空间'}</button></div>
     </div>}
   </section>;

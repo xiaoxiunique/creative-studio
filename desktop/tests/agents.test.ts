@@ -13,7 +13,7 @@ test('claude argv', () => {
   const opts = { cwd: '/w', prompt: 'p' };
   expect(claude.command(opts)).not.toContain('--allowedTools');
   expect(claude.command({ ...opts, allowCommands: true })).toEqual([...claude.command(opts),
-    '--allowedTools', 'Bash(bun:*)', 'Bash(ls:*)', 'Bash(ffprobe:*)', 'Bash(magick:*)']);
+    '--allowedTools', 'Bash(bun:*)', 'Bash(ls:*)', 'Bash(ffprobe:*)', 'Bash(ffmpeg:*)', 'Bash(mlx_whisper:*)', 'Bash(say:*)', 'Bash(uvx edge-tts:*)', 'Bash(swift:*)', 'Bash(magick:*)']);
 });
 
 test('codex argv', () => {

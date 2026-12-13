@@ -4,7 +4,7 @@ import { saveMaterialText } from '../server/materials';
 import { createProject } from '../server/projects';
 import { stores } from '../server/store';
 import { startTriggers } from '../server/triggers';
-import { createWorkFromTopic, generatePublish, generateTopics, transcribeVoice } from '../server/writing';
+import { generatePublish, generateTopics, transcribeVoice } from '../server/writing';
 import { fakeAgent, freshHome } from './helpers';
 
 beforeEach(freshHome);
@@ -25,17 +25,6 @@ test('topics drop unknown materials and cap 3', async () => {
   expect(topics.map((x) => x.title)).toEqual(['一', '三', '四']);
   expect(stores.topics.all().length).toBe(3);
   expect(agent.prompts[0]).toContain('删了 842 行编辑器代码');
-});
-
-test('work from topic marks used', async () => {
-  const { p, m1 } = projectWithMaterials();
-  const topic = stores.topics.put({ id: 'top_1', projectId: p.id, title: '为什么不做编辑器', why: '', materialIds: [m1.id], status: 'new', createdAt: now });
-  const agent = fakeAgent({ answer: () => '{"title":"为什么不做编辑器","script":"第三个人问我……"}' });
-  const work = await createWorkFromTopic(topic.id, agent);
-  expect(work.title).toBe('为什么不做编辑器');
-  expect(work.script).toBe('第三个人问我……');
-  expect(work.projectId).toBe(p.id);
-  expect(stores.topics.get('top_1')!.status).toBe('used');
 });
 
 test('publish validates lengths', async () => {

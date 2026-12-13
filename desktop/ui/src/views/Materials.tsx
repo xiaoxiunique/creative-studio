@@ -5,14 +5,14 @@ import { fmt, when } from '../meta';
 import { go, useStudio } from '../store';
 import type { Material, MaterialKind, Usage } from '../../../server/types';
 
-const KIND_NAME: Record<MaterialKind, string> = { photo: '照片', screenshot: '截图', video: '录屏', voice: '语音', note: '笔记', link: '链接' };
+const KIND_NAME: Record<MaterialKind, string> = { photo: '照片', screenshot: '截图', video: '视频', voice: '语音', note: '笔记', link: '链接' };
 const isImage = (m: Material) => !!m.file && /\.(png|jpe?g|webp|gif|heic)$/i.test(m.file);
 const isVideo = (m: Material) => !!m.file && /\.(mp4|mov|m4v)$/i.test(m.file);
 
 export function MaterialPreview({ m, big }: { m: Material; big?: boolean }) {
   if (isImage(m)) return <img className="pvimg" src={fileUrl(`/api/materials/${m.id}/file`)} alt="" style={big ? { aspectRatio: 'auto' } : undefined} />;
   if (isVideo(m)) return <video className="pvimg" src={fileUrl(`/api/materials/${m.id}/file`)} muted preload="metadata" controls={big} />;
-  return <div className="note-tx">{m.text ?? m.file}</div>;
+  return <div className="note-tx">{m.text ?? m.filename ?? m.file}</div>;
 }
 
 export function Materials() {
@@ -37,7 +37,7 @@ export function Materials() {
   const days = [...new Set(list.map((m) => m.capturedAt.slice(0, 10)))];
   const usedCount = (id: string) => s.works.reduce((n, w) => {
     const v = w.versions.find((x) => x.n === w.currentVersion);
-    if (v?.motion?.images.includes(id) || v?.edit.segments.some(s => s.original?.materialId === id)) return n + 1;
+    if (v?.materialIds?.includes(id) || v?.motion?.images.includes(id) || v?.edit.segments.some(s => s.original?.materialId === id)) return n + 1;
     return n + (v ? v.edit.segments.filter((g) => g.overlays.some((o) => o.materialId === id)).length : 0);
   }, 0);
   useEffect(() => {
@@ -77,7 +77,7 @@ export function Materials() {
           </div>;
         })}
       </div></div>)}
-      {!list.length && <div className="empty-ws"><b>这里还没有</b>把截图、录屏拖进来，再记下背后的故事。</div>}
+      {!list.length && <div className="empty-ws"><b>这里还没有</b>拖入照片、视频或录音，也可以先记下一句话。</div>}
     </div>
     <aside className="drawer">
       {!m ? <><h4 style={{ fontSize: 12, color: 'var(--ink2)' }}>素材详情</h4><div className="muted">点一条素材，看它被哪条片子的第几秒用了。</div></>

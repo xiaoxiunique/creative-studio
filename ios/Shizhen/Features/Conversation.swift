@@ -35,6 +35,9 @@ struct Conversation: View {
   @Environment(Studio.self) private var studio
   let project: String
   @State private var detail: Material?
+  @State private var making = false
+  @State private var idea = ""
+  @State private var chosen: [String] = []
   @FocusState private var typing: Bool
 
   var body: some View {
@@ -47,7 +50,7 @@ struct Conversation: View {
               VStack(spacing: 10) {
                 FrameArt(symbol: "bubble.left.fill").padding(.bottom, 12)
                 Text("从一句话开始").font(.title2.bold())
-                Text("想法、照片、视频都可以发到这里。\n先记下来，想做成视频时再写脚本。")
+                Text("想法、照片、视频都可以发到这里。\n随时选择素材，告诉我想做什么视频。")
                   .font(.subheadline).multilineTextAlignment(.center).foregroundStyle(.secondary).lineSpacing(4)
               }.padding(.top, 80)
             }
@@ -96,6 +99,10 @@ struct Conversation: View {
       }
       MessageComposer(project: project, typing: $typing)
     }
+    .toolbar {
+      Button("制作视频") { idea = ""; chosen = []; making = true }
+    }
+    .sheet(isPresented: $making) { SparkDraft(project: project, draft: idea, ids: chosen) }
     .background(Color.canvas)
     .sheet(item: $detail) { MaterialDetail(item: $0) }
   }
@@ -128,13 +135,13 @@ struct Conversation: View {
             Text(studio.queue.status(upload))
           }
         } else {
-          if let text, kind == .note, text.utf16.count <= 2000 {
-            Button("用这句写脚本") {
+          if let item {
+            Button("用它制作视频") {
               typing = false
-              Task {
-                await studio.run("/api/projects/\(project)/brief", payload: ["brief": text], label: "Mac 正在写脚本…")
-              }
-            }.disabled(!studio.online || studio.busy != nil || studio.planningJob?.active == true)
+              idea = kind == .note ? text ?? "" : ""
+              chosen = [item.id]
+              making = true
+            }
           }
           Text(entry.time, format: .dateTime.month().day().hour().minute())
           Image(systemName: "checkmark").accessibilityLabel("已同步")
@@ -239,6 +246,7 @@ private struct SparkDraft: View {
   @Environment(\.dismiss) private var dismiss
   let project: String
   @State var draft: String
+  @State var ids: [String] = []
 
   var body: some View {
     NavigationStack {
@@ -246,17 +254,17 @@ private struct SparkDraft: View {
         Section {
           TextField("写下你的想法", text: $draft, axis: .vertical).lineLimit(3...8)
         } footer: {
-          Text(studio.online ? "先看看脚本，再决定要不要做成视频。作品只留在路人模式里。" : "电脑上线后就可以写脚本。")
+          Text("可以说说比例、配音和配乐偏好，也可以交给助手决定。")
         }
-        Button("生成脚本") {
-          dismiss()
-          let brief = draft
+        FilmMaterials(project: project, ids: $ids)
+        Button("制作视频") {
           Task {
-            await studio.run("/api/projects/\(project)/brief", payload: ["brief": brief], label: "Mac 正在写脚本…")
+            if await studio.run("/api/projects/\(project)/brief", payload: FilmBrief(brief: draft, materialIds: ids),
+              label: "正在提交…") != nil { dismiss() }
           }
         }.disabled(!studio.online || studio.busy != nil || studio.planningJob?.active == true ||
           draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || draft.utf16.count > 2000)
-      }.navigationTitle("试试这个想法").navigationBarTitleDisplayMode(.inline)
+      }.navigationTitle("制作视频").navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("返回") { dismiss() } } }
     }
   }

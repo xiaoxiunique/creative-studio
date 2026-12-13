@@ -124,7 +124,7 @@ private struct NewProject: View {
         Button("重新选择") { self.draft = nil }
       } else {
         Section("想让谁看到什么？") {
-          TextField("比如，分享我做 App 的过程", text: $sentence, axis: .vertical).lineLimit(3...6)
+          TextField("说说你想做的视频，或手边有哪些素材", text: $sentence, axis: .vertical).lineLimit(3...6)
         }
         Section("生成方案") { AgentFields(choice: $choice) }
         Section {

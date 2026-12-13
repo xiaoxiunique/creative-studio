@@ -43,6 +43,7 @@ struct WorkDetail: View {
   @Environment(Studio.self) private var studio
   let id: String
   @State private var selected: Int?
+  @State private var retry = false
   let start: Double?
   init(id: String, version: Int? = nil, start: Double? = nil) {
     self.id = id
@@ -52,14 +53,23 @@ struct WorkDetail: View {
   var body: some View {
     ScrollView {
       if let work = studio.works.first(where: { $0.id == id }) {
-        if selected == nil, let job = studio.job(id), job.active, job.videoAction == "motion" {
-          MakingView(work: work, job: job).id(job.id)
+        if selected == nil, let job = studio.job(id), job.active, job.videoAction == "film" {
+          VStack {
+            Text(work.script)
+            VideoTask(work: work, job: job).id(job.id)
+          }.padding()
         } else if let v = work.versions.first(where: { $0.n == selected }) ?? work.current {
           Review(work: work, version: v, selected: $selected, start: selected == v.n ? start : nil)
             .id(v.n)
             .onChange(of: work.currentVersion) { _, _ in selected = nil }
         } else {
-          RecordView(work: work).padding()
+          VStack {
+            Text(work.script)
+            if let job = studio.job(id) { VideoTask(work: work, job: job) }
+            Button("继续制作") { retry = true }.buttonStyle(Primary())
+          }.padding().sheet(isPresented: $retry) {
+            ResponseSheet(work: work, version: nil, at: nil, isNote: false, text: work.script)
+          }
         }
       }
     }.background(Color.canvas).toolbar(.visible, for: .navigationBar)
@@ -129,7 +139,7 @@ private struct ConversationView: View {
 }
 
 private struct ReviewSheet: Identifiable {
-  enum Kind { case note, revise, compare, publish, style, motion, assets }
+  enum Kind { case note, revise, compare, publish, assets }
   let id = UUID()
   let kind: Kind
   let index: Int
@@ -182,25 +192,8 @@ private struct Review: View {
           Label("v\(version.n)", systemImage: "clock.arrow.circlepath").fixedSize()
         }
       }
-      if let motion = version.motion {
-        VStack(alignment: .leading, spacing: 4) {
-          Text(motion.draft ? "视频草稿" : "正式版").font(.subheadline.bold())
-          Text(motion.report.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary)
-          if !motion.passed { Text("画面检查未通过，请修改对应镜头或重做全片。").foregroundStyle(.red) }
-        }.card()
-      }
       if current, let job = studio.job(work.id), job.status != "done" {
         VideoTask(work: work, job: job).id(job.id)
-      }
-      if current && version.motion == nil {
-        Button { open(.style) } label: {
-          HStack {
-            Label("全片风格", systemImage: "paintpalette.fill").font(.subheadline.bold())
-            Spacer()
-            Text(version.edit.style?.name ?? "原始风格").font(.subheadline).foregroundStyle(.secondary)
-            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
-          }.padding(13).background(.white, in: RoundedRectangle(cornerRadius: 14))
-        }.disabled(!studio.online || processing)
       }
       if let player {
         VideoPlayer(player: player).frame(height: 340).frame(maxWidth: .infinity)
@@ -239,7 +232,6 @@ private struct Review: View {
           }
           if let original = shot.original { OriginalLink(clip: original) { player?.pause() } }
           if current {
-            if version.motion != nil {
               if let frame = referenceFrame {
                 FrameReference(work: work, version: version, frame: frame) { referenceFrame = nil }
               } else {
@@ -251,17 +243,11 @@ private struct Review: View {
                   Label("引用当前画面", systemImage: "photo.badge.plus")
                 }.font(.subheadline).disabled(processing || !studio.online || player == nil)
               }
-            }
             HStack {
               Button("在这里批注") { open(.note) }.buttonStyle(.bordered)
               Spacer()
-              if version.motion == nil || shot.original == nil {
-                Button(version.motion == nil ? "重做这一段" : "只改这一镜") { open(.revise) }.buttonStyle(.borderedProminent).tint(.black)
-              }
+              Button("继续创作") { open(.revise) }.buttonStyle(.borderedProminent).tint(.black)
             }.disabled(!studio.online || processing)
-            if version.motion != nil && shot.original != nil {
-              Text("这是指定的原始素材。要替换它，请在「重做全片」里调整。").font(.footnote).foregroundStyle(.secondary)
-            }
           }
         }.card()
       }
@@ -273,16 +259,7 @@ private struct Review: View {
           .frame(maxWidth: .infinity).padding(.vertical, 6)
       }
       if current {
-        Button("重做全片") { open(.motion) }.buttonStyle(.bordered)
-          .disabled(processing || !studio.online)
-        if version.canFinalize {
-          Button("确认定稿") {
-            player?.pause()
-            Task {
-              await studio.run(work.path("motion-final"), payload: ["versionN": version.n], label: "正在提交定稿…")
-            }
-          }.buttonStyle(Primary()).disabled(processing || !studio.online)
-        } else if version.canPublish {
+        if version.canPublish {
           Button(work.preparedVersion == version.n ? "查看发布包" : "准备发布") { open(.publish) }
             .buttonStyle(Primary()).disabled(processing || !studio.online)
         }
@@ -309,7 +286,8 @@ private struct Review: View {
           if current {
             Button("按这条改") {
               jump(c.atSec)
-              open(version.motion == nil || version.edit.segments[active].original == nil ? .revise : .motion, note: c.text)
+              referenceFrame = nil
+              open(.revise, note: c.text)
             }.fixedSize().disabled(processing || !studio.online)
           }
         }.font(.subheadline).card()
@@ -332,15 +310,13 @@ private struct Review: View {
       .sheet(item: $action) { sheet in
         switch sheet.kind {
         case .note, .revise:
-          ResponseSheet(
-            work: work, version: version, index: sheet.index, at: sheet.time,
-            isNote: sheet.kind == .note, text: sheet.instruction, referenceFrame: $referenceFrame)
+          ResponseSheet(work: work, version: version, at: sheet.time,
+            isNote: sheet.kind == .note, text: sheet.instruction,
+            frame: sheet.kind == .note ? nil : referenceFrame)
         case .compare:
           if let parent, let api = studio.api {
             Compare(work: work, before: parent, after: version, api: api)
           }
-        case .style: StylePicker(work: work, version: version, index: sheet.index)
-        case .motion: MotionSheet(work: work, suggestion: sheet.instruction)
         case .assets: WorkAssets(work: work, version: version.n, jump: jump)
         case .publish: PublishView(work: work)
         }
@@ -362,7 +338,7 @@ private struct FrameReference: View {
         .id(frame).frame(width: 45, height: 80).clipShape(RoundedRectangle(cornerRadius: 6))
       VStack(alignment: .leading, spacing: 4) {
         Text("参考第 \(index + 1) 镜 · \(seconds, specifier: "%.2f") 秒").font(.subheadline.bold())
-        Text("仅用于单镜修改").font(.caption).foregroundStyle(.secondary)
+        Text("发送时可附上这帧画面").font(.caption).foregroundStyle(.secondary)
       }
       Spacer()
       Button("移除", action: remove).buttonStyle(.borderless).font(.subheadline)
@@ -374,109 +350,54 @@ private struct ResponseSheet: View {
   @Environment(Studio.self) private var studio
   @Environment(\.dismiss) private var dismiss
   let work: Work
-  let version: Version
-  let index: Int
-  let at: Double
+  let version: Version?
+  let at: Double?
   let isNote: Bool
-  private var single: Bool { !isNote && version.motion != nil }
-  private var layered: Bool { version.motion?.separateCaptions == true }
-  @State private var lockCaptions = true
   @State var text: String
-  @Binding var referenceFrame: Int?
-  private var suggestions: [String] {
-    referenceFrame == nil
-      ? ["突出主体", "减少画面元素", layered && lockCaptions ? "简化背景" : "放大字幕"]
-      : ["参考配色", "参考构图", "参考留白"]
-  }
-  @State private var choice = Maker(agent: "claude")
+  var frame: Int? = nil
+  @State private var ids: [String] = []
+  @State private var includeFrame = true
   @State private var saving = false
   @State private var failure = ""
+
   var body: some View {
     NavigationStack {
       Form {
-        Section("第 \(index + 1) \(single ? "镜" : "段") · \(clock(at))") {
-          if single, let frame = referenceFrame {
-            FrameReference(work: work, version: version, frame: frame) { referenceFrame = nil }
+        Section {
+          TextField(isNote ? "写下批注" : "说说想怎么做…", text: $text, axis: .vertical).lineLimit(3...8)
+          if let at {
+            if isNote { Text(clock(at)) }
+            else { Toggle("引用画面 · " + clock(frame.map { Double($0) / 30 } ?? at), isOn: $includeFrame) }
           }
-          Text(version.edit.segments[index].caption).foregroundStyle(.secondary)
-          if single {
-            Text("保留时长、台词和声音，其他镜头不变。").font(.footnote).foregroundStyle(.secondary)
-          }
-          TextField(isNote ? "在这里说一句…" : single ? (referenceFrame == nil ? "比如：放大关键数字，淡化背景" : "比如：沿用参考图的配色和留白") : "想让它怎么改？", text: $text, axis: .vertical).lineLimit(3...6)
+        } footer: {
+          if !isNote { Text("发送后在 Mac 上制作，保留已有版本。") }
         }
-        if single {
-          if layered {
-            Section {
-              Toggle("锁定字幕样式", isOn: $lockCaptions)
-            } footer: {
-              Text(lockCaptions ? "沿用原来的字体、颜色、位置和动效。" : "可以调整这一镜的字幕样式，台词不变。")
-            }
-          } else {
-            Text("旧版字幕已和画面合并，重做可能改变字幕样式。").font(.footnote).foregroundStyle(.secondary)
-          }
-          Section("交给 " + choice.label) {
-            ForEach(suggestions, id: \.self) { line in
-              Button(line) { text = line }
-            }
-            if text.utf16.count > 800 { Text("修改意见限 800 字").foregroundStyle(.red) }
-          }
-        } else if !isNote {
-          Section {
-            ForEach(["这里不像我", "太像广告了", "太长了", "换个画面"], id: \.self) { line in
-              Button(line) { text = line }
-            }
-          }
-          Section("只重做这一段") { AgentFields(choice: $choice) }
-        }
+        if !isNote { FilmMaterials(project: work.projectId, ids: $ids) }
         if !failure.isEmpty { Text(failure).foregroundStyle(.red) }
-      }
-      .navigationTitle(isNote ? "添加批注" : single ? "只改这一镜" : "局部重做").navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
-        ToolbarItem(placement: .confirmationAction) {
-          Button(isNote ? "保存" : "重做") { submit() }
-            .disabled(
-              saving || !studio.online || (single && text.utf16.count > 800)
-                || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        }
-      }
-    }.onAppear { choice = studio.current?.settings.production ?? choice }
+        Button(isNote ? "保存批注" : "发送并制作") {
+          Task { await submit() }
+        }.disabled(saving || studio.busy != nil || !studio.online ||
+          text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || text.utf16.count > 2000)
+      }.navigationTitle(isNote ? "添加批注" : "继续创作")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
+    }
   }
-  private func submit() {
+
+  private func submit() async {
     guard let api = studio.api else { return }
     saving = true
-    if isNote {
-      Task {
-        do {
-          let _: Comment = try await api.post(
-            work.path("comments"), Feedback(versionN: version.n, atSec: at, text: text))
-          await studio.refresh()
-          dismiss()
-        } catch {
-          failure = error.localizedDescription
-          saving = false
-          studio.report(error)
-        }
-      }
-    } else if single {
-      struct ShotRequest: Encodable {
-        let versionN: Int
-        let segmentId, instruction: String
-        let lockCaptions: Bool?
-        let referenceFrame: Int?
-      }
-      let payload = ShotRequest(versionN: version.n, segmentId: version.edit.segments[index].id,
-        instruction: text, lockCaptions: layered ? lockCaptions : nil, referenceFrame: referenceFrame)
-      Task { await studio.run(work.path("motion-shot"), payload: payload, label: "正在重做这一镜…") }
-      dismiss()
+    defer { saving = false }
+    if isNote, let version, let at {
+      do {
+        let _: Comment = try await api.post(work.path("comments"), Feedback(versionN: version.n, atSec: at, text: text))
+        await studio.refresh()
+        dismiss()
+      } catch { failure = error.localizedDescription }
     } else {
-      let payload = Revision(
-        versionN: version.n, segmentIds: [version.edit.segments[index].id], instruction: text,
-        agent: choice)
-      Task {
-        await studio.run(work.path("revise"), payload: payload, label: "重做中 · " + choice.label)
-      }
-      dismiss()
+      let position = frame.map { Double($0) / 30 } ?? at
+      let payload = FilmMessage(message: text, versionN: version?.n, at: includeFrame ? position : nil, materialIds: ids)
+      if await studio.run(work.path("chat"), payload: payload, label: "正在提交…") != nil { dismiss() }
     }
   }
 }
@@ -545,122 +466,5 @@ private struct PlayerLayer: UIViewRepresentable {
   func makeUIView(context: Context) -> Canvas { Canvas() }
   func updateUIView(_ uiView: Canvas, context: Context) {
     (uiView.layer as? AVPlayerLayer)?.player = player
-  }
-}
-
-private struct StylePicker: View {
-  private struct Request: Encodable {
-    let versionN, index: Int
-    let style: FilmStyle
-    let instruction: String?
-  }
-  private struct Preview: Decodable {
-    let style: FilmStyle
-    let jpeg: Data
-  }
-
-  @Environment(Studio.self) private var studio
-  @Environment(\.dismiss) private var dismiss
-  let work: Work
-  let version: Version
-  @State var index: Int
-  @State private var choices: [FilmStyle] = []
-  @State private var selected: FilmStyle?
-  @State private var frame: UIImage?
-  @State private var instruction = ""
-  @State private var loading = false
-  @State private var problem = ""
-  private var count: Int { version.edit.segments.count }
-  private var custom: String { instruction.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-  var body: some View {
-    NavigationStack {
-      ScrollView {
-        VStack(spacing: 16) {
-          Text("保留原声、文案和节奏，生成新版本。").font(.subheadline).foregroundStyle(.secondary)
-          Group {
-            if let frame {
-              Image(uiImage: frame).resizable().scaledToFit()
-            } else if loading {
-              ProgressView("正在预览…")
-            } else {
-              Text("暂无预览").foregroundStyle(.secondary)
-            }
-          }.frame(width: 162, height: 288).background(.white, in: RoundedRectangle(cornerRadius: 15))
-            .clipShape(RoundedRectangle(cornerRadius: 15))
-          HStack(spacing: 30) {
-            Button("上一段", systemImage: "chevron.left") { move(-1) }.disabled(index == 0)
-            Text("第 \(index + 1) / \(count) 段").font(.subheadline).monospacedDigit()
-            Button("下一段", systemImage: "chevron.right") { move(1) }.disabled(index + 1 >= count)
-          }.labelStyle(.iconOnly).disabled(loading || selected == nil)
-          HStack {
-            ForEach(choices, id: \.layout) { style in
-              Button {
-                instruction = ""
-                Task { await preview(style) }
-              } label: {
-                Text(style.name).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.75)
-                  .frame(maxWidth: .infinity).padding(.vertical, 12)
-                  .foregroundStyle(style == selected ? Color.white : .primary)
-                  .background(style == selected ? Color.black : .white, in: Capsule())
-              }
-            }
-          }.disabled(loading)
-          VStack(spacing: 12) {
-            TextField("比如：深蓝底，浅金字，电影感", text: $instruction, axis: .vertical).lineLimit(1...3)
-            Button("用项目助手预览自定义风格") {
-              if let selected { Task { await preview(selected, prompt: custom) } }
-            }.font(.subheadline.bold()).disabled(custom.isEmpty || selected == nil || loading)
-          }.card()
-          if let selected, !choices.contains(selected) { Text("自定义 · " + selected.name).font(.footnote) }
-          if !problem.isEmpty { Text(problem).font(.footnote).foregroundStyle(.red) }
-        }.padding(18)
-      }.scrollDismissesKeyboard(.interactively).background(Color.canvas)
-        .safeAreaInset(edge: .bottom) {
-          Button("应用到全片 · \(count) 段") {
-            guard let selected else { return }
-            dismiss()
-            Task {
-              await studio.run(work.path("style"),
-                payload: Request(versionN: version.n, index: index, style: selected, instruction: nil),
-                label: "正在替换全片风格…")
-            }
-          }.buttonStyle(Primary()).padding(.horizontal, 18).padding(.vertical, 8).background(.regularMaterial)
-            .disabled(frame == nil || !custom.isEmpty || selected == version.edit.style || !studio.online || studio.busy != nil)
-        }
-        .navigationTitle("全片风格").navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
-        .task {
-          guard let api = studio.api else { return }
-          do {
-            choices = try await api.get("/api/styles")
-            if let first = choices.first(where: { $0 != version.edit.style }) {
-              await preview(first)
-            }
-          } catch { problem = error.localizedDescription }
-        }
-    }
-  }
-
-  private func move(_ delta: Int) {
-    guard let selected else { return }
-    index += delta
-    Task { await preview(selected) }
-  }
-
-  private func preview(_ style: FilmStyle, prompt: String? = nil) async {
-    guard let api = studio.api, !loading else { return }
-    selected = style
-    loading = true
-    frame = nil
-    problem = ""
-    defer { loading = false }
-    do {
-      let result: Preview = try await api.post(work.path("style-preview"),
-        Request(versionN: version.n, index: index, style: style, instruction: prompt))
-      selected = result.style
-      frame = UIImage(data: result.jpeg)
-      if custom == prompt { instruction = "" }
-    } catch { problem = error.localizedDescription }
   }
 }
