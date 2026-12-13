@@ -44,6 +44,13 @@ struct Pairing: Codable, Equatable, Sendable {
     ]
   }
   #if DEBUG
+    static var ephemeralDevelopmentPairing: Pairing? {
+      guard let raw = ProcessInfo.processInfo.environment["SHIZHEN_DEV_PAIRING"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+        !raw.isEmpty, let url = URL(string: raw)
+      else { return nil }
+      return try? Pairing(link: url)
+    }
+
     // Staged by the trusted Mac in the app's private tmp directory after install.
     static func importDevelopmentLink(at file: URL, save: (Pairing) throws -> Void) throws -> Pairing {
       let raw = try String(contentsOf: file, encoding: .utf8)
@@ -59,6 +66,7 @@ struct Pairing: Codable, Equatable, Sendable {
 
   static func load() -> Pairing? {
     #if DEBUG
+      if let ephemeral = ephemeralDevelopmentPairing { return ephemeral }
       let file = URL.temporaryDirectory.appending(path: "shizhen-device-pairing")
       if let installed = try? importDevelopmentLink(at: file, save: { try $0.store() }) {
         return installed

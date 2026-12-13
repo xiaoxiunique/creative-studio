@@ -5,29 +5,86 @@ struct ConversationEntry: Identifiable {
   enum Content {
     case pending(Upload)
     case material(Material)
+    case bundle(media: [Material], note: Material?)
+    case reply(ProjectReply)
     case work(Work)
   }
   let id: String
   let time: Date
   let content: Content
 
-  static func timeline(media: [Material], uploads: [Upload], works: [Work]) -> [Self] {
+  static func timeline(
+    media: [Material], uploads: [Upload], works: [Work], replies: [ProjectReply] = []
+  ) -> [Self] {
     let precise = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
     func date(_ value: String) -> Date {
       (try? precise.parse(value)) ?? (try? Date.ISO8601FormatStyle().parse(value)) ?? .distantPast
     }
     let received = Set(media.compactMap(\.clientId))
-    var entries = media.map {
+    var raw: [Self] = media.map {
       Self(id: $0.clientId ?? $0.id, time: date($0.capturedAt), content: .material($0))
     }
     for item in uploads where item.workId == nil && !received.contains(item.id) {
-      entries.append(Self(id: item.id, time: date(item.capturedAt), content: .pending(item)))
+      raw.append(Self(id: item.id, time: date(item.capturedAt), content: .pending(item)))
+    }
+    for reply in replies {
+      raw.append(Self(id: reply.id, time: date(reply.createdAt), content: .reply(reply)))
     }
     for work in works {
       let stamp = work.current?.createdAt ?? work.createdAt ?? ""
-      entries.append(Self(id: work.id, time: date(stamp), content: .work(work)))
+      raw.append(Self(id: work.id, time: date(stamp), content: .work(work)))
     }
-    return entries.sorted { ($0.time, $0.id) < ($1.time, $1.id) }
+    let sorted = raw.sorted { ($0.time, $0.id) < ($1.time, $1.id) }
+    return compactVisualBundles(sorted)
+  }
+
+  /// Groups back-to-back visual materials (<= 60s apart) and an optional trailing note into one chat bubble.
+  private static func compactVisualBundles(_ sorted: [Self]) -> [Self] {
+    let visualKinds: Set<MaterialKind> = [.photo, .screenshot, .video]
+    var out: [Self] = []
+    var i = 0
+    while i < sorted.count {
+      guard case .material(let first) = sorted[i].content, visualKinds.contains(first.kind) else {
+        out.append(sorted[i])
+        i += 1
+        continue
+      }
+      var batch = [first]
+      var lastTime = sorted[i].time
+      var j = i + 1
+      while j < sorted.count {
+        if case .material(let next) = sorted[j].content,
+          visualKinds.contains(next.kind),
+          abs(sorted[j].time.timeIntervalSince(lastTime)) <= 60,
+          batch.count < 9
+        {
+          batch.append(next)
+          lastTime = sorted[j].time
+          j += 1
+        } else {
+          break
+        }
+      }
+      var trailingNote: Material?
+      if j < sorted.count,
+        case .material(let maybeNote) = sorted[j].content,
+        maybeNote.kind == .note,
+        let text = maybeNote.text, !text.isEmpty,
+        abs(sorted[j].time.timeIntervalSince(lastTime)) <= 60
+      {
+        trailingNote = maybeNote
+        lastTime = sorted[j].time
+        j += 1
+      }
+      if batch.count > 1 || trailingNote != nil {
+        let bundleId = "bundle:" + batch.map(\.id).joined(separator: ",") + (trailingNote.map { "+" + $0.id } ?? "")
+        out.append(Self(id: bundleId, time: lastTime, content: .bundle(media: batch, note: trailingNote)))
+      } else {
+        out.append(sorted[i])
+      }
+      i = j
+    }
+    return out
   }
 }
 
@@ -38,53 +95,123 @@ struct Conversation: View {
   @State private var making = false
   @State private var idea = ""
   @State private var chosen: [String] = []
+  @State private var suggestedPrompt = ""
   @FocusState private var typing: Bool
 
+  private var hasUserChat: Bool {
+    !studio.media.isEmpty || !studio.pendingUploads.isEmpty || !studio.projectReplies.isEmpty
+  }
+
+  private var greetingText: String {
+    if studio.current?.inspiration != nil {
+      return "嗨，我是拾帧助手。直接发几张照片、视频或一句话给我，我会自动按日期和内容整理好，也可以随时帮你做成短片。"
+    }
+    let name = studio.current?.name ?? "这个项目"
+    return "嗨，我是拾帧助手。把「\(name)」的素材或想法直接发在这里，我会帮你按日期和内容归类整理，随时可以挑素材开剪。"
+  }
+
+  private var quickPrompts: [String] {
+    [
+      "帮我把刚拍的照片做成 15 秒短片",
+      "今天有个想法，想先聊聊脚本",
+      "帮我从最近的素材里挑个选题",
+    ]
+  }
+
   var body: some View {
-    let entries = ConversationEntry.timeline(media: studio.media, uploads: studio.pendingUploads, works: studio.films)
+    let entries = ConversationEntry.timeline(
+      media: studio.media,
+      uploads: studio.pendingUploads,
+      works: studio.films,
+      replies: studio.projectReplies)
     VStack(spacing: 0) {
       ScrollViewReader { reader in
         ScrollView {
-          LazyVStack(spacing: 13) {
-            if entries.isEmpty && studio.current?.inspiration == nil {
-              VStack(spacing: 10) {
-                FrameArt(symbol: "bubble.left.fill").padding(.bottom, 12)
-                Text("从一句话开始").font(.title2.bold())
-                Text("想法、照片、视频都可以发到这里。\n随时选择素材，告诉我想做什么视频。")
-                  .font(.subheadline).multilineTextAlignment(.center).foregroundStyle(.secondary).lineSpacing(4)
-              }.padding(.top, 80)
+          LazyVStack(spacing: 14) {
+            AssistantBubble(title: "拾帧助手") {
+              VStack(alignment: .leading, spacing: 10) {
+                Text(greetingText).font(.subheadline).lineSpacing(4)
+                if !hasUserChat {
+                  VStack(alignment: .leading, spacing: 7) {
+                    ForEach(quickPrompts, id: \.self) { prompt in
+                      Button {
+                        suggestedPrompt = prompt
+                        typing = true
+                      } label: {
+                        HStack(spacing: 6) {
+                          Image(systemName: "arrow.up.right.circle.fill")
+                            .font(.caption).foregroundStyle(Color.ember)
+                          Text(prompt).font(.caption).foregroundStyle(.primary)
+                        }
+                        .padding(.horizontal, 11).padding(.vertical, 7)
+                        .background(Color.canvas, in: Capsule())
+                      }.buttonStyle(.plain)
+                    }
+                  }
+                }
+              }
             }
+
             ForEach(entries) { entry in
               switch entry.content {
               case .work(let work):
-                NavigationLink(value: work.id) {
-                  HStack(spacing: 12) {
-                    Image(systemName: work.current == nil ? "text.quote" : "play.fill")
-                      .foregroundStyle(.white).frame(width: 38, height: 38).background(Color.ember, in: Circle())
-                    VStack(alignment: .leading, spacing: 5) {
-                      Text(work.title).font(.subheadline.bold()).lineLimit(2)
-                      Text(studio.status(work)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                    }
-                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
-                  }.padding(13).background(.white, in: RoundedRectangle(cornerRadius: 19))
-                }.buttonStyle(.plain).padding(.trailing, 38).frame(maxWidth: .infinity, alignment: .leading)
+                WorkMessageRow(work: work)
+              case .reply(let reply):
+                AssistantReplyRow(reply: reply) { ids in
+                  typing = false
+                  idea = ""
+                  chosen = ids
+                  making = true
+                }
+              case .bundle(let items, let note):
+                bundleMessage(entry, items: items, note: note)
               case .pending(let upload):
                 message(entry, kind: upload.kind, text: upload.text, upload: upload)
               case .material(let item):
                 message(entry, kind: item.kind, text: item.text, item: item)
               }
             }
+
+            if studio.thinking {
+              AssistantBubble(title: "拾帧助手") {
+                HStack(spacing: 8) {
+                  ProgressView().controlSize(.small).tint(Color.ember)
+                  Text("正在看你的消息和素材…").font(.subheadline).foregroundStyle(.secondary)
+                }
+              }
+            }
+
+            if let planning = studio.planningJob, planning.active {
+              AssistantBubble(title: "拾帧助手 · 制作准备") {
+                HStack(spacing: 10) {
+                  ProgressView().tint(Color.ember)
+                  VStack(alignment: .leading, spacing: 2) {
+                    Text(planning.label).font(.subheadline.weight(.medium))
+                    Text("Mac 正在处理，完成后会发到这里").font(.caption).foregroundStyle(.secondary)
+                  }
+                }
+              }
+            }
+
             if !studio.ideas.isEmpty {
-              NavigationLink { IdeaPicker() } label: {
-                Label("挑选 \(studio.ideas.count) 个推荐选题", systemImage: "lightbulb")
-                  .font(.subheadline).padding(12).background(.white, in: Capsule())
-              }.frame(maxWidth: .infinity, alignment: .leading)
+              AssistantBubble(title: "拾帧助手 · 选题建议") {
+                NavigationLink { IdeaPicker() } label: {
+                  HStack(spacing: 8) {
+                    Image(systemName: "lightbulb.fill").foregroundStyle(Color.ember)
+                    Text("为你挑了 \(studio.ideas.count) 个选题，点开看看").font(.subheadline.weight(.medium))
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
+                  }
+                }.buttonStyle(.plain)
+              }
             }
-            if let deck = studio.current?.inspiration {
-              SparkCard(deck: deck, project: project)
+
+            if let deck = studio.current?.inspiration, !hasUserChat {
+              SparkBubble(deck: deck, project: project)
             }
+
             Color.clear.frame(height: 1).id("latest")
-          }.padding(.horizontal, 16).padding(.top, 12)
+          }.padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
         }
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .scrollDismissesKeyboard(.interactively)
@@ -92,19 +219,57 @@ struct Conversation: View {
         .onChange(of: entries.last?.id) { _, _ in
           withAnimation { reader.scrollTo("latest", anchor: .bottom) }
         }
+        .onChange(of: studio.thinking) { _, thinking in
+          if thinking { withAnimation { reader.scrollTo("latest", anchor: .bottom) } }
+        }
         .onChange(of: typing) { _, focused in
           if focused { withAnimation { reader.scrollTo("latest", anchor: .bottom) } }
         }
         .refreshable { await studio.refresh(); await studio.drain() }
       }
-      MessageComposer(project: project, typing: $typing)
-    }
-    .toolbar {
-      Button("制作视频") { idea = ""; chosen = []; making = true }
+      MessageComposer(project: project, typing: $typing, suggestedDraft: $suggestedPrompt)
     }
     .sheet(isPresented: $making) { SparkDraft(project: project, draft: idea, ids: chosen) }
     .background(Color.canvas)
     .sheet(item: $detail) { MaterialDetail(item: $0) }
+  }
+
+  private func bundleMessage(_ entry: ConversationEntry, items: [Material], note: Material?) -> some View {
+    let columns = items.count == 1 ? 1 : (items.count == 2 || items.count == 4 ? 2 : 3)
+    let tileSize: CGFloat = columns == 1 ? 186 : (columns == 2 ? 112 : 76)
+    let allIds = items.map(\.id) + (note.map { [$0.id] } ?? [])
+    return VStack(alignment: .trailing, spacing: 6) {
+      LazyVGrid(
+        columns: Array(repeating: GridItem(.fixed(tileSize), spacing: 5), count: columns),
+        alignment: .trailing,
+        spacing: 5
+      ) {
+        ForEach(items) { item in
+          Button { detail = item } label: {
+            MessagePreview(kind: item.kind, path: "/api/materials/" + item.id + "/file")
+              .frame(width: tileSize, height: tileSize)
+              .clipShape(RoundedRectangle(cornerRadius: 13))
+          }.buttonStyle(.plain)
+        }
+      }
+      if let text = note?.text {
+        Button { detail = note } label: {
+          Text(text).lineLimit(8).multilineTextAlignment(.leading).lineSpacing(3)
+            .padding(.horizontal, 15).padding(.vertical, 11)
+            .background(Color(red: 1, green: 0.89, blue: 0.82), in: RoundedRectangle(cornerRadius: 18))
+        }.buttonStyle(.plain)
+      }
+      HStack(spacing: 7) {
+        Button("用这组素材做视频") {
+          typing = false
+          idea = note?.text ?? ""
+          chosen = allIds
+          making = true
+        }
+        Text(entry.time, format: .dateTime.hour().minute())
+        Image(systemName: "checkmark").accessibilityLabel("已同步")
+      }.font(.caption).foregroundStyle(.secondary)
+    }.padding(.leading, 48).frame(maxWidth: .infinity, alignment: .trailing)
   }
 
   private func message(_ entry: ConversationEntry, kind: MaterialKind, text: String?,
@@ -118,7 +283,7 @@ struct Conversation: View {
         if let text {
           Text(text).lineLimit(8).multilineTextAlignment(.leading).lineSpacing(3)
             .padding(.horizontal, 15).padding(.vertical, 11)
-            .background(Color(red: 1, green: 0.89, blue: 0.82), in: RoundedRectangle(cornerRadius: 19))
+            .background(Color(red: 1, green: 0.89, blue: 0.82), in: RoundedRectangle(cornerRadius: 18))
         } else if kind == .voice {
           Label("语音消息", systemImage: "waveform").padding(14).background(.white, in: Capsule())
         } else {
@@ -148,6 +313,174 @@ struct Conversation: View {
         }
       }.font(.caption).foregroundStyle(.secondary)
     }.padding(.leading, 54).frame(maxWidth: .infinity, alignment: .trailing)
+  }
+}
+
+private struct AssistantAvatar: View {
+  var body: some View {
+    Image(systemName: "sparkles")
+      .font(.system(size: 13, weight: .semibold))
+      .foregroundStyle(Color.ember)
+      .frame(width: 28, height: 28)
+      .background(Color.ember.opacity(0.12), in: Circle())
+  }
+}
+
+private struct AssistantBubble<Content: View>: View {
+  let title: String
+  @ViewBuilder var content: () -> Content
+
+  var body: some View {
+    HStack(alignment: .top, spacing: 9) {
+      AssistantAvatar()
+      VStack(alignment: .leading, spacing: 5) {
+        Text(title).font(.caption2.weight(.medium)).foregroundStyle(.secondary).padding(.leading, 2)
+        content()
+          .padding(.horizontal, 14).padding(.vertical, 12)
+          .background(.white, in: RoundedRectangle(cornerRadius: 19))
+          .overlay(RoundedRectangle(cornerRadius: 19).stroke(.black.opacity(0.045)))
+      }
+    }
+    .padding(.trailing, 32)
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
+private struct AssistantReplyRow: View {
+  @Environment(Studio.self) private var studio
+  let reply: ProjectReply
+  let makeVideo: ([String]) -> Void
+
+  var body: some View {
+    AssistantBubble(title: "拾帧助手") {
+      VStack(alignment: .leading, spacing: 10) {
+        Text(reply.text).font(.subheadline).lineSpacing(4)
+        if let ids = reply.materialIds, !ids.isEmpty {
+          HStack(spacing: 8) {
+            Button {
+              studio.activeSheet = .materials
+            } label: {
+              Label("查看已整理素材", systemImage: "square.stack")
+                .font(.caption.weight(.medium))
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .background(Color.canvas, in: Capsule())
+            }.buttonStyle(.plain)
+
+            Button {
+              makeVideo(ids)
+            } label: {
+              Label("做成视频", systemImage: "film")
+                .font(.caption.weight(.medium)).foregroundStyle(Color.ember)
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .background(Color.ember.opacity(0.10), in: Capsule())
+            }.buttonStyle(.plain)
+          }
+        }
+      }
+    }
+  }
+}
+
+private struct WorkMessageRow: View {
+  @Environment(Studio.self) private var studio
+  let work: Work
+
+  private var headerLabel: String {
+    if studio.job(work.id)?.active == true { return "拾帧助手 · 正在制作" }
+    if work.current != nil { return "拾帧助手 · 成片已就绪" }
+    return "拾帧助手 · 作品"
+  }
+
+  var body: some View {
+    HStack(alignment: .top, spacing: 9) {
+      AssistantAvatar()
+      VStack(alignment: .leading, spacing: 5) {
+        Text(headerLabel).font(.caption2.weight(.medium)).foregroundStyle(.secondary).padding(.leading, 2)
+        NavigationLink(value: work.id) {
+          WorkMessageCard(work: work)
+        }.buttonStyle(.plain)
+      }
+    }
+    .padding(.trailing, 24)
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
+struct WorkMessageCard: View {
+  @Environment(Studio.self) private var studio
+  let work: Work
+
+  private var activeJob: Job? {
+    let task = studio.job(work.id)
+    return task?.active == true ? task : nil
+  }
+
+  private var failedJob: Job? {
+    let task = studio.job(work.id)
+    return task?.status == "failed" ? task : nil
+  }
+
+  private var hint: String {
+    if activeJob != nil { return "查看制作进度" }
+    if work.current != nil { return "看片和审片" }
+    return "继续创作"
+  }
+
+  var body: some View {
+    HStack(spacing: 12) {
+      thumb
+      VStack(alignment: .leading, spacing: 5) {
+        Text(work.title).font(.subheadline.bold()).lineLimit(2).multilineTextAlignment(.leading)
+        Text(studio.status(work))
+          .font(.caption)
+          .foregroundStyle(failedJob != nil ? Color.red : Color.secondary)
+          .lineLimit(2)
+        HStack(spacing: 6) {
+          if activeJob != nil {
+            Text("制作中").font(.caption2.bold()).foregroundStyle(Color.ember)
+              .padding(.horizontal, 7).padding(.vertical, 2)
+              .background(Color.ember.opacity(0.11), in: Capsule())
+          } else if let n = work.currentVersion {
+            Text("v\(n)").font(.caption2.bold()).foregroundStyle(Color.ember)
+              .padding(.horizontal, 7).padding(.vertical, 2)
+              .background(Color.ember.opacity(0.11), in: Capsule())
+          }
+          Text(hint).font(.caption2).foregroundStyle(.secondary)
+        }
+      }
+      Spacer(minLength: 4)
+      Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
+    }
+    .padding(13)
+    .background(.white, in: RoundedRectangle(cornerRadius: 20))
+    .overlay(RoundedRectangle(cornerRadius: 20).stroke(.black.opacity(0.045)))
+  }
+
+  @ViewBuilder private var thumb: some View {
+    if activeJob != nil {
+      ZStack {
+        RoundedRectangle(cornerRadius: 13).fill(Color.ember.opacity(0.10))
+        ProgressView().tint(Color.ember)
+      }.frame(width: 48, height: 58)
+    } else if let v = work.preparedVersion, v == work.currentVersion {
+      RemoteImage(path: work.path("versions/\(v)/cover"))
+        .frame(width: 48, height: 62)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(alignment: .center) {
+          Image(systemName: "play.fill").font(.caption).foregroundStyle(.white)
+            .padding(6).background(.black.opacity(0.45), in: Circle())
+        }
+    } else if failedJob != nil {
+      Image(systemName: "exclamationmark.triangle.fill")
+        .font(.headline).foregroundStyle(.red)
+        .frame(width: 48, height: 58)
+        .background(Color.red.opacity(0.09), in: RoundedRectangle(cornerRadius: 13))
+    } else {
+      Image(systemName: work.current == nil ? "text.quote" : "play.fill")
+        .font(.headline).foregroundStyle(.white)
+        .frame(width: 46, height: 46)
+        .background(Color.ember, in: Circle())
+    }
   }
 }
 
@@ -200,7 +533,7 @@ struct MessagePreview: View {
   }
 }
 
-private struct SparkCard: View {
+private struct SparkBubble: View {
   let deck: Inspiration
   let project: String
   @State private var idea: (String, String)
@@ -213,31 +546,41 @@ private struct SparkCard: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 14) {
-      HStack {
-        Label("随机灵感", systemImage: "sparkles").font(.subheadline.bold())
-        Spacer()
-        Button {
-          withAnimation(.easeInOut(duration: 0.2)) { idea = deck.draw(after: idea) }
-        } label: {
-          Label("换一个", systemImage: "shuffle").font(.subheadline)
+    HStack(alignment: .top, spacing: 9) {
+      AssistantAvatar()
+      VStack(alignment: .leading, spacing: 10) {
+        HStack {
+          Text("没想好聊什么？试试这个灵感").font(.caption.weight(.medium))
+            .foregroundStyle(Color(red: 0.65, green: 0.25, blue: 0.12))
+          Spacer()
+          Button {
+            withAnimation(.easeInOut(duration: 0.2)) { idea = deck.draw(after: idea) }
+          } label: {
+            Label("换一个", systemImage: "shuffle").font(.caption)
+              .foregroundStyle(Color(red: 0.65, green: 0.25, blue: 0.12))
+          }
         }
-      }.foregroundStyle(Color(red: 0.65, green: 0.25, blue: 0.12))
-      VStack(alignment: .leading, spacing: 6) {
-        Text(idea.0).font(.title2.bold())
-        Text(idea.1).lineSpacing(3).foregroundStyle(.secondary)
-      }.id(idea.0).transition(.opacity)
-      Button("用这个想法") {
-        editing = true
-      }.font(.subheadline.bold()).foregroundStyle(.white).padding(.horizontal, 17)
-        .padding(.vertical, 11).background(.black.opacity(0.88), in: Capsule())
-    }.padding(20).background(
-      LinearGradient(colors: [Color(red: 1, green: 0.95, blue: 0.87), Color(red: 1, green: 0.87, blue: 0.82)],
-        startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 23))
-      .sheet(isPresented: $editing) {
-        SparkDraft(project: project, draft: idea.0 + "。" + idea.1)
-          .presentationDetents([.medium, .large])
+        VStack(alignment: .leading, spacing: 4) {
+          Text(idea.0).font(.headline)
+          Text(idea.1).font(.subheadline).lineSpacing(3).foregroundStyle(.secondary)
+        }.id(idea.0).transition(.opacity)
+        Button("用这个想法聊聊") {
+          editing = true
+        }.font(.caption.bold()).foregroundStyle(.white).padding(.horizontal, 14)
+          .padding(.vertical, 8).background(.black.opacity(0.88), in: Capsule())
       }
+      .padding(16)
+      .background(
+        LinearGradient(colors: [Color(red: 1, green: 0.96, blue: 0.90), Color(red: 1, green: 0.90, blue: 0.85)],
+          startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 20))
+      .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.ember.opacity(0.12)))
+    }
+    .padding(.trailing, 24)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .sheet(isPresented: $editing) {
+      SparkDraft(project: project, draft: idea.0 + "。" + idea.1)
+        .presentationDetents([.medium, .large])
+    }
   }
 }
 

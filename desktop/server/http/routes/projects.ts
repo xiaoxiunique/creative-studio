@@ -2,6 +2,7 @@ import { freeplay, setFreeAgent } from '../../freeplay';
 import { getAgent, preferredAgent } from '../../agents/registry';
 import { emit } from '../../events';
 import { enqueue } from '../../production/jobs';
+import { listProjectReplies, replyInProjectChat } from '../../projectChat';
 import { AGENT_IDS, PROJECT_TYPES, type AgentId, type Project, type ProjectType } from '../../types';
 import { createProject, defaultSettings, explicitOutput, draftProject, planProject, updateProject } from '../../projects';
 import { stores } from '../../store';
@@ -54,5 +55,10 @@ export const projectRoutes = [
     const p = updateProject(id, await body(req));
     emit({ type: 'project', id });
     return json(p);
+  }),
+  route('GET', '/api/projects/:id/replies', (_r, { id }) => json(listProjectReplies(id))),
+  route('POST', '/api/projects/:id/chat', async (req, { id }) => {
+    const b = await body<{ text?: string; materialIds?: string[] }>(req);
+    return json(await replyInProjectChat(id, b));
   }),
 ];

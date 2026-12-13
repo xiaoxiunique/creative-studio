@@ -1,14 +1,44 @@
 import AVKit
 import SwiftUI
 
+struct WorksSheet: View {
+  @Environment(Studio.self) private var studio
+  @Environment(\.dismiss) private var dismiss
+
+  var body: some View {
+    NavigationStack {
+      ScrollView {
+        VStack(alignment: .leading, spacing: 14) {
+          WorksView(close: { dismiss() })
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 18).padding(.vertical, 14)
+      }
+      .background(Color.canvas)
+      .refreshable {
+        await studio.refresh()
+        await studio.drain()
+      }
+      .navigationTitle("作品")
+      .navigationBarTitleDisplayMode(.inline)
+      .navigationDestination(for: String.self) { id in WorkDetail(id: id) }
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("完成") { dismiss() } }
+      }
+    }.tint(.primary)
+  }
+}
+
 struct WorksView: View {
   @Environment(Studio.self) private var studio
+  var close: (() -> Void)? = nil
   var body: some View {
-    Text("作品").font(.largeTitle.bold())
     if studio.films.isEmpty {
       ContentUnavailableView(
-        "从一句话到第一条视频", systemImage: "film", description: Text("在「随记」发送想法，或从手机素材中找选题。"))
-      Button("去随记") { studio.tab = 0 }.buttonStyle(Primary())
+        "从一句话到第一条视频", systemImage: "film", description: Text("回到对话发送想法，或从素材中找选题。"))
+      Button("去对话") {
+        if let close { close() } else { studio.activeSheet = nil }
+      }.buttonStyle(Primary())
     }
     ForEach(studio.films) { work in WorkRow(work: work) }
   }

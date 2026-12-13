@@ -5,6 +5,7 @@ struct MessageComposer: View {
   @Environment(Studio.self) private var studio
   let project: String
   let typing: FocusState<Bool>.Binding
+  @Binding var suggestedDraft: String
   @AppStorage private var draft: String
   @State private var selection: [PhotosPickerItem] = []
   @State private var camera = false
@@ -12,9 +13,10 @@ struct MessageComposer: View {
   @State private var voice = VoiceMemo()
   @State private var starting = false
 
-  init(project: String, typing: FocusState<Bool>.Binding) {
+  init(project: String, typing: FocusState<Bool>.Binding, suggestedDraft: Binding<String> = .constant("")) {
     self.project = project
     self.typing = typing
+    _suggestedDraft = suggestedDraft
     _draft = AppStorage(wrappedValue: "", "ideaDraft." + project)
   }
 
@@ -23,23 +25,29 @@ struct MessageComposer: View {
   private var hasContent: Bool { !files.isEmpty || !text.isEmpty }
 
   var body: some View {
-    VStack(spacing: 7) {
+    VStack(spacing: 8) {
       if !files.isEmpty || importing {
-        ScrollView(.horizontal) {
-          HStack {
-            ForEach(files, id: \.url) { file in
-              MessagePreview(kind: file.kind, local: file.url)
-                .frame(width: 72, height: 72).clipShape(RoundedRectangle(cornerRadius: 12))
-                .overlay(alignment: .topTrailing) {
-                  Button { remove(file) } label: {
-                    Image(systemName: "xmark.circle.fill").symbolRenderingMode(.palette)
-                      .foregroundStyle(.white, .black.opacity(0.6)).padding(4)
-                  }.accessibilityLabel("移除" + file.kind.label)
-                }
-            }
-            if importing { ProgressView("正在读取…").font(.caption).padding(8) }
-          }.padding(.horizontal, 14)
-        }.scrollIndicators(.hidden)
+        VStack(alignment: .leading, spacing: 5) {
+          if !files.isEmpty {
+            Text("已选 \(files.count) 份素材 · 将一并发送")
+              .font(.caption2).foregroundStyle(.secondary).padding(.horizontal, 16)
+          }
+          ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+              ForEach(files, id: \.url) { file in
+                MessagePreview(kind: file.kind, local: file.url)
+                  .frame(width: 68, height: 68).clipShape(RoundedRectangle(cornerRadius: 12))
+                  .overlay(alignment: .topTrailing) {
+                    Button { remove(file) } label: {
+                      Image(systemName: "xmark.circle.fill").symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, .black.opacity(0.6)).padding(4)
+                    }.accessibilityLabel("移除" + file.kind.label)
+                  }
+              }
+              if importing { ProgressView("正在读取…").font(.caption).padding(8) }
+            }.padding(.horizontal, 16)
+          }.scrollIndicators(.hidden)
+        }
       }
       HStack(alignment: .bottom, spacing: 8) {
         if voice.recording {
@@ -51,50 +59,59 @@ struct MessageComposer: View {
             do {
               studio.attachments[project, default: []].append(Take(kind: .voice, url: try voice.stop()))
             } catch { studio.report(error) }
-          }.frame(height: 44)
+          }.fontWeight(.semibold).foregroundStyle(Color.ember).frame(height: 44)
         } else {
           PhotosPicker(selection: $selection, maxSelectionCount: max(1, 12 - files.count),
             selectionBehavior: .ordered, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current) {
-            Image(systemName: "photo.on.rectangle").font(.title3).frame(width: 42, height: 44)
+            Image(systemName: "photo.on.rectangle").font(.title3).frame(width: 40, height: 44)
           }.accessibilityLabel("选择照片或视频").disabled(importing || files.count >= 12)
           HStack(alignment: .bottom, spacing: 3) {
-            TextField("发个想法或链接…", text: $draft, axis: .vertical)
+            TextField("发个想法、素材或链接…", text: $draft, axis: .vertical)
               .lineLimit(1...5).focused(typing).padding(.vertical, 11).padding(.leading, 14)
-            if hasContent {
-              Button(action: send) {
-                Image(systemName: "arrow.up").font(.body.bold()).foregroundStyle(.white)
-                  .frame(width: 35, height: 35).background(Color.ember, in: Circle())
-              }.accessibilityLabel("发送").disabled(importing || starting).padding(5)
-            } else {
-              Button { camera = true } label: {
-                Image(systemName: "camera").font(.title3).frame(width: 44, height: 44)
-              }.accessibilityLabel("拍照或录像")
-            }
-          }.background(.white, in: RoundedRectangle(cornerRadius: 23))
-          Button {
-            typing.wrappedValue = false
-            starting = true
-            Task {
-              defer { starting = false }
-              do {
-                try await voice.start()
-                if studio.projectId != project || studio.tab != 0 { voice.cancel() }
-              } catch { studio.report(error) }
-            }
-          } label: {
-            Image(systemName: "mic").font(.title3).frame(width: 40, height: 44)
-          }.accessibilityLabel("录语音").disabled(starting || importing || files.count >= 12)
+            Button { camera = true } label: {
+              Image(systemName: "camera").font(.title3).foregroundStyle(.secondary).frame(width: 42, height: 44)
+            }.accessibilityLabel("拍照或录像").disabled(importing || files.count >= 12)
+          }
+          .background(.white, in: RoundedRectangle(cornerRadius: 23))
+          .overlay(RoundedRectangle(cornerRadius: 23).stroke(.black.opacity(0.055)))
+          if hasContent {
+            Button(action: send) {
+              Image(systemName: "arrow.up").font(.body.bold()).foregroundStyle(.white)
+                .frame(width: 40, height: 40).background(Color.ember, in: Circle())
+            }.accessibilityLabel("发送").disabled(importing || starting).padding(.bottom, 2)
+          } else {
+            Button {
+              typing.wrappedValue = false
+              starting = true
+              Task {
+                defer { starting = false }
+                do {
+                  try await voice.start()
+                  if studio.projectId != project || studio.activeSheet != nil { voice.cancel() }
+                } catch { studio.report(error) }
+              }
+            } label: {
+              Image(systemName: "mic").font(.title3).frame(width: 40, height: 44)
+            }.accessibilityLabel("录语音").disabled(starting || importing || files.count >= 12)
+          }
         }
       }.padding(.horizontal, 12)
     }
-    .padding(.vertical, 7)
-    .background(.ultraThinMaterial)
+    .padding(.top, 8)
+    .padding(.bottom, 10)
+    .background(Color.canvas)
+    .overlay(alignment: .top) { Rectangle().fill(.black.opacity(0.05)).frame(height: 0.5) }
     .onDisappear { voice.cancel() }
     .fullScreenCover(isPresented: $camera) {
       CameraView(script: nil) { result in
         camera = false
         if let result { studio.attachments[project, default: []].append(result) }
       }
+    }
+    .onChange(of: suggestedDraft) { _, value in
+      guard !value.isEmpty else { return }
+      draft = value
+      suggestedDraft = ""
     }
     .onChange(of: selection) { _, items in
       guard !items.isEmpty else { return }
@@ -125,14 +142,29 @@ struct MessageComposer: View {
 
   private func send() {
     do {
+      let existingIds = Set(studio.media.map(\.id))
+      let sentText = text
+      var sentFiles = false
       for file in files {
         try studio.save(kind: file.kind, project: project, file: file.url)
         remove(file)
+        sentFiles = true
       }
-      if !text.isEmpty {
-        let link = !text.contains(where: \.isWhitespace) && ["http", "https"].contains(URL(string: text)?.scheme?.lowercased())
-        try studio.save(kind: link ? .link : .note, project: project, text: text)
+      if !sentText.isEmpty {
+        let link = !sentText.contains(where: \.isWhitespace) && ["http", "https"].contains(URL(string: sentText)?.scheme?.lowercased())
+        try studio.save(kind: link ? .link : .note, project: project, text: sentText)
         draft = ""
+      }
+      let targetProject = project
+      let shouldReply = sentFiles || !sentText.isEmpty
+      if shouldReply {
+        Task {
+          await studio.drain()
+          let newIds = studio.materials
+            .filter { $0.projectId == targetProject && !existingIds.contains($0.id) }
+            .map(\.id)
+          await studio.requestReply(project: targetProject, text: sentText.isEmpty ? nil : sentText, materialIds: newIds)
+        }
       }
     } catch { studio.report(error) }
   }

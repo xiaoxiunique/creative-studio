@@ -53,17 +53,247 @@ struct MediaFile: Transferable, Sendable {
   }
 }
 
+struct MaterialsSheet: View {
+  @Environment(Studio.self) private var studio
+  @Environment(\.dismiss) private var dismiss
+
+  var body: some View {
+    NavigationStack {
+      ScrollView {
+        VStack(alignment: .leading, spacing: 18) {
+          MaterialsView(close: { dismiss() })
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 18).padding(.vertical, 14)
+      }
+      .background(Color.canvas)
+      .refreshable {
+        await studio.refresh()
+        await studio.drain()
+        await studio.loadMaterialGroups(projectId: studio.projectId)
+      }
+      .navigationTitle("素材")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("完成") { dismiss() } }
+        ToolbarItem(placement: .primaryAction) {
+          if studio.organizingMaterials {
+            ProgressView()
+          } else if !studio.media.isEmpty {
+            Button {
+              Task { await studio.organizeMaterials(projectId: studio.projectId, force: true) }
+            } label: {
+              Label("重新整理", systemImage: "sparkles")
+            }
+            .disabled(!studio.online)
+            .accessibilityLabel("AI 重新整理素材")
+          }
+        }
+      }
+      .task(id: studio.projectId) {
+        let id = studio.projectId
+        guard !id.isEmpty else { return }
+        await studio.loadMaterialGroups(projectId: id)
+        if studio.online && studio.materialGroupsNeedOrganize && !studio.media.isEmpty {
+          await studio.organizeMaterials(projectId: id)
+        }
+      }
+    }.tint(.primary)
+  }
+}
+
 struct MaterialsView: View {
   @Environment(Studio.self) var studio
+  var close: (() -> Void)? = nil
+  @State private var detail: Material?
+
+  private var materialById: [String: Material] {
+    Dictionary(uniqueKeysWithValues: studio.media.map { ($0.id, $0) })
+  }
+
+  private var resolvedDays: [MaterialDayGroup] {
+    let valid = Set(studio.media.map(\.id))
+    let filtered: [MaterialDayGroup] = studio.materialGroups.compactMap { day in
+      let categories: [MaterialCategoryGroup] = day.categories.compactMap { cat in
+        let ids = cat.materialIds.filter { valid.contains($0) }
+        return ids.isEmpty ? nil : MaterialCategoryGroup(name: cat.name, source: cat.source, materialIds: ids)
+      }
+      return categories.isEmpty ? nil : MaterialDayGroup(date: day.date, categories: categories)
+    }
+    let covered = Set(filtered.flatMap { $0.categories.flatMap(\.materialIds) })
+    let uncovered = studio.media.filter { !covered.contains($0.id) }
+    if filtered.isEmpty {
+      return MaterialDayGroup.fallback(from: studio.media)
+    }
+    if uncovered.isEmpty {
+      return filtered
+    }
+    // Merge newly added materials not yet reflected in cached server groups.
+    var byDate = Dictionary(uniqueKeysWithValues: filtered.map { ($0.date, $0.categories) })
+    for extraDay in MaterialDayGroup.fallback(from: uncovered) {
+      var cats = byDate[extraDay.date] ?? []
+      for extraCat in extraDay.categories {
+        if let idx = cats.firstIndex(where: { $0.name == extraCat.name }) {
+          let merged = cats[idx].materialIds + extraCat.materialIds
+          cats[idx] = MaterialCategoryGroup(name: cats[idx].name, source: cats[idx].source, materialIds: merged)
+        } else {
+          cats.append(extraCat)
+        }
+      }
+      byDate[extraDay.date] = cats
+    }
+    return byDate.keys.sorted { a, b in
+      if a == "未知日期" { return false }
+      if b == "未知日期" { return true }
+      return a > b
+    }.map { MaterialDayGroup(date: $0, categories: byDate[$0] ?? []) }
+  }
+
   var body: some View {
-    SectionTitle(label: "素材库", action: "添加") { studio.tab = 0 }
     PendingList()
+    if studio.organizingMaterials {
+      HStack(spacing: 9) {
+        ProgressView().controlSize(.small).tint(Color.ember)
+        Text("AI 正在根据识别结果整理素材…").font(.caption).foregroundStyle(.secondary)
+      }
+      .padding(.horizontal, 14).padding(.vertical, 10)
+      .background(.white, in: Capsule())
+      .overlay(Capsule().stroke(.black.opacity(0.045)))
+    }
     if studio.media.isEmpty && studio.pendingUploads.isEmpty {
       ContentUnavailableView(
-        "还没有素材", systemImage: "photo.stack", description: Text("在「随记」发一条消息，图片和视频也可以。"))
+        "还没有素材", systemImage: "photo.stack",
+        description: Text("在对话里直接发照片、视频、语音或文字，\nAI 会按日期和内容自动整理。"))
+      Button("去发素材") {
+        if let close { close() } else { studio.activeSheet = nil }
+      }.buttonStyle(Primary())
     }
     if !studio.media.isEmpty { TopicButton() }
-    ForEach(studio.media) { item in MaterialRow(item: item) }
+    ForEach(resolvedDays) { day in
+      let total = day.categories.reduce(0) { $0 + $1.materialIds.count }
+      VStack(alignment: .leading, spacing: 12) {
+        HStack(alignment: .firstTextBaseline) {
+          Text(MaterialDayGroup.displayTitle(for: day.date)).font(.title3.bold())
+          Spacer()
+          Text("\(total) 份").font(.caption).foregroundStyle(.secondary)
+        }.padding(.top, 4)
+
+        ForEach(day.categories) { category in
+          let items = category.materialIds.compactMap { materialById[$0] }
+          if !items.isEmpty {
+            MaterialCategoryCard(category: category, items: items) { detail = $0 }
+          }
+        }
+      }
+    }
+    .sheet(item: $detail) { MaterialDetail(item: $0) }
+  }
+}
+
+private struct MaterialCategoryCard: View {
+  let category: MaterialCategoryGroup
+  let items: [Material]
+  let open: (Material) -> Void
+
+  private var visualItems: [Material] {
+    items.filter { [.photo, .screenshot, .video].contains($0.kind) }
+  }
+  private var textItems: [Material] {
+    items.filter { ![.photo, .screenshot, .video].contains($0.kind) }
+  }
+
+  private var iconName: String {
+    let name = category.name
+    if name.contains("人") { return "person.2" }
+    if name.contains("风") || name.contains("景") || name.contains("自然") { return "mountain.2" }
+    if name.contains("截图") || name.contains("屏幕") || name.contains("文档") { return "rectangle.dashed" }
+    if name.contains("语") || name.contains("音") { return "waveform" }
+    if name.contains("食") || name.contains("咖啡") || name.contains("餐") { return "cup.and.saucer" }
+    if name.contains("宠") || name.contains("动物") || name.contains("猫") || name.contains("狗") { return "pawprint" }
+    if name.contains("建筑") || name.contains("街") || name.contains("场景") { return "building.2" }
+    if name.contains("链接") { return "link" }
+    if name.contains("随记") || name.contains("笔记") { return "text.alignleft" }
+    return items.first?.kind.icon ?? "square.stack"
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      HStack(spacing: 8) {
+        Image(systemName: iconName)
+          .font(.caption.bold())
+          .foregroundStyle(Color.ember)
+          .frame(width: 26, height: 26)
+          .background(Color.ember.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+        Text(category.name).font(.subheadline.bold())
+        Text("\(items.count)").font(.caption).foregroundStyle(.secondary)
+          .padding(.horizontal, 7).padding(.vertical, 2)
+          .background(Color.canvas, in: Capsule())
+        Spacer()
+        if category.source == "ai" {
+          Label("AI 归类", systemImage: "sparkles")
+            .font(.caption2).foregroundStyle(Color.ember.opacity(0.85))
+        }
+      }
+
+      if !visualItems.isEmpty {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+          ForEach(visualItems) { item in
+            Button { open(item) } label: {
+              ZStack(alignment: .bottomLeading) {
+                if item.kind == .video {
+                  MessagePreview(kind: .video, path: "/api/materials/" + item.id + "/file")
+                } else {
+                  RemoteImage(path: "/api/materials/" + item.id + "/file")
+                }
+                if item.kind == .screenshot {
+                  Text("截图").font(.system(size: 10, weight: .semibold)).foregroundStyle(.white)
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(.black.opacity(0.55), in: Capsule())
+                    .padding(6)
+                }
+              }
+              .aspectRatio(1, contentMode: .fill)
+              .clipShape(RoundedRectangle(cornerRadius: 12))
+            }.buttonStyle(.plain).accessibilityLabel(item.text ?? item.filename ?? item.kind.label)
+          }
+        }
+      }
+
+      if !visualItems.isEmpty && !textItems.isEmpty {
+        Divider()
+      }
+
+      if !textItems.isEmpty {
+        VStack(spacing: 10) {
+          ForEach(Array(textItems.enumerated()), id: \.element.id) { idx, item in
+            if idx != 0 { Divider() }
+            Button { open(item) } label: {
+              HStack(spacing: 10) {
+                Image(systemName: item.kind.icon).font(.subheadline).foregroundStyle(Color.ember)
+                  .frame(width: 34, height: 34)
+                  .background(Color.ember.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
+                VStack(alignment: .leading, spacing: 3) {
+                  Text(item.text?.isEmpty == false ? item.text! : item.kind.label)
+                    .font(.subheadline).lineLimit(2).multilineTextAlignment(.leading)
+                  Text(timeLabel(for: item)).font(.caption2).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
+              }
+            }.buttonStyle(.plain)
+          }
+        }
+      }
+    }.card()
+  }
+
+  private func timeLabel(for item: Material) -> String {
+    let precise = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+    let basic = Date.ISO8601FormatStyle()
+    if let date = (try? precise.parse(item.capturedAt)) ?? (try? basic.parse(item.capturedAt)) {
+      return item.kind.label + " · " + date.formatted(date: .omitted, time: .shortened)
+    }
+    return item.kind.label
   }
 }
 struct PendingList: View {

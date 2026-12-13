@@ -124,7 +124,27 @@ function accountsAndPublications(db: Database) {
   `);
 }
 
-const migrations = [initialSchema, workHistory, materialIndex, conversationStore, accountsAndPublications];
+function materialGroupCache(db: Database) {
+  db.run(`CREATE TABLE material_groups (
+    scope TEXT PRIMARY KEY,
+    signature TEXT NOT NULL,
+    data TEXT NOT NULL CHECK(json_valid(data)),
+    updated_at TEXT NOT NULL
+  )`);
+}
+
+function projectReplyStore(db: Database) {
+  db.exec(`
+    CREATE TABLE project_replies (
+      seq INTEGER PRIMARY KEY,
+      project_id TEXT NOT NULL,
+      data TEXT NOT NULL CHECK(json_valid(data))
+    );
+    CREATE INDEX project_replies_project ON project_replies(project_id, seq);
+  `);
+}
+
+const migrations = [initialSchema, workHistory, materialIndex, conversationStore, accountsAndPublications, materialGroupCache, projectReplyStore];
 let connection: Database | undefined;
 
 export function database(): Database {

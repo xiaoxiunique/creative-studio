@@ -11,7 +11,6 @@ struct ProjectsView: View {
           if let space = studio.projects.first(where: { $0.inspiration != nil }) {
             Button {
               studio.choose(space.id)
-              studio.tab = 0
               dismiss()
             } label: {
               HStack(spacing: 12) {
@@ -166,15 +165,35 @@ private struct ProfileAccounts: Decodable {
   let bridge: Bridge
 }
 
+struct ProfileSheet: View {
+  @Environment(\.dismiss) private var dismiss
+  var switchProject: () -> Void
+
+  var body: some View {
+    NavigationStack {
+      Profile(switchProject: switchProject)
+        .navigationTitle("我")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+          ToolbarItem(placement: .cancellationAction) { Button("完成") { dismiss() } }
+        }
+    }.tint(.primary)
+  }
+}
+
 struct Profile: View {
   @Environment(Studio.self) var studio
+  var switchProject: (() -> Void)? = nil
   @State private var confirm = false
   @State private var accounts: [Account] = []
   @State private var bridgeReason: String?
   var body: some View {
     List {
       Section("连接的电脑") {
-        Label(studio.state.rawValue, systemImage: "desktopcomputer")
+        HStack {
+          Circle().fill(studio.online ? Color.green : .orange).frame(width: 8, height: 8)
+          Text(studio.state.rawValue)
+        }
         LabeledContent("Tailscale", value: studio.api?.pairing.base.absoluteString ?? "").font(
           .footnote)
         Button("重新连接") {
@@ -186,7 +205,9 @@ struct Profile: View {
         Button("更换电脑", role: .destructive) { confirm = true }
       }
       Section("项目") {
-        Button("切换项目") { studio.showProjects = true }
+        Button("切换项目") {
+          if let switchProject { switchProject() } else { studio.showProjects = true }
+        }
         if let current = studio.current {
           LabeledContent("制作助手", value: current.settings.production.label)
         }

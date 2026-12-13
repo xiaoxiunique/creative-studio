@@ -81,6 +81,70 @@ struct Material: Codable, Identifiable, Hashable {
   let kind: MaterialKind
   let projectId, file, text, clientId: String?
 }
+struct MaterialCategoryGroup: Codable, Identifiable, Hashable, Sendable {
+  let name: String
+  let source: String
+  let materialIds: [String]
+  var id: String { name + ":" + materialIds.joined(separator: ",") }
+}
+struct MaterialDayGroup: Codable, Identifiable, Hashable, Sendable {
+  let date: String
+  let categories: [MaterialCategoryGroup]
+  var id: String { date }
+
+  static func displayTitle(for dateKey: String, now: Date = Date(), calendar: Calendar = .current) -> String {
+    let parts = dateKey.split(separator: "-").compactMap { Int($0) }
+    guard parts.count == 3,
+      let target = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+    else { return dateKey }
+    let today = calendar.startOfDay(for: now)
+    let day = calendar.startOfDay(for: target)
+    let diff = calendar.dateComponents([.day], from: day, to: today).day
+    if diff == 0 { return "今天" }
+    if diff == 1 { return "昨天" }
+    let sameYear = calendar.component(.year, from: target) == calendar.component(.year, from: now)
+    return sameYear ? "\(parts[1])月\(parts[2])日" : "\(parts[0])年\(parts[1])月\(parts[2])日"
+  }
+
+  static func fallback(from materials: [Material], calendar: Calendar = .current) -> [MaterialDayGroup] {
+    let precise = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+    let basic = Date.ISO8601FormatStyle()
+    func key(for item: Material) -> String {
+      guard let date = (try? precise.parse(item.capturedAt)) ?? (try? basic.parse(item.capturedAt)) else {
+        return "未知日期"
+      }
+      let c = calendar.dateComponents([.year, .month, .day], from: date)
+      guard let y = c.year, let m = c.month, let d = c.day else { return "未知日期" }
+      return String(format: "%04d-%02d-%02d", y, m, d)
+    }
+    var byDay: [String: [Material]] = [:]
+    for item in materials { byDay[key(for: item), default: []].append(item) }
+    let sortedDays = byDay.keys.sorted { a, b in
+      if a == "未知日期" { return false }
+      if b == "未知日期" { return true }
+      return a > b
+    }
+    return sortedDays.map { day in
+      var order: [String] = []
+      var buckets: [String: [String]] = [:]
+      for item in byDay[day] ?? [] {
+        let name = item.kind == .note ? "随记" : item.kind.label
+        if buckets[name] == nil { order.append(name) }
+        buckets[name, default: []].append(item.id)
+      }
+      let categories = order.map { MaterialCategoryGroup(name: $0, source: "rule", materialIds: buckets[$0] ?? []) }
+      return MaterialDayGroup(date: day, categories: categories)
+    }
+  }
+}
+struct MaterialGroupsResponse: Codable, Hashable, Sendable {
+  let days: [MaterialDayGroup]
+  let needsOrganize: Bool
+}
+struct ProjectReply: Codable, Identifiable, Hashable, Sendable {
+  let id, projectId, text, createdAt: String
+  let materialIds: [String]?
+}
 struct Topic: Codable, Identifiable, Hashable {
   let id, projectId, title, why, status: String
   let materialIds: [String]

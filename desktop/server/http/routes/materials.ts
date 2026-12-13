@@ -1,6 +1,7 @@
 import { emit } from '../../events';
 import { creativeSpace } from '../../freeplay';
 import { existsSync, rmSync } from 'node:fs';
+import { getMaterialGroups, organizeMaterialGroups } from '../../materialGroups';
 import { listMaterials, materialPath, materialUsages, saveMaterialFile, saveMaterialText } from '../../materials';
 import { stores } from '../../store';
 import type { MaterialKind } from '../../types';
@@ -19,6 +20,19 @@ function editable(id: string, moving: boolean) {
 
 export const materialRoutes = [
   route('GET', '/api/materials', (_r, _p, url) => json(listMaterials(url.searchParams.get('projectId') ?? undefined))),
+  route('GET', '/api/materials/groups', (_r, _p, url) => json(getMaterialGroups({
+    projectId: url.searchParams.get('projectId') ?? undefined,
+    tzOffset: url.searchParams.get('tzOffset'),
+  }))),
+  route('POST', '/api/materials/organize', async (req) => {
+    type Organize = { projectId?: string; tzOffset?: number; force?: boolean };
+    const b = await body<Organize>(req).catch((): Organize => ({}));
+    return json(await organizeMaterialGroups({
+      projectId: b.projectId || undefined,
+      tzOffset: b.tzOffset,
+      force: Boolean(b.force),
+    }));
+  }),
   route('PATCH', '/api/materials/:id', async (req, { id }) => {
     const { filename, projectId } = await body(req);
     if (filename !== undefined && (typeof filename !== 'string' || !filename.trim() || filename.length > 255 || /[\/\\]/.test(filename)))
