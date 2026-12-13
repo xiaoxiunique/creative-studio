@@ -104,6 +104,9 @@ struct StudioTabs: View {
         .navigationDestination(for: HomeRoute.self) { _ in WorksPage { path.removeLast() } }
         .toolbar(.hidden, for: .navigationBar)
     }
+    .onChange(of: path.count) { _, _ in
+      UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
     .sheet(isPresented: $studio.showProjects) { ProjectsView() }
     .sheet(item: $studio.activeSheet, onDismiss: {
       if openProjectsAfterDismiss {

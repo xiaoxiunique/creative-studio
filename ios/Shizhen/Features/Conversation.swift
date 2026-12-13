@@ -255,6 +255,8 @@ struct Conversation: View {
     }
 
     .background(Color.canvas)
+    // Leaving the chat (opening a work, swiping to works) must not bring the keyboard back on return.
+    .onDisappear { typing = false }
     .sheet(item: $detail) { MaterialDetail(item: $0) }
   }
 
