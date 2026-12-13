@@ -1,6 +1,6 @@
 import { Input } from '../components/ui/input';
 import { LibraryEmpty } from '../components/LibraryEmpty';
-import { Images } from 'lucide-react';
+import { Images, Pencil, RotateCw } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Textarea } from '../components/ui/textarea';
 import { NativeSelect } from '../components/ui/native-select';
@@ -25,8 +25,16 @@ export function MaterialPreview({ m, big }: { m: Material; big?: boolean }) {
   return <div className="note-tx">{m.text ?? m.filename ?? m.file}</div>;
 }
 
+const STAGES = { pending: '待理解', working: '理解中', ready: '已理解', failed: '无法理解' };
+
+export function StageBadge({ m }: { m: Material }) {
+  const stage = m.stage ?? 'pending';
+  return <span className="material-stage" data-stage={stage} title={m.understandingError}>{STAGES[stage]}</span>;
+}
+
 function MaterialActions({ m }: { m: Material }) {
   const s = useStudio();
+  const [correction, correct] = useState<string>();
   const [revision, edit] = useState<string>();
   const text = revision ?? m.text ?? '';
   const [name, rename] = useState(m.filename ?? '');
@@ -40,10 +48,30 @@ function MaterialActions({ m }: { m: Material }) {
       else await api.delete(path);
       await s.refresh();
       if (patch && 'text' in patch) edit(undefined);
-      s.toast(!patch ? '已删除素材' : 'projectId' in patch ? '已移动素材' : 'text' in patch ? '已保存修改' : '已保存名称');
+      if (patch && 'understanding' in patch) correct(undefined);
+      s.toast(!patch ? '已删除素材' : 'projectId' in patch ? '已移动素材'
+        : 'retry' in patch ? '已重新排队' : 'filename' in patch ? '已保存名称' : '已保存修改');
     } catch (e) { s.toast((e as Error).message); } finally { wait(false); ask(false); }
   };
   return <fieldset className="stack" disabled={saving}>
+    <section className="material-summary">
+      <header><h4>助手的理解</h4>
+        {correction === undefined && <Button size="xs" variant="ghost" onClick={() => correct(m.understanding ?? '')}>
+          <Pencil />{m.understanding ? '修改' : '补充'}</Button>}
+      </header>
+      {correction === undefined ? <>
+        <p>{m.understanding || m.understandingError || STAGES[m.stage ?? 'pending']}</p>
+        {m.stage === 'failed' && <Button size="xs" variant="outline" onClick={() => save({ retry: true })}>
+          <RotateCw />重新理解</Button>}
+      </> : <>
+        <Textarea autoFocus aria-label="助手的理解" value={correction} onChange={e => correct(e.target.value)} />
+        <div className="flex justify-end gap-2">
+          <Button size="xs" variant="ghost" onClick={() => correct(undefined)}>取消</Button>
+          <Button size="xs" disabled={!correction.trim() || correction.trim() === m.understanding}
+            onClick={() => save({ understanding: correction })}>保存理解</Button>
+        </div>
+      </>}
+    </section>
     <form className="flex items-center gap-2" onSubmit={e => { e.preventDefault(); void save({ filename: name }); }}>
       <Input aria-label="素材名称" placeholder="素材名称" value={name} maxLength={255} onChange={e => rename(e.target.value)} />
       <Button variant="outline" size="xs" disabled={!name.trim() || m.filename === name}>改名</Button>
@@ -119,9 +147,9 @@ export function Materials() {
         {list.filter((x) => x.capturedAt.startsWith(d)).map((x) => {
           const u = usedCount(x.id);
           return <div key={x.id} data-mid={x.id} className={`mat ${sel === x.id ? 'on' : ''} ${s.route.focus === x.id ? 'flash' : ''}`} onClick={() => { if (sel !== x.id) { setUses([]); setSel(x.id); } }}>
-            <span className="ty">{x.file && x.kind === 'note' ? '文档' : KIND_NAME[x.kind]}</span>{u > 0 && <span className="us">用在 {u} 处</span>}
+            <span className="ty">{x.file && x.kind === 'note' ? '文档' : KIND_NAME[x.kind]}</span><StageBadge m={x} />
             <MaterialPreview m={x} />
-            <div className="mb">{x.kind !== 'note' || x.file ? <b>{x.filename || x.text?.slice(0, 18) || x.file}</b> : null}<span>{s.projects.find((p) => p.id === x.projectId)?.name ?? '没归项目'} · {when(x.capturedAt)}</span></div>
+            <div className="mb">{x.kind !== 'note' || x.file ? <b>{x.filename || x.text?.slice(0, 18) || x.file}</b> : null}<span>{s.projects.find((p) => p.id === x.projectId)?.name ?? '没归项目'} · {when(x.capturedAt)}{u > 0 && ' · 用在 ' + u + ' 处'}</span></div>
           </div>;
         })}
       </div></div>)}
@@ -131,9 +159,8 @@ export function Materials() {
       {!m ? <><h4 style={{ fontSize: 12, color: 'var(--ink2)' }}>素材详情</h4><div className="muted">选择素材，查看内容和它在作品中的使用位置。</div></>
         : <>
           {m.file && <div className="big"><MaterialPreview m={m} big /></div>}
-          <div><h3>{m.filename || (m.kind === 'note' ? '素材笔记' : m.text?.slice(0, 30) || m.file)}</h3><div className="muted" style={{ marginTop: 4 }}>{m.file && m.kind === 'note' ? '文档' : KIND_NAME[m.kind]} · {when(m.capturedAt)}</div></div>
+          <div><h3>{m.filename || (m.kind === 'note' ? '素材笔记' : m.text?.slice(0, 30) || m.file)}</h3><div className="muted" style={{ marginTop: 4 }}>{m.file && m.kind === 'note' ? '文档' : KIND_NAME[m.kind]} · {when(m.capturedAt)} · {STAGES[m.stage ?? 'pending']}</div></div>
           <MaterialActions key={m.id} m={m} />
-          {m.kind !== 'voice' && m.kind !== 'note' && m.text && <div className="quote" style={{ marginTop: 0 }}>{m.text}</div>}
           <div><h4 style={{ fontSize: 12, color: 'var(--ink2)', fontWeight: 600 }}>用在了哪里</h4>
             {uses.length ? <div className="uses">{uses.map((u, k) => {
               const w = s.works.find((x) => x.id === u.workId);

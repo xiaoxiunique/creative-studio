@@ -9,6 +9,7 @@ import { newId } from './ids';
 import { materialPath, versionLinks } from './materials';
 import { materialDir, workDir } from './paths';
 import { stores, transaction } from './store';
+import { contentKey, pendingMaterial } from './understanding';
 import type { Work } from './types';
 
 function idle(w: Work) {
@@ -86,7 +87,13 @@ export function moveWork(w: Work, projectId: string) {
           copyFileSync(materialPath(m), path, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE);
           copies.push(path);
         }
-        stores.materials.put({ ...m, id: next, file, projectId, clientId: undefined });
+        const copy = { ...m, id: next, file, projectId, clientId: undefined };
+        // 文件克隆的 inode 不同，但内容和用户校订不变。进行中的副本需要独立排队。
+        if (copy.understandingKey) copy.understandingKey = contentKey(copy);
+        if (copy.stage === 'working' || copy.stage === 'pending') {
+          stores.materials.put(pendingMaterial(copy));
+          emit({ type: 'material', id: next });
+        } else stores.materials.put(copy);
         mapping.set(id, next);
       }
       const replace = (ids?: string[]) => ids?.map(id => mapping.get(id) ?? id);

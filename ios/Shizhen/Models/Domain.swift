@@ -82,6 +82,17 @@ struct Material: Codable, Identifiable, Hashable {
   let kind: MaterialKind
   let projectId, file, text, clientId: String?
   var stage: String? = nil
+  var understanding: String? = nil
+  var understandingError: String? = nil
+
+  var stageLabel: String {
+    switch stage {
+    case "working": "理解中"
+    case "ready": "已理解"
+    case "failed": "无法理解"
+    default: "待理解"
+    }
+  }
 
   var analyzing: Bool { stage == "pending" || stage == "working" }
   var processed: Bool { stage == "ready" }

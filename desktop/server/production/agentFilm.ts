@@ -2,17 +2,16 @@ import { constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, read
 import { copyFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { getAgent, runCommand } from '../agents/registry';
-import { projectOverview } from '../conversations';
-import { database } from '../db';
+import { projectOverview, withUnderstanding } from '../conversations';
 import { emit } from '../events';
 import { creativeSpace } from '../freeplay';
 import { HttpError } from '../http/router';
 import { newId } from '../ids';
 import { materialPath } from '../materials';
-import { fingerprint } from '../media/footage';
+import { cachedScan } from '../media/footage';
 import { probeDuration, probeMovie } from '../media/render';
 import { workDir } from '../paths';
-import { resolveMentions, snapshot } from '../reviewChat';
+import { mentionContext, resolveMentions, snapshot } from '../reviewChat';
 import { frameMs, frameMention } from '../reviewMentions';
 import { stores, transaction } from '../store';
 import type { ProjectReply, Topic, Version, Work } from '../types';
@@ -36,12 +35,12 @@ function materials(projectId: string, ids: string[]) {
 }
 
 function materialEntry(m: ReturnType<typeof materials>[number], name: string, duration: number | null) {
-  const scan = m.file && database().query<{ data: string }, [string, string]>(
-    'SELECT data FROM material_scans WHERE material_id=? AND fingerprint=?').get(m.id, fingerprint(m));
   return { id: m.id, file: 'materials/' + name, filename: m.filename ?? name,
     kind: m.file && m.kind === 'note' ? 'document' : m.kind, duration, capturedAt: m.capturedAt,
-    text: m.text, transcript: ['voice', 'video'].includes(m.kind) ? m.text : undefined,
-    vision: scan ? JSON.parse(scan.data) : undefined };
+    understanding: m.understanding, understandingError: m.understandingError,
+    text: m.understanding ? undefined : m.text,
+    transcript: !m.understanding && ['voice', 'video'].includes(m.kind) ? m.text : undefined,
+    vision: m.understanding ? undefined : cachedScan(m) };
 }
 
 export async function stageMaterials(root: string, projectId: string, ids: string[], signal?: AbortSignal) {
@@ -82,7 +81,7 @@ function appendFiles(root: string, projectId: string, selected: string[], delive
     const paths = batch.map(({ m, name }) => {
       const existing = entries.findIndex(e => e.id === m.id);
       const prior = entries[existing];
-      if (prior && !m.file && prior.text === m.text) return prior.file;
+      if (prior && !m.file && !m.understanding && prior.text === m.text) return prior.file;
       if (prior && !m.file) name = m.id + '-' + crypto.randomUUID() + '.txt';
       if (!prior || !m.file) {
         const dest = join(dir, name);
@@ -253,8 +252,9 @@ export function continueFilm(w: Work, input: Request) {
       for (let v = base; v && !lineage.has(v.n); v = w.versions.find(parent => parent.n === v?.parent)) lineage.add(v.n);
       const history = stores.works.conversation(w.id)
         .filter(t => t.versionN == null || lineage.has(t.versionN))
-        .map(t => ({ ...t, steps: undefined }));
-      json(join(root, 'request.json'), { message: input.message, projectHistory: input.projectHistory, at, shot, references, added: extra,
+        .map(t => ({ ...t, steps: undefined,
+          mentions: t.mentions?.map(ref => 'id' in ref ? mentionContext(w.projectId, ref) : ref) }));
+      json(join(root, 'request.json'), { message: input.message, projectHistory: input.projectHistory?.map(withUnderstanding), at, shot, references, added: extra,
         brief: w.creation?.brief ?? w.script, baseVersion: w.currentVersion, history, comments: w.comments.filter(c => lineage.has(c.versionN)),
         project: { ...projectOverview(w.projectId, w.id), name: project.name, ratio: project.settings.ratio,
           destination: project.settings.destination, goal: project.settings.goal,
@@ -263,7 +263,7 @@ export function continueFilm(w: Work, input: Request) {
       signal.throwIfAborted();
       const run = (message: string) => live.run(signal, (prompt, round) => getAgent(by).run({ cwd: root, model: by.model, signal: round, allowCommands: true,
         onLog: live.onLog, timeoutMs: 0, prompt }), message);
-      result = await run('你是这条作品的创作搭档。读 AGENTS.md、request.json 和 materials/index.json。自行判断是否制作。'
+      result = await run('你是这条作品的创作搭档。读 AGENTS.md、request.json 和 materials/index.json。优先用 understanding，除精确剪辑、原声或原文核对外不重读已理解的文件。自行判断是否制作。'
         + (base ? '本次以 previous/ 为准，局部修改请保留未指定的画面和声音。' : '')
         + '讨论只写 out/reply.txt；制作则交付 out/video.mp4、out/shots.json、out/title.txt 和依照最后成片、对话写的 out/publish.json（title、body 为字符串，tags 为字符串数组）。'
         + '可以用 bun studio.mjs 的 step、preview、ask 同步步骤、自查帧和提问。结束前用 inbox 查看插话。最后简短中文回复，不要向用户提内部文件路径、文件名或命令。用户说：\n' + input.message);

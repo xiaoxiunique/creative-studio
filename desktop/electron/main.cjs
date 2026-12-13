@@ -29,7 +29,15 @@ async function healthy() {
 }
 
 async function connect() {
-  if (!await healthy()) {
+  const running = await healthy();
+  // 恢复队列中的分享链接可能立即需要已登录分区，先启动本机账号服务。
+  const { startHost } = require('./dist/accounts.cjs');
+  const shushuHome = process.env.SHUSHU_HOME || join(app.getPath('appData'), 'shushu-desktop');
+  accounts = startHost({
+    home, resources: join(__dirname, 'resources'), cdpPort, shushuHome,
+    loginPreload: join(__dirname, 'accounts', 'login-preload.cjs'),
+  });
+  if (!running) {
     child = spawn('bun', ['run', 'server/index.ts'], {
       cwd: root, env: { ...process.env, SHIZHEN_HOME: home, SHIZHEN_PORT: String(port) }, stdio: 'inherit',
     });
@@ -46,13 +54,6 @@ async function connect() {
   try { token = readFileSync(join(home, 'token'), 'utf8').trim(); } catch { throw new Error(mismatch); }
   const jobs = await fetch(origin + '/api/jobs', { headers: { Authorization: 'Bearer ' + token }, redirect: 'error' });
   if (!jobs.ok) throw new Error(mismatch);
-  // Account login, checks and publishing need Electron's partitions and windows.
-  const { startHost } = require('./dist/accounts.cjs');
-  const shushuHome = process.env.SHUSHU_HOME || join(app.getPath('appData'), 'shushu-desktop');
-  accounts = startHost({
-    home, resources: join(__dirname, 'resources'), cdpPort, shushuHome,
-    loginPreload: join(__dirname, 'accounts', 'login-preload.cjs'),
-  });
 }
 
 function openWindow() {

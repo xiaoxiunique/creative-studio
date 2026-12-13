@@ -24,6 +24,15 @@ export function createConversation(projectId: string): ConversationSummary {
   return { id, title: '新对话', updatedAt };
 }
 
+// 保留作者看到的原消息；交给助手时，用已校订的随记或链接理解代替原文。
+export function withUnderstanding(r: ProjectReply): ProjectReply {
+  if (r.text || !r.userText) return r;
+  const id = r.materialIds?.at(-1);
+  const m = id && stores.materials.get(id);
+  return m && m.projectId === r.projectId && m.clientId === r.id && m.understanding
+    ? { ...r, userText: m.understanding } : r;
+}
+
 function shortTitle(text: string) {
   return [...text.trim().replace(/\s+/g, ' ')].slice(0, 22).join('');
 }
@@ -42,7 +51,7 @@ export function listConversations(projectId: string, films: Work[] = stores.work
   const threads: ConversationSummary[] = ideas.map(({ id, created, first, last }) => {
     const r: ProjectReply | null = first && JSON.parse(first);
     const m = r?.materialIds?.[0] && stores.materials.get(r.materialIds[0]);
-    const title = r ? shortTitle(r.userText || (m && m.projectId === projectId && (m.filename || m.text)) || r.brief || r.text) : '';
+    const title = r ? shortTitle(withUnderstanding(r).userText || (m && m.projectId === projectId && (m.filename || m.understanding || m.text)) || r.brief || r.text) : '';
     return { id, title: title || '新对话', updatedAt: last || created };
   });
   for (const w of films) {

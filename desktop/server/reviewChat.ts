@@ -14,6 +14,12 @@ import type { ConversationTurn, Version, Work } from './types';
 
 type Copy = { title: string; body: string; tags: string[] };
 
+export function mentionContext(projectId: string, ref: Mention): Mention {
+  if (!ref.id.startsWith('material:')) return ref;
+  const m = stores.materials.get(ref.id.slice('material:'.length));
+  return m?.understanding && m.projectId === projectId ? { ...ref, detail: m.understanding } : ref;
+}
+
 export function resolveMentions(w: Work, v: Version, ids: string[], copy?: Copy) {
   if (!Array.isArray(ids) || ids.length > 6 || ids.some(id => typeof id !== 'string'))
     throw new HttpError(400, '每次最多引用 6 项');
@@ -24,7 +30,7 @@ export function resolveMentions(w: Work, v: Version, ids: string[], copy?: Copy)
     if (ms && Number(ms) < totalDuration(v.edit) * 1000) return frameMention(Number(ms));
     const entry = selectionMention(id, totalDuration(v.edit)) ?? entries.find(item => item.id === id);
     if (!entry) throw new HttpError(400, '引用不在当前作品版本中，请重新选择');
-    return entry;
+    return mentionContext(w.projectId, entry);
   });
 }
 
@@ -42,7 +48,7 @@ export async function snapshot(w: Work, v: Version, ref: Mention, dir: string, i
   else if (ref.id === 'poster') time = (v.edit.segments[0].src.end - v.edit.segments[0].src.start) / 2;
   else if (ref.kind === 'material' && ref.id.startsWith('material:')) {
     const material = stores.materials.get(ref.id.slice('material:'.length));
-    if (!material?.file || !['photo', 'screenshot', 'video'].includes(material.kind)) return;
+    if (material?.understanding || !material?.file || !['photo', 'screenshot', 'video'].includes(material.kind)) return;
     path = materialPath(material);
   } else if (ref.kind === 'material') path = takePath(w, v) ?? null;
   else return;

@@ -608,3 +608,15 @@ import Testing
   let events = FilmEvent.timeline(work, conversation)
   #expect(events.map(\.id) == ["turn-1", "v1", "note", "turn-2"])
 }
+
+@Test func materialUnderstandingStatesAndCorrection() throws {
+  for (stage, label) in [("pending", "待理解"), ("working", "理解中"), ("ready", "已理解"), ("failed", "无法理解")] {
+    let json = """
+      {"id":"m","capturedAt":"","kind":"link","stage":"\(stage)","understanding":"潮汐","understandingError":"账号登录已失效"}
+      """
+    let m = try JSONDecoder().decode(Material.self, from: Data(json.utf8))
+    #expect(m.stageLabel == label)
+    #expect(m.understanding == "潮汐")
+    #expect(m.understandingError == "账号登录已失效")
+  }
+}

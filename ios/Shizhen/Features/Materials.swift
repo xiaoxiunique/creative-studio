@@ -241,24 +241,10 @@ struct MaterialsSheet: View {
 struct StageBadge: View {
   let item: Material
   var body: some View {
-    Group {
-      if item.analyzing {
-        ProgressView().controlSize(.mini).tint(.white)
-          .frame(width: 19, height: 19)
-          .background(.black.opacity(0.45), in: Circle())
-      } else if item.failed {
-        Image(systemName: "exclamationmark.triangle.fill")
-          .font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
-          .frame(width: 19, height: 19)
-          .background(Color.orange, in: Circle())
-      } else if item.processed {
-        Text("已识别").font(.caption2.weight(.medium)).foregroundStyle(.white)
-          .padding(.horizontal, 5).padding(.vertical, 3)
-          .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 5))
-      }
-    }
-    .padding(5)
-    .accessibilityLabel(item.analyzing ? "正在识别" : item.failed ? "识别失败" : "已识别")
+    Text(item.stageLabel).font(.caption2.weight(.medium)).foregroundStyle(.white)
+      .padding(.horizontal, 5).padding(.vertical, 3)
+      .background(item.failed ? Color.brown : Color.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 5))
+      .padding(5)
   }
 }
 
@@ -343,6 +329,7 @@ private struct MaterialCategoryCard: View {
                 if let selection { marker(item, selected: selection).padding(6) } else { StageBadge(item: item) }
               }
             }.buttonStyle(.plain).accessibilityLabel(item.text ?? item.filename ?? item.kind.label)
+              .accessibilityValue(item.stageLabel)
               .accessibilityAddTraits(selection?.contains(item.id) == true ? .isSelected : [])
           }
         }
@@ -367,13 +354,7 @@ private struct MaterialCategoryCard: View {
                   HStack(spacing: 5) {
                     Text(timeLabel(for: item))
                     if (item.text?.count ?? 0) > 60 { Text("已截取") }
-                    if item.kind == .voice {
-                      if item.analyzing {
-                        ProgressView().controlSize(.mini)
-                      } else if item.processed {
-                        Text("已识别")
-                      }
-                    }
+                    Text(item.stageLabel)
                   }.font(.caption2).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -481,7 +462,7 @@ struct MaterialRow: View {
         VStack(alignment: .leading, spacing: 5) {
           Text(item.text ?? item.kind.label).lineLimit(2).font(.body.weight(.medium))
           if (item.text?.count ?? 0) > 60 { Text("已截取").font(.caption) }
-          Text(item.kind.label + " · " + item.capturedAt.prefix(10)).font(.caption).foregroundStyle(
+          Text(item.kind.label + " · " + item.capturedAt.prefix(10) + " · " + item.stageLabel).font(.caption).foregroundStyle(
             .secondary)
         }
         Spacer()

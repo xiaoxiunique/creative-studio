@@ -53,7 +53,7 @@ function extractFeatures(items: Material[], tzOffset: number): MaterialFeature[]
     const scan = cachedScan(material);
     const labels = [...new Set((scan?.frames ?? []).flatMap((f) => f.labels ?? []).map((s) => s.trim()).filter(Boolean))].slice(0, 12);
     const ocr = [...new Set((scan?.frames ?? []).map((f) => (f.text ?? '').trim()).filter(Boolean))].join(' / ').slice(0, 240);
-    const text = (material.text ?? '').trim().slice(0, 240);
+    const text = material.understanding ?? (material.text ?? '').trim().slice(0, 240);
     return { material, day: dayKey(material, tzOffset), labels, ocr, text, scan };
   });
 }
@@ -189,7 +189,7 @@ export function getMaterialGroups(opts: { projectId?: string; tzOffset?: number 
 
 function buildOrganizePrompt(byDay: Map<string, MaterialFeature[]>): string {
   const lines: string[] = [
-    '你是创作者的素材整理助手。请根据每条素材的类型、Vision 图像识别标签、画面 OCR 文字和语音转写/随记内容，把同一天内的素材按内容归类，并为每个类目起一个简短自然的中文组名（2-6字，例如：人物、风景、产品截图、语音备忘、咖啡探店、街景随拍）。',
+    '你是创作者的素材整理助手。请根据每条素材的理解、类型、Vision 图像识别标签、画面 OCR 文字和语音转写/随记内容，把同一天内的素材按内容归类，并为每个类目起一个简短自然的中文组名（2-6字，例如：人物、风景、产品截图、语音备忘、咖啡探店、街景随拍）。',
     '规则：',
     '1. 严格按给定的日期分组，不要跨天移动素材。',
     '2. 同一天内，语义相近的素材归入同一组；每条素材只出现一次，不能遗漏也不能捏造不存在的 id。',
@@ -203,9 +203,10 @@ function buildOrganizePrompt(byDay: Map<string, MaterialFeature[]>): string {
     for (const f of byDay.get(date)!) {
       const details: string[] = [`id=${f.material.id}`, `type=${f.material.kind}`];
       if (f.material.filename) details.push(`file=${f.material.filename}`);
-      if (f.labels.length) details.push(`vision=[${f.labels.join(', ')}]`);
-      if (f.ocr) details.push(`ocr=${JSON.stringify(f.ocr)}`);
-      if (f.text) details.push(`${f.material.kind === 'voice' ? 'transcript' : 'text'}=${JSON.stringify(f.text)}`);
+      if (!f.material.understanding && f.labels.length) details.push(`vision=[${f.labels.join(', ')}]`);
+      if (!f.material.understanding && f.ocr) details.push(`ocr=${JSON.stringify(f.ocr)}`);
+      if (f.material.understanding) details.push(`理解=${JSON.stringify(f.material.understanding)}`);
+      else if (f.text) details.push(`${f.material.kind === 'voice' ? 'transcript' : 'text'}=${JSON.stringify(f.text)}`);
       lines.push(`- ${details.join(' | ')}`);
     }
   }

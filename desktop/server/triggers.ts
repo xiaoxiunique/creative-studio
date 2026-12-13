@@ -1,94 +1,70 @@
 import { emit, onEvent } from './events';
-import { cachedScan, scanMaterial } from './media/footage';
 import { enqueue } from './production/jobs';
 import { stores } from './store';
-import type { MaterialStage } from './types';
-import { generateTopics, transcribeVoice } from './writing';
+import type { Material } from './types';
+import { contentKey, pendingMaterial, understand, type UnderstandingTools } from './understanding';
+import { generateTopics } from './writing';
 
 const DEFAULT_DEBOUNCE = 300_000;
-const VISUAL_KINDS = new Set(['photo', 'screenshot', 'video']);
 
-/** 素材状态只在这里改：界面靠它显示「处理中 / 已整理」。 */
-export function markStage(id: string, stage: MaterialStage) {
-  const m = stores.materials.get(id);
-  if (!m || m.stage === stage) return;
-  stores.materials.put({ ...m, stage });
-  emit({ type: 'material', id });
+function save(m: Material) {
+  stores.materials.put(m);
+  emit({ type: 'material', id: m.id });
 }
 
-/** 服务重启后把上次没处理完的素材重新排一遍。 */
+function stale(m: Material) {
+  return !m.stage || (m.stage === 'ready' && !m.understanding)
+    || (m.understandingKey && m.understandingKey !== contentKey(m))
+    || (m.stage === 'failed' && !m.understandingError);
+}
+
+// 旧版 ready 仅代表识别完成。失败项等作者重试，不在每次启动时重复请求。
 export function resumeMaterials() {
   for (const m of stores.materials.all()) {
-    if (m.stage !== 'ready' && m.stage !== 'failed') emit({ type: 'material', id: m.id });
+    if (m.stage === 'pending' || m.stage === 'working' || stale(m)) save(pendingMaterial(m));
   }
 }
 
-/** New material in a project whose settings include a material trigger → one topics job per quiet period. */
-export function startTriggers(opts: {
+export function startTriggers(opts: UnderstandingTools & {
   debounceMs?: number;
   generate?: (projectId: string) => Promise<unknown>;
-  transcribe?: (materialId: string) => Promise<void>;
-  scan?: (materialId: string) => Promise<unknown>;
 } = {}): () => void {
   const wait = opts.debounceMs ?? DEFAULT_DEBOUNCE;
   const generate = opts.generate ?? ((projectId: string) =>
     Promise.resolve(enqueue('topics', { projectId }, () => generateTopics(projectId).then(() => {}))));
-  const scan = opts.scan ?? scanMaterial;
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
-  const scanning = new Set<string>();
-  // 一次只跑一个识别进程，批量上传时不会同时开一堆 swift/ffmpeg。
-  let scanQueue = Promise.resolve();
-  // Each whisper process loads its own model. A batch of voice attachments
-  // must not launch a model per file, or retranscribe its own empty result.
-  let voiceQueue = Promise.resolve();
-  const voices = new Set<string>();
+  const queued = new Set<string>();
+  let queue = Promise.resolve();
+  let stopped = false;
+
+  async function processOne(id: string) {
+    queued.delete(id);
+    if (stopped) return;
+    const m = stores.materials.get(id);
+    if (m?.stage !== 'pending') return;
+    const key = contentKey(m);
+    save({ ...m, stage: 'working' });
+    const { transcript, understanding, understandingError } = await understand(m, opts);
+    if (stopped) return;
+    // 排队时只保存 ID。运行中删除、改说明或人工校订均不能被迟到的结果覆盖。
+    const current = stores.materials.get(id);
+    if (current?.stage !== 'working') return;
+    if (contentKey(current) !== key) return save(pendingMaterial(current));
+    const next = { ...current, text: transcript ?? current.text };
+    save({ ...next, stage: understanding ? 'ready' : 'failed', understandingKey: contentKey(next),
+      understanding, understandingError });
+  }
+
   const off = onEvent((e) => {
     if (e.type !== 'material') return;
     const m = stores.materials.get(e.id);
     if (!m) return;
-
-    // 笔记、链接、已有文字的语音不用再识别；后面照旧参与选题触发。
-    if (m.kind === 'note' || m.kind === 'link' || (m.kind === 'voice' && !m.file)) {
-      if (m.stage !== 'ready') markStage(m.id, 'ready');
+    if (stale(m)) return save(pendingMaterial(m));
+    if (m.stage === 'pending' && !queued.has(m.id)) {
+      queued.add(m.id);
+      queue = queue.then(() => processOne(m.id)).catch(err => console.error('素材理解失败', err));
     }
-    if (m.kind === 'voice' && m.file && !m.text) {
-      if (voices.has(m.id)) return;
-      voices.add(m.id);
-      markStage(m.id, 'working');
-      voiceQueue = voiceQueue.then(async () => {
-        if (!voices.has(m.id)) return;
-        try {
-          await (opts.transcribe ?? transcribeVoice)(m.id);
-          markStage(m.id, stores.materials.get(m.id)?.text ? 'ready' : 'failed');
-        } catch (err) {
-          console.error('语音转写失败', err);
-          markStage(m.id, 'failed');
-        }
-      }).finally(() => voices.delete(m.id));
-      return; // the transcription emits another material event
-    }
-    if (m.kind === 'voice' && m.text) {
-      if (m.stage !== 'ready') markStage(m.id, 'ready');
-    }
-    if (VISUAL_KINDS.has(m.kind) && m.file) {
-      if (cachedScan(m)) {
-        if (m.stage !== 'ready') markStage(m.id, 'ready');
-      } else if (!scanning.has(m.id)) {
-        scanning.add(m.id);
-        markStage(m.id, 'working');
-        scanQueue = scanQueue.then(async () => {
-          try {
-            const result = await scan(m.id);
-            markStage(m.id, result ? 'ready' : 'failed');
-          } catch (err) {
-            console.error('素材识别失败', err);
-            markStage(m.id, 'failed');
-          } finally {
-            scanning.delete(m.id);
-          }
-        });
-      }
-    }
+    if (m.stage !== 'ready') return;
     const p = m.projectId ? stores.projects.get(m.projectId) : undefined;
     if (!p?.settings.triggers.some((t) => t.kind === 'material')) return;
     clearTimeout(timers.get(p.id));
@@ -99,6 +75,5 @@ export function startTriggers(opts: {
       generate(p.id).catch((err) => console.error('自动出选题失败', err));
     }, wait));
   });
-  return () => { off(); voices.clear(); timers.forEach(clearTimeout); timers.clear(); };
+  return () => { stopped = true; off(); timers.forEach(clearTimeout); timers.clear(); };
 }
-

@@ -38,12 +38,13 @@ export interface ProjectSettings {
 export interface Inspiration { subjects: string[]; angles: string[] }
 export interface Project { inspiration?: Inspiration; id: string; name: string; type: ProjectType; settings: ProjectSettings; createdAt: string }
 export type MaterialKind = 'photo' | 'screenshot' | 'video' | 'voice' | 'note' | 'link';
-/** 素材的处理进度：pending 刚上传、working 识别中、ready 可用、failed 失败 */
+/** 待理解 / 理解中 / 已理解 / 无法理解 */
 export type MaterialStage = 'pending' | 'working' | 'ready' | 'failed';
 export interface Material {
   id: string; projectId: string | null; kind: MaterialKind; file?: string; filename?: string; text?: string;
   capturedAt: string; createdAt: string; clientId?: string;
   stage?: MaterialStage;
+  understanding?: string; understandingError?: string; understandingKey?: string;
 }
 export interface MaterialScanFrame { time: number; text: string; labels: string[] }
 export interface MaterialScan { duration?: number; frames: MaterialScanFrame[] }

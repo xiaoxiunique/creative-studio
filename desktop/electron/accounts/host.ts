@@ -4,6 +4,7 @@ import { cp, mkdir } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { ipcMain } from 'electron';
 import { join, relative, sep } from 'node:path';
+import { readAccountLink } from './readLink';
 import { clearPartition, closeWorker } from './ports';
 import { setCdpPort } from './browser';
 import { loginState, pasteLogin, presentLogin, setLoginPreload, wechatLogin } from './login';
@@ -130,6 +131,10 @@ export function startHost(config: HostConfig): { close(): void } {
         } catch (e) {
           return send(res, 500, { error: `复制分区失败：${errorMessage(e)}` });
         }
+      }
+      if (path === '/accounts/read-link' && req.method === 'POST') {
+        const { account, url } = await readBody(req);
+        return send(res, 200, await readAccountLink(account, url));
       }
       if (path === '/accounts/check' && req.method === 'POST') {
         const body = await readBody(req);

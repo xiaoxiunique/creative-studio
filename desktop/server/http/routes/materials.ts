@@ -3,6 +3,7 @@ import { creativeSpace } from '../../freeplay';
 import { existsSync, rmSync } from 'node:fs';
 import { getMaterialGroups, organizeMaterialGroups } from '../../materialGroups';
 import { listMaterials, materialPath, materialUsages, saveMaterialFile, saveMaterialText } from '../../materials';
+import { contentKey, pendingMaterial } from '../../understanding';
 import { stores } from '../../store';
 import type { MaterialKind } from '../../types';
 import { body, HttpError, json, route, serveFile } from '../router';
@@ -37,14 +38,21 @@ export const materialRoutes = [
     }));
   }),
   route('PATCH', '/api/materials/:id', async (req, { id }) => {
-    const { filename, projectId, text } = await body(req);
+    const { filename, projectId, text, understanding, retry } = await body(req);
     if (filename !== undefined && (typeof filename !== 'string' || !filename.trim() || filename.length > 255 || /[\/\\]/.test(filename)))
       throw new HttpError(400, '请填写有效的素材名');
     if (projectId !== undefined && (typeof projectId !== 'string' || !creativeSpace(projectId))) throw new HttpError(400, '未找到目标项目');
     const m = editable(id, projectId !== undefined);
     if (text !== undefined && (typeof text !== 'string' || !text.trim() || text.length > 50000))
       throw new HttpError(400, '文字需在 1–50000 字以内');
-    const updated = stores.materials.put({ ...m, text: text?.trim() ?? m.text, filename: filename?.trim() ?? m.filename, projectId: projectId ?? m.projectId });
+    let updated: typeof m = { ...m, text: text?.trim() ?? m.text, filename: filename?.trim() ?? m.filename, projectId: projectId ?? m.projectId };
+    if (updated.text !== m.text || (retry === true && m.stage === 'failed')) updated = pendingMaterial(updated);
+    if (understanding !== undefined) {
+      if (typeof understanding !== 'string' || !understanding.trim()) throw new HttpError(400, '请填写素材理解');
+      updated = { ...updated, stage: 'ready', understanding: understanding.trim(),
+        understandingKey: contentKey(updated), understandingError: undefined };
+    }
+    stores.materials.put(updated);
     emit({ type: 'material', id });
     return json(updated);
   }),

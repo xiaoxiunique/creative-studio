@@ -24,7 +24,14 @@ export interface BridgePublishResult { id?: string | null; url?: string | null }
 
 export interface BridgeImportResult { partition: string }
 
+export interface LinkPage {
+  text: string;
+  images?: { src?: string; alt?: string }[];
+  videos?: { src?: string; poster?: string; duration?: number; title?: string }[];
+}
+
 export interface PublishBridge {
+  readLink?(account: BridgeAccount, url: string): Promise<LinkPage>;
   login(input: { platform: PublishPlatform; relogin?: BridgeAccount | null }): Promise<BridgeLoginResult | null>;
   importAccount(input: { sourcePartition: string; platform: PublishPlatform; uid: string }): Promise<BridgeImportResult>;
   check(account: BridgeAccount): Promise<BridgeCheckResult>;
@@ -62,6 +69,7 @@ async function request<T>(path: string, body?: unknown, timeoutMs = 30_000): Pro
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (e) {
+    if (path === '/accounts/read-link') throw new BridgeUnavailable('未能通过桌面端账号读取页面');
     if ((e as Error).name === 'TimeoutError') throw new BridgeError('桌面客户端没有在预期时间内完成，可能仍在发布', 'timeout');
     throw new BridgeUnavailable('发布需要打开桌面客户端');
   }
@@ -71,6 +79,7 @@ async function request<T>(path: string, body?: unknown, timeoutMs = 30_000): Pro
 }
 
 export const liveBridge: PublishBridge = {
+  readLink: (account, url) => request('/accounts/read-link', { account, url }),
   login: input => request('/login', input, 15 * 60_000),
   importAccount: input => request('/accounts/import', input, 30 * 60_000),
   check: account => request('/accounts/check', { account }),

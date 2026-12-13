@@ -22,10 +22,10 @@ export function planProjectPrompt(sentence: string): string {
 }
 
 export function topicsPrompt(project: { name: string; settings: { goal: string; audience: string; avoid: string[] } },
-  materials: { id: string; kind: string; text?: string; capturedAt: string }[]): string {
+  materials: { id: string; kind: string; text?: string; understanding?: string; capturedAt: string }[]): string {
   return `「${project.name}」这个项目的目标：${project.settings.goal || '（没写）'}；给谁看：${project.settings.audience || '（没写）'}；不要出现：${project.settings.avoid.join('、') || '（没写）'}。
 下面是最近收进来的素材（id、类型、内容、时间）：
-${materials.map((m) => `- ${m.id} [${m.kind}] ${m.text ?? '（文件）'} @ ${m.capturedAt}`).join('\n')}
+${materials.map((m) => `- ${m.id} [${m.kind}] ${m.understanding ?? m.text ?? '（文件）'} @ ${m.capturedAt}`).join('\n')}
 
 根据用户的目标和素材提出最多 3 个视频选题。每个写清楚标题、选择它的理由（一句话）、用到哪些素材 id（只能用上面列出的 id）。
 只输出一个 JSON 代码块：{"topics": [{"title": "...", "why": "...", "materialIds": ["..."]}]}`;

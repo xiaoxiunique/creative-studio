@@ -10,7 +10,7 @@ import { go, useStudio } from '../store';
 import type { Inspiration, Job } from '../../../server/types';
 import { ProjectSettingsSheet } from './NewProject';
 import { templates } from './projectTemplates';
-import { MaterialPreview } from './Materials';
+import { MaterialPreview, StageBadge } from './Materials';
 import { uploadFiles } from './uploadFiles';
 import { MaterialPicker } from '../work/MaterialPicker';
 import { FilmGrid } from './WorksList';
@@ -134,7 +134,7 @@ export function Workspace() {
       </div>)}</div></>}
     {mats.length > 0 && <><header><h2>最近素材</h2><button onClick={() => go('#/lib')}>全部素材 ›</button></header>
       <div className="recent-media">{mats.slice(0, 5).map(m => <button key={m.id} onClick={() => go('#/lib?focus=' + m.id)}>
-        <MaterialPreview m={m} /></button>)}</div></>}
+        <MaterialPreview m={m} /><StageBadge m={m} /></button>)}</div></>}
     {!deck && !mats.length && !topics.length && !works.length && <div className="first-film">
       <div className="frame-art" aria-hidden="true"><i /><i /><i /></div>
       <div><b>{template ? '选题示例：' + template.example : '从一个想法或几份素材开始'}</b>

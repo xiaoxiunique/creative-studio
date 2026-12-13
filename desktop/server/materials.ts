@@ -2,6 +2,7 @@ import { rmSync, writeFileSync } from 'node:fs';
 import { basename, extname, join } from 'node:path';
 import { emit } from './events';
 import { newId } from './ids';
+import { sharedUrl } from './materialLinks';
 import { segmentOffsets } from './media/edit';
 import { materialDir } from './paths';
 import { stores } from './store';
@@ -29,7 +30,8 @@ export function saveMaterialText(input: {
 }): { material: Material; created: boolean } {
   const existing = stores.materials.byClient(input.clientId);
   if (existing) return { material: existing, created: false };
-  return { material: store({ id: newId('mat'), ...input, stage: 'ready' }), created: true };
+  const kind = input.kind === 'note' && sharedUrl(input.text) ? 'link' : input.kind;
+  return { material: store({ id: newId('mat'), ...input, kind, stage: 'pending' }), created: true };
 }
 
 function store(m: Omit<Material, 'createdAt'>): Material {
