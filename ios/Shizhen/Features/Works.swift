@@ -73,6 +73,8 @@ struct WorkDetail: View {
   @Environment(Studio.self) private var studio
   let id: String
   @State private var selected: Int?
+  @Environment(\.dismiss) private var dismiss
+  @State private var deleting = false
   @State private var retry = false
   let start: Double?
   init(id: String, version: Int? = nil, start: Double? = nil) {
@@ -107,6 +109,38 @@ struct WorkDetail: View {
       .toolbar {
         NavigationLink("对话") { ConversationView(workID: id) }
         NavigationLink("创作记录") { CreationRecord(workID: id) }
+        Menu {
+          if studio.projects.first(where: { $0.id == studio.works.first(where: { $0.id == id })?.projectId })?.inspiration != nil {
+            Menu("转入项目") {
+              ForEach(studio.projects.filter { $0.inspiration == nil }) { p in
+                Button(p.name) {
+                  Task {
+                    do {
+                      guard let api = studio.api else { throw StudioError.offline }
+                      let _: Work = try await api.post("/api/works/" + id + "/move", ["projectId": p.id])
+                      await studio.refresh()
+                      dismiss()
+                      studio.choose(p.id)
+                    } catch { studio.report(error) }
+                  }
+                }
+              }
+            }
+          }
+          Button("删除作品", role: .destructive) { deleting = true }
+        } label: { Label("管理作品", systemImage: "ellipsis") }
+          .disabled(!studio.online || studio.job(id)?.active == true)
+      }
+      .confirmationDialog("删除所有版本、对话和本地发布记录？素材会保留。", isPresented: $deleting, titleVisibility: .visible) {
+        Button("删除作品", role: .destructive) {
+          Task {
+            do {
+              try await studio.api?.delete("/api/works/" + id)
+              await studio.refresh()
+              dismiss()
+            } catch { studio.report(error) }
+          }
+        }
       }
   }
 }

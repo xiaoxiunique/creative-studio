@@ -76,8 +76,10 @@ function SettingsForm({ project, agents, saving, onCancel, onSave }: {
         {Object.entries(DEST_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
       </select>
       <label htmlFor="np-ratio">画面比例</label>
-      <input type="text" id="np-ratio" placeholder="按内容决定，如 16:9" value={st.ratio ?? ''}
-        onChange={e => set({ ratio: e.target.value.replace('：', ':') || undefined })} />
+      <select id="np-ratio" value={st.ratio ?? ''} onChange={e => set({ ratio: e.target.value || undefined })}>
+        <option value="">交给助手</option>
+        {[...new Set(['16:9', '9:16', '1:1', '3:4', '4:3', st.ratio].filter(Boolean))].map(r => <option key={r}>{r}</option>)}
+      </select>
       <label>制作助手</label><AgentPicker agents={agents} choice={st.production} onChange={production => set({ production })} />
       {editing && more}
     </fieldset>
@@ -108,6 +110,14 @@ export function ProjectSettingsSheet({ project, onClose }: { project: Project; o
   return <Sheet label="项目设置" onClose={() => !saving && onClose()}>
     <h3>项目设置</h3><div className="sd">新的作品按新设置来，做好的不受影响。</div>
     <SettingsForm agents={agents} project={project} saving={saving} onCancel={onClose} onSave={save} />
+    <button className="btn ghost sm" disabled={saving} onClick={async () => {
+      if (!window.confirm('删除「' + project.name + '」及全部作品、对话和本地发布记录？原始素材将保留在路人模式。无法撤销。')) return;
+      setSaving(true);
+      try {
+        await api.delete('/api/projects/' + project.id);
+        await s.refresh(); onClose(); go('#/home');
+      } catch (e) { s.toast((e as Error).message); setSaving(false); }
+    }}>删除项目</button>
   </Sheet>;
 }
 

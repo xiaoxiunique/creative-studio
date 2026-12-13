@@ -14,13 +14,13 @@ import { workDir } from '../paths';
 import { resolveMentions, snapshot } from '../reviewChat';
 import { frameAt, frameMention } from '../reviewMentions';
 import { stores, transaction } from '../store';
-import type { Topic, Version, Work } from '../types';
+import type { ProjectReply, Topic, Version, Work } from '../types';
 import { compareFilm } from '../media/compare';
 import { connectStudio } from './live';
 import { enqueue } from './jobs';
 
 type Shot = { start: number; end: number; description: string };
-type Request = { message: string; versionN?: number; materialIds?: string[]; mentions?: string[]; at?: number; shot?: number };
+type Request = { projectHistory?: ProjectReply[]; message: string; versionN?: number; materialIds?: string[]; mentions?: string[]; at?: number; shot?: number };
 const engine = resolve(import.meta.dir, '../../../engine');
 const json = (path: string, data: unknown) => writeFileSync(path, JSON.stringify(data, null, 2));
 
@@ -119,7 +119,7 @@ process.exit(await child.exited);
   return root;
 }
 
-export function startFilm(projectId: string, brief: string, ids: string[], topic?: Topic) {
+export function startFilm(projectId: string, brief: string, ids: string[], topic?: Topic, projectHistory?: ProjectReply[]) {
   const p = creativeSpace(projectId);
   if (!p) throw new HttpError(404, '未找到项目');
   if (typeof brief !== 'string' || !brief.trim() || brief.length > 2000) throw new HttpError(400, '请用 1–2000 字描述视频');
@@ -133,7 +133,7 @@ export function startFilm(projectId: string, brief: string, ids: string[], topic
   });
   if (topic) emit({ type: 'topic', id: topic.id });
   emit({ type: 'work', id: w.id });
-  return continueFilm(w, { message: w.script, materialIds });
+  return continueFilm(w, { message: w.script, materialIds, projectHistory });
 }
 
 export function continueFilm(w: Work, input: Request) {
@@ -154,7 +154,9 @@ export function continueFilm(w: Work, input: Request) {
     if (!refs.length) refs.push(frameMention(Math.round(frameAt(at, duration) * 1000 / 30)));
   }
   const extra = materials(w.projectId, input.materialIds ?? []).map(m => m.id);
-  const ids = [...new Set([...(base?.materialIds ?? w.materialIds ?? stores.topics.get(w.topicId ?? '')?.materialIds ?? []),
+  const attached = stores.works.conversation(w.id)
+    .filter(t => t.discussion && t.versionN === base?.n).flatMap(t => t.materialIds ?? []);
+  const ids = [...new Set([...attached, ...(base?.materialIds ?? w.materialIds ?? stores.topics.get(w.topicId ?? '')?.materialIds ?? []),
     ...(base?.motion?.images ?? []), ...extra])];
   if (base && (!base.video || !existsSync(base.video))) throw new HttpError(409, '找不到当前成片，无法继续修改');
   const project = creativeSpace(w.projectId);
@@ -189,17 +191,19 @@ export function continueFilm(w: Work, input: Request) {
       }
       const lineage = new Set<number>();
       for (let v = base; v && !lineage.has(v.n); v = w.versions.find(parent => parent.n === v?.parent)) lineage.add(v.n);
-      const history = stores.works.conversation(w.id).filter(t => t.versionN == null || lineage.has(t.versionN));
-      json(join(root, 'request.json'), { message: input.message, at, shot, references, added: extra,
+      const history = stores.works.conversation(w.id)
+        .filter(t => t.versionN == null || lineage.has(t.versionN))
+        .map(t => ({ ...t, steps: undefined }));
+      json(join(root, 'request.json'), { message: input.message, projectHistory: input.projectHistory, at, shot, references, added: extra,
         brief: w.creation?.brief ?? w.script, baseVersion: w.currentVersion, history, comments: w.comments.filter(c => lineage.has(c.versionN)),
         project: { ratio: project.settings.ratio, destination: project.settings.destination, goal: project.settings.goal, audience: project.settings.audience, avoid: project.settings.avoid } });
-      log((base ? '正在处理 · ' : '正在制作视频 · ') + by.agent);
+      log('正在思考 · ' + by.agent);
       signal.throwIfAborted();
       const run = (prompt: string) => getAgent(by).run({ cwd: root, model: by.model, signal, allowCommands: true,
         onLog: live.onLog, timeoutMs: 30 * 60_000, prompt });
       result = await run('你是这条作品的创作搭档。读 AGENTS.md、request.json 和 materials/index.json。自行判断是否制作。'
         + (base ? '本次以 previous/ 为准，局部修改请保留未指定的画面和声音。' : '')
-        + '讨论只写 out/reply.txt；制作则交付 out/video.mp4、out/shots.json 和 out/title.txt。'
+        + '讨论只写 out/reply.txt；制作则交付 out/video.mp4、out/shots.json、out/title.txt 和依照最后成片、对话写的 out/publish.json（title、body 为字符串，tags 为字符串数组）。'
         + '可以用 bun studio.mjs 的 step、preview、ask 同步步骤、自查帧和提问。结束前用 inbox 查看插话。最后简短中文回复。用户说：\n' + input.message);
       while (live.unread().length) {
         const count = live.turns.length;
@@ -219,8 +223,8 @@ export function continueFilm(w: Work, input: Request) {
       const stat = lstatSync(file, { throwIfNoEntry: false });
       return stat?.isFile() && stat.size < 64000 ? readFileSync(file, 'utf8').trim() : '';
     };
-    const record = (reply: string, versionN?: number) => {
-      const turns = [{ message: input.message, reply: '', versionN, at, shot, materialIds: extra, mentions: refs },
+    const record = (reply: string, versionN?: number, discussion = false) => {
+      const turns = [{ discussion, steps: stores.jobs.get(jobId)?.log, message: input.message, reply: '', versionN, at, shot, materialIds: extra, mentions: refs },
         ...live.turns.map(turn => ({ ...turn, versionN }))];
       turns.at(-1)!.reply = reply;
       for (const turn of turns) stores.works.addTurn(w.id, turn);
@@ -228,7 +232,7 @@ export function continueFilm(w: Work, input: Request) {
     const answer = outputText('reply.txt');
     if (answer) {
       transaction(() => {
-        record(answer, base?.n);
+        record(answer, base?.n, true);
         if (!base) stores.works.update(w.id, item => ({ ...item, materialIds: ids }));
       });
       emit({ type: 'work', id: w.id });
@@ -243,11 +247,8 @@ export function continueFilm(w: Work, input: Request) {
       id: 'shot-' + (i + 1), src: { start, end }, caption: description, overlays: [], by,
     }));
     const scope = refs.slice();
-    const named = input.message.match(/第\s*(\d+|[一二三四五六七八九十])\s*[段镜]/)?.[1];
-    if (base && (named || !scope.some(r => r.at != null))) {
-      const index = named ? Number(named) || '零一二三四五六七八九十'.indexOf(named) : shot ?? 0;
-      if (named && shot && !input.mentions?.some(id => !id.startsWith('frame:'))) scope.length = 0;
-      const part = timeline[index - 1];
+    if (base && shot && !scope.some(r => r.at != null)) {
+      const part = timeline[shot - 1];
       if (part) scope.push({ ...frameMention(part.start * 1000), end: part.end });
     }
     const changes = base ? await compareFilm(base, video, segments, scope, signal)
@@ -255,6 +256,13 @@ export function continueFilm(w: Work, input: Request) {
     const dir = workDir(w.id);
     const version: Version = { n, aspectRatio, parent: w.currentVersion, createdAt: new Date().toISOString(), by, materialIds: ids,
       video: join(dir, 'v' + n + '-' + jobId + '.mp4'), edit: { segments }, note: input.message, ...changes };
+    const copy = outputText('publish.json');
+    if (copy) {
+      const { title, body, tags } = JSON.parse(copy);
+      if (typeof title !== 'string' || typeof body !== 'string' || !Array.isArray(tags) ||
+          tags.some(t => typeof t !== 'string')) throw Error('发布文案格式不正确');
+      version.publish = { title, body, tags };
+    }
     const title = [...outputText('title.txt').split('\n')[0]].slice(0, 32).join('');
     try {
       await copyFile(video, version.video!, constants.COPYFILE_FICLONE | constants.COPYFILE_EXCL);

@@ -16,6 +16,7 @@ import { SegmentStrip } from '../work/SegmentStrip';
 import { VersionTimeline } from '../work/VersionTimeline';
 import { changeRange, indexAt, timeline } from '../work/timeline';
 import { CreationChat } from '../work/CreationChat';
+import { WorkActions } from '../work/WorkActions';
 import { CreationRecord } from './Production';
 
 export function WorkView({ id, t }: { id: string; t?: number }) {
@@ -59,7 +60,7 @@ export function WorkView({ id, t }: { id: string; t?: number }) {
     : failure && <p className="render-status failed" role="alert">{failure}</p>;
 
   if (!version) return <CreationChat work={work} busy={!!busy} status={status}
-    send={data => run('正在制作视频…', () => start('chat', data), 'chat')} />;
+    send={data => run('助手处理中…', () => start('chat', data), 'chat')} />;
   if (s.route.cover && version.n === work.currentVersion)
     return <CoverEditor key={version.n} work={work} version={version} time={t} busy={!!busy} />;
 
@@ -68,7 +69,7 @@ export function WorkView({ id, t }: { id: string; t?: number }) {
       time={!s.route.version || s.route.version === version.n ? t : undefined}
       busy={!!busy} status={status} select={n => select(n === work.currentVersion ? null : n)}
       restore={() => run('切换版本…', () => api.post(path + '/current', { versionN: version.n }))}
-      revise={(action, data) => run('正在制作视频…', () => start(action, { versionN: version.n, ...data }), action)}
+      revise={(action, data) => run('助手处理中…', () => start(action, { versionN: version.n, ...data }), action)}
       publish={() => run('整理视频和文案…', async () => {
         if (work.preparedVersion !== version.n) await start('publish', { versionN: version.n });
         const pkg = await api.get<Package>(path + '/publish');
@@ -130,6 +131,7 @@ function Editor({ work, version, production, time, busy, status, select, restore
           </form> : <button title="修改作品标题" onClick={() => { setTitle(work.title); rename(true); }}>{work.title} ✎</button>}</h2><span className="sp" />
         {!old && <button className="btn ghost sm" onClick={() => go('#/works/' + work.id + '?cover&t=' + at)}>封面</button>}
         <WorkAssets work={work} version={version.n} pause={() => player.current?.pause()} seek={seek} reset={() => select(work.currentVersion!)} />
+        <WorkActions work={work} busy={busy} />
         <CreationRecord film={work} version={version} pause={() => player.current?.pause()} />
         {parent && <button className="btn ghost sm" onClick={() => { player.current?.pause(); setCompare(true); }}>对比 v{parent.n}</button>}
         <button className="btn sm" disabled={busy || (!old && (motion?.draft || motion?.passed === false))} onClick={() => {

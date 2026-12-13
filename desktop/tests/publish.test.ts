@@ -174,13 +174,29 @@ test('自动发布只在正式版上触发，草稿不触发', async () => {
   const setVersion = (version: Version) => database().query('UPDATE versions SET data = ? WHERE work_id = ? AND n = ?')
     .run(JSON.stringify(version), work.id, 1);
   setVersion({ ...original, motion: { draft: true, passed: true } as any });
+  const snapshot = async () => (await (await api('/api/works/' + work.id + '/publish')).json()).snapshot;
+  let reviewed = await snapshot();
   const finalize = () => api('/api/works/' + work.id + '/finalize', {
-    method: 'POST', body: JSON.stringify({ versionN: 1, confirmed: true }),
+    method: 'POST', body: JSON.stringify({ versionN: 1, confirmed: true, snapshot: reviewed }),
   });
   expect((await finalize()).status).toBe(409);
   expect(bridge.calls).toHaveLength(0);
 
   setVersion(original);
+  const other = account('douyin');
+  updateProject(work.projectId, { settings: { autoPublishAccounts: [other.id] } });
+  expect((await finalize()).status).toBe(409);
+  reviewed = await snapshot();
+  const copy = { title: '修订', body: '更新后的内容', tags: ['新话题'], versionN: 1, destination: 'xiaohongshu', snapshot: reviewed };
+  const changeCopy = () => api('/api/works/' + work.id + '/publish', { method: 'PATCH', body: JSON.stringify(copy) });
+  expect((await changeCopy()).status).toBe(200);
+  expect((await finalize()).status).toBe(409);
+  expect((await changeCopy()).status).toBe(409);
+  reviewed = await snapshot();
+  writeFileSync(coverPath(work.id, 1), 'changed-cover');
+  expect((await finalize()).status).toBe(409);
+  reviewed = await snapshot();
+  expect(bridge.calls).toHaveLength(0);
   const started = (await (await finalize()).json()).publications;
   expect(started).toHaveLength(1);
   await waitForPublishes();

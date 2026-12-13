@@ -142,30 +142,10 @@ struct MessageComposer: View {
 
   private func send() {
     do {
-      let existingIds = Set(studio.media.map(\.id))
-      let sentText = text
-      var sentFiles = false
-      for file in files {
-        try studio.save(kind: file.kind, project: project, file: file.url)
-        remove(file)
-        sentFiles = true
-      }
-      if !sentText.isEmpty {
-        let link = !sentText.contains(where: \.isWhitespace) && ["http", "https"].contains(URL(string: sentText)?.scheme?.lowercased())
-        try studio.save(kind: link ? .link : .note, project: project, text: sentText)
-        draft = ""
-      }
-      let targetProject = project
-      let shouldReply = sentFiles || !sentText.isEmpty
-      if shouldReply {
-        Task {
-          await studio.drain()
-          let newIds = studio.materials
-            .filter { $0.projectId == targetProject && !existingIds.contains($0.id) }
-            .map(\.id)
-          await studio.requestReply(project: targetProject, text: sentText.isEmpty ? nil : sentText, materialIds: newIds)
-        }
-      }
+      try studio.sendMessage(project: project, text: text, files: files)
+      for file in files { remove(file) }
+      draft = ""
+      typing.wrappedValue = false
     } catch { studio.report(error) }
   }
 }

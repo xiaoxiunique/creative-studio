@@ -142,6 +142,7 @@ struct MaterialGroupsResponse: Codable, Hashable, Sendable {
   let needsOrganize: Bool
 }
 struct ProjectReply: Codable, Identifiable, Hashable, Sendable {
+  var userText, batchId, workId, jobId: String?
   let id, projectId, text, createdAt: String
   let materialIds: [String]?
 }
@@ -234,6 +235,7 @@ struct WorkConversation: Decodable, Sendable {
   let turns: [Turn]
 
   struct Turn: Decodable, Identifiable, Sendable {
+    var steps: [String]?
     let seq: Int
     let message, reply: String
     let versionN, shot: Int?
@@ -254,6 +256,7 @@ struct Account: Codable, Identifiable, Hashable {
   var platformLabel: String {
     ["xiaohongshu": "小红书", "douyin": "抖音", "channels": "视频号", "kuaishou": "快手", "weibo": "微博", "bilibili": "哔哩哔哩"][platform] ?? platform
   }
+  var canPublish: Bool { status == "ok" }
   var statusLabel: String {
     ["ok": "有效", "expired": "失效", "verify": "需验证", "banned": "受限", "error": "检测出错", "unchecked": "待检测"][status] ?? status
   }
@@ -287,7 +290,7 @@ struct Job: Codable, Identifiable, Hashable {
   var active: Bool { ["queued", "running"].contains(status) }
   var label: String {
     if status == "queued" { return "在 Mac 上排队" }
-    if videoAction == "film" { return log.last ?? "正在制作视频" }
+    if videoAction == "film" { return log.last(where: { !$0.hasPrefix("preview:") }) ?? "正在思考" }
     if let step = log.last(where: { $0.hasPrefix("正在配音") || $0 == "转写口播" || $0 == "渲染成片" || $0.hasPrefix("交给 ") }) {
       return step
     }
@@ -303,6 +306,15 @@ struct AgentInfo: Codable, Identifiable, Hashable {
   let loggedIn: Bool
 }
 struct PublishPackage: Codable {
+  var snapshot, coverRatio: String?
+  var versionN: Int?
+  var coverAspect: Double {
+    switch coverRatio {
+    case "16:9": return 16.0 / 9
+    case "9:16": return 9.0 / 16
+    default: return 0.75
+    }
+  }
   let title, body, videoUrl, coverUrl: String
   let tags: [String]
   var destination: String?

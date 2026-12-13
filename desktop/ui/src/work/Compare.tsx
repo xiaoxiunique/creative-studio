@@ -14,7 +14,9 @@ export function Compare({ id, parent, version, close }: {
   const [error, setError] = useState('');
   const box = useRef<HTMLDivElement>(null);
   const ranges = changeRange(timeline(parent.edit.segments), timeline(version.edit.segments), version.changedSegmentIds);
-  const whole = !version.changedSegmentIds.length && !version.removedSegments;
+  // Earlier agent versions only sampled frames, so their range can miss a change.
+  const whole = (version.materialIds && !version.frameChecked) ||
+    (!version.changedSegmentIds.length && !version.removedSegments);
   const spans = whole ? [parent, version].map(v => [0, timeline(v.edit.segments).at(-1)!.until]) : [ranges.before, ranges.after];
   const players = () => Array.from(box.current!.querySelectorAll('video'));
   const pause = () => { players().forEach(v => v.pause()); setPlaying(false); };

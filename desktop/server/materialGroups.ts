@@ -7,8 +7,8 @@ import { emit } from './events';
 import { creativeSpace } from './freeplay';
 import { listMaterials } from './materials';
 import { cachedScan } from './media/footage';
-import { stores } from './store';
-import type { AgentChoice, Material, MaterialCategoryGroup, MaterialDayGroup, MaterialGroupsResult, MaterialScan } from './types';
+import { HttpError } from './http/router';
+import type { Material, MaterialCategoryGroup, MaterialDayGroup, MaterialGroupsResult, MaterialScan } from './types';
 
 interface MaterialFeature {
   material: Material;
@@ -254,17 +254,14 @@ function normalizeAiGroups(
   });
 }
 
-function resolveAgentChoice(projectId?: string): AgentChoice {
-  const project = projectId ? creativeSpace(projectId) : stores.projects.all()[0];
-  return project?.settings.production ?? { agent: 'codex' };
-}
-
 export async function organizeMaterialGroups(opts: {
   projectId?: string;
   tzOffset?: number | string | null;
   force?: boolean;
   agent?: AgentAdapter;
 } = {}): Promise<MaterialGroupsResult> {
+  const project = typeof opts.projectId === 'string' && opts.projectId.trim() && creativeSpace(opts.projectId);
+  if (!project) throw new HttpError(400, '请选择有效的素材项目');
   const tzOffset = normalizeTzOffset(opts.tzOffset);
   const items = listMaterials(opts.projectId);
   if (!items.length) return { days: [], needsOrganize: false };
@@ -284,7 +281,7 @@ export async function organizeMaterialGroups(opts: {
 
   const task = (async (): Promise<MaterialGroupsResult> => {
     const byDay = groupByDay(features);
-    const choice = resolveAgentChoice(opts.projectId);
+    const choice = project.settings.production;
     const adapter = opts.agent ?? getAgent(choice);
     const reply = await adapter.ask(buildOrganizePrompt(byDay), { model: choice.model });
     const parsed = extractJson<{ days?: { date?: string; categories?: { name?: string; materialIds?: string[] }[] }[] }>(reply);

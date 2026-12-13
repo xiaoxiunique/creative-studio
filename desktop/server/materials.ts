@@ -67,6 +67,10 @@ export function versionLinks(v: Version) {
 export function materialUsages(materialId: string): Usage[] {
   const out: Usage[] = [];
   for (const w of stores.works.all()) {
+    for (const t of stores.works.conversation(w.id)) {
+      if (t.versionN && t.discussion && t.materialIds?.includes(materialId))
+        out.push({ workId: w.id, versionN: t.versionN, reference: true });
+    }
     for (const v of w.versions) {
       for (const link of versionLinks(v)) {
         if (link.materialId !== materialId) continue;

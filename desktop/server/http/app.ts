@@ -72,7 +72,7 @@ export function startServer(opts: { port: number; hostname?: string; phoneAddres
         const base = `http://${address}:${server.port}`;
         return json({ urls: [base], token, link: `shizhen://pair?url=${encodeURIComponent(base)}&token=${token}` });
       }
-      if (path === '/api/projects/draft' || path === '/api/accounts/login' || path === '/api/accounts/import' || path.endsWith('/style-preview') || path.endsWith('/assets/preview') || path.endsWith('/footage') || path.endsWith('/chat')) server.timeout(req, 0);
+      if (path === '/api/materials/organize' || path === '/api/projects/draft' || path === '/api/accounts/login' || path === '/api/accounts/import' || path.endsWith('/style-preview') || path.endsWith('/assets/preview') || path.endsWith('/footage') || path.endsWith('/chat')) server.timeout(req, 0);
       for (const r of routes) {
         if (r.method !== req.method) continue;
         const m = r.pattern.exec(path);

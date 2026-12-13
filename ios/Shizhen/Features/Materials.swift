@@ -351,13 +351,14 @@ struct MaterialRow: View {
   }
 }
 struct RemoteImage: View {
+  var fit = false
   @Environment(Studio.self) var studio
   let path: String
   @State private var image: UIImage?
   var body: some View {
     GeometryReader { geo in
       if let image {
-        Image(uiImage: image).resizable().scaledToFill().frame(
+        Image(uiImage: image).resizable().aspectRatio(contentMode: fit ? .fit : .fill).frame(
           width: geo.size.width, height: geo.size.height
         ).clipped()
       } else {

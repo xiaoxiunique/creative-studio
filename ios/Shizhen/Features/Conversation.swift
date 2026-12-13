@@ -21,10 +21,11 @@ struct ConversationEntry: Identifiable {
       (try? precise.parse(value)) ?? (try? Date.ISO8601FormatStyle().parse(value)) ?? .distantPast
     }
     let received = Set(media.compactMap(\.clientId))
-    var raw: [Self] = media.map {
+    let selected = Set(replies.filter { $0.batchId != nil }.flatMap { $0.materialIds ?? [] })
+    var raw: [Self] = media.filter { !selected.contains($0.id) }.map {
       Self(id: $0.clientId ?? $0.id, time: date($0.capturedAt), content: .material($0))
     }
-    for item in uploads where item.workId == nil && !received.contains(item.id) {
+    for item in uploads where item.workId == nil && !received.contains(item.id) && !replies.contains(where: { $0.batchId == item.id }) {
       raw.append(Self(id: item.id, time: date(item.capturedAt), content: .pending(item)))
     }
     for reply in replies {
@@ -32,7 +33,7 @@ struct ConversationEntry: Identifiable {
     }
     for work in works {
       let stamp = work.current?.createdAt ?? work.createdAt ?? ""
-      raw.append(Self(id: work.id, time: date(stamp), content: .work(work)))
+      raw.append(Self(id: work.id, time: max(date(stamp), replies.last(where: { $0.workId == work.id }).map { date($0.createdAt).addingTimeInterval(0.001) } ?? .distantPast), content: .work(work)))
     }
     let sorted = raw.sorted { ($0.time, $0.id) < ($1.time, $1.id) }
     return compactVisualBundles(sorted)
@@ -92,9 +93,11 @@ struct Conversation: View {
   @Environment(Studio.self) private var studio
   let project: String
   @State private var detail: Material?
-  @State private var making = false
-  @State private var idea = ""
-  @State private var chosen: [String] = []
+  private func makeVideo(_ ids: [String]) {
+    typing = false
+    do { try studio.sendMessage(project: project, text: "请用这些素材制作视频", ids: ids) }
+    catch { studio.report(error) }
+  }
   @State private var suggestedPrompt = ""
   @FocusState private var typing: Bool
 
@@ -127,7 +130,7 @@ struct Conversation: View {
     VStack(spacing: 0) {
       ScrollViewReader { reader in
         ScrollView {
-          LazyVStack(spacing: 14) {
+          VStack(spacing: 14) {
             AssistantBubble(title: "拾帧助手") {
               VStack(alignment: .leading, spacing: 10) {
                 Text(greetingText).font(.subheadline).lineSpacing(4)
@@ -157,16 +160,25 @@ struct Conversation: View {
               case .work(let work):
                 WorkMessageRow(work: work)
               case .reply(let reply):
-                AssistantReplyRow(reply: reply) { ids in
-                  typing = false
-                  idea = ""
-                  chosen = ids
-                  making = true
+                if reply.batchId != nil {
+                  let attached = (reply.materialIds ?? []).compactMap { id in studio.media.first { $0.id == id } }
+                  if attached.count > 1 && attached.allSatisfy({ [.photo, .screenshot, .video].contains($0.kind) }) {
+                    bundleMessage(entry, items: attached, note: nil)
+                  } else {
+                    ForEach(attached) { item in
+                      message(entry, kind: item.kind, text: item.text, item: item)
+                    }
+                  }
                 }
+                if let text = reply.userText, !text.isEmpty {
+                  Text(text).padding(13).background(Color.ember.opacity(0.13), in: RoundedRectangle(cornerRadius: 18))
+                    .padding(.leading, 48).frame(maxWidth: .infinity, alignment: .trailing)
+                }
+                AssistantReplyRow(reply: reply, makeVideo: makeVideo)
               case .bundle(let items, let note):
                 bundleMessage(entry, items: items, note: note)
               case .pending(let upload):
-                message(entry, kind: upload.kind, text: upload.text, upload: upload)
+                message(entry, kind: upload.kind, text: upload.text == "" ? "正在发送素材" : upload.text, upload: upload)
               case .material(let item):
                 message(entry, kind: item.kind, text: item.text, item: item)
               }
@@ -229,7 +241,7 @@ struct Conversation: View {
       }
       MessageComposer(project: project, typing: $typing, suggestedDraft: $suggestedPrompt)
     }
-    .sheet(isPresented: $making) { SparkDraft(project: project, draft: idea, ids: chosen) }
+
     .background(Color.canvas)
     .sheet(item: $detail) { MaterialDetail(item: $0) }
   }
@@ -261,10 +273,7 @@ struct Conversation: View {
       }
       HStack(spacing: 7) {
         Button("用这组素材做视频") {
-          typing = false
-          idea = note?.text ?? ""
-          chosen = allIds
-          making = true
+          makeVideo(allIds)
         }
         Text(entry.time, format: .dateTime.hour().minute())
         Image(systemName: "checkmark").accessibilityLabel("已同步")
@@ -302,10 +311,7 @@ struct Conversation: View {
         } else {
           if let item {
             Button("用它制作视频") {
-              typing = false
-              idea = kind == .note ? text ?? "" : ""
-              chosen = [item.id]
-              making = true
+              makeVideo([item.id])
             }
           }
           Text(entry.time, format: .dateTime.month().day().hour().minute())
@@ -355,7 +361,7 @@ private struct AssistantReplyRow: View {
     AssistantBubble(title: "拾帧助手") {
       VStack(alignment: .leading, spacing: 10) {
         Text(reply.text).font(.subheadline).lineSpacing(4)
-        if let ids = reply.materialIds, !ids.isEmpty {
+        if reply.workId == nil, let ids = reply.materialIds, !ids.isEmpty {
           HStack(spacing: 8) {
             Button {
               studio.activeSheet = .materials
@@ -386,7 +392,7 @@ private struct WorkMessageRow: View {
   let work: Work
 
   private var headerLabel: String {
-    if studio.job(work.id)?.active == true { return "拾帧助手 · 正在制作" }
+    if studio.job(work.id)?.active == true { return "拾帧助手 · 处理中" }
     if work.current != nil { return "拾帧助手 · 成片已就绪" }
     return "拾帧助手 · 作品"
   }
@@ -437,7 +443,7 @@ struct WorkMessageCard: View {
           .lineLimit(2)
         HStack(spacing: 6) {
           if activeJob != nil {
-            Text("制作中").font(.caption2.bold()).foregroundStyle(Color.ember)
+            Text("处理中").font(.caption2.bold()).foregroundStyle(Color.ember)
               .padding(.horizontal, 7).padding(.vertical, 2)
               .background(Color.ember.opacity(0.11), in: Capsule())
           } else if let n = work.currentVersion {

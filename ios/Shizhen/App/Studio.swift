@@ -31,6 +31,8 @@ private struct OrganizeMaterialsRequest: Encodable, Sendable {
 }
 
 private struct ProjectChatRequest: Encodable, Sendable {
+  let batchId: String
+  let tzOffset: Int
   let text: String?
   let materialIds: [String]
 }
@@ -176,24 +178,10 @@ private struct ProjectChatRequest: Encodable, Sendable {
     } catch { if revision == serial { report(error) } }
   }
 
-  func requestReply(project id: String, text: String?, materialIds: [String]) async {
-    guard let api, online, !id.isEmpty else { return }
-    let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard (trimmed?.isEmpty == false) || !materialIds.isEmpty else { return }
-    thinking = true
-    defer { if self.api == api { thinking = false } }
-    do {
-      let reply: ProjectReply = try await api.post(
-        "/api/projects/\(id)/chat",
-        ProjectChatRequest(text: trimmed, materialIds: materialIds))
-      guard self.api == api, self.projectId == id else { return }
-      if !replies.contains(where: { $0.id == reply.id }) {
-        replies.append(reply)
-      }
-      await loadMaterialGroups(projectId: id)
-    } catch {
-      // Older servers or transient errors shouldn't disrupt sending materials.
-    }
+  func sendMessage(project: String, text: String, files: [Take] = [], ids: [String] = []) throws {
+    guard !project.isEmpty, text.count <= 2000 else { throw StudioError.message("请选择项目并控制在 2000 字以内") }
+    try queue.enqueueMessage(project: project, text: text, files: files, ids: ids)
+    Task { await drain() }
   }
 
   func loadMaterialGroups(projectId id: String) async {
@@ -286,6 +274,22 @@ private struct ProjectChatRequest: Encodable, Sendable {
     do {
       try await queue.drain(projects: Set(projects.map(\.id))) { item in
         guard self.api == api, self.online else { throw CancellationError() }
+        if item.attachments != nil {
+          let ids = try await item.receipts { child in
+            try await api.send(child, directory: queue.directory)
+          }
+          guard self.api == api else { throw CancellationError() }
+          thinking = true
+          defer { if self.api == api { thinking = false } }
+          let reply: ProjectReply = try await api.post("/api/projects/\(item.projectId)/chat",
+            ProjectChatRequest(batchId: item.id, tzOffset: TimeZone.current.secondsFromGMT() / 60,
+              text: item.text, materialIds: ids))
+          guard reply.batchId == item.id else { throw StudioError.message("请更新 Mac 客户端") }
+          if self.api == api, projectId == item.projectId, !replies.contains(where: { $0.id == reply.id }) {
+            replies.append(reply)
+          }
+          return
+        }
         if let saved = try await api.send(item, directory: queue.directory),
           self.api == api, !self.materials.contains(where: { $0.id == saved.id }) {
           self.materials.insert(saved, at: 0)

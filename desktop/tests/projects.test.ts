@@ -51,8 +51,13 @@ test('an unspecified creator stays unclassified without an account, platform or 
   expect(agent.prompts[0]).toContain('general');
 });
 
-test('planning preserves explicit destination and aspect even when omitted by the model, never enables uploads', async () => {
+test('planning never infers destination or ratio from keywords, never enables uploads', async () => {
   const p = await planProject('讲义剪成 16：9，发到 B站', fakeAgent({ answer: () => '{"settings":{"autoPublishAccounts":["a"]}}' }));
-  expect(p.settings).toMatchObject({ destination: 'bilibili', ratio: '16:9' });
+  expect(p.settings.destination).toBe('export');
+  expect(p.settings.ratio).toBeUndefined();
+  const planned = await planProject('不要竖屏，改发到 B 站', fakeAgent({
+    answer: () => '{"settings":{"destination":"bilibili","ratio":"16:9"}}',
+  }));
+  expect(planned.settings).toMatchObject({ destination: 'bilibili', ratio: '16:9' });
   expect(p.settings.autoPublishAccounts).toBeUndefined();
 });

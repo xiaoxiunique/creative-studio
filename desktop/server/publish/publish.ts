@@ -1,4 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { coverPath } from '../assets';
 import { emit } from '../events';
@@ -53,6 +54,7 @@ export interface PublishSelection {
 }
 
 export interface PublishOptions {
+  snapshot?: string;
   /** The user checked the platform after an interrupted attempt. */
   retryUncertain?: boolean;
   /** Douyin uses this; other adapters keep their own default (public). */
@@ -118,6 +120,8 @@ export function requestPublish(workId: string, versionN: number, accountIds: str
   if (version.motion && (version.motion.draft || !version.motion.passed)) throw new HttpError(409, '草稿视频不能发布，请先确认定稿');
   const pkg = currentPackage(w);
   if (!pkg) throw new HttpError(409, '请为当前版本和平台重新准备发布包');
+  if (options.snapshot != null && options.snapshot !== reviewSnapshot(w, pkg).snapshot)
+    throw new HttpError(409, '发布包或账号有变，请重新打开确认');
   const requested = options.visibility ?? 'public';
   const chosen = [...new Set(accountIds)].map(id => getAccount(id));
   if (requested === 'private' && chosen.some(a => a && !PRIVATE_PLATFORMS.includes(a.platform)))
@@ -173,13 +177,31 @@ export function requestPublish(workId: string, versionN: number, accountIds: str
   return { publications: records, skipped };
 }
 
+export function reviewSnapshot(w: Work, pkg: CurrentPackage) {
+  const auto = creativeSpace(w.projectId)?.settings.autoPublishAccounts ?? [];
+  const recipients = auto.map(id => {
+    const a = getAccount(id);
+    return a && [id, a.platform, a.uid, a.partition, a.nickname, a.status];
+  });
+  // Delivered movies are immutable per job. Include file identity to detect replacement.
+  const { ino, size, ctimeNs } = statSync(pkg.video, { bigint: true });
+  const snapshot = createHash('sha256')
+    .update(JSON.stringify([w.id, w.projectId, pkg, auto, recipients, String(ino), String(size), String(ctimeNs)]))
+    .update(readFileSync(pkg.cover)).digest('hex');
+  return { snapshot, auto };
+}
+
 /** Formal versions only. Drafts and projects without selected accounts never publish. */
-export async function autoPublishVersion(workId: string, versionN: number): Promise<Publication[]> {
+export async function autoPublishVersion(workId: string, versionN: number, snapshot: string): Promise<Publication[]> {
+  if (!snapshot || !(await bridgeStatus()).available) throw new HttpError(409, '请打开桌面客户端并重新确认发布包');
   const w = stores.works.get(workId);
   if (!w) throw new HttpError(404, '作品不存在');
-  const ids = creativeSpace(w.projectId)?.settings.autoPublishAccounts ?? [];
+  const pkg = currentPackage(w);
+  if (!pkg || pkg.versionN !== versionN || stores.jobs.active().some(j => j.workId === workId))
+    throw new HttpError(409, '作品已变更，请重新确认');
+  const { auto: ids, snapshot: current } = reviewSnapshot(w, pkg);
+  if (current !== snapshot) throw new HttpError(409, '账号或发布包已变化，请重新打开发布包确认');
   if (!ids.length) throw new HttpError(409, '未配置自动发布账号');
-  if (!(await bridgeStatus()).available) throw new HttpError(409, '请先打开桌面客户端');
   return requestPublish(workId, versionN, ids).publications;
 }
 

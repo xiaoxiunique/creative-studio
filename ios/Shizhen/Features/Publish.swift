@@ -13,6 +13,7 @@ private struct PublishRequest: Encodable {
   let versionN: Int
   let accountIds: [String]
   let retryUncertain: Bool
+  let snapshot: String?
 }
 private struct PublishResponse: Decodable {
   let publications: [Publication]
@@ -33,6 +34,12 @@ struct PublishView: View {
   @State private var saving = false
   @State private var publishing = false
   @State private var retryable = false
+  @State private var title = ""
+  @State private var copy = ""
+  @State private var tags = ""
+  private var dirty: Bool {
+    title != package?.title || copy != package?.body || tags != package?.tags.joined(separator: " ")
+  }
 
   var body: some View {
     NavigationStack {
@@ -41,11 +48,17 @@ struct PublishView: View {
           if loading {
             ProgressView("正在整理发布包…").frame(maxWidth: .infinity)
           } else if let package {
-            RemoteImage(path: package.coverUrl).aspectRatio(0.75, contentMode: .fit).frame(
+            RemoteImage(path: package.coverUrl).aspectRatio(package.coverAspect, contentMode: .fit).frame(
               maxHeight: 220
             )
             .clipShape(RoundedRectangle(cornerRadius: 14)).frame(maxWidth: .infinity)
-            Text(package.caption).textSelection(.enabled).card()
+            VStack(alignment: .leading) {
+              TextField("标题", text: $title)
+              TextField("正文", text: $copy, axis: .vertical)
+              TextField("话题，用空格隔开", text: $tags, axis: .vertical)
+              Button("保存文案") { Task { await saveCopy(package) } }
+                .disabled(!dirty || saving || publishing || title.isEmpty)
+            }.textFieldStyle(.roundedBorder).card().disabled(saving || publishing)
             Button(saving ? "保存中…" : "把视频和封面存到相册") { Task { await save(package) } }
               .buttonStyle(Primary()).disabled(saving)
             publishSection
@@ -61,12 +74,15 @@ struct PublishView: View {
   }
 
   private var publishable: [Account] {
-    accounts.filter { ["ok", "unchecked"].contains($0.status) }
+    accounts.filter { $0.canPublish }
   }
 
   @ViewBuilder private var publishSection: some View {
     VStack(alignment: .leading, spacing: 10) {
       Text("发布到").font(.headline)
+      ForEach(accounts.filter { !$0.canPublish }) { account in
+        Text(account.nickname + " · " + account.statusLabel).foregroundStyle(.secondary)
+      }
       if let bridgeReason {
         Text(bridgeReason).font(.footnote).foregroundStyle(.orange)
       } else if publishable.isEmpty {
@@ -86,10 +102,10 @@ struct PublishView: View {
             }.tint(Color.ember)
         }
         Button(publishing ? "发布中…" : "发布到已选账号") { Task { await publish(retryUncertain: false) } }
-          .buttonStyle(Primary()).disabled(publishing || selected.isEmpty)
+          .buttonStyle(Primary()).disabled(dirty || saving || publishing || selected.isEmpty)
         if retryable {
           Button("我已到平台核对，继续重试") { Task { await publish(retryUncertain: true) } }
-            .buttonStyle(.bordered).disabled(publishing)
+            .buttonStyle(.bordered).disabled(dirty || saving || publishing)
         }
       }
       Text("由 Mac 用对应账号上传视频、封面和文案。同一版本、同一账号不会重复发布。")
@@ -122,13 +138,31 @@ struct PublishView: View {
      "bilibili": "哔哩哔哩"][platform] ?? platform
   }
 
+  private func saveCopy(_ pkg: PublishPackage) async {
+    struct Edit: Encodable {
+      let title, body: String
+      let tags: [String]
+      let versionN: Int?
+      let destination, snapshot: String?
+    }
+    guard let api = studio.api else { return }
+    saving = true
+    defer { saving = false }
+    do {
+      try await api.patch(work.path("publish"), Edit(title: title, body: copy,
+        tags: tags.split { $0.isWhitespace || ",，#".contains($0) }.map(String.init),
+        versionN: pkg.versionN, destination: pkg.destination, snapshot: pkg.snapshot))
+      await load()
+    } catch { message = error.localizedDescription }
+  }
+
   private func load(rebuild: Bool = false) async {
     loading = true
     message = ""
     defer { loading = false }
     do {
       guard let api = studio.api, let n = work.currentVersion else { throw StudioError.offline }
-      if rebuild || n != work.preparedVersion {
+      if rebuild || (package == nil && n != work.preparedVersion) {
         let job = await studio.run(work.path("publish"), payload: ["versionN": n], label: "正在整理发布包…")
         guard job?.status == "done" else {
           message = job?.error ?? "发布包没有准备好，请稍后再试。"
@@ -140,6 +174,9 @@ struct PublishView: View {
         throw StudioError.message("版本已经变化，请返回作品查看最新版本。")
       }
       package = result
+      title = result.title
+      copy = result.body
+      tags = result.tags.joined(separator: " ")
       await loadAccounts(api, destination: result.destination)
       await loadPublications(api, versionN: n)
     } catch { message = error.localizedDescription }
@@ -150,9 +187,10 @@ struct PublishView: View {
       let payload: AccountsPayload = try await api.get("/api/accounts")
       accounts = payload.accounts
       bridgeReason = payload.bridge.available ? nil : (payload.bridge.reason ?? "发布需要打开桌面客户端")
+      selected.formIntersection(publishable.map(\.id))
       if !defaulted {
         selected = Set(payload.accounts.filter {
-          $0.platform == destination && ["ok", "unchecked"].contains($0.status)
+          $0.platform == destination && $0.canPublish
         }.map(\.id))
         defaulted = true
       }
@@ -176,7 +214,7 @@ struct PublishView: View {
     defer { publishing = false }
     do {
       let response: PublishResponse = try await api.post(work.path("publish-to"), PublishRequest(
-        versionN: n, accountIds: Array(selected), retryUncertain: retryUncertain))
+        versionN: n, accountIds: Array(selected), retryUncertain: retryUncertain, snapshot: package?.snapshot))
       message = "已提交 \(response.publications.count) 个平台的发布"
       await loadPublications(api, versionN: n)
       for _ in 0..<60 {

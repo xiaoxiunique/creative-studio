@@ -6,8 +6,8 @@ export function videoProgress(action: string | undefined, job: Pick<Job, 'kind' 
   if (!active && action !== 'chat') return;
   const waiting = job?.log.findLast(line => /^(等你回复：|你：)/.test(line))?.startsWith('等你回复：');
   const checking = job?.log.at(-1) === '正在检查成片';
-  const title = waiting ? '等你回复' : hasVersion ? checking ? '正在制作新版' : '助手处理中' : '正在制作视频';
-  const steps = ['整理素材', '制作视频', '检查成片'];
+  const title = waiting ? '等你回复' : checking ? hasVersion ? '正在制作新版' : '正在检查成片' : '助手处理中';
+  const steps = ['整理素材', '处理要求', '检查成片'];
   const last = job?.log.at(-1);
   const detail = !active ? submitted ? '正在同步状态…' : '正在提交…'
     : job.status === 'queued' ? '在 Mac 上排队' : waiting ? '在对话里继续'

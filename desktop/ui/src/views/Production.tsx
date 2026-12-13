@@ -1,6 +1,6 @@
 import { Sheet } from '../shell/Sheet';
 import { useEffect, useState } from 'react';
-import type { Version, Work } from '../../../server/types';
+import type { ConversationTurn, Version, Work } from '../../../server/types';
 import { api, fileUrl } from '../api';
 import { changes, fmt, maker, when } from '../meta';
 import { go, useStudio } from '../store';
@@ -43,6 +43,15 @@ function Delivery({ work }: { work: Work }) {
 export function CreationRecord({ film, version, pause }: { film: Work; version?: Version; pause?(): void }) {
   const s = useStudio();
   const [open, setOpen] = useState(false);
+  const { toast } = s;
+  const [turns, setTurns] = useState<ConversationTurn[]>([]);
+  useEffect(() => {
+    if (!open) return;
+    let current = true;
+    api.get<{ turns: ConversationTurn[] }>('/api/works/' + film.id + '/conversation')
+      .then(r => { if (current) setTurns(r.turns); }).catch(() => toast('未能读取对话记录'));
+    return () => { current = false; };
+  }, [open, film.id, toast]);
   const topic = s.topics.find(t => t.id === film.topicId);
   const v = version;
   const shots = timeline(v?.edit.segments ?? []);
@@ -63,6 +72,12 @@ export function CreationRecord({ film, version, pause }: { film: Work; version?:
             <MaterialPreview m={m} /><small>{when(m.capturedAt)}</small></button>)}</div>
         </section>}
         <section><h3>创作需求 <small>{when(film.createdAt)}</small></h3><p>{film.script}</p></section>
+        {turns.map((t, i) => t.steps?.length ? <section key={i}><details>
+          <summary>{t.versionN ? 'v' + t.versionN : '对话'} · {t.message}</summary>
+          {t.steps.map((line, j) => line.startsWith('preview:')
+            ? <img key={j} width="240" alt="预览帧" src={fileUrl('/api/works/' + film.id + '/previews/' + line.slice(8))} />
+            : <p key={j}>{line}</p>)}
+        </details></section> : null)}
         {v && <section><h3>成片 v{v.n} · {shots.length} 段 <small>点片段定位画面</small></h3>
           {v.motion?.concept && <p>创意：{v.motion.concept}</p>}
           {v.motion && <p>{v.note} · {v.motion.report.join(' · ')}</p>}

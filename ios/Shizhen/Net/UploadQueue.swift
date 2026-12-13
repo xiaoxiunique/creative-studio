@@ -8,6 +8,18 @@ struct Upload: Codable, Identifiable, Sendable {
   let capturedAt: String
   let file, text, workId: String?
   var failure: String?
+  var attachments: [Upload]?
+  var existingIds: [String]?
+
+  @MainActor func receipts(send: (Upload) async throws -> Material?) async throws -> [String] {
+    var ids = existingIds ?? []
+    for child in attachments ?? [] {
+      guard let saved = try await send(child), saved.clientId == child.id, saved.projectId == projectId
+      else { throw StudioError.message("未收到对应素材的回执") }
+      ids.append(saved.id)
+    }
+    return ids
+  }
   var path: String {
     // Recordings queued by older versions are still ordinary video materials.
     return file == nil ? "/api/materials/text" : "/api/materials"
@@ -81,7 +93,7 @@ extension APIClient {
   private func manifest(_ item: Upload) -> URL { directory.appending(path: item.id + ".json") }
   func enqueue(
     project: String, kind: MaterialKind, text: String? = nil, file: URL? = nil,
-    workId: String? = nil
+    workId: String? = nil, attachments: [Upload]? = nil, existingIds: [String]? = nil
   ) throws {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let id = UUID().uuidString
@@ -97,10 +109,29 @@ extension APIClient {
     let stamp = max(now, previous?.addingTimeInterval(0.002) ?? now)
     let item = Upload(
       id: id, projectId: project, kind: kind, capturedAt: stamp.ISO8601Format(.init(includingFractionalSeconds: true)), file: name,
-      text: text, workId: workId)
+      text: text, workId: workId, attachments: attachments, existingIds: existingIds)
     try JSONEncoder().encode(item).write(to: manifest(item), options: .atomic)
     items.append(item)
   }
+  func enqueueMessage(project: String, text: String, files: [Take], ids: [String] = []) throws {
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    var children: [Upload] = []
+    do {
+      for take in files {
+        let id = UUID().uuidString
+        let url = directory.appending(path: id).appendingPathExtension(take.url.pathExtension)
+        try FileManager.default.copyItem(at: take.url, to: url)
+        children.append(Upload(id: id, projectId: project, kind: take.kind,
+          capturedAt: Date().ISO8601Format(.init(includingFractionalSeconds: true)),
+          file: url.lastPathComponent, text: nil, workId: nil))
+      }
+      try enqueue(project: project, kind: .note, text: text, attachments: children, existingIds: ids)
+    } catch {
+      for name in children.compactMap(\.file) { try? FileManager.default.removeItem(at: directory.appending(path: name)) }
+      throw error
+    }
+  }
+
   func status(_ item: Upload) -> String {
     if sending == item.id { return "正在同步…" }
     if let failure = item.failure { return "同步失败 · " + failure }
@@ -108,7 +139,7 @@ extension APIClient {
   }
   func remove(_ item: Upload) throws {
     try FileManager.default.removeItem(at: manifest(item))
-    if let name = item.file {
+    for name in ([item] + (item.attachments ?? [])).compactMap(\.file) {
       try? FileManager.default.removeItem(at: directory.appending(path: name))
     }
     items.removeAll { $0.id == item.id }
@@ -117,8 +148,9 @@ extension APIClient {
     guard sending == nil else { return }
     defer { sending = nil }
     var attempted: Set<String> = []
+    var blocked: Set<String> = []
     while let item = items.first(where: {
-      projects.contains($0.projectId) && !attempted.contains($0.id)
+      projects.contains($0.projectId) && !blocked.contains($0.projectId) && !attempted.contains($0.id)
     }) {
       try Task.checkCancellation()
       sending = item.id
@@ -127,6 +159,7 @@ extension APIClient {
         try await send(item)
         try remove(item)
       } catch StudioError.message(let reason) {
+        if item.attachments != nil { blocked.insert(item.projectId) }
         if let i = items.firstIndex(where: { $0.id == item.id }) {
           items[i].failure = reason
           try JSONEncoder().encode(items[i]).write(to: manifest(item), options: .atomic)

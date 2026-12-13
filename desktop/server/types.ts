@@ -57,6 +57,10 @@ export interface MaterialGroupsResult {
   needsOrganize: boolean;
 }
 export interface ProjectReply {
+  batchId?: string;
+  userText?: string;
+  workId?: string;
+  jobId?: string;
   id: string;
   projectId: string;
   text: string;
@@ -78,6 +82,8 @@ export interface FilmStyle {
 }
 export interface Edit { segments: Segment[]; style?: FilmStyle }
 export interface Version {
+  publish?: { title: string; body: string; tags: string[] };
+  frameChecked?: boolean;
   outsideSegmentIds?: string[];
   removedSegments?: number;
   aspectRatio?: string;
@@ -92,6 +98,8 @@ export interface Version {
   by: Maker; note: string; changedSegmentIds: string[];
 }
 export type ConversationTurn = {
+  steps?: string[];
+  discussion?: boolean;
   question?: string;
   reply: string;
   materialIds?: string[];

@@ -29,7 +29,7 @@ struct FilmMaterials: View {
             } label: {
               HStack {
                 if [.photo, .screenshot].contains(item.kind) {
-                  RemoteImage(path: "/api/materials/" + item.id + "/file").frame(width: 42, height: 42).clipped()
+                  RemoteImage(fit: true, path: "/api/materials/" + item.id + "/file").frame(width: 42, height: 42).clipped()
                 } else {
                   Image(systemName: item.kind.icon)
                 }
@@ -54,11 +54,43 @@ struct VideoTask: View {
   let job: Job
   @State private var confirm = false
   @State private var cancelling = false
+  @State private var message = ""
+  @State private var sending = false
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       if job.active {
-        ProgressView(cancelling ? "正在取消…" : studio.status(work))
+        if !cancelling && job.label.hasPrefix("等你回复：") {
+          Text(job.label).font(.headline).foregroundStyle(Color.ember)
+        } else {
+          ProgressView(cancelling ? "正在取消…" : studio.status(work))
+        }
+        if job.videoAction == "film" {
+          if let line = job.log.last(where: { $0.hasPrefix("preview:") }) {
+              RemoteImage(fit: true, path: work.path("previews/" + line.dropFirst(8))).frame(height: 168).clipped()
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+          }
+          ForEach(Array(job.log.enumerated().suffix(6)), id: \.offset) { _, line in
+            if line != job.label && !line.hasPrefix("preview:") {
+              Text(line).font(.footnote).foregroundStyle(.secondary)
+            }
+          }
+          HStack {
+            TextField("回复或补充要求", text: $message, axis: .vertical).textFieldStyle(.roundedBorder)
+            Button("发送") {
+              guard let api = studio.api else { return }
+              sending = true
+              Task {
+                defer { sending = false }
+                do {
+                  let _: [String: Bool] = try await api.post("/api/jobs/" + job.id + "/message", ["message": message])
+                  message = ""
+                  await studio.refresh()
+                } catch { studio.report(error) }
+              }
+            }.disabled(sending || !studio.online || message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+          }
+        }
         if job.videoAction != nil {
           Text("可以离开此页，Mac 会继续制作。").font(.footnote).foregroundStyle(.secondary)
         }

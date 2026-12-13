@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import type { Work } from '../../../server/types';
+import { CreationRecord } from '../views/Production';
+import { WorkActions } from './WorkActions';
 import { go, useStudio } from '../store';
 import { MaterialPreview } from '../views/Materials';
 import { LiveChat } from './LiveChat';
@@ -32,7 +34,7 @@ export function CreationChat({ work, busy, status, send }: {
   const materials = useStudio().materials;
   const { job, turns, error } = useConversation(work.id);
   return <section className="view on"><div className="page"><div className="studio-page">
-    <header><button onClick={() => go('#/works')}>‹ 作品库</button>创作对话</header>
+    <header><button onClick={() => go('#/works')}>‹ 作品库</button>创作对话 <CreationRecord film={work} /><WorkActions work={work} busy={busy} /></header>
     <div className="review-mine">{work.creation?.brief || work.script}</div>
     <div className="recent-media">{work.materialIds?.map(id => {
       const m = materials.find(x => x.id === id);

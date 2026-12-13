@@ -7,6 +7,7 @@ import type { Account, Publication } from '../../../server/types';
 import { latestByAccount, publishHint } from './publicationStatus';
 
 export interface Package {
+  snapshot: string; auto: string[];
   workId: string; projectId: string; versionN: number;
   destination: string; title: string; body: string; tags: string[]; videoUrl: string; coverUrl: string;
 }
@@ -18,16 +19,19 @@ const PUB_STATUS: Record<string, { label: string; cls: string }> = {
 };
 
 export function Publish({ data, close }: { data: Package; close(): void }) {
-  const { toast, projects } = useStudio();
-  const auto = projects.find(p => p.id === data.projectId)?.settings.autoPublishAccounts ?? [];
+  const { toast } = useStudio();
+  const { auto } = data;
+  const [snapshot, setSnapshot] = useState(data.snapshot);
   const [title, rename] = useState(data.title);
   const [body, revise] = useState(data.body);
   const [tags, tag] = useState(data.tags.map(t => '#' + t).join(' '));
   const [dirty, mark] = useState(false);
   const save = async () => {
-    await api.patch('/api/works/' + data.workId + '/publish', { title, body, tags: tags.split(/[\s,，#]+/).filter(Boolean),
-      versionN: data.versionN, destination: data.destination });
+    const updated = await api.patch<{ snapshot: string }>('/api/works/' + data.workId + '/publish', { title, body, tags: tags.split(/[\s,，#]+/).filter(Boolean),
+      versionN: data.versionN, destination: data.destination, snapshot });
     mark(false);
+    setSnapshot(updated.snapshot);
+    return updated.snapshot;
   };
   const [accounts, setAccounts] = useState<AccountsPayload | null>(null);
   const [publications, setPublications] = useState<Publication[]>([]);
@@ -80,10 +84,10 @@ export function Publish({ data, close }: { data: Package; close(): void }) {
     if (!finalize && !selected.length) return;
     setBusy(true); setError(''); setRetryable(false);
     try {
-      if (dirty) await save();
+      const reviewed = dirty ? await save() : snapshot;
       const result = finalize ? await api.post<{ publications: Publication[] }>('/api/works/' + data.workId + '/finalize',
-        { versionN: data.versionN, confirmed: true }) : await api.post<{ publications: Publication[] }>(`/api/works/${data.workId}/publish-to`, {
-        versionN: data.versionN, accountIds: selected, retryUncertain,
+        { versionN: data.versionN, confirmed: true, snapshot }) : await api.post<{ publications: Publication[] }>(`/api/works/${data.workId}/publish-to`, {
+        versionN: data.versionN, snapshot: reviewed, accountIds: selected, retryUncertain,
         ...(privateEligible ? { visibility: effectiveVisibility } : {}),
       });
       toast(`已提交 ${result.publications.length} 个平台的发布`);
@@ -113,7 +117,7 @@ export function Publish({ data, close }: { data: Package; close(): void }) {
     <div className="sec2" style={{ marginTop: 18 }}>
       {auto.length > 0 && <div className="agr">
         <span>项目自动发布：{auto.map(id => accounts?.accounts.find(a => a.id === id)?.nickname ?? '账号不可用').join('、')}</span>
-        <button className="btn sm" disabled={busy || !accounts?.bridge.available} onClick={() => void publish(false, true)}>确认定稿并公开发布</button>
+        <button className="btn sm" disabled={busy || dirty || !accounts?.bridge.available || auto.some(id => !publishable.some(a => a.id === id))} onClick={() => void publish(false, true)}>确认定稿并公开发布</button>
       </div>}
       <h3>手动发布到</h3>
       {!accounts || accounts.bridge.available ? null

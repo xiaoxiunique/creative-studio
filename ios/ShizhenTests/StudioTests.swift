@@ -340,3 +340,54 @@ import Testing
     Issue.record("Expected assistant reply after user bundle")
   }
 }
+
+@MainActor @Test func chatBatchesWaitForMatchingReceiptsAndKeepOrderOnRetry() async throws {
+  let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: root) }
+  try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+  let source = root.appending(path: "a.jpg")
+  try Data([0, 1]).write(to: source)
+  let queue = UploadQueue(directory: root)
+  let photo = Take(kind: .photo, url: source)
+  try queue.enqueueMessage(project: "p", text: "第一批", files: [photo, photo])
+  try queue.enqueueMessage(project: "p", text: "第二批", files: [photo])
+  try queue.enqueueMessage(project: "p", text: "纯指令", files: [])
+  var called = 0
+  try await queue.drain(projects: ["p"]) { batch in
+    called += 1
+    _ = try await batch.receipts { _ in nil }
+  }
+  #expect(called == 1)
+  let restored = UploadQueue(directory: root)
+  #expect(restored.items.map(\.id) == queue.items.map(\.id))
+  var messages: [String] = []
+  var receipts: [[String]] = []
+  let expected = restored.items.map { $0.attachments?.map(\.id) ?? [] }
+  try await restored.drain(projects: ["p"]) { batch in
+    let ids = try await batch.receipts { child in
+      try await Task.sleep(for: .milliseconds(40))
+      try await restored.drain(projects: ["p"]) { _ in Issue.record("reentered") }
+      return Material(id: child.id, capturedAt: child.capturedAt, kind: child.kind,
+        projectId: "p", file: child.file, text: nil, clientId: child.id)
+    }
+    messages.append(batch.text ?? "")
+    receipts.append(ids)
+  }
+  #expect(messages == ["第一批", "第二批", "纯指令"])
+  #expect(receipts == expected)
+  #expect(receipts.map(\.count) == [2, 1, 0])
+  #expect(UploadQueue(directory: root).items.isEmpty)
+}
+
+@Test func phonePublishStatusCoverAndLiveQuestion() throws {
+  let account = Account(id: "1", platform: "weibo", nickname: "n", status: "unchecked",
+    detail: nil, checkedAt: nil, avatarUrl: nil)
+  #expect(!account.canPublish)
+  let pkg = try JSONDecoder().decode(PublishPackage.self, from: Data(
+    #"{"title":"a","body":"b","coverUrl":"c","videoUrl":"v","coverRatio":"16:9","tags":[],"snapshot":"s","versionN":2}"#.utf8))
+  #expect(pkg.coverAspect == 16.0 / 9)
+  #expect(pkg.snapshot == "s")
+  let job = try JSONDecoder().decode(Job.self, from: Data(
+    #"{"id":"j","kind":"produce","videoAction":"film","status":"running","log":["等你回复：横屏？","preview:file.png"]}"#.utf8))
+  #expect(job.label == "等你回复：横屏？")
+}

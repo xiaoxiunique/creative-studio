@@ -50,8 +50,8 @@ export async function generatePublish(workId: string,
   const v = work.versions.find((x) => x.n === work.currentVersion);
   if (!v?.video) throw new Error('还没有可以发布的成片');
   const { destination } = p.settings;
-  const raw = extractJson<{ title?: string; body?: string; tags?: string[] }>(
-    await agentFor(p, deps.agent).ask(publishPrompt(work, v.edit.segments.map((s) => s.caption), destination), { model: p.settings.production.model }));
+  const raw = v.publish ?? extractJson<{ title?: string; body?: string; tags?: string[] }>(
+    await agentFor(p, deps.agent).ask(publishPrompt({ title: work.title, turns: stores.works.conversation(workId).filter(t => t.versionN === v.n) }, v.edit.segments.map((s) => s.caption), destination), { model: p.settings.production.model }));
   const first = v.edit.segments[0];
   const cover = coverPath(workId, v.n);
   if (!existsSync(cover)) await (deps.cover ?? extractCover)(v.video, segmentOffsets(v.edit)[0] + (first.src.end - first.src.start) / 2, cover, coverSize(v, destination));

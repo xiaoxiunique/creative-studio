@@ -71,7 +71,7 @@ struct APIClient: Sendable, Equatable {
     r.httpMethod = "POST"
     r.setValue("application/json", forHTTPHeaderField: "Content-Type")
     r.httpBody = try JSONEncoder().encode(payload)
-    r.timeoutInterval = 180
+    r.timeoutInterval = path.hasSuffix("/organize") || path.hasSuffix("/chat") ? 3600 : 180
     return r
   }
 
@@ -96,6 +96,18 @@ struct APIClient: Sendable, Equatable {
     let (data, response) = try await URLSession.shared.data(for: postRequest(path, payload))
     try check(response, data: data)
     return try JSONDecoder().decode(T.self, from: data)
+  }
+  func delete(_ path: String) async throws {
+    var req = request(path)
+    req.httpMethod = "DELETE"
+    let (data, response) = try await URLSession.shared.data(for: req)
+    try check(response, data: data)
+  }
+  func patch(_ path: String, _ payload: some Encodable & Sendable) async throws {
+    var request = try postRequest(path, payload)
+    request.httpMethod = "PATCH"
+    let (data, response) = try await URLSession.shared.data(for: request)
+    try check(response, data: data)
   }
   func validate() async throws -> [Project] {
     struct Health: Decodable { let name: String }

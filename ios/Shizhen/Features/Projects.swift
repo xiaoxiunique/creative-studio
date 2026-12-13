@@ -4,6 +4,7 @@ struct ProjectsView: View {
   @Environment(Studio.self) var studio
   @Environment(\.dismiss) var dismiss
   @State private var creating = false
+  @State private var removal: Project?
   var body: some View {
     NavigationStack {
       ScrollView {
@@ -50,6 +51,10 @@ struct ProjectsView: View {
                     }
                   }
                 }.buttonStyle(.plain)
+                  .contextMenu {
+                    Button("删除项目", role: .destructive) { removal = p }
+                      .disabled(!studio.online || studio.queue.items.contains { $0.projectId == p.id })
+                  }
               }
             }
           }
@@ -63,6 +68,18 @@ struct ProjectsView: View {
           }.disabled(!studio.online)
         }.padding()
       }.background(Color.canvas)
+        .confirmationDialog("删除「\(removal?.name ?? "")」？",
+          isPresented: Binding(get: { removal != nil }, set: { if !$0 { removal = nil } }),
+          titleVisibility: .visible, presenting: removal) { p in
+          Button("删除项目和全部作品", role: .destructive) {
+            Task {
+              do {
+                try await studio.api?.delete("/api/projects/" + p.id)
+                await studio.refresh()
+              } catch { studio.report(error) }
+            }
+          }
+        } message: { _ in Text("原始素材保留在路人模式。作品、对话和本地发布记录无法恢复。") }
         .navigationTitle("切换项目").navigationBarTitleDisplayMode(.inline)
         .toolbar {
           ToolbarItem(placement: .cancellationAction) { Button("收起") { dismiss() } }

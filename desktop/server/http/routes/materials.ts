@@ -26,9 +26,12 @@ export const materialRoutes = [
   }))),
   route('POST', '/api/materials/organize', async (req) => {
     type Organize = { projectId?: string; tzOffset?: number; force?: boolean };
-    const b = await body<Organize>(req).catch((): Organize => ({}));
+    const b = await body<Organize>(req);
+    if (typeof b?.projectId !== 'string' || !b.projectId.trim() ||
+        (b.force != null && typeof b.force !== 'boolean') ||
+        (b.tzOffset != null && !Number.isInteger(b.tzOffset))) throw new HttpError(400, '请提供项目和有效的整理选项');
     return json(await organizeMaterialGroups({
-      projectId: b.projectId || undefined,
+      projectId: b.projectId,
       tzOffset: b.tzOffset,
       force: Boolean(b.force),
     }));

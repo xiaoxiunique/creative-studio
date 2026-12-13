@@ -31,9 +31,9 @@ ${materials.map((m) => `- ${m.id} [${m.kind}] ${m.text ?? '（文件）'} @ ${m.
 只输出一个 JSON 代码块：{"topics": [{"title": "...", "why": "...", "materialIds": ["..."]}]}`;
 }
 
-export function publishPrompt(work: { title: string; script: string }, captions: string[], destination: ProjectSettings['destination']): string {
+export function publishPrompt(work: { title: string; turns: unknown[] }, captions: string[], destination: ProjectSettings['destination']): string {
   return `交付目标：${platforms[destination]}。标题：${work.title}
-创作需求：${work.script}
+本版对话（以最终画面为准）：${JSON.stringify(work.turns)}
 成片片段描述：${captions.join(' / ')}
 
 写发布文案：标题不超过 20 字；正文不超过 1000 字，语气符合用户意图，避免虚构事实；3–8 个话题标签（不带 #）。

@@ -37,6 +37,7 @@ struct CreationRecord: View {
   @Environment(Studio.self) private var studio
   let workID: String
   @State private var showPack = false
+  @State private var turns: [WorkConversation.Turn] = []
   @State private var selectedSource: Material?
   private var film: Work? { studio.works.first { $0.id == workID } }
 
@@ -46,9 +47,25 @@ struct CreationRecord: View {
         if let film {
           Text(film.title).font(.title2.bold())
           history(film)
+          ForEach(turns) { turn in
+            if let lines = turn.steps, !lines.isEmpty {
+              DisclosureGroup(turn.message) {
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                  if line.hasPrefix("preview:") {
+                    RemoteImage(fit: true, path: film.path("previews/" + line.dropFirst(8))).frame(height: 170).clipped()
+                  } else { Text(line).font(.footnote).frame(maxWidth: .infinity, alignment: .leading) }
+                }
+              }.card()
+            }
+          }
         }
       }.frame(maxWidth: .infinity, alignment: .leading).padding(18)
     }.background(Color.canvas)
+      .task(id: workID) {
+        if let film, let data: WorkConversation = try? await studio.api?.get(film.path("conversation")) {
+          turns = data.turns
+        }
+      }
       .navigationTitle("创作记录").navigationBarTitleDisplayMode(.inline)
       .toolbar(.visible, for: .navigationBar)
       .sheet(isPresented: $showPack) { if let film { PublishView(work: film) } }
@@ -89,7 +106,7 @@ struct CreationRecord: View {
             } label: {
               VStack(alignment: .leading, spacing: 6) {
                 if m.kind == .screenshot || m.kind == .photo {
-                  RemoteImage(path: "/api/materials/" + m.id + "/file")
+                  RemoteImage(fit: true, path: "/api/materials/" + m.id + "/file")
                 } else {
                   Text(m.text ?? m.kind.label).lineLimit(4).padding(10).frame(
                     maxWidth: .infinity, maxHeight: .infinity)

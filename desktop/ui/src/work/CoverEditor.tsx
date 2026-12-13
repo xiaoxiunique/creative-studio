@@ -1,3 +1,4 @@
+import { titleLayout } from './titleLayout';
 import { useEffect, useRef, useState } from 'react';
 import type { Version, Work } from '../../../server/types';
 import { coverSize } from '../../../server/coverSize';
@@ -18,18 +19,17 @@ function paint(canvas: HTMLCanvasElement, source: HTMLImageElement | HTMLVideoEl
   ctx.fillRect(0, 0, width, height);
   ctx.drawImage(source, (width - w * scale) * offset, (height - h * scale) * offset, w * scale, h * scale);
   if (!title) return;
-  ctx.translate(0, height - 1440);
-  const shade = ctx.createLinearGradient(0, 820, 0, 1440);
+  const { left, size, lines, bottom, width: usable } = titleLayout(width, height, title);
+  const top = bottom - size * (lines.length + 1.5);
+  const shade = ctx.createLinearGradient(0, top, 0, height);
   shade.addColorStop(0, 'transparent');
   shade.addColorStop(1, '#000d');
   ctx.fillStyle = shade;
-  ctx.fillRect(0, 820, width, 620);
+  ctx.fillRect(0, top, width, height - top);
   ctx.fillStyle = 'white';
-  ctx.font = 'bold 86px "PingFang SC", sans-serif';
-  const chars = [...title];
-  const split = chars.length > 11 ? Math.ceil(chars.length / 2) : 0;
-  if (split) ctx.fillText(chars.slice(0, split).join(''), 68, 1180, 944);
-  ctx.fillText(chars.slice(split).join(''), 68, 1292, 944);
+  ctx.font = 'bold ' + size + 'px "PingFang SC", sans-serif';
+  lines.forEach((line, i) => ctx.fillText(line, left, bottom - (lines.length - i - 1) * size * 1.25, usable));
+
 }
 
 export function CoverEditor({ work, version, time, busy }: {

@@ -1,10 +1,11 @@
+import { deleteProject } from '../../library';
 import { freeplay, setFreeAgent } from '../../freeplay';
 import { getAgent, preferredAgent } from '../../agents/registry';
 import { emit } from '../../events';
 import { enqueue } from '../../production/jobs';
 import { listProjectReplies, replyInProjectChat } from '../../projectChat';
 import { AGENT_IDS, PROJECT_TYPES, type AgentId, type Project, type ProjectType } from '../../types';
-import { createProject, defaultSettings, explicitOutput, draftProject, planProject, updateProject } from '../../projects';
+import { createProject, defaultSettings, draftProject, planProject, updateProject } from '../../projects';
 import { stores } from '../../store';
 import { body, HttpError, json, route } from '../router';
 
@@ -19,6 +20,10 @@ async function readPlan(req: Request) {
 }
 
 export const projectRoutes = [
+  route('DELETE', '/api/projects/:id', (_r, { id }) => {
+    deleteProject(id);
+    return json({ ok: true });
+  }),
   route('PATCH', '/api/freeplay/agent', async req => {
     setFreeAgent(await body(req));
     const space = freeplay();
@@ -31,7 +36,7 @@ export const projectRoutes = [
     const { sentence, choice, type } = await readPlan(req);
     if (type) {
       if (!PROJECT_TYPES.includes(type)) throw new HttpError(400, '请选择项目类型');
-      return json({ name: sentence.slice(0, 16), type, settings: { ...defaultSettings(type), ...explicitOutput(sentence), goal: sentence, production: choice } });
+      return json({ name: sentence.slice(0, 16), type, settings: { ...defaultSettings(type), goal: sentence, production: choice } });
     }
     return json(await draftProject(sentence, getAgent(choice), choice));
   }),
@@ -58,7 +63,7 @@ export const projectRoutes = [
   }),
   route('GET', '/api/projects/:id/replies', (_r, { id }) => json(listProjectReplies(id))),
   route('POST', '/api/projects/:id/chat', async (req, { id }) => {
-    const b = await body<{ text?: string; materialIds?: string[] }>(req);
-    return json(await replyInProjectChat(id, b));
+    const b = await body<{ text?: string; materialIds?: string[]; batchId?: string; tzOffset?: number }>(req);
+    return json(await replyInProjectChat(id, { text: b?.text, materialIds: b?.materialIds, batchId: b?.batchId, tzOffset: b?.tzOffset }));
   }),
 ];

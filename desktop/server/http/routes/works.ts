@@ -16,7 +16,8 @@ import { generatePublish, generateTopics } from '../../writing';
 import { creativeSpace } from '../../freeplay';
 import { stores } from '../../store';
 import type { Work } from '../../types';
-import { autoPublishVersion, currentPackage, publicationsOf } from '../../publish/publish';
+import { deleteWork, moveWork } from '../../library';
+import { reviewSnapshot, autoPublishVersion, currentPackage, publicationsOf } from '../../publish/publish';
 import { body, HttpError, json, route, serveFile } from '../router';
 
 function work(id: string): Work {
@@ -45,6 +46,15 @@ function requireIdle(id: string) {
 }
 
 export const workRoutes = [
+  route('DELETE', '/api/works/:id', (_r, { id }) => {
+    deleteWork(work(id));
+    return json({ ok: true });
+  }),
+  route('POST', '/api/works/:id/move', async (req, { id }) => {
+    const { projectId } = await body(req);
+    moveWork(work(id), projectId);
+    return json(forClient(work(id)));
+  }),
   route('GET', '/api/cache', () => json(renderCache())),
   route('POST', '/api/cache/clear', async req => {
     if ((await body(req))?.confirmed !== true) throw new HttpError(400, '请先确认清理缓存');
@@ -146,10 +156,10 @@ export const workRoutes = [
     return json(forClient(updated));
   }),
   route('PATCH', '/api/works/:id/publish', async (req, { id }) => {
-    const { title, body: copy, tags, versionN, destination } = await body(req);
+    const { title, body: copy, tags, versionN, destination, snapshot } = await body(req);
     requireIdle(id);
     const pkg = currentPackage(work(id));
-    if (!pkg || pkg.versionN !== versionN || pkg.destination !== destination) throw new HttpError(409, '请重新打开当前发布包');
+    if (!pkg || pkg.versionN !== versionN || pkg.destination !== destination || (snapshot != null && snapshot !== reviewSnapshot(work(id), pkg).snapshot)) throw new HttpError(409, '请重新打开当前发布包');
     if (typeof title !== 'string' || !title.trim() || typeof copy !== 'string' || !Array.isArray(tags)
       || tags.some(t => typeof t !== 'string')) throw new HttpError(400, '请填写标题并检查正文、话题');
     const file = join(workDir(id), 'publish.json');
@@ -157,13 +167,13 @@ export const workRoutes = [
       versionN, destination, cover: pkg.cover }));
     renameSync(file + '.tmp', file);
     emit({ type: 'work', id });
-    return json({ ok: true });
+    return json({ ok: true, ...reviewSnapshot(work(id), currentPackage(work(id))!) });
   }),
   route('POST', '/api/works/:id/finalize', async (req, { id }) => {
-    const { versionN, confirmed } = await body(req);
+    const { versionN, confirmed, snapshot } = await body(req);
     requireIdle(id);
     if (confirmed !== true) throw new HttpError(400, '请确认定稿并发布');
-    return json({ publications: await autoPublishVersion(id, versionN) });
+    return json({ publications: await autoPublishVersion(id, versionN, snapshot) });
   }),
   route('GET', '/api/works/:id/publish', (_r, { id }) => {
     const w = work(id);
@@ -171,6 +181,7 @@ export const workRoutes = [
     if (!pkg) throw new HttpError(409, '请为当前版本和平台重新准备发布包');
     const base = `/api/works/${w.id}/versions/${pkg.versionN}`;
     return json({
+      ...reviewSnapshot(w, pkg), coverRatio: coverSize(w.versions.find(v => v.n === pkg.versionN)!, pkg.destination).ratio,
       workId: w.id, projectId: w.projectId, versionN: pkg.versionN, destination: pkg.destination,
       title: pkg.title, body: pkg.body, tags: pkg.tags, videoUrl: base + '/video', coverUrl: base + '/cover',
     });

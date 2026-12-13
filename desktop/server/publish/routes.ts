@@ -43,7 +43,7 @@ export const publishRoutes = [
   }),
   route('GET', '/api/works/:id/publications', (_req, { id }) => json(listPublications(id).reverse())),
   route('POST', '/api/works/:id/publish-to', async (req, { id }) => {
-    const input = await body<{ versionN?: number; accountIds?: unknown; retryUncertain?: boolean; visibility?: unknown }>(req);
+    const input = await body<{ versionN?: number; accountIds?: unknown; snapshot?: string; retryUncertain?: boolean; visibility?: unknown }>(req);
     if (!Number.isInteger(input.versionN)) throw new HttpError(400, '请选择要发布的版本');
     if (!Array.isArray(input.accountIds) || !input.accountIds.length || input.accountIds.some(x => typeof x !== 'string'))
       throw new HttpError(400, '请选择至少一个有效账号');
@@ -52,7 +52,7 @@ export const publishRoutes = [
     const status = await bridgeStatus();
     if (!status.available) throw new HttpError(503, status.reason ?? '发布需要打开桌面客户端');
     const result = requestPublish(id, input.versionN!, input.accountIds as string[],
-      { retryUncertain: input.retryUncertain === true, visibility: input.visibility as 'public' | 'private' | undefined });
+      { snapshot: input.snapshot, retryUncertain: input.retryUncertain === true, visibility: input.visibility as 'public' | 'private' | undefined });
     return json(result);
   }),
 ];
