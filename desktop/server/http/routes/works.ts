@@ -2,6 +2,7 @@ import { coverFilter, coverSize } from '../../coverSize';
 import { existsSync, writeFileSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { coverPath, takePath, versionAssets } from '../../assets';
+import { ensureCover } from '../../media/cover';
 import { emit } from '../../events';
 import { newId } from '../../ids';
 import { workDir } from '../../paths';
@@ -14,9 +15,10 @@ import { startFilm, continueFilm } from '../../production/agentFilm';
 import { referenceImage, importReviews } from '../../reviewChat';
 import { hasShots, spliceFilm } from '../../production/splice';
 import { setCurrent } from '../../production/produce';
+import { listProjectReplies, saveProjectReply } from '../../projectChat';
 import { generatePublish, generateTopics } from '../../writing';
 import { creativeSpace } from '../../freeplay';
-import { stores } from '../../store';
+import { stores, transaction } from '../../store';
 import type { Work } from '../../types';
 import { deleteWork, moveWork } from '../../library';
 import { reviewSnapshot, autoPublishVersion, currentPackage, publicationsOf } from '../../publish/publish';
@@ -82,8 +84,23 @@ export const workRoutes = [
   route('GET', '/api/projects/:id/topics', (_r, { id }) =>
     json(stores.topics.forProject(id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)))),
   route('POST', '/api/projects/:id/brief', async (req, { id }) => {
-    const { brief, materialIds = [] } = await body(req);
-    return json(startFilm(id, brief, materialIds));
+    const { brief, materialIds = [], proposalId } = await body(req);
+    if (proposalId == null) return json(startFilm(id, brief, materialIds));
+    return json(transaction(() => {
+      const replies = listProjectReplies(id);
+      const receipt = replies.find(r => r.proposalId === proposalId);
+      if (receipt?.jobId) {
+        const job = getJob(receipt.jobId);
+        if (!job) throw new HttpError(409, '原制作任务已不存在');
+        return job;
+      }
+      if (!replies.some(r => r.id === proposalId && r.brief && !r.workId))
+        throw new HttpError(404, '未找到制作提议');
+      const job = startFilm(id, brief, materialIds);
+      saveProjectReply({ id: newId('rep'), projectId: id, proposalId, text: '已交给制作助手。', materialIds,
+        workId: job.workId, jobId: job.id, createdAt: new Date().toISOString() });
+      return job;
+    }));
   }),
   route('POST', '/api/projects/:id/topics', (_r, { id }) => {
     if (!creativeSpace(id)) throw new HttpError(404, `未找到项目 ${id}`);
@@ -240,9 +257,12 @@ export const workRoutes = [
     emit({ type: 'work', id });
     return json({ ok: true });
   }),
-  route('GET', '/api/works/:id/versions/:n/cover', (req, { id, n }) => {
-    if (!stores.works.version(id, Number(n)) || !existsSync(coverPath(id, Number(n)))) throw new HttpError(404, '还没有封面');
-    return serveFile(coverPath(id, Number(n)), req, 'image/jpeg');
+  route('GET', '/api/works/:id/versions/:n/cover', async (req, { id, n }) => {
+    const { w, v } = assetVersion(id, n);
+    const file = coverPath(id, v.n);
+    if (!existsSync(file)) await ensureCover(w, v, creativeSpace(w.projectId)?.settings.destination);
+    if (!existsSync(file)) throw new HttpError(404, '还没有封面');
+    return serveFile(file, req, 'image/jpeg');
   }),
   route('GET', '/api/works/:id/cover', (req, { id }, url) => {
     const w = work(id);

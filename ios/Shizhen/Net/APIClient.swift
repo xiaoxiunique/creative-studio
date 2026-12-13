@@ -37,15 +37,14 @@ struct APIClient: Sendable, Equatable {
 
   var headers: [String: String] { ["Authorization": "Bearer " + pairing.token] }
 
-  func request(_ path: String, query: [URLQueryItem] = []) -> URLRequest {
+  func request(_ path: String, query: [URLQueryItem] = [],
+    cache: URLRequest.CachePolicy = .reloadIgnoringLocalCacheData) -> URLRequest {
     var url = endpoint.appending(path: path)
     if !query.isEmpty, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
       components.queryItems = query
       if let composed = components.url { url = composed }
     }
-    var r = URLRequest(
-      url: url, cachePolicy: .reloadIgnoringLocalCacheData,
-      timeoutInterval: 12)
+    var r = URLRequest(url: url, cachePolicy: cache, timeoutInterval: 12)
     r.allHTTPHeaderFields = headers
     return r
   }
@@ -61,10 +60,15 @@ struct APIClient: Sendable, Equatable {
       throw StudioError.message(reason ?? "电脑返回错误 \(status)")
     }
   }
-  func data(_ path: String, query: [URLQueryItem] = []) async throws -> Data {
-    let (data, response) = try await URLSession.shared.data(for: request(path, query: query))
+  func data(_ path: String, query: [URLQueryItem] = [],
+    cache: URLRequest.CachePolicy = .reloadIgnoringLocalCacheData) async throws -> Data {
+    let (data, response) = try await URLSession.shared.data(for: request(path, query: query, cache: cache))
     try check(response, data: data)
     return data
+  }
+  /// 图片和封面允许走 URLCache：重复打开列表时不重新下载。
+  func image(_ path: String) async throws -> Data {
+    try await data(path, cache: .useProtocolCachePolicy)
   }
   func get<T: Decodable & Sendable>(_ path: String, query: [URLQueryItem] = []) async throws -> T {
     try JSONDecoder().decode(T.self, from: await data(path, query: query))

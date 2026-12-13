@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { emit } from '../events';
 import { workDir } from '../paths';
 import { creativeSpace } from '../freeplay';
+import { ensureCover } from '../media/cover';
 import { stores } from '../store';
 import type { Project, Version, Work } from '../types';
 
@@ -20,6 +21,10 @@ export function versionTake(work: Work, dub?: Version['dub']) {
 export function addVersion(workId: string, v: Version): Version {
   stores.works.appendVersion(workId, v);
   emit({ type: 'work', id: workId });
+  if (v.video) {
+    const work = stores.works.get(workId);
+    if (work) void ensureCover(work, v, creativeSpace(work.projectId)?.settings.destination);
+  }
   return v;
 }
 

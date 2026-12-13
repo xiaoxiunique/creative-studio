@@ -56,10 +56,8 @@ struct MaterialsSheet: View {
       .task(id: studio.projectId) {
         let id = studio.projectId
         guard !id.isEmpty else { return }
+        // 只读分组，不自动调用模型整理；需要时由列表顶部那颗按钮触发。
         await studio.loadMaterialGroups(projectId: id)
-        if studio.online && studio.materialGroupsNeedOrganize && !studio.media.isEmpty {
-          await studio.organizeMaterials(projectId: id)
-        }
       }
     }.tint(.primary)
   }
@@ -120,7 +118,7 @@ struct MaterialsView: View {
         Text("正在按内容整理素材…").font(.caption).foregroundStyle(.secondary)
       }
       .padding(.horizontal, 14).padding(.vertical, 10)
-      .background(.white, in: Capsule())
+      .background(Color.card, in: Capsule())
       .overlay(Capsule().stroke(Color.hairline))
     }
     if studio.media.isEmpty && studio.pendingUploads.isEmpty {
@@ -150,6 +148,31 @@ struct MaterialsView: View {
       }
     }
     .sheet(item: $detail) { MaterialDetail(item: $0) }
+  }
+}
+
+struct StageBadge: View {
+  let item: Material
+  var body: some View {
+    Group {
+      if item.analyzing {
+        ProgressView().controlSize(.mini).tint(.white)
+          .frame(width: 19, height: 19)
+          .background(.black.opacity(0.45), in: Circle())
+      } else if item.failed {
+        Image(systemName: "exclamationmark.triangle.fill")
+          .font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+          .frame(width: 19, height: 19)
+          .background(Color.orange, in: Circle())
+      } else if item.processed {
+        Image(systemName: "checkmark")
+          .font(.system(size: 9, weight: .bold)).foregroundStyle(Color.onInk)
+          .frame(width: 19, height: 19)
+          .background(Color.ink.opacity(0.7), in: Circle())
+      }
+    }
+    .padding(5)
+    .accessibilityLabel(item.analyzing ? "正在识别" : item.failed ? "识别失败" : "已识别")
   }
 }
 
@@ -217,6 +240,7 @@ private struct MaterialCategoryCard: View {
               }
               .aspectRatio(1, contentMode: .fill)
               .clipShape(RoundedRectangle(cornerRadius: 12))
+              .overlay(alignment: .bottomTrailing) { StageBadge(item: item) }
             }.buttonStyle(.plain).accessibilityLabel(item.text ?? item.filename ?? item.kind.label)
           }
         }
@@ -238,9 +262,16 @@ private struct MaterialCategoryCard: View {
                 VStack(alignment: .leading, spacing: 3) {
                   Text(item.text?.isEmpty == false ? item.text! : item.kind.label)
                     .font(.subheadline).lineLimit(2).multilineTextAlignment(.leading)
-                  HStack {
+                  HStack(spacing: 5) {
                     Text(timeLabel(for: item))
                     if (item.text?.count ?? 0) > 60 { Text("已截取") }
+                    if item.kind == .voice {
+                      if item.analyzing {
+                        ProgressView().controlSize(.mini)
+                      } else if item.processed {
+                        Image(systemName: "checkmark.circle.fill")
+                      }
+                    }
                   }.font(.caption2).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -352,6 +383,10 @@ struct MaterialRow: View {
     }.buttonStyle(.plain).sheet(isPresented: $detail) { MaterialDetail(item: item) }
   }
 }
+@MainActor private enum RemoteImageCache {
+  static let shared = NSCache<NSString, UIImage>()
+}
+
 struct RemoteImage: View {
   var fit = false
   @Environment(Studio.self) var studio
@@ -364,10 +399,14 @@ struct RemoteImage: View {
           width: geo.size.width, height: geo.size.height
         ).clipped()
       } else {
-        Color.black.opacity(0.04).overlay { Image(systemName: "photo").foregroundStyle(.secondary) }
+        Color.primary.opacity(0.05).overlay { Image(systemName: "photo").foregroundStyle(.secondary) }
       }
     }.task(id: path) {
-      if let data = try? await studio.api?.data(path) { image = UIImage(data: data) }
+      let key = path as NSString
+      if let cached = RemoteImageCache.shared.object(forKey: key) { image = cached; return }
+      guard let data = try? await studio.api?.image(path), let decoded = UIImage(data: data) else { return }
+      RemoteImageCache.shared.setObject(decoded, forKey: key)
+      image = decoded
     }
   }
 }

@@ -30,15 +30,17 @@ test('receipt rollback never runs a worker and retry returns the committed job',
   setAgentOverride(fakeAgent({ answer: () => JSON.stringify({ action:'start', reply:'开始' }), act({cwd}) {
     runs++; writeFileSync(join(cwd, 'out/reply.txt'), '收到');
   }}));
-  const send = () => replyInProjectChat(id, { text: '开工', batchId: 'round4' });
+  const send = (batchId: string) => replyInProjectChat(id, { text: '开始', batchId });
+  // 第一条消息只产生提议；确认那一刻才建任务，回执写失败要连着任务和作品一起回滚。
+  await replyInProjectChat(id, { text: '开工', batchId: 'round4' });
   database().run("CREATE TRIGGER fault BEFORE INSERT ON chat_receipts BEGIN SELECT RAISE(ABORT,'fault');END");
-  await expect(send()).rejects.toThrow('fault');
+  await expect(send('round4-go')).rejects.toThrow('fault');
   database().run('DROP TRIGGER fault');
   for (const j of stores.jobs.active()) await waitForJob(j.id);
   expect([runs, stores.works.all().length, database().query('select * from jobs').all().length]).toEqual([0,0,0]);
-  const a = await send();
+  const a = await send('round4-go');
   await waitForJob(a.jobId!);
-  expect((await send()).jobId).toBe(a.jobId);
+  expect((await send('round4-go')).jobId).toBe(a.jobId);
   expect(runs).toBe(1);
 });
 

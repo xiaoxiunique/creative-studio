@@ -341,6 +341,34 @@ import Testing
   }
 }
 
+@Test func queuedBatchShowsItsVideoOnlyOnce() {
+  let stamp = "2026-12-13T03:00:00.000Z"
+  let child = Upload(id: "c1", projectId: "p", kind: .video, capturedAt: stamp, file: "v.mov",
+    text: nil, workId: nil)
+  let parent = Upload(id: "u1", projectId: "p", kind: .note, capturedAt: stamp, file: nil,
+    text: "看看这段", workId: nil, attachments: [child])
+  let media = [
+    Material(id: "m1", capturedAt: stamp, kind: .video, projectId: "p", file: "v.mov", text: nil,
+      clientId: "c1"),
+  ]
+  let waiting = ConversationEntry.timeline(media: media, uploads: [parent], works: [])
+  #expect(waiting.count == 1)
+  if case .pending(let upload) = waiting[0].content {
+    #expect(upload.id == "u1")
+  } else {
+    Issue.record("附件传完、回复还没到时，视频不该单独占一条")
+  }
+  let reply = ProjectReply(batchId: "u1", id: "rep_1", projectId: "p", text: "看过了。",
+    createdAt: "2026-12-13T03:00:09.000Z", materialIds: ["m1"])
+  let answered = ConversationEntry.timeline(media: media, uploads: [parent], works: [], replies: [reply])
+  #expect(answered.count == 1)
+  if case .reply(let r) = answered[0].content {
+    #expect(r.materialIds == ["m1"])
+  } else {
+    Issue.record("回复到了以后，视频随这条回复一起显示")
+  }
+}
+
 @MainActor @Test func chatBatchesWaitForMatchingReceiptsAndKeepOrderOnRetry() async throws {
   let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
   defer { try? FileManager.default.removeItem(at: root) }
@@ -349,9 +377,9 @@ import Testing
   try Data([0, 1]).write(to: source)
   let queue = UploadQueue(directory: root)
   let photo = Take(kind: .photo, url: source)
-  try queue.enqueueMessage(project: "p", text: "第一批", files: [photo, photo])
-  try queue.enqueueMessage(project: "p", text: "第二批", files: [photo])
-  try queue.enqueueMessage(project: "p", text: "纯指令", files: [])
+  try await queue.enqueueMessage(project: "p", text: "第一批", files: [photo, photo])
+  try await queue.enqueueMessage(project: "p", text: "第二批", files: [photo])
+  try await queue.enqueueMessage(project: "p", text: "纯指令", files: [])
   var called = 0
   try await queue.drain(projects: ["p"]) { batch in
     called += 1
@@ -369,7 +397,7 @@ import Testing
       try await Task.sleep(for: .milliseconds(40))
       try await restored.drain(projects: ["p"]) { _ in Issue.record("reentered") }
       return Material(id: child.id, capturedAt: child.capturedAt, kind: child.kind,
-        projectId: "p", file: child.file, text: nil, clientId: child.id)
+        projectId: "p", file: child.file, text: nil, clientId: child.id, stage: nil)
     }
     messages.append(batch.text ?? "")
     receipts.append(ids)
@@ -405,18 +433,18 @@ import Testing
   let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
   defer { try? FileManager.default.removeItem(at: root) }
   let q = UploadQueue(directory: root)
-  try q.enqueueMessage(project: "p", text: "旧任务", files: [])
+  try await q.enqueueMessage(project: "p", text: "旧任务", files: [])
   try await q.prepare(projects: ["p"]) { _ in nil }
   let file = root.appending(path: "image.jpg")
   try Data([0,1]).write(to: file)
   var sent: [String] = []
   try await q.drain(projects: ["p"], preparedOnly: true) { item in
     if item.text == "旧任务" {
-      try q.enqueueMessage(project: "p", text: "", files: [Take(kind: .photo, url: file)])
+      try await q.enqueueMessage(project: "p", text: "", files: [Take(kind: .photo, url: file)])
       try await q.prepare(projects: ["p"]) { child in
         #expect(q.sending == item.id)
         return Material(id: "image", capturedAt: child.capturedAt, kind: child.kind,
-          projectId: "p", file: child.file, text: nil, clientId: child.id)
+          projectId: "p", file: child.file, text: nil, clientId: child.id, stage: nil)
       }
       throw StudioError.rejected("任务已变化")
     }
@@ -440,8 +468,8 @@ import Testing
   let file = root.appending(path: "image.jpg")
   try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
   try Data([0]).write(to: file)
-  try q.enqueueMessage(project: "p", text: "", files: [Take(kind: .photo, url: file)])
-  try q.enqueueMessage(project: "p", text: "下一条", files: [])
+  try await q.enqueueMessage(project: "p", text: "", files: [Take(kind: .photo, url: file)])
+  try await q.enqueueMessage(project: "p", text: "下一条", files: [])
   try await q.prepare(projects: ["p"]) { _ in throw CocoaError(.fileReadNoSuchFile) }
   let restored = UploadQueue(directory: root)
   try await restored.prepare(projects: ["p"]) { _ in Issue.record("不应自动重试"); return nil }
@@ -500,7 +528,7 @@ import Testing
   let queue = UploadQueue(directory: dir)
   try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
   try Data([1,2,3]).write(to: file)
-  try queue.enqueueMessage(project:"p", text:"先听这段", files:[Take(kind:.voice,url:file)],
+  try await queue.enqueueMessage(project:"p", text:"先听这段", files:[Take(kind:.voice,url:file)],
     ids:["old"], workId:"w", jobId:"j", interrupt:true)
   try FileManager.default.removeItem(at: file)
   let restored = UploadQueue(directory: dir)
@@ -509,7 +537,7 @@ import Testing
     #expect(item.kind == .voice)
     let name = try #require(item.file)
     #expect(try Data(contentsOf: dir.appending(path:name)) == Data([1,2,3]))
-    return Material(id:"saved", capturedAt:"",kind:.voice,projectId:"p",file:"upload.wav",text:nil,clientId:item.id)
+    return Material(id:"saved", capturedAt:"",kind:.voice,projectId:"p",file:"upload.wav",text:nil,clientId:item.id,stage:nil)
   }
   try await restored.drain(projects:["p"],preparedOnly:true) { _ in throw StudioError.message("重试") }
   try restored.retry(try #require(restored.items.first))
@@ -525,12 +553,12 @@ import Testing
   let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
   defer { try? FileManager.default.removeItem(at: dir) }
   let queue = UploadQueue(directory: dir)
-  try queue.enqueueMessage(project:"p", text:"补充", files:[], ids:["m"], workId:"w", jobId:"j", interrupt:true)
+  try await queue.enqueueMessage(project:"p", text:"补充", files:[], ids:["m"], workId:"w", jobId:"j", interrupt:true)
   try await queue.prepare(projects:["p"]) { _ in nil }
   try await queue.drain(projects:["p"], preparedOnly:true) { _ in throw StudioError.rejected("助手不在对话中") }
   let restored = UploadQueue(directory: dir)
   let item = try #require(restored.items.first)
-  try restored.enqueueMessage(project:"p", text:"未发送", files:[], workId:"w", jobId:"j", nextDraft:true)
+  try await restored.enqueueMessage(project:"p", text:"未发送", files:[], workId:"w", jobId:"j", nextDraft:true)
   try await restored.prepare(projects:["p"]) { _ in Issue.record("草稿不自动上传"); return nil }
   #expect(restored.items.last?.uploadedIds == nil)
   #expect(item.nextDraft == true && item.interrupt == false)
@@ -545,4 +573,14 @@ import Testing
   let shot = try JSONDecoder().decode(Segment.self, from:Data(data.utf8))
   #expect(shot.marked("时针很好。") == AttributedString("时针很好。"))
   #expect(shot.marked("拾帧很好") != AttributedString("拾帧很好"))
+}
+
+@Test func materialStageComesFromServer() throws {
+  let json = #"{"id":"m1","capturedAt":"","kind":"photo","file":"a.jpg","stage":"working"}"#
+  let m = try JSONDecoder().decode(Material.self, from: Data(json.utf8))
+  #expect(m.stage == "working")
+  #expect(m.analyzing)
+  let ready = try JSONDecoder().decode(Material.self,
+    from: Data(#"{"id":"m2","capturedAt":"","kind":"note","stage":"ready"}"#.utf8))
+  #expect(ready.processed)
 }

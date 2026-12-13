@@ -30,7 +30,7 @@ struct Intro: View {
       }.tabViewStyle(.page(indexDisplayMode: .never))
       HStack {
         ForEach(pages.indices, id: \.self) { i in
-          Capsule().fill(i == page ? Color.primary : .black.opacity(0.12)).frame(
+          Capsule().fill(i == page ? Color.primary : Color.hairline).frame(
             width: i == page ? 22 : 7, height: 7)
         }
       }.padding(.bottom, 24)
@@ -86,7 +86,7 @@ struct PairingView: View {
         SecureField("粘贴 shizhen:// 配对链接", text: $link).textInputAutocapitalization(.never)
           .autocorrectionDisabled()
         Button(busy ? "连接中…" : "连接", action: connect).disabled(link.isEmpty)
-      }.padding().background(.white, in: RoundedRectangle(cornerRadius: 15))
+      }.padding().background(Color.card, in: RoundedRectangle(cornerRadius: 15))
     }.disabled(busy).padding(24).background(Color.canvas)
       .sheet(isPresented: $scanner) {
         Scanner { value in

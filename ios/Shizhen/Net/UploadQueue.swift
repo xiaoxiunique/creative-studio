@@ -121,15 +121,22 @@ extension APIClient {
     try JSONEncoder().encode(item).write(to: manifest(item), options: .atomic)
     items.append(item)
   }
+  /// 拷贝放到后台线程：短视频几十兆，留在主线程会让点发送的那一下卡住。
+  private nonisolated static func copyOffMain(_ from: URL, _ to: URL) async throws {
+    try await Task.detached(priority: .userInitiated) {
+      try FileManager.default.copyItem(at: from, to: to)
+    }.value
+  }
+
   func enqueueMessage(project: String, text: String, files: [Take], ids: [String] = [],
-    workId: String? = nil, jobId: String? = nil, interrupt: Bool = false, nextDraft: Bool = false) throws {
+    workId: String? = nil, jobId: String? = nil, interrupt: Bool = false, nextDraft: Bool = false) async throws {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     var children: [Upload] = []
     do {
       for take in files {
         let id = UUID().uuidString
         let url = directory.appending(path: id).appendingPathExtension(take.url.pathExtension)
-        try FileManager.default.copyItem(at: take.url, to: url)
+        try await Self.copyOffMain(take.url, url)
         children.append(Upload(id: id, projectId: project, kind: take.kind,
           capturedAt: Date().ISO8601Format(.init(includingFractionalSeconds: true)),
           file: url.lastPathComponent, text: nil, workId: nil))
@@ -137,6 +144,9 @@ extension APIClient {
       try enqueue(project: project, kind: .note, text: text, workId: workId, jobId: jobId, interrupt: interrupt, nextDraft: nextDraft, attachments: children, existingIds: ids)
     } catch {
       for name in children.compactMap(\.file) { try? FileManager.default.removeItem(at: directory.appending(path: name)) }
+      if let missing = error as? CocoaError, missing.code == .fileReadNoSuchFile {
+        throw StudioError.message("素材已不在手机上，请重新录制或选择")
+      }
       throw error
     }
   }

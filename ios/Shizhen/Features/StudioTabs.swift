@@ -1,15 +1,28 @@
 import SwiftUI
+import UIKit
 
 extension Color {
-  static let canvas = Color(white: 0.975)
-  static let ink = Color(white: 0.09)
-  static let wash = Color(white: 0.93)
-  static let hairline = Color.black.opacity(0.09)
+  /// 纸面颜色随外观切换：浅色是白纸黑字，深色是墨底白字。
+  private static func shade(_ light: CGFloat, _ dark: CGFloat) -> Color {
+    Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
+      ? UIColor(white: dark, alpha: 1) : UIColor(white: light, alpha: 1) })
+  }
+  static let canvas = shade(0.975, 0.07)
+  static let card = shade(1, 0.13)
+  static let wash = shade(0.93, 0.20)
+  static let dock = shade(0.945, 0.11)
+  static let ink = shade(0.09, 0.94)
+  /// 压在 ink 上的字和图标：浅色配白字，深色配黑字。
+  static let onInk = shade(1, 0.06)
+  /// 系统控件（开关、完成按钮）的底色，深色下不能跟着 ink 变成白色。
+  static let control = shade(0.09, 0.34)
+  static let hairline = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
+    ? UIColor(white: 1, alpha: 0.13) : UIColor(white: 0, alpha: 0.09) })
 }
 struct Primary: ButtonStyle {
   @Environment(\.isEnabled) private var enabled
   func makeBody(configuration: Configuration) -> some View {
-    configuration.label.font(.headline).foregroundStyle(.white).frame(maxWidth: .infinity).frame(
+    configuration.label.font(.headline).foregroundStyle(Color.onInk).frame(maxWidth: .infinity).frame(
       height: 51
     )
     .background(Color.ink, in: Capsule()).opacity(
@@ -18,14 +31,14 @@ struct Primary: ButtonStyle {
 }
 extension View {
   func changeBadge() -> some View {
-    fontWeight(.semibold).foregroundStyle(.white)
+    fontWeight(.semibold).foregroundStyle(Color.onInk)
       .padding(.horizontal, 6).padding(.vertical, 2)
       .background(Color.ink, in: RoundedRectangle(cornerRadius: 5))
   }
 
   func card() -> some View {
     padding(16).frame(maxWidth: .infinity, alignment: .leading)
-      .background(.white, in: RoundedRectangle(cornerRadius: 16))
+      .background(Color.card, in: RoundedRectangle(cornerRadius: 16))
       .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.hairline))
   }
 }
@@ -33,17 +46,17 @@ struct FrameArt: View {
   var symbol = "video.fill"
   var body: some View {
     ZStack {
-      RoundedRectangle(cornerRadius: 13).fill(Color(white: 0.81)).frame(
+      RoundedRectangle(cornerRadius: 13).fill(Color.primary.opacity(0.18)).frame(
         width: 82, height: 93
       ).rotationEffect(.degrees(-14)).offset(x: -12, y: -2)
-      RoundedRectangle(cornerRadius: 13).fill(.white).frame(width: 87, height: 97).shadow(
+      RoundedRectangle(cornerRadius: 13).fill(Color.card).frame(width: 87, height: 97).shadow(
         color: .black.opacity(0.1), radius: 5, y: 2
       )
       .overlay {
         VStack(spacing: 7) {
           RoundedRectangle(cornerRadius: 9).fill(Color.ink)
           .frame(width: 74, height: 66).overlay {
-            Image(systemName: symbol).font(.title).foregroundStyle(.white)
+            Image(systemName: symbol).font(.title).foregroundStyle(Color.onInk)
           }
           HStack(spacing: 3) {
             ForEach(0..<9) { i in
@@ -133,23 +146,19 @@ enum HomeRoute: Hashable { case works }
 struct Avatar: View {
   let p: Project
   var body: some View {
-    Text(String(p.name.prefix(1))).font(.headline).foregroundStyle(.white).frame(
+    Text(String(p.name.prefix(1))).font(.headline).foregroundStyle(Color.onInk).frame(
       width: 43, height: 43
     ).background(Color.ink, in: Circle())
       .overlay(alignment: .bottomTrailing) {
         Text(p.type == .personalIp ? "人" : String(p.type.title.prefix(1))).font(
           .system(size: 10, weight: .bold)
         )
-        .frame(width: 18, height: 18).background(.white, in: Circle()).offset(x: 3, y: 2)
+        .frame(width: 18, height: 18).background(Color.card, in: Circle()).offset(x: 3, y: 2)
       }
   }
 }
 struct Header: View {
   @Environment(Studio.self) var studio
-
-  private var hasActiveWork: Bool {
-    studio.films.contains { studio.job($0.id)?.active == true }
-  }
 
   var body: some View {
     HStack(spacing: 12) {
@@ -178,27 +187,6 @@ struct Header: View {
       Spacer(minLength: 8)
       HStack(spacing: 2) {
         Button {
-          studio.activeSheet = .materials
-        } label: {
-          Image(systemName: "square.stack").font(.system(size: 16, weight: .medium))
-            .frame(width: 44, height: 44).contentShape(Rectangle())
-        }.accessibilityLabel("素材")
-
-        Button {
-          studio.activeSheet = .works
-        } label: {
-          Image(systemName: "play.rectangle").font(.system(size: 16, weight: .medium))
-            .overlay(alignment: .topTrailing) {
-              if hasActiveWork {
-                Circle().fill(Color.ink).frame(width: 7, height: 7).offset(x: 4, y: -3)
-              }
-            }
-            .frame(width: 44, height: 44).contentShape(Rectangle())
-        }.accessibilityLabel(hasActiveWork ? "作品 · 有作品制作中" : "作品")
-
-        Rectangle().fill(.black.opacity(0.08)).frame(width: 1, height: 18).padding(.horizontal, 2)
-
-        Button {
           studio.activeSheet = .profile
         } label: {
           HStack(spacing: 5) {
@@ -210,7 +198,7 @@ struct Header: View {
       }
       .foregroundStyle(.primary)
       .padding(.horizontal, 4)
-      .background(.white, in: Capsule())
+      .background(Color.card, in: Capsule())
       .overlay(Capsule().stroke(Color.hairline))
     }.padding(.horizontal, 16).padding(.vertical, 10)
   }

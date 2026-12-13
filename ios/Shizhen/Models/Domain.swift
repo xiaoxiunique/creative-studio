@@ -81,6 +81,11 @@ struct Material: Codable, Identifiable, Hashable {
   let id, capturedAt: String
   let kind: MaterialKind
   let projectId, file, text, clientId: String?
+  var stage: String? = nil
+
+  var analyzing: Bool { stage == "pending" || stage == "working" }
+  var processed: Bool { stage == "ready" }
+  var failed: Bool { stage == "failed" }
 }
 struct MaterialCategoryGroup: Codable, Identifiable, Hashable, Sendable {
   let name: String
@@ -143,7 +148,7 @@ struct MaterialGroupsResponse: Codable, Hashable, Sendable {
   let needsOrganize: Bool
 }
 struct ProjectReply: Codable, Identifiable, Hashable, Sendable {
-  var userText, batchId, workId, jobId: String?
+  var userText, batchId, workId, jobId, brief, script: String?
   let id, projectId, text, createdAt: String
   let materialIds: [String]?
 }
@@ -179,13 +184,13 @@ struct Segment: Codable, Identifiable, Hashable {
     let suffix = zip(a.dropFirst(prefix).reversed(), b.dropFirst(prefix).reversed()).prefix { $0 == $1 }.count
     guard a.count == positions.count, prefix + suffix < a.count else {
       result.backgroundColor = .ink
-      result.foregroundColor = .white
+      result.foregroundColor = .onInk
       return result
     }
     let start = result.characters.index(result.startIndex, offsetBy: positions[prefix])
     let end = result.characters.index(result.startIndex, offsetBy: positions[a.count - suffix - 1] + 1)
     result[start..<end].backgroundColor = .ink
-    result[start..<end].foregroundColor = .white
+    result[start..<end].foregroundColor = .onInk
     return result
   }
 
@@ -340,6 +345,7 @@ struct Work: Codable, Identifiable, Hashable {
   let versions: [Version]
   let comments: [Comment]
   var current: Version? { versions.first { $0.n == currentVersion } }
+  var coverUpdatedAt: Double?
   func path(_ action: String) -> String { "/api/works/\(id)/" + action }
 }
 struct Job: Codable, Identifiable, Hashable {

@@ -88,8 +88,11 @@ test('batch receipt survives move and deletion without storing any user text', a
   setAgentOverride(agent);
   const chat = () => replyInProjectChat(f.id, { text: 'private message', batchId: 'batch1' });
   const first = await chat();
-  await waitForJob(first.jobId!);
-  const path = 'works/' + first.workId;
+  expect(first.jobId).toBeUndefined();
+  const job = await (await api('projects/' + f.id + '/brief', 'POST',
+    { brief: first.brief, materialIds: first.materialIds ?? [] })).json();
+  await waitForJob(job.id);
+  const path = 'works/' + job.workId;
   expect((await api(path + '/move','POST',{ projectId: p.id })).ok).toBe(true);
   const count = agent.prompts.length;
   expect((await chat()).id).toBe(first.id);

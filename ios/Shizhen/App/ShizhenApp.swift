@@ -2,6 +2,11 @@ import SwiftUI
 
 @main struct ShizhenApp: App {
   @State private var studio = Studio()
+
+  init() {
+    // 素材缩略图、封面和关键帧都走这条缓存，列表反复打开时不用重新下载。
+    URLCache.shared = URLCache(memoryCapacity: 64 << 20, diskCapacity: 512 << 20, diskPath: "shizhen-images")
+  }
   @AppStorage("intro") private var introduced = false
   @Environment(\.scenePhase) private var phase
 
@@ -18,7 +23,6 @@ import SwiftUI
           Intro { introduced = true }
         }
       }
-      .preferredColorScheme(.light)
       .tint(.primary)
       .environment(studio)
       .onOpenURL { url in
@@ -64,3 +68,4 @@ import SwiftUI
     }
   }
 }
+

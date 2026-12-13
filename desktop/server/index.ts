@@ -1,13 +1,14 @@
 import { startDesktop } from './tailscale';
 import { stopCommands } from './agents/run';
 import { recoverJobs, stopJobs } from './production/jobs';
-import { startTriggers } from './triggers';
+import { resumeMaterials, startTriggers } from './triggers';
 import { startAccountChecks } from './publish/accounts';
 import { resumeSpeech, stopSpeech } from './media/speech';
 
 recoverJobs();
 resumeSpeech();
 startTriggers();
+resumeMaterials();
 startAccountChecks();
 const port = Number(process.env.SHIZHEN_PORT ?? 4410);
 startDesktop(port);

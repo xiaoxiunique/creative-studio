@@ -48,11 +48,10 @@ function MaterialActions({ m }: { m: Material }) {
       <Input aria-label="素材名称" placeholder="素材名称" value={name} maxLength={255} onChange={e => rename(e.target.value)} />
       <Button variant="outline" size="xs" disabled={!name.trim() || m.filename === name}>改名</Button>
     </form>
-    {(m.kind === 'voice' || (m.kind === 'note' && !m.file)) && <>
-      <label htmlFor="material-text">{m.kind === 'voice' ? '语音转写' : '随记'}</label>
-      <Textarea id="material-text" rows={6} value={text} maxLength={50000} onChange={e => edit(e.target.value)} />
-      <Button size="sm" disabled={!text.trim() || text === m.text} onClick={() => save({ text })}>保存修改</Button>
-    </>}
+    <label htmlFor="material-text">{m.kind === 'voice' ? '语音转写' : m.kind === 'note' && !m.file ? '随记' : '说明'}</label>
+    <Textarea id="material-text" rows={m.kind === 'note' ? 6 : 3} value={text} maxLength={50000}
+      placeholder="这条素材是什么，哪里值得用" onChange={e => edit(e.target.value)} />
+    <Button size="sm" disabled={!text.trim() || text === m.text} onClick={() => save({ text })}>保存修改</Button>
     <NativeSelect className="w-full" aria-label="移动到项目" value="" onChange={e => void save({ projectId: e.target.value })}>
       <option value="" disabled>移动到其他项目…</option>
       {[...s.projects, s.freeplay].map(p => p && p.id !== m.projectId && <option key={p.id} value={p.id}>{p.name}</option>)}

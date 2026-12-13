@@ -21,7 +21,6 @@ private struct PublishResponse: Decodable {
 
 struct PublishView: View {
   @Environment(Studio.self) var studio
-  @Environment(\.dismiss) var dismiss
   let work: Work
   @State private var package: PublishPackage?
   @State private var accounts: [Account] = []
@@ -42,46 +41,99 @@ struct PublishView: View {
   }
 
   var body: some View {
-    NavigationStack {
-      ScrollView {
-        VStack(alignment: .leading, spacing: 18) {
-          if loading {
-            ProgressView("正在整理发布包…").frame(maxWidth: .infinity)
-          } else if let package {
-            if let summary = work.versions.first(where: { $0.n == package.versionN })?.changeSummary, !summary.isEmpty {
-              Label(summary, systemImage: "eye").font(.footnote).foregroundStyle(Color.ink)
-            }
-            if work.versions.first(where: { $0.n == work.currentVersion })?.inheritedPublish == true {
-              Label("沿用了拼版前的文案，请按新剪辑核对标题、正文和话题。", systemImage: "text.badge.checkmark")
-                .font(.callout).foregroundStyle(.orange)
-            }
-            RemoteImage(fit: true, path: package.coverUrl).aspectRatio(package.coverAspect, contentMode: .fit).frame(
-              maxHeight: 220
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 14)).frame(maxWidth: .infinity)
-            VStack(alignment: .leading, spacing: 8) {
-              Text("标题").font(.caption.bold()).foregroundStyle(.secondary)
-              TextField("标题", text: $title)
-              Text("正文").font(.caption.bold()).foregroundStyle(.secondary)
-              TextField("正文", text: $copy, axis: .vertical)
-              Text("话题 · 用空格隔开").font(.caption.bold()).foregroundStyle(.secondary)
-              TextField("话题，用空格隔开", text: $tags, axis: .vertical)
-              Button("保存文案") { Task { await saveCopy(package) } }
-                .buttonStyle(.bordered).controlSize(.large)
-                .disabled(!dirty || saving || publishing || title.isEmpty)
-            }.textFieldStyle(.roundedBorder).card().disabled(saving || publishing)
-            Button(saving ? "保存中…" : "保存视频和封面到相册") { Task { await save(package) } }
-              .buttonStyle(Primary()).disabled(saving)
-            publishSection
-            if !publications.isEmpty { publicationList }
-          } else {
-            Button("重新生成") { Task { await load(rebuild: true) } }
-          }
+    ScrollView {
+      VStack(alignment: .leading, spacing: 16) {
+        if loading {
+          HStack(spacing: 10) {
+            ProgressView().controlSize(.small)
+            Text("正在整理发布包…").foregroundStyle(.secondary)
+          }.frame(maxWidth: .infinity, minHeight: 140)
+        } else if let package {
+          cover(package)
+          copySection(package)
+          publishSection
+          Button { Task { await save(package) } } label: {
+            Label(saving ? "正在存到相册…" : "保存视频和封面到相册", systemImage: "square.and.arrow.down")
+              .font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 46)
+              .contentShape(Rectangle())
+          }.buttonStyle(.bordered).controlSize(.large).disabled(saving || publishing)
+          if !publications.isEmpty { publicationList }
+        } else {
+          VStack(alignment: .leading, spacing: 12) {
+            Text("发布包还没准备好。").font(.subheadline)
+            Button("重新生成") { Task { await load(rebuild: true) } }.buttonStyle(Primary())
+          }.card()
+        }
+        if !message.isEmpty {
           Text(message).font(.footnote).foregroundStyle(.secondary)
-        }.padding()
-      }.background(Color.canvas).navigationTitle("发布包").navigationBarTitleDisplayMode(.inline)
-        .toolbar { Button("完成") { dismiss() } }
-    }.task { await load() }
+        }
+      }.padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 28)
+    }
+    .background(Color.canvas)
+    .navigationTitle("发布")
+    .navigationBarTitleDisplayMode(.inline)
+    .toolbar(.visible, for: .navigationBar)
+    .task { await load() }
+  }
+
+  /// 封面先给看一眼：发出去的就是这一帧，标题和正文在它下面改。
+  private func cover(_ pkg: PublishPackage) -> some View {
+    VStack(alignment: .leading, spacing: 10) {
+      Color.clear
+        .aspectRatio(pkg.coverAspect, contentMode: .fit)
+        .overlay { RemoteImage(fit: true, path: pkg.coverUrl) }
+        .frame(maxWidth: 240, maxHeight: 300)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.hairline))
+      HStack(spacing: 8) {
+        if let n = pkg.versionN {
+          Text("v\(n)").font(.caption.bold()).foregroundStyle(Color.onInk)
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(Color.ink, in: Capsule())
+        }
+        if let summary = work.versions.first(where: { $0.n == pkg.versionN })?.changeSummary, !summary.isEmpty {
+          Text(summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+        }
+        Spacer(minLength: 0)
+      }
+      if work.versions.first(where: { $0.n == work.currentVersion })?.inheritedPublish == true {
+        Label("沿用了拼版前的文案，请按新剪辑核对标题、正文和话题。", systemImage: "text.badge.checkmark")
+          .font(.footnote).foregroundStyle(.orange)
+      }
+    }
+  }
+
+  private func copySection(_ pkg: PublishPackage) -> some View {
+    VStack(alignment: .leading, spacing: 14) {
+      field("标题", $title)
+      field("正文", $copy, lines: 4...14)
+      field("话题 · 用空格隔开", $tags)
+      HStack(spacing: 10) {
+        Button(saving ? "保存中…" : "保存文案") { Task { await saveCopy(pkg) } }
+          .buttonStyle(.bordered).controlSize(.large)
+          .disabled(!dirty || saving || publishing || title.isEmpty)
+        if dirty {
+          Text("有改动，还没保存").font(.caption).foregroundStyle(.secondary)
+        }
+        Spacer(minLength: 0)
+      }
+    }.card().disabled(saving || publishing)
+  }
+
+  private func field(_ label: String, _ text: Binding<String>, lines: ClosedRange<Int>? = nil) -> some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Text(label).font(.caption).foregroundStyle(.secondary)
+      Group {
+        if let lines {
+          TextField("", text: text, axis: .vertical).lineLimit(lines)
+        } else {
+          TextField("", text: text).lineLimit(1)
+        }
+      }
+      .textFieldStyle(.plain)
+      .padding(.horizontal, 14).padding(.vertical, 11)
+      .background(Color.wash, in: RoundedRectangle(cornerRadius: 12))
+    }
   }
 
   private var publishable: [Account] {
@@ -89,10 +141,15 @@ struct PublishView: View {
   }
 
   @ViewBuilder private var publishSection: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      Text("选择发布账号").font(.headline)
+    VStack(alignment: .leading, spacing: 12) {
+      Text("发布账号").font(.headline)
       ForEach(accounts.filter { !$0.canPublish }) { account in
-        Text(account.nickname + " · " + account.statusLabel).foregroundStyle(.secondary)
+        HStack(spacing: 6) {
+          Image(systemName: "person.crop.circle.badge.exclamationmark").font(.caption)
+            .foregroundStyle(.secondary)
+          Text("\(account.nickname) · \(account.statusLabel)").font(.footnote)
+            .foregroundStyle(.secondary)
+        }
       }
       if let bridgeReason {
         Text(bridgeReason).font(.footnote).foregroundStyle(.orange)
@@ -100,49 +157,66 @@ struct PublishView: View {
         Text("还没有有效账号。到「我」页查看登录状态，登录只能在 Mac 上做。")
           .font(.footnote).foregroundStyle(.secondary)
       } else {
-        ForEach(publishable) { account in
-          Toggle(isOn: Binding(
-            get: { selected.contains(account.id) },
-            set: { on in
-              retry = nil
-              if on { selected.insert(account.id) } else { selected.remove(account.id) }
-            })) {
-              VStack(alignment: .leading, spacing: 2) {
-                Text("\(account.nickname) · \(account.platformLabel)")
-                Text(account.statusLabel).font(.caption).foregroundStyle(.secondary)
-              }
-            }.tint(Color.ink)
+        VStack(spacing: 0) {
+          ForEach(publishable) { account in
+            Toggle(isOn: Binding(
+              get: { selected.contains(account.id) },
+              set: { on in
+                retry = nil
+                if on { selected.insert(account.id) } else { selected.remove(account.id) }
+              })) {
+                HStack(spacing: 8) {
+                  Text(account.nickname).font(.subheadline)
+                  Text(account.platformLabel).font(.caption).foregroundStyle(.secondary)
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(Color.wash, in: Capsule())
+                  Spacer(minLength: 0)
+                }
+              }.tint(Color.control)
+              .padding(.vertical, 8)
+            if account.id != publishable.last?.id {
+              Rectangle().fill(Color.hairline).frame(height: 0.5)
+            }
+          }
         }
         Button(publishing ? "发布中…" : "发布到已选账号") { Task { await publish(retryUncertain: false) } }
           .buttonStyle(Primary()).disabled(dirty || saving || publishing || selected.isEmpty)
         if retry != nil {
           Button("我已到平台核对，继续重试") { Task { await publish(retryUncertain: true) } }
-            .buttonStyle(.bordered).disabled(dirty || saving || publishing)
+            .buttonStyle(.bordered).controlSize(.large).disabled(dirty || saving || publishing)
         }
       }
       Text("保存到相册不会发布。选择账号并确认发布后，Mac 才会上传。")
         .font(.caption).foregroundStyle(.secondary)
-    }
+    }.card()
   }
 
   @ViewBuilder private var publicationList: some View {
-    VStack(alignment: .leading, spacing: 10) {
+    VStack(alignment: .leading, spacing: 12) {
       Text("发布记录").font(.headline)
-      ForEach(publications) { p in
-        HStack(alignment: .top) {
-          VStack(alignment: .leading, spacing: 3) {
-            Text("\(platformLabel(p.platform)) · \(p.statusLabel)").font(.subheadline)
-            if let error = p.error, p.status != "success" {
-              Text(error).font(.caption).foregroundStyle(.secondary)
+      VStack(spacing: 0) {
+        ForEach(publications) { p in
+          HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+              HStack(spacing: 6) {
+                Text(platformLabel(p.platform)).font(.subheadline.weight(.medium))
+                Text(p.statusLabel).font(.caption).foregroundStyle(.secondary)
+              }
+              if let error = p.error, p.status != "success" {
+                Text(error).font(.caption).foregroundStyle(.secondary)
+              }
             }
+            Spacer(minLength: 0)
+            if let url = p.url, let link = URL(string: url) {
+              Link("打开", destination: link).font(.subheadline)
+            }
+          }.padding(.vertical, 9)
+          if p.id != publications.last?.id {
+            Rectangle().fill(Color.hairline).frame(height: 0.5)
           }
-          Spacer()
-          if let url = p.url, let link = URL(string: url) {
-            Link("打开", destination: link).font(.subheadline)
-          }
-        }.card()
+        }
       }
-    }
+    }.card()
   }
 
   private func platformLabel(_ platform: String) -> String {

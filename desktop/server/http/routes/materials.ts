@@ -42,10 +42,8 @@ export const materialRoutes = [
       throw new HttpError(400, '请填写有效的素材名');
     if (projectId !== undefined && (typeof projectId !== 'string' || !creativeSpace(projectId))) throw new HttpError(400, '未找到目标项目');
     const m = editable(id, projectId !== undefined);
-    if (text !== undefined) {
-      if (m.kind !== 'voice' && (m.kind !== 'note' || m.file)) throw new HttpError(400, '仅支持修改随记和语音转写');
-      if (typeof text !== 'string' || !text.trim() || text.length > 50000) throw new HttpError(400, '文字需在 1–50000 字以内');
-    }
+    if (text !== undefined && (typeof text !== 'string' || !text.trim() || text.length > 50000))
+      throw new HttpError(400, '文字需在 1–50000 字以内');
     const updated = stores.materials.put({ ...m, text: text?.trim() ?? m.text, filename: filename?.trim() ?? m.filename, projectId: projectId ?? m.projectId });
     emit({ type: 'material', id });
     return json(updated);

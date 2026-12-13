@@ -68,8 +68,8 @@ struct CreationRecord: View {
       }
       .navigationTitle("创作记录").navigationBarTitleDisplayMode(.inline)
       .toolbar(.visible, for: .navigationBar)
-      .sheet(isPresented: $showPack) { if let film { PublishView(work: film) } }
       .sheet(item: $selectedSource) { MaterialDetail(item: $0) }
+      .navigationDestination(isPresented: $showPack) { if let film { PublishView(work: film) } }
   }
 
   @ViewBuilder private func motionReport(_ version: Version) -> some View {
@@ -111,7 +111,7 @@ struct CreationRecord: View {
                   Text(m.text ?? m.kind.label).lineLimit(4).padding(10).frame(
                     maxWidth: .infinity, maxHeight: .infinity)
                 }
-              }.frame(width: 106, height: 124).background(.white).clipShape(
+              }.frame(width: 106, height: 124).background(Color.card).clipShape(
                 RoundedRectangle(cornerRadius: 12))
             }.buttonStyle(.plain).accessibilityLabel(m.text ?? m.kind.label)
           }

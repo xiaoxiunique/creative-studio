@@ -74,9 +74,9 @@ struct WorkRow: View {
   var body: some View {
     NavigationLink(value: work.id) {
       HStack(spacing: 13) {
-        if let v = work.preparedVersion, v == work.currentVersion {
-          RemoteImage(path: work.path("versions/\(v)/cover")).frame(width: 56, height: 74).clipShape(
-            RoundedRectangle(cornerRadius: 10))
+        if let v = work.currentVersion {
+          RemoteImage(path: work.path("versions/\(v)/cover"))
+            .frame(width: 56, height: 74).clipShape(RoundedRectangle(cornerRadius: 10))
         } else {
           Image(systemName: work.current == nil ? "text.quote" : "play.fill")
             .font(.title3).foregroundStyle(Color.ink).frame(width: 56, height: 70).background(
@@ -248,7 +248,7 @@ private struct ConversationView: View {
 }
 
 private struct ReviewSheet: Identifiable {
-  enum Kind { case note, revise, compare, publish, assets, splice }
+  enum Kind { case note, revise, compare, assets, splice }
   let id = UUID()
   let kind: Kind
   let index: Int
@@ -265,6 +265,7 @@ private struct Review: View {
   @State private var position = 0.0
   @State private var action: ReviewSheet?
   @State private var referenceFrame: Int?
+  @State private var publishing = false
   var active: Int { version.edit.index(at: min(position, version.edit.duration)) ?? 0 }
   var current: Bool { work.currentVersion == version.n }
   var parent: Version? { work.versions.first { $0.n == version.parent } }
@@ -317,7 +318,7 @@ private struct Review: View {
             Button {
               jump(version.edit.offsets[i])
             } label: {
-              Capsule().fill(i == active ? Color.ink : Color(white: 0.85))
+              Capsule().fill(i == active ? Color.ink : Color.primary.opacity(0.15))
                 .frame(height: 7)
                 .overlay {
                   if version.changedSegmentIds.contains(segment.id) {
@@ -371,7 +372,7 @@ private struct Review: View {
             HStack {
               Button("添加批注") { open(.note) }.buttonStyle(.bordered)
               Spacer()
-              Button("继续创作") { open(.revise) }.buttonStyle(.borderedProminent).tint(Color.ink)
+              Button("继续创作") { open(.revise) }.buttonStyle(.borderedProminent).tint(Color.control)
             }.controlSize(.large).disabled(!studio.online || processing)
           }
         }.card()
@@ -392,7 +393,10 @@ private struct Review: View {
           }.buttonStyle(.bordered).controlSize(.large).disabled(processing || !studio.online)
         }
         if version.canPublish {
-          Button(work.preparedVersion == version.n ? "查看发布包" : "准备发布") { open(.publish) }
+          Button(work.preparedVersion == version.n ? "查看发布包" : "准备发布") {
+            player?.pause()
+            publishing = true
+          }
             .buttonStyle(Primary()).disabled(processing || !studio.online)
         }
       } else {
@@ -451,9 +455,9 @@ private struct Review: View {
           }
         case .splice: SpliceView(work: work, base: version)
         case .assets: WorkAssets(work: work, version: version.n, jump: jump)
-        case .publish: PublishView(work: work)
         }
       }
+      .navigationDestination(isPresented: $publishing) { PublishView(work: work) }
   }
 }
 

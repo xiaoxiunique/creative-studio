@@ -13,7 +13,7 @@
 .compose-title p,.first-film p{color:var(--ink2);font-size:15px;margin-top:8px;line-height:1.65}
 .composer{background:white;border:1px solid #dfdfdf;border-radius:16px;box-shadow:0 7px 30px #00000008,0 2px 5px #00000004;padding:20px;transition:border-color .2s}
 .composer:focus-within{border-color:var(--ring);box-shadow:0 5px 24px #00000009}
-.composer textarea{width:100%;display:block;font:inherit;font-size:17px;line-height:1.65;border:none;outline:none;resize:none;min-height:96px;field-sizing:content;max-height:30vh;background:transparent}
+.composer textarea{width:100%;display:block;font:inherit;font-size:17px;line-height:1.65;border:0;border-radius:0;padding:0;box-shadow:none;outline:none;resize:none;min-height:96px;field-sizing:content;max-height:30vh;background:transparent}
 .composer textarea::placeholder{color:var(--ink3)}
 .composer footer{margin-top:10px}
 .brief-images summary{cursor:pointer;font-size:13px;color:var(--ink2);width:fit-content;padding:6px 0}

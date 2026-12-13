@@ -1,3 +1,5 @@
+import { statSync } from 'node:fs';
+
 export class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
@@ -23,7 +25,16 @@ export async function body<T = any>(req: Request): Promise<T> {
 export function serveFile(path: string, req: Request, type?: string): Response {
   const file = Bun.file(path);
   const size = file.size;
-  const headers: Record<string, string> = { 'Accept-Ranges': 'bytes', ...(type ? { 'Content-Type': type } : {}) };
+  // 图片和视频带 ETag，重复打开时走 304，不再整份重传。
+  const stat = statSync(path, { throwIfNoEntry: false });
+  const etag = stat ? '"' + size + '-' + Math.floor(stat.mtimeMs) + '"' : undefined;
+  const headers: Record<string, string> = {
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'private, max-age=60',
+    ...(etag ? { ETag: etag, 'Last-Modified': new Date(stat!.mtimeMs).toUTCString() } : {}),
+    ...(type ? { 'Content-Type': type } : {}),
+  };
+  if (etag && req.headers.get('if-none-match') === etag) return new Response(null, { status: 304, headers });
   const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get('range') ?? '');
   if (!m) return new Response(file, { headers: { ...headers, 'Content-Length': String(size) } });
   const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));

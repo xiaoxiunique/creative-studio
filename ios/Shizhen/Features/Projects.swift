@@ -23,7 +23,7 @@ struct ProjectsView: View {
             } label: {
               HStack(spacing: 12) {
                 Image(systemName: "sparkles").font(.title2).foregroundStyle(Color.ink)
-                  .frame(width: 43, height: 43).background(.white, in: Circle())
+                  .frame(width: 43, height: 43).background(Color.card, in: Circle())
                 VStack(alignment: .leading, spacing: 4) {
                   Text(space.name).font(.headline)
                   Text("随手抽个灵感，不归入任何项目").font(.caption).foregroundStyle(.secondary)
@@ -101,7 +101,7 @@ private extension View {
   func switcherRow(selected: Bool) -> some View {
     let shape = RoundedRectangle(cornerRadius: 14)
     return padding(12)
-      .background(selected ? Color.wash : .white, in: shape)
+      .background(selected ? Color.wash : Color.card, in: shape)
       .overlay(shape.stroke(selected ? Color.ink : .hairline, lineWidth: 1))
   }
 }

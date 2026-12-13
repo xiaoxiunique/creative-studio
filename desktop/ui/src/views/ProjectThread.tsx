@@ -1,7 +1,7 @@
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { useEffect, useRef, useState } from 'react';
-import type { Project, ProjectReply } from '../../../server/types';
+import type { Job, Project, ProjectReply } from '../../../server/types';
 import { api, newClientId } from '../api';
 import { when } from '../meta';
 import { go, useStudio } from '../store';
@@ -41,6 +41,15 @@ export function ProjectThread({ project }: { project: Project }) {
     } catch (e) { fail((e as Error).message); }
     finally { wait(false); }
   };
+  const start = async (brief: string, materialIds: string[], proposalId: string) => {
+    fail(''); wait(true);
+    try {
+      const job = await api.post<Job>(path + '/brief', { brief, materialIds, proposalId });
+      await refresh();
+      if (job.workId) go('#/works/' + job.workId);
+    } catch (e) { fail((e as Error).message); }
+    finally { wait(false); }
+  };
   return <section className="project-thread">
     <button className="thread-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
       <b>项目对话{replies.length ? ' · ' + replies.length : ''}</b>
@@ -59,6 +68,9 @@ export function ProjectThread({ project }: { project: Project }) {
           })}
           {r.userText && <div className="review-mine">{r.userText}</div>}
           <AssistantText text={r.text} />
+          {!r.workId && r.brief && !replies.slice(replies.indexOf(r) + 1).some(x => x.workId) &&
+            <Button size="sm" disabled={busy}
+              onClick={() => start(r.brief!, r.materialIds ?? [], r.id)}>开始制作</Button>}
           {r.workId && works.some(w => w.id === r.workId && w.projectId === project.id) &&
             <Button variant="outline" size="sm" onClick={() => go('#/works/' + r.workId)}>打开作品 →</Button>}
         </article>)}

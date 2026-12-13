@@ -68,14 +68,18 @@ struct VideoTask: View {
   @State private var camera = false
 
   private func send(interrupt: Bool, draft: Bool = false) {
-    do {
-      try studio.queue.enqueueMessage(project: work.projectId, text: message, files: files, ids: attachments,
-        workId: work.id, jobId: job.id, interrupt: interrupt, nextDraft: draft)
-      ComposerFiles.clear(&files)
-      message = ""
-      attachments = []
-      if !draft { Task { await studio.drain() } }
-    } catch { studio.report(error) }
+    let text = message, pending = files, ids = attachments
+    files = []
+    message = ""
+    attachments = []
+    Task {
+      do {
+        try await studio.queue.enqueueMessage(project: work.projectId, text: text, files: pending, ids: ids,
+          workId: work.id, jobId: job.id, interrupt: interrupt, nextDraft: draft)
+        ComposerFiles.discard(pending)
+        if !draft { await studio.drain() }
+      } catch { studio.report(error) }
+    }
   }
   @State private var message = ""
 

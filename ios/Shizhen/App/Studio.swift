@@ -18,6 +18,11 @@ struct Feedback: Encodable {
   var atSec: Double
   var text: String
 }
+struct StartBrief: Encodable {
+  var brief: String
+  var materialIds: [String]
+  var proposalId: String?
+}
 
 enum StudioSheet: String, Identifiable {
   case materials, works, profile
@@ -46,6 +51,9 @@ private struct ProjectChatRequest: Encodable, Sendable {
     #endif
   }
   private(set) var api = Pairing.load().map(APIClient.init)
+  @ObservationIgnored private var outbox = Task<Void, Never> {}
+  @ObservationIgnored private var coalescing = false
+  @ObservationIgnored private var groupsKey = ""
   var projects: [Project] =
     Studio.isEphemeralDebug ? [] :
     (UserDefaults.standard.data(forKey: "projects")
@@ -164,15 +172,19 @@ private struct ProjectChatRequest: Encodable, Sendable {
       let ideas: [Topic] = id.isEmpty ? [] : try await api.get("/api/projects/\(id)/topics")
       let chatReplies: [ProjectReply] = id.isEmpty ? [] : ((try? await api.get("/api/projects/\(id)/replies")) ?? [])
       guard revision == serial, state != .unauthorized, !Task.isCancelled else { return }
-      projects = list
-      projectId = id
-      materials = media
-      works = films
-      jobs = tasks
-      topics = ideas
-      replies = chatReplies
-      state = .online
-      if !id.isEmpty {
+      // 事件很密时，相同数据重复赋值会让整个界面重算一遍。
+      if projects != list { projects = list }
+      if projectId != id { projectId = id }
+      if materials != media { materials = media }
+      if works != films { works = films }
+      if jobs != tasks { jobs = tasks }
+      if topics != ideas { topics = ideas }
+      if replies != chatReplies { replies = chatReplies }
+      if state != .online { state = .online }
+      // 分组只跟素材集合有关：集合没变就不再请求一次。
+      let groupKey = id + ":" + String(media.count) + ":" + (media.max(by: { $0.capturedAt < $1.capturedAt })?.id ?? "")
+      if !id.isEmpty && groupKey != groupsKey {
+        groupsKey = groupKey
         Task { await self.loadMaterialGroups(projectId: id) }
       }
     } catch { if revision == serial { report(error) } }
@@ -180,8 +192,28 @@ private struct ProjectChatRequest: Encodable, Sendable {
 
   func sendMessage(project: String, text: String, files: [Take] = [], ids: [String] = []) throws {
     guard !project.isEmpty, text.utf16.count <= 2000 else { throw StudioError.message("请选择项目并控制在 2000 字以内") }
-    try queue.enqueueMessage(project: project, text: text, files: files, ids: ids)
-    Task { await drain() }
+    // 连点发送时保持顺序：上一条入队完成再处理下一条。
+    let previous = outbox
+    outbox = Task {
+      _ = await previous.value
+      do {
+        try await queue.enqueueMessage(project: project, text: text, files: files, ids: ids)
+        // 入队真正拷贝文件是异步的。拷贝落定之前删临时件，录像会报「文件不存在」。
+        ComposerFiles.discard(files)
+        await drain()
+      } catch { report(error) }
+    }
+  }
+
+  /// 用户点「开始制作」：直接用助手提议里的要求开工，不再经过一次对话判断。
+  @discardableResult
+  func startProposal(project: String, brief: String, ids: [String], proposalId: String? = nil) async throws -> Job {
+    guard let api else { throw StudioError.offline }
+    guard !brief.isEmpty, brief.utf16.count <= 2000 else { throw StudioError.message("制作要求需在 1–2000 字以内") }
+    let job: Job = try await api.post("/api/projects/\(project)/brief",
+      StartBrief(brief: brief, materialIds: ids, proposalId: proposalId))
+    await refresh()
+    return job
   }
 
   func loadMaterialGroups(projectId id: String) async {
@@ -240,6 +272,17 @@ private struct ProjectChatRequest: Encodable, Sendable {
       group.cancelAll()
     }
   }
+  /// 服务端事件可能每秒好几条，合并成最多 3 次/秒的刷新。
+  private func refreshSoon() {
+    guard !coalescing else { return }
+    coalescing = true
+    Task {
+      try? await Task.sleep(for: .milliseconds(300))
+      coalescing = false
+      await refresh()
+    }
+  }
+
   private func events(_ client: APIClient) async {
     while !Task.isCancelled && state != .unauthorized && api == client {
       let socket = client.socket()
@@ -256,8 +299,7 @@ private struct ProjectChatRequest: Encodable, Sendable {
           await drain()
           while !Task.isCancelled && state != .unauthorized {
             _ = try await socket.receive()
-            try await Task.sleep(for: .milliseconds(140))
-            await refresh()
+            refreshSoon()
           }
         } catch {
           if !Task.isCancelled { await refresh() }

@@ -10,7 +10,12 @@ import Testing
   #expect(ComposerAction.resolve(text: String(repeating: "字", count: 2001), fileCount: 1) == .blocked)
 }
 
-@Test @MainActor func composerRemovesOnlyTheChosenCopy() throws {
+@Test @MainActor func cameraIgnoresDraft() {
+  let input = ComposerInput(text: .constant("保留原声"), files: .constant([])) {}
+  #expect(input.attachmentCamera.script == nil)
+}
+
+@Test @MainActor func composerRemovesOnlyTheChosenCopy() async throws {
   let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
   try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
   defer { try? FileManager.default.removeItem(at: folder) }
@@ -28,7 +33,7 @@ import Testing
   #expect(!FileManager.default.fileExists(atPath: movie.url.path))
   #expect(files.map(\.kind) == [.photo, .note])
   let queue = UploadQueue(directory: folder.appending(path: "queue"))
-  try queue.enqueueMessage(project: "p", text: "一起发", files: files)
+  try await queue.enqueueMessage(project: "p", text: "一起发", files: files)
   ComposerFiles.clear(&files)
   #expect(files.isEmpty)
   let children = try #require(queue.items.first?.attachments)
@@ -37,6 +42,38 @@ import Testing
     let name = try #require(child.file)
     #expect(try Data(contentsOf: queue.directory.appending(path: name)) == Data([42]))
   }
+}
+
+@Test @MainActor func discardWaitsUntilTheQueueHasItsCopy() async throws {
+  let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+  try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let source = folder.appending(path: UUID().uuidString + ".mov")
+  try Data([7]).write(to: source)
+  let take = Take(kind: .video, url: source)
+  let queue = UploadQueue(directory: folder.appending(path: "queue"))
+  try await queue.enqueueMessage(project: "p", text: "口播", files: [take])
+  ComposerFiles.discard([take])
+  #expect(!FileManager.default.fileExists(atPath: source.path))
+  let child = try #require(queue.items.first?.attachments?.first)
+  let name = try #require(child.file)
+  #expect(try Data(contentsOf: queue.directory.appending(path: name)) == Data([7]))
+}
+
+@Test @MainActor func failedEnqueueKeepsChosenFiles() async throws {
+  let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+  try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let kept = folder.appending(path: UUID().uuidString + ".mov")
+  try Data([7]).write(to: kept)
+  let missing = folder.appending(path: UUID().uuidString + ".mov")
+  let queue = UploadQueue(directory: folder.appending(path: "queue"))
+  await #expect(throws: (any Error).self) {
+    try await queue.enqueueMessage(project: "p", text: "口播",
+      files: [Take(kind: .video, url: kept), Take(kind: .video, url: missing)])
+  }
+  #expect(queue.items.isEmpty)
+  #expect(FileManager.default.fileExists(atPath: kept.path))
 }
 
 @MainActor private final class TestCapture: VoiceCapture {

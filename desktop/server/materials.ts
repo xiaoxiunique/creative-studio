@@ -17,7 +17,7 @@ export async function saveMaterialFile(input: {
   const path = join(materialDir(), file);
   writeFileSync(path, input.bytes, { flag: 'wx' });
   try {
-    return { material: store({ id, file, filename: basename(input.filename), kind: input.kind, projectId: input.projectId, capturedAt: input.capturedAt, clientId: input.clientId }), created: true };
+    return { material: store({ id, file, filename: basename(input.filename), kind: input.kind, projectId: input.projectId, capturedAt: input.capturedAt, clientId: input.clientId, stage: 'pending' }), created: true };
   } catch (e) {
     rmSync(path, { force: true });
     throw e;
@@ -29,7 +29,7 @@ export function saveMaterialText(input: {
 }): { material: Material; created: boolean } {
   const existing = stores.materials.byClient(input.clientId);
   if (existing) return { material: existing, created: false };
-  return { material: store({ id: newId('mat'), ...input }), created: true };
+  return { material: store({ id: newId('mat'), ...input, stage: 'ready' }), created: true };
 }
 
 function store(m: Omit<Material, 'createdAt'>): Material {

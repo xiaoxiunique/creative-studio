@@ -37,6 +37,11 @@ enum ComposerFiles {
     for file in files { remove(file, from: &files) }
   }
 
+  /// 队列把文件拷进自己的目录之后才调用；只删临时件，不动界面里的列表。
+  static func discard(_ files: [Take]) {
+    for file in files { try? FileManager.default.removeItem(at: file.url) }
+  }
+
   static func photo(_ item: PhotosPickerItem) async throws -> Take {
     guard let file = try await item.loadTransferable(type: MediaFile.self) else {
       throw StudioError.message("无法读取所选照片或视频")
@@ -71,40 +76,46 @@ enum ComposerFiles {
   }
 }
 
+/// 已选附件用胶囊占位：类型图标 + 名称 + 移除，不铺缩略图。
 struct AttachmentTray: View {
   let files: [Take]
   var remove: ((Take) -> Void)?
 
   var body: some View {
     ScrollView(.horizontal) {
-      HStack(spacing: 8) {
+      HStack(spacing: 6) {
         ForEach(Array(files.enumerated()), id: \.element.url) { index, file in
-          let title = file.displayName ?? file.kind.label
-          MessagePreview(kind: file.kind, local: file.url)
-            .frame(width: file.kind == .voice || file.kind == .note ? 98 : 76, height: 76)
-            .overlay(alignment: .bottom) {
-              if file.kind == .voice || file.kind == .note {
-                Text(title).font(.caption2).lineLimit(1).truncationMode(.middle)
-                  .padding(.horizontal, 6).padding(.bottom, 5)
-              }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .accessibilityElement(children: .ignore).accessibilityLabel(title)
-            .overlay(alignment: .topTrailing) {
-              if let remove {
-                Button { remove(file) } label: {
-                  Image(systemName: "xmark").font(.caption2.bold()).foregroundStyle(.white)
-                    .frame(width: 22, height: 22).background(.black.opacity(0.72), in: Circle())
-                    .padding(4).frame(width: 44, height: 44, alignment: .topTrailing)
-                    .contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityLabel("移除第 \(index + 1) 份附件，" + title)
-              }
-            }
+          let name = file.displayName ?? file.kind.label
+          let total = files.filter { ($0.displayName ?? $0.kind.label) == name }.count
+          let order = files.prefix(index + 1).filter { ($0.displayName ?? $0.kind.label) == name }.count
+          chip(file, title: total > 1 ? "\(name) \(order)" : name, index: index)
         }
       }
+      .padding(.horizontal, 1)
     }
     .scrollIndicators(.hidden)
     .defaultScrollAnchor(remove == nil ? .trailing : .leading, for: .alignment)
+  }
+
+  private func chip(_ file: Take, title: String, index: Int) -> some View {
+    HStack(spacing: 5) {
+      Image(systemName: file.kind.icon).font(.system(size: 11, weight: .semibold))
+      Text(title).font(.system(size: 12, weight: .medium))
+        .lineLimit(1).truncationMode(.middle).frame(maxWidth: 132, alignment: .leading)
+      if let remove {
+        Button { remove(file) } label: {
+          Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
+            .frame(width: 22, height: 22).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("移除第 \(index + 1) 份附件，" + title)
+      }
+    }
+    .foregroundStyle(.primary)
+    .padding(.leading, 9)
+    .padding(.trailing, remove == nil ? 9 : 2)
+    .frame(height: 28)
+    .background(Color.primary.opacity(0.06), in: Capsule())
   }
 }
 

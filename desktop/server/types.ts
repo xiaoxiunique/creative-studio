@@ -38,9 +38,12 @@ export interface ProjectSettings {
 export interface Inspiration { subjects: string[]; angles: string[] }
 export interface Project { inspiration?: Inspiration; id: string; name: string; type: ProjectType; settings: ProjectSettings; createdAt: string }
 export type MaterialKind = 'photo' | 'screenshot' | 'video' | 'voice' | 'note' | 'link';
+/** 素材的处理进度：pending 刚上传、working 识别中、ready 可用、failed 失败 */
+export type MaterialStage = 'pending' | 'working' | 'ready' | 'failed';
 export interface Material {
   id: string; projectId: string | null; kind: MaterialKind; file?: string; filename?: string; text?: string;
   capturedAt: string; createdAt: string; clientId?: string;
+  stage?: MaterialStage;
 }
 export interface MaterialScanFrame { time: number; text: string; labels: string[] }
 export interface MaterialScan { duration?: number; frames: MaterialScanFrame[] }
@@ -60,8 +63,14 @@ export interface MaterialGroupsResult {
 export interface ProjectReply {
   batchId?: string;
   userText?: string;
+  /** 开工回执对应的提议，两端重复确认时复用同一个任务。 */
+  proposalId?: string;
   workId?: string;
   jobId?: string;
+  /** 待确认的制作要求：有它且没有 workId 时，界面显示「开始制作」 */
+  brief?: string;
+  /** 可以直接照着念的口播文案：界面显示「提词器」 */
+  script?: string;
   id: string;
   projectId: string;
   text: string;
