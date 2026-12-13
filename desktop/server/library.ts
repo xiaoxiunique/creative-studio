@@ -1,5 +1,6 @@
 import { constants, copyFileSync, rmSync } from 'node:fs';
 import { extname, join } from 'node:path';
+import { stopSpeech } from './media/speech';
 import { database } from './db';
 import { emit } from './events';
 import { freeplay } from './freeplay';
@@ -27,6 +28,7 @@ function removeWork(w: Work) {
 }
 
 function cleanup(w: Work) {
+  void stopSpeech(w.id);
   if (/^wrk_[a-z0-9]+$/.test(w.id)) rmSync(workDir(w.id), { recursive: true, force: true });
   emit({ type: 'work', id: w.id });
 }

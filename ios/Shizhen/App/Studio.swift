@@ -339,13 +339,13 @@ private struct ProjectChatRequest: Encodable, Sendable {
     }
   }
   var projectReplies: [ProjectReply] { replies.filter { $0.projectId == projectId } }
-  var pendingUploads: [Upload] { queue.items.filter { $0.projectId == projectId } }
+  var pendingUploads: [Upload] { queue.items.filter { $0.projectId == projectId && $0.nextDraft != true } }
   var media: [Material] { materials.filter { $0.projectId == projectId } }
   var films: [Work] { works.filter { $0.projectId == projectId } }
   var ideas: [Topic] { topics.filter { $0.status == "new" && $0.projectId == projectId } }
   func job(_ id: String) -> Job? { jobs.first { $0.workId == id } }
   func status(_ work: Work) -> String {
-    if let upload = queue.items.first(where: { $0.workId == work.id && $0.projectId == work.projectId }) {
+    if let upload = queue.items.first(where: { $0.workId == work.id && $0.projectId == work.projectId && $0.nextDraft != true }) {
       return (upload.jobId == nil ? "视频 · " : "插话 · ") + queue.status(upload)
     }
     if !online { return "状态未知 · 电脑未连接" }

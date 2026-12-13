@@ -114,6 +114,17 @@ class Works extends ProjectItems<Work> {
     return row ? JSON.parse(row.data) : undefined;
   }
 
+  finishSpeech(id: string, n: number, video: string, lines: (string | undefined)[]) {
+    const v = this.version(id, n);
+    if (!v || v.video !== video || !v.edit.segments.some(s => s.speechPending)) return false;
+    v.edit.segments.forEach((s, i) => {
+      s.speech = lines[i];
+      delete s.speechPending;
+    });
+    return database().query('UPDATE versions SET data = ? WHERE work_id = ? AND n = ?')
+      .run(JSON.stringify(v), id, n).changes > 0;
+  }
+
   private insertVersion(id: string, version: Version) {
     database().query('INSERT INTO versions(work_id, n, data) VALUES (?, ?, ?)').run(id, version.n, JSON.stringify(version));
   }

@@ -520,3 +520,29 @@ import Testing
   }
   #expect(restored.items.isEmpty)
 }
+
+@Test @MainActor func lateInterjectionBecomesDraftWithReceiptsAndDoesNotAutoSend() async throws {
+  let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: dir) }
+  let queue = UploadQueue(directory: dir)
+  try queue.enqueueMessage(project:"p", text:"补充", files:[], ids:["m"], workId:"w", jobId:"j", interrupt:true)
+  try await queue.prepare(projects:["p"]) { _ in nil }
+  try await queue.drain(projects:["p"], preparedOnly:true) { _ in throw StudioError.rejected("助手不在对话中") }
+  let restored = UploadQueue(directory: dir)
+  let item = try #require(restored.items.first)
+  try restored.enqueueMessage(project:"p", text:"未发送", files:[], workId:"w", jobId:"j", nextDraft:true)
+  try await restored.prepare(projects:["p"]) { _ in Issue.record("草稿不自动上传"); return nil }
+  #expect(restored.items.last?.uploadedIds == nil)
+  #expect(item.nextDraft == true && item.interrupt == false)
+  #expect(item.uploadedIds == ["m"] && item.text == "补充")
+  try await restored.drain(projects:["p"]) { _ in Issue.record("不应自动发送下一轮草稿") }
+}
+
+@Test func speechMismatchIgnoresPunctuationButMarksNames() throws {
+  let data = """
+  {"id":"s","src":{"start":0,"end":2},"speech":"时针很好","caption":"","overlays":[],"by":{"agent":"manual"}}
+  """
+  let shot = try JSONDecoder().decode(Segment.self, from:Data(data.utf8))
+  #expect(shot.marked("时针很好。") == AttributedString("时针很好。"))
+  #expect(shot.marked("拾帧很好") != AttributedString("拾帧很好"))
+}

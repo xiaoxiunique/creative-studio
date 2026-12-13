@@ -97,7 +97,7 @@ test('first use selects the logged in assistant, keeps models in advanced settin
 });
 
 test('live progress, preview and reply appear in the same conversation', async () => {
-  const data = { ...studio, jobs: { job: { id: 'job', kind: 'produce', videoAction: 'film', workId: 'w',
+  const data = { ...studio, jobs: { job: { id: 'job', kind: 'produce', videoAction: 'film', canInterject: true, workId: 'w',
     status: 'running', createdAt: new Date().toISOString(), log: ['整理素材', '制作', '测试构图', 'preview:test.png', '等你回复：横屏吗？'] } } };
   await act(async () => root.render(<Ctx.Provider value={data as never}><WorkView id="w" /></Ctx.Provider>));
   expect(document.querySelector('.live-chat img')?.getAttribute('src')).toContain('/previews/test.png');
@@ -166,13 +166,14 @@ test('review distinguishes unchecked frames and shows the old and new words for 
   await act(async () => root.render(<Ctx.Provider value={data as never}><WorkView id="w" /></Ctx.Provider>));
   expect(document.querySelectorAll('.changed-label')).toHaveLength(1);
   expect(document.body.textContent).toContain('第 2 段无法核实');
+  expect(document.querySelector('.spoken-lines mark')?.textContent).toBe('零');
   expect(document.querySelector('.spoken-lines')?.textContent).toContain('成片转写十元 → 五元');
   expect(document.querySelector('.spoken-lines')?.textContent).toContain('助手标注，未核实旁白：零元 · 字幕：5元');
 });
 
 test('a running job accepts material-only interjections in selection order', async () => {
   const { LiveChat } = await import('../src/work/LiveChat');
-  const job = { id:'j', projectId:'p', status:'running', videoAction:'film', log:[] };
+  const job = { id:'j', projectId:'p', status:'running', canInterject:true, videoAction:'film', log:[] };
   const materials = ['photo','video','voice','note'].map((kind,i) => ({
     kind, id:String(i), file:kind, filename:kind, projectId:'p',
   }));
@@ -181,7 +182,7 @@ test('a running job accepts material-only interjections in selection order', asy
   for (const label of ['voice','video','photo','note']) await click(label);
   await click('发送');
   expect(sent).toEqual({message:'',materialIds:['2','1','0','3']});
-  expect(document.body.textContent).toContain('打断会停止当前操作');
+  expect(document.body.textContent).toContain('未交付的样片会丢弃');
   await click('voice');
   await click('打断并发送');
   expect(sent).toEqual({message:'',materialIds:['2'],interrupt:true});
@@ -197,18 +198,18 @@ test('speech matching uses time and source, never segment position', async () =>
   expect(sourceMatch(a,[a,a])).toBeUndefined();
 });
 
-test('retry after uncertain finalize keeps automatic A instead of manually selected B', async () => {
+test('retry after uncertain finalize keeps automatic A, skips successful C and never targets manual B', async () => {
   const { Publish } = await import('../src/work/Publish');
   const calls: [string,unknown][] = [];
   const host = document.createElement('div');
   host.id = 's-app';
   document.body.appendChild(host);
-  const data = { auto:['A'], snapshot:'original', workId:'w',versionN:1,projectId:'p',destination:'douyin',
+  const data = { auto:['A','C'], snapshot:'original', workId:'w',versionN:1,projectId:'p',destination:'douyin',
     title:'t',body:'b',tags:[],coverUrl:'/cover',videoUrl:'/video' };
   spyOn(api,'get').mockImplementation(async path => path === '/api/accounts' ? {
-    accounts:[{id:'A',platform:'xiaohongshu',status:'ok',nickname:'账号A'},{id:'B',platform:'douyin',status:'ok',nickname:'账号B'}],
+    accounts:[{id:'A',platform:'xiaohongshu',status:'ok',nickname:'账号A'},{id:'B',platform:'douyin',status:'ok',nickname:'账号B'},{id:'C',platform:'weibo',status:'ok',nickname:'账号C'}],
     bridge:{available:true},
-  } : []);
+  } : [{accountId:'C',platform:'douyin',versionN:1,status:'success',id:'done'}]);
   spyOn(api,'post').mockImplementation(async (path,body) => { calls.push([path,body]); throw Error('结果不确定'); });
   await act(async()=>root.render(<Ctx.Provider value={studio as never}><Publish data={data} close={()=>{}} /></Ctx.Provider>));
   await act(async()=>{ jest.advanceTimersByTime(10); });
@@ -218,4 +219,43 @@ test('retry after uncertain finalize keeps automatic A instead of manually selec
   const select = document.querySelector('select')!;
   await act(async()=>{select.value='private'; select.dispatchEvent(new window.Event('change',{bubbles:true}));});
   expect(document.body.textContent).not.toContain('已核对，重试');
+});
+
+test('25 fps stepping follows real frame PTS, including irregular gaps, and retains the selected time', async () => {
+  const { Player } = await import('../src/work/Player');
+  const video = { current: null as HTMLVideoElement | null };
+  const times: number[] = [];
+  let ref = '';
+  spyOn(api,'get').mockImplementation(async () => [0,.04,.08,.12,.20]);
+  await act(async () => root.render(<Player video={video} src="/api/works/w/versions/1/video?token=test"
+    time={0} start={0} active={0} comments={[]} update={()=>{}} shots={[{id:'one',at:0,until:1}] as never}
+    seek={t=>{ video.current!.currentTime=t; times.push(t); }} cite={m=>{ref=m.id;}} />));
+  for (let i=0;i<4;i++) await click('下一帧');
+  await click('上一帧');
+  expect(times).toEqual([.04,.08,.12,.20,.12]);
+  await click('＋ 引用当前帧');
+  expect(ref).toBe('frame:120');
+});
+
+test('closed mailbox hides interrupt and offers unsent attachments as a next-round draft', async () => {
+  const data = { ...studio, jobs: { job: { id: 'job', kind:'produce', videoAction:'film', workId:'w', projectId:'p',
+    status:'running', canInterject:true, createdAt:'', log:[] } } };
+  const render = async () => act(async () => root.render(<Ctx.Provider value={{...data} as never}><WorkView id="w" /></Ctx.Provider>));
+  await render();
+  await act(async () => document.querySelector<HTMLButtonElement>('.live-files details button')!.click());
+  data.jobs.job.canInterject=false;
+  await render();
+  expect(document.body.textContent).not.toContain('打断并发送');
+  data.jobs.job.status='done';
+  await render();
+  await click('带入下一轮草稿');
+  expect(document.body.textContent).toContain('已选 1 份');
+  expect(sent).toBeUndefined();
+});
+
+test('review shows a pending transcript, not an invented text difference', async () => {
+  const { SpokenLines } = await import('../src/work/SpokenLines');
+  await act(async () => root.render(<SpokenLines shot={{speechPending:true,narration:'拾帧'} as never} />));
+  expect(document.body.textContent).toContain('转写中');
+  expect(document.querySelector('mark')).toBeNull();
 });

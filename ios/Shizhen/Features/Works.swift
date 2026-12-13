@@ -76,6 +76,7 @@ struct WorkDetail: View {
   @Environment(\.dismiss) private var dismiss
   @State private var deleting = false
   @State private var retry = false
+  @State private var draft: Upload?
   let start: Double?
   init(id: String, version: Int? = nil, start: Double? = nil) {
     self.id = id
@@ -85,6 +86,15 @@ struct WorkDetail: View {
   var body: some View {
     ScrollView {
       if let work = studio.works.first(where: { $0.id == id }) {
+        ForEach(studio.queue.items.filter { $0.workId == id && $0.nextDraft == true }) { item in
+          HStack {
+            Button("继续下一轮草稿 · " + String((item.text ?? "").prefix(16))) { draft = item }
+              .disabled(studio.job(id)?.active == true)
+            Button("丢弃", role: .destructive) {
+              do { try studio.queue.remove(item) } catch { studio.report(error) }
+            }
+          }.padding()
+        }
         if selected == nil, let job = studio.job(id), job.active, job.videoAction == "film" {
           VStack {
             Text(work.script)
@@ -106,6 +116,11 @@ struct WorkDetail: View {
       }
     }.background(Color.canvas).toolbar(.visible, for: .navigationBar)
       .navigationTitle("作品").navigationBarTitleDisplayMode(.inline)
+      .sheet(item: $draft) { item in
+        if let work = studio.works.first(where: { $0.id == id }) {
+          ResponseSheet(work: work, version: work.current, at: nil, isNote: false, text: item.text ?? "", draft: item)
+        }
+      }
       .toolbar {
         NavigationLink("对话") { ConversationView(workID: id) }
         NavigationLink("创作记录") { CreationRecord(workID: id) }
@@ -442,6 +457,7 @@ private struct ResponseSheet: View {
   let isNote: Bool
   @State var text: String
   var frame: Int? = nil
+  var draft: Upload? = nil
   @State private var ids: [String] = []
   @State private var includeFrame = true
   @State private var saving = false
@@ -460,12 +476,16 @@ private struct ResponseSheet: View {
           if !isNote { Text("发送后在 Mac 上制作，保留已有版本。") }
         }
         if !isNote { FilmMaterials(project: work.projectId, ids: $ids) }
+        if let draft, draft.uploadedIds == nil, let count = draft.attachments?.count, count > 0 {
+          Text("发送时一并上传 \(count) 份本地附件")
+        }
         if !failure.isEmpty { Text(failure).foregroundStyle(.red) }
         Button(isNote ? "保存批注" : "发送并制作") {
           Task { await submit() }
         }.disabled(saving || studio.busy != nil || !studio.online ||
-          text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || text.utf16.count > 2000)
-      }.navigationTitle(isNote ? "添加批注" : "继续创作")
+          (text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (isNote || (ids.isEmpty && (draft?.uploadedIds != nil || draft?.attachments?.isEmpty != false)))) || text.utf16.count > 2000)
+      }.onAppear { if let draft { ids = draft.uploadedIds ?? draft.existingIds ?? [] } }
+        .navigationTitle(isNote ? "添加批注" : "继续创作")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
     }
@@ -483,8 +503,23 @@ private struct ResponseSheet: View {
       } catch { failure = error.localizedDescription }
     } else {
       let position = frame.map { Double($0) / 30 } ?? at
-      let payload = FilmMessage(message: text, versionN: version?.n, at: includeFrame ? position : nil, materialIds: ids)
-      if await studio.run(work.path("chat"), payload: payload, label: "正在提交…") != nil { dismiss() }
+      var selected = ids
+      if var draft, draft.uploadedIds == nil {
+        draft.existingIds = ids
+        do {
+          selected = try await draft.receipts { child in
+            try await api.send(child, directory: studio.queue.directory)
+          }
+        } catch { failure = error.localizedDescription; return }
+      }
+      let payload = FilmMessage(message: text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "请参考补充素材" : text,
+        versionN: version?.n, at: includeFrame ? position : nil, materialIds: selected)
+      if await studio.run(work.path("chat"), payload: payload, label: "正在提交…") != nil {
+        if let draft {
+          do { try studio.queue.remove(draft) } catch { studio.report(error) }
+        }
+        dismiss()
+      }
     }
   }
 }
@@ -564,17 +599,17 @@ private struct SpokenLine: View {
     let old = shot.match(in: previous ?? [])
     VStack(alignment: .leading, spacing: 4) {
       Text("成片转写").font(.caption.bold())
-      if previous != nil, old?.speech == nil || shot.speech == nil {
+      if shot.speechPending != true, previous != nil, old?.speech == nil || shot.speech == nil {
         Text("无法对应").foregroundStyle(.secondary)
       }
       if let before = old?.speech, let after = shot.speech, before != after {
         Text(before.isEmpty ? "未识别到语音" : before).strikethrough().foregroundStyle(.secondary)
       }
-      Text(shot.speech.map { $0.isEmpty ? "未识别到语音" : $0 } ?? "暂无转写，请听原片")
+      Text(shot.speechPending == true ? "转写中…" : shot.speech.map { $0.isEmpty ? "未识别到语音" : $0 } ?? "暂无转写，请听原片")
       if shot.narration != nil || shot.subtitle != nil {
         Text("助手标注，未核实").font(.caption.bold()).foregroundStyle(.secondary)
-        if let line = shot.narration, !line.isEmpty { Text("旁白：" + line) }
-        if let line = shot.subtitle, !line.isEmpty { Text("字幕：" + line) }
+        if let line = shot.narration, !line.isEmpty { Text(AttributedString("旁白：") + shot.marked(line)) }
+        if let line = shot.subtitle, !line.isEmpty { Text(AttributedString("字幕：") + shot.marked(line)) }
       }
     }.font(.subheadline)
   }

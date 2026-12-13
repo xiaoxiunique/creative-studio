@@ -68,15 +68,15 @@ struct VideoTask: View {
   @State private var attachments: [String] = []
   @State private var files: [Take] = []
 
-  private func send(interrupt: Bool) {
+  private func send(interrupt: Bool, draft: Bool = false) {
     do {
       try studio.queue.enqueueMessage(project: work.projectId, text: message, files: files, ids: attachments,
-        workId: work.id, jobId: job.id, interrupt: interrupt)
+        workId: work.id, jobId: job.id, interrupt: interrupt, nextDraft: draft)
       for file in files { try? FileManager.default.removeItem(at: file.url) }
       files = []
       message = ""
       attachments = []
-      Task { await studio.drain() }
+      if !draft { Task { await studio.drain() } }
     } catch { studio.report(error) }
   }
   @State private var message = ""
@@ -100,25 +100,27 @@ struct VideoTask: View {
               AssistantText(line).font(.footnote).foregroundStyle(.secondary)
             }
           }
-          FilmMaterials(project: work.projectId, ids: $attachments).disabled(sending)
-          LiveAttachments(files: $files, busy: $sending)
-          if !files.isEmpty {
-            Button("移除新选的 \(files.count) 份附件") {
-              for file in files { try? FileManager.default.removeItem(at: file.url) }
-              files = []
+          if job.canInterject == true {
+            FilmMaterials(project: work.projectId, ids: $attachments).disabled(sending)
+            LiveAttachments(files: $files, busy: $sending)
+            if !files.isEmpty {
+              Button("移除新选的 \(files.count) 份附件") {
+                for file in files { try? FileManager.default.removeItem(at: file.url) }
+                files = []
+              }
             }
+            Text("普通消息在助手下次查收时读取，最晚本轮结束。打断会停止当前操作，未交付的样片会丢弃。")
+              .font(.caption).foregroundStyle(.secondary)
+            TextField("回复或补充要求", text: $message, axis: .vertical).textFieldStyle(.roundedBorder).disabled(sending)
+            HStack {
+              Button(studio.online ? "发送" : "保存到待发") { send(interrupt: false) }
+              if studio.online && !job.label.hasPrefix("等你回复：") {
+                Button("打断并发送") { send(interrupt: true) }
+              }
+            }.buttonStyle(.bordered).disabled(sending || message.utf16.count > 2000 ||
+              (files.isEmpty && attachments.isEmpty && message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
           }
-          Text("普通消息在助手下次查收时读取，最晚本轮结束。打断会停止当前操作，按新要求继续。")
-            .font(.caption).foregroundStyle(.secondary)
-          TextField("回复或补充要求", text: $message, axis: .vertical).textFieldStyle(.roundedBorder).disabled(sending)
-          HStack {
-            Button(studio.online ? "发送" : "保存到待发") { send(interrupt: false) }
-            if studio.online && !job.label.hasPrefix("等你回复：") {
-              Button("打断并发送") { send(interrupt: true) }
-            }
-          }.buttonStyle(.bordered).disabled(sending || message.utf16.count > 2000 ||
-            (files.isEmpty && attachments.isEmpty && message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
-          ForEach(studio.queue.items.filter { $0.jobId == job.id }) { item in
+          ForEach(studio.queue.items.filter { $0.jobId == job.id && $0.nextDraft != true }) { item in
             Text(studio.queue.status(item)).font(.caption)
             if item.failure != nil { FailedUpload(item: item) }
           }
@@ -149,9 +151,18 @@ struct VideoTask: View {
         Text("已取消制作，未新增版本。").foregroundStyle(.secondary)
       }
     }
+    .onChange(of: job.canInterject) { _, value in
+      if value != true { saveDraft() }
+    }
+    .onDisappear { saveDraft() }
+  }
+
+  private func saveDraft() {
+    if !message.isEmpty || !attachments.isEmpty || !files.isEmpty {
+      send(interrupt: false, draft: true)
+    }
   }
 }
-
 
 struct LiveAttachments: View {
   @Environment(Studio.self) private var studio

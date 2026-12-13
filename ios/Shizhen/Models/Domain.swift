@@ -1,3 +1,4 @@
+import SwiftUI
 import Foundation
 
 enum ProjectType: String, Codable, CaseIterable {
@@ -165,6 +166,26 @@ struct Original: Codable, Hashable, Identifiable {
 }
 struct Segment: Codable, Identifiable, Hashable {
   var narration, subtitle, sourceId, speech: String?
+  var speechPending: Bool?
+
+  func marked(_ line: String) -> AttributedString {
+    var result = AttributedString(line)
+    guard let speech, speechPending != true else { return result }
+    func clean(_ s: String) -> String { s.lowercased().filter { !$0.isWhitespace && !$0.isPunctuation } }
+    guard clean(line) != clean(speech) else { return result }
+    let positions = Array(line).enumerated().compactMap { i, c in c.isPunctuation || c.isWhitespace ? nil : i }
+    let a = Array(clean(line)), b = Array(clean(speech))
+    let prefix = zip(a, b).prefix { $0 == $1 }.count
+    let suffix = zip(a.dropFirst(prefix).reversed(), b.dropFirst(prefix).reversed()).prefix { $0 == $1 }.count
+    guard a.count == positions.count, prefix + suffix < a.count else {
+      result.backgroundColor = .yellow.opacity(0.4)
+      return result
+    }
+    let start = result.characters.index(result.startIndex, offsetBy: positions[prefix])
+    let end = result.characters.index(result.startIndex, offsetBy: positions[a.count - suffix - 1] + 1)
+    result[start..<end].backgroundColor = .yellow.opacity(0.4)
+    return result
+  }
 
   func match(in candidates: [Segment]) -> Segment? {
     let hits = candidates.filter { old in
@@ -323,6 +344,7 @@ struct Job: Codable, Identifiable, Hashable {
   let id, kind, status: String
   let workId, projectId, error, resultWorkId: String?
   let videoAction, resumeFrom: String?
+  var canInterject: Bool?
   let log: [String]
   var canCancel: Bool { active && videoAction != nil }
   var active: Bool { ["queued", "running"].contains(status) }

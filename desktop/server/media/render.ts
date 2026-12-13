@@ -18,3 +18,11 @@ export async function probeMovie(path: string, signal?: AbortSignal) {
     throw Error('无效的 MP4 视频轨道');
   return { duration, aspectRatio: video.width + ':' + video.height };
 }
+
+// MP4 packet PTS, not decode order or an assumed nominal frame rate.
+export async function frameTimes(path: string) {
+  const { stdout } = await runCommand(['ffprobe','-v','error','-protocol_whitelist','file','-select_streams','V:0',
+    '-show_entries','packet=pts_time','-of','csv=p=0',path],tmpdir(),60000);
+  const pts = stdout.split('\n').map(line => parseFloat(line)).filter(t => Number.isFinite(t) && t >= 0);
+  return [...new Set(pts)].sort((a,b) => a-b);
+}

@@ -78,6 +78,9 @@ export function Publish({ data, close }: { data: Package; close(): void }) {
   const privateEligible = selected.length > 0 && selectedPlatforms.every(platform => platform === 'douyin');
   const effectiveVisibility = privateEligible ? visibility : 'public';
   const latest = useMemo(() => latestByAccount(publications), [publications]);
+  // Submit the original group fingerprint, but name only unresolved recipients on the confirmation.
+  const pendingIds = retry?.ids.filter(id => !latest.some(p =>
+    p.accountId === id && (p.status === 'success' || p.status === 'failed')));
   const toggle = (id: string) => {
     remember(undefined);
     setTouched(true);
@@ -162,8 +165,8 @@ export function Publish({ data, close }: { data: Package; close(): void }) {
         {p.url && <a className="link" href={p.url} target="_blank" rel="noreferrer">打开作品</a>}
       </div>)}</div>}
       {error && <p role="alert" className="render-status failed">{error}</p>}
-      {retry && <button className="btn ghost sm" disabled={busy || dirty} onClick={() => void publish(retry.finalize, retry)}>
-        已核对，重试{retry.visibility === 'private' ? '仅自己可见' : '公开'}发布到 {retry.ids.map(id => accounts?.accounts.find(a => a.id === id)?.nickname ?? id).join('、')}
+      {retry && !!pendingIds?.length && <button className="btn ghost sm" disabled={busy || dirty} onClick={() => void publish(retry.finalize, retry)}>
+        已核对，重试{retry.visibility === 'private' ? '仅自己可见' : '公开'}发布到 {pendingIds.map(id => accounts?.accounts.find(a => a.id === id)?.nickname ?? id).join('、')}
       </button>}
     </div>
     <div className="sf">

@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { runCommand } from '../agents/run';
 import { emit } from '../events';
 import { HttpError } from '../http/router';
-import { readSpeech } from '../media/speech';
+import { startSpeech } from '../media/speech';
 import { compareFilm } from '../media/compare';
 import { probeMovie } from '../media/render';
 import { currentPackage } from '../publish/publish';
@@ -109,7 +109,7 @@ export function spliceFilm(w: Work, input: Parameters<typeof selectedShots>[1]) 
       log('正在拼接画面和声音');
       const { segments, aspectRatio } = await render(base, sources, video, signal);
       log('正在核对拼接结果');
-      await readSpeech(video, segments, log, signal);
+      for (const shot of segments) { delete shot.speech; shot.speechPending = true; }
       const changes = await compareFilm(base, video, segments, [], signal);
       signal.throwIfAborted();
       const pickedFrom = sources.map(v => v.n);
@@ -123,6 +123,7 @@ export function spliceFilm(w: Work, input: Parameters<typeof selectedShots>[1]) 
           note: '挑段拼版 · ' + pickedFrom.map((v, i) => '第 ' + (i + 1) + ' 段 v' + v).join('、') });
         stores.works.update(w.id, item => ({ ...item, materialIds }));
       });
+      startSpeech(w.id, n, video, segments);
     } catch (e) {
       rmSync(video, { force: true });
       throw e;

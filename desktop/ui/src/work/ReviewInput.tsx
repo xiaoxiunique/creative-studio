@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { AssetGroup, Version } from '../../../server/types';
-import { frameAt, frameMention, reviewMentions, type Mention } from '../../../server/reviewMentions';
+import { frameMs, frameMention, reviewMentions, type Mention } from '../../../server/reviewMentions';
 import { api, fileUrl, videoUrl } from '../api';
 import { firstFrame, fmt } from '../meta';
 
@@ -36,7 +36,7 @@ export function ReviewInput({ workId, version, at, input, draft, change, mention
   }, [workId, version]);
 
   const duration = version.edit.segments.reduce((sum, s) => sum + (s.src.end - s.src.start), 0);
-  const frame = frameMention(Math.round(frameAt(at, duration) * 1000 / 30));
+  const frame = frameMention(frameMs(at, duration));
   const keyword = search(query?.text ?? '');
   const options = query && entries ? [frame, ...entries].filter(r => {
     if (tab === 1 && r.kind !== 'shot') return false;

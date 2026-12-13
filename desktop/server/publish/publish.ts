@@ -146,9 +146,12 @@ export function requestPublish(workId: string, versionN: number, accountIds: str
       continue;
     }
     const previous = latestFor(workId, versionN, id);
-    if (options.retryUncertain && (!previous || !['uncertain', 'publishing'].includes(previous.status) ||
-        previous.retryKey !== retryKey)) {
-      throw new HttpError(409, '重试与原发布的账号、可见范围或发布包不一致，请重新确认');
+    if (options.retryUncertain) {
+      if (!previous || previous.retryKey !== retryKey)
+        throw new HttpError(409, '重试与原发布的账号、可见范围或发布包不一致，请重新确认');
+      // Validate the entire batch, but never submit a resolved recipient again.
+      if (previous.status === 'success' || previous.status === 'failed') continue;
+      if (!['uncertain', 'publishing'].includes(previous.status)) throw new HttpError(409, '发布仍在进行，请稍后核对');
     }
     if (previous?.status === 'success') {
       skipped.push({ accountId: id, reason: `${account.nickname} 已经发过这一版` });

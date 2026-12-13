@@ -76,7 +76,7 @@ export interface Word { text: string; start: number; end: number }
 /** from/to are seconds relative to the segment start */
 export interface Overlay { materialId: string; from: number; to: number; layout: 'full' | 'pip' }
 export interface Original { sentence?: number; materialId: string; kind: 'video' | 'image'; start: number; end: number }
-export interface Segment { sourceId?: string; speech?: string; narration?: string; subtitle?: string; original?: Original; id: string; src: { start: number; end: number }; caption: string; overlays: Overlay[]; by: Maker }
+export interface Segment { speechPending?: boolean; sourceId?: string; speech?: string; narration?: string; subtitle?: string; original?: Original; id: string; src: { start: number; end: number }; caption: string; overlays: Overlay[]; by: Maker }
 export interface FilmStyle {
   name: string; layout: 'journal' | 'terminal' | 'cinema'; background: string; ink: string; accent: string;
   grade: 'natural' | 'warm' | 'cool' | 'mono'; size: number;
@@ -131,6 +131,7 @@ export interface Work {
 }
 export type JobKind = 'produce' | 'revise' | 'topics' | 'script' | 'plan-project' | 'publish';
 export interface Job {
+  canInterject?: boolean;
   id: string; kind: JobKind; resultWorkId?: string; workId?: string; projectId?: string;
   videoAction?: 'film' | 'splice';
   status: 'queued' | 'running' | 'done' | 'failed' | 'cancelled'; error?: string; log: string[];

@@ -1,10 +1,13 @@
 import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { emit } from '../events';
 import { HttpError } from '../http/router';
 import type { ConversationTurn } from '../types';
 
 type Delivery = { batchId?: string; interrupt?: boolean };
 const mailboxes = new Map<string, (message: string, materials: string[], options: Delivery) => void>();
+
+export const canInterject = (id: string) => mailboxes.has(id);
 
 export function interject(id: string, message: string, materials: string[] = [], options: Delivery = {}) {
   if (Array.isArray(materials) && materials.length && (!message || typeof message === 'string' && !message.trim())) message = '请参考补充素材';
@@ -83,6 +86,7 @@ export function connectStudio(root: string, id: string, log: (line: string) => v
     report('你：' + message);
     if (interrupt) round.abort();
   });
+  emit({ type: 'job', id });
   return {
     turns,
     async run(parent: AbortSignal, run: (prompt: string, signal: AbortSignal) => Promise<{ text: string }>, prompt: string) {
@@ -106,7 +110,7 @@ export function connectStudio(root: string, id: string, log: (line: string) => v
       }
     },
     unread: () => messages.slice(Number(read('seen')) || 0),
-    close() { clearInterval(timer); mailboxes.delete(id); poll(); },
+    close() { clearInterval(timer); mailboxes.delete(id); emit({ type: 'job', id }); poll(); },
     onLog(line: string) {
       if (question) return;
       // Do not relay shell commands, tool results, reasoning, or raw JSON.

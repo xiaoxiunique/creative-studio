@@ -34,19 +34,26 @@ export function reviewMentions(v: Version, groups: AssetGroup[]): Mention[] {
     ...refs.filter(r => r.kind === 'text' || r.kind === 'audio')];
 }
 
-// Selections use a 30 Hz time grid independent of the source frame rate. Use half-open frame intervals and thousandths of the picture.
+export function frameMs(time: number, duration: number) {
+  return Math.max(0, Math.min(Math.round(time * 1000), Math.ceil(duration * 1000) - 1));
+}
+
+// Older selection IDs used a 30 Hz grid. New selections carry milliseconds.
 export function frameAt(seconds: number, duration: number) {
   return Math.max(0, Math.min(Math.round(duration * 30) - 1, Math.floor(seconds * 30 + .0001)));
 }
 
 export function selectionMention(id: string, duration: number): Mention | undefined {
-  const [kind, ...parts] = id.split(':');
+  const [raw, ...parts] = id.split(':');
+  const ms = raw === 'rangeMs' || raw === 'regionMs';
+  const scale = ms ? 1000 : 30;
+  const kind = ms ? raw.slice(0,-2) : raw;
   if (!parts.every(p => /^\d{1,9}$/.test(p))) return;
   const [start, ...box] = parts.map(Number);
-  const at = start / 30;
-  if (!(start < Math.round(duration * 30))) return;
-  if (kind === 'range' && box.length === 1 && box[0] > start && box[0] <= Math.round(duration * 30)) {
-    const end = box[0] / 30;
+  const at = start / scale;
+  if (!(start < Math.round(duration * scale))) return;
+  if (kind === 'range' && box.length === 1 && box[0] > start && box[0] <= Math.round(duration * scale)) {
+    const end = box[0] / scale;
     return { id, kind, at, end, name: at.toFixed(2) + '–' + end.toFixed(2) + '秒', detail: '选中时间段，结束帧不含在内' };
   }
   const [x, y, w, h] = box;

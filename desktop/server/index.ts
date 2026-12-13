@@ -3,8 +3,10 @@ import { stopCommands } from './agents/run';
 import { recoverJobs, stopJobs } from './production/jobs';
 import { startTriggers } from './triggers';
 import { startAccountChecks } from './publish/accounts';
+import { resumeSpeech, stopSpeech } from './media/speech';
 
 recoverJobs();
+resumeSpeech();
 startTriggers();
 startAccountChecks();
 const port = Number(process.env.SHIZHEN_PORT ?? 4410);
@@ -12,7 +14,7 @@ startDesktop(port);
 console.log(`拾帧服务已启动 http://127.0.0.1:${port}`);
 
 async function shutdown() {
-  await Promise.all([stopJobs(), stopCommands()]);
+  await Promise.all([stopJobs(), stopSpeech(), stopCommands()]);
   process.exit(0);
 }
 process.once('SIGTERM', shutdown);

@@ -448,3 +448,22 @@ test('automatic retry remains a finalize operation even with a different manual 
   await waitForPublishes();
   expect(bridge.calls.map(p=>p.platform)).toEqual(['douyin','douyin']);
 });
+
+test('partial batch retry checks the full original selection and publishes only the uncertain recipient', async () => {
+  const bridge = fakeBridge();
+  setPublishBridgeForTest(bridge);
+  const work = formalWork(), a = account('xiaohongshu'), b = account('douyin');
+  const { snapshot } = await (await api('/api/works/' + work.id + '/publish')).json();
+  const ids = [b.id, a.id];
+  bridge.next = 'timeout';
+  requestPublish(work.id,1,ids,{snapshot});
+  await waitForPublishes();
+  const retry = {snapshot,retryUncertain:true};
+  expect(() => requestPublish(work.id,1,[b.id],retry)).toThrow('重新确认');
+  expect(() => requestPublish(work.id,1,ids,{...retry,snapshot:'changed'})).toThrow();
+  expect(() => requestPublish(work.id,1,ids)).toThrow('不确定');
+  expect(requestPublish(work.id,1,ids,retry).publications.map(p=>p.accountId)).toEqual([b.id]);
+  await waitForPublishes();
+  expect(bridge.calls.filter(p=>p.platform==='xiaohongshu')).toHaveLength(1);
+  expect(bridge.calls.filter(p=>p.platform==='douyin')).toHaveLength(2);
+});

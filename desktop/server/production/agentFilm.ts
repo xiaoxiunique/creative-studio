@@ -12,10 +12,10 @@ import { fingerprint } from '../media/footage';
 import { probeDuration, probeMovie } from '../media/render';
 import { workDir } from '../paths';
 import { resolveMentions, snapshot } from '../reviewChat';
-import { frameAt, frameMention } from '../reviewMentions';
+import { frameMs, frameMention } from '../reviewMentions';
 import { stores, transaction } from '../store';
 import type { ProjectReply, Topic, Version, Work } from '../types';
-import { readSpeech } from '../media/speech';
+import { startSpeech } from '../media/speech';
 import { compareFilm } from '../media/compare';
 import { connectStudio } from './live';
 import { enqueue } from './jobs';
@@ -209,7 +209,7 @@ export function continueFilm(w: Work, input: Request) {
     const duration = base.edit.segments.reduce((t, s) => t + s.src.end - s.src.start, 0);
     if (!Number.isFinite(at) || at < 0 || at > duration + .001)
       throw new HttpError(400, '引用时间超出视频');
-    if (!refs.length) refs.push(frameMention(Math.round(frameAt(at, duration) * 1000 / 30)));
+    if (!refs.length) refs.push(frameMention(frameMs(at, duration)));
   }
   const extra = materials(w.projectId, input.materialIds ?? []).map(m => m.id);
   const attached = stores.works.conversation(w.id)
@@ -306,9 +306,9 @@ export function continueFilm(w: Work, input: Request) {
     signal.throwIfAborted();
     const n = (w.versions.at(-1)?.n ?? 0) + 1;
     const segments = shots.map(({ start, end, description, sourceId, narration, subtitle }, i) => ({
-      id: 'shot-' + (i + 1), src: { start, end }, caption: description, sourceId: sourceId || crypto.randomUUID(), narration, subtitle, overlays: [], by,
+      speechPending: true, id: 'shot-' + (i + 1), src: { start, end }, caption: description, sourceId: sourceId || crypto.randomUUID(), narration, subtitle, overlays: [], by,
     }));
-    await readSpeech(video, segments, log, signal);
+
     const scope = refs.slice();
     if (base && shot && !scope.some(r => r.at != null)) {
       const part = timeline[shot - 1];
@@ -348,6 +348,7 @@ export function continueFilm(w: Work, input: Request) {
         try { rmSync(join(dir, file)); } catch { log('未能清理上次中断的文件'); }
       }
     }
+    startSpeech(w.id, n, version.video!, segments);
     emit({ type: 'work', id: w.id });
     return { resultWorkId: w.id };
   });

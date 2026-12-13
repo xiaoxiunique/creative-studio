@@ -2,16 +2,41 @@ import { AssistantText } from './AssistantText';
 import { MaterialPicker } from './MaterialPicker';
 import { useStudio } from '../store';
 import { uploadFiles } from '../views/uploadFiles';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Job } from '../../../server/types';
 import { api, fileUrl } from '../api';
 
+const key = (work: string) => 'interjection:' + work;
+
+export function SavedInterjection({ id, restore }: { id: string; restore(text: string, ids: string[]): void }) {
+  const [dismissed, dismiss] = useState(false);
+  const raw = sessionStorage.getItem(key(id));
+  if (!raw || dismissed) return null;
+  const draft = JSON.parse(raw);
+  function clear() { sessionStorage.removeItem(key(id)); dismiss(true); }
+  return <div>插话未发送 · {draft.ids.length} 份附件
+    <button type="button" onClick={() => { restore(draft.text || '请参考补充素材', draft.ids); clear(); }}>带入下一轮草稿</button>
+    <button type="button" onClick={clear}>丢弃</button>
+  </div>;
+}
+
 export function LiveChat({ job }: { job?: Job }) {
   const { refresh } = useStudio();
-  const [ids, select] = useState<string[]>([]);
-  const [text, write] = useState('');
+  const [saved] = useState(() => {
+    const raw = job?.workId && sessionStorage.getItem(key(job.workId));
+    const draft = raw && JSON.parse(raw);
+    return draft && draft.job === job?.id ? draft : null;
+  });
+  const [ids, select] = useState<string[]>(saved?.ids ?? []);
+  const [text, write] = useState<string>(saved?.text ?? '');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  useEffect(() => {
+    if (!job?.workId || !job.canInterject) return;
+    const k = key(job.workId);
+    if (text || ids.length) sessionStorage.setItem(k, JSON.stringify({ text, ids, job: job.id }));
+    else if (JSON.parse(sessionStorage.getItem(k) ?? 'null')?.job === job.id) sessionStorage.removeItem(k);
+  }, [job?.workId, job?.canInterject, job?.id, text, ids]);
   if (!job || job.status !== 'running' || job.videoAction !== 'film') return null;
   const lines = job.log.slice(2);
   const recent = lines.slice(-5);
@@ -22,6 +47,7 @@ export function LiveChat({ job }: { job?: Job }) {
     setSending(true);
     try {
       await api.post('/api/jobs/' + job.id + '/message', { message: text, materialIds: ids, ...(interrupt && { interrupt }) });
+      if (job.workId) sessionStorage.removeItem(key(job.workId));
       write(''); select([]); setError('');
     } catch (e) { setError((e as Error).message); }
     finally { setSending(false); }
@@ -32,7 +58,7 @@ export function LiveChat({ job }: { job?: Job }) {
       {frame && <img src={fileUrl('/api/works/' + job.workId + '/previews/' + frame.slice(8))} alt="助手自查画面" />}
       {recent.filter(l => !l.startsWith('preview:')).map((l, i) => <div key={i} className={l.startsWith('等你回复：') ? 'question' : ''}><AssistantText text={l} /></div>)}
     </div>
-    {!job.log.includes('正在检查成片') && <>
+    {job.canInterject && <>
       {job.projectId && <fieldset disabled={sending} className="live-files">
         <MaterialPicker projectId={job.projectId} ids={ids} change={select} />
         <label className="btn ghost xs">{sending ? '处理中…' : '上传文件'}
@@ -51,7 +77,7 @@ export function LiveChat({ job }: { job?: Job }) {
           }} />
         </label>
       </fieldset>}
-      <small>普通消息在助手下次查收时读取，最晚在本轮结束。打断会停止当前操作，按新要求继续。</small>
+      <small>普通消息在助手下次查收时读取，最晚在本轮结束。打断会停止当前操作，未交付的样片会丢弃。</small>
       <form onSubmit={e => { e.preventDefault(); void send(); }}>
       <input value={text} maxLength={2000} aria-label="插话" placeholder={waiting ? '回复助手…' : '随时补充想法…'}
         onChange={e => write(e.target.value)} disabled={sending} />

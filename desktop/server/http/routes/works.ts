@@ -8,7 +8,8 @@ import { workDir } from '../../paths';
 import { cancelJob, enqueue, getJob } from '../../production/jobs';
 import { renderCache } from '../../production/cache';
 import { runCommand } from '../../agents/run';
-import { interject } from '../../production/live';
+import { frameTimes } from '../../media/render';
+import { interject, canInterject } from '../../production/live';
 import { startFilm, continueFilm } from '../../production/agentFilm';
 import { referenceImage, importReviews } from '../../reviewChat';
 import { hasShots, spliceFilm } from '../../production/splice';
@@ -77,7 +78,7 @@ export const workRoutes = [
     if (!existsSync(file)) throw new HttpError(404, '预览不存在');
     return serveFile(file, req, name.endsWith('png') ? 'image/png' : 'image/jpeg');
   }),
-  route('GET', '/api/jobs', () => json(stores.jobs.latestByTarget())),
+  route('GET', '/api/jobs', () => json(stores.jobs.latestByTarget().map(j => ({ ...j, canInterject: canInterject(j.id) })))),
   route('GET', '/api/projects/:id/topics', (_r, { id }) =>
     json(stores.topics.forProject(id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)))),
   route('POST', '/api/projects/:id/brief', async (req, { id }) => {
@@ -131,6 +132,11 @@ export const workRoutes = [
     const path = takePath(w, v);
     if (!path) throw new HttpError(404, '未找到这一版的原片');
     return serveFile(path, req);
+  }),
+  route('GET', '/api/works/:id/versions/:n/frames', async (_req, { id, n }) => {
+    const { v } = assetVersion(id, n);
+    if (!v.video || !existsSync(v.video)) throw new HttpError(404, '未找到成片');
+    return json(await frameTimes(v.video));
   }),
   route('GET', '/api/works/:id/versions/:n/video', (req, { id, n }) => {
     const v = stores.works.version(id, Number(n));
@@ -255,6 +261,6 @@ export const workRoutes = [
   route('GET', '/api/jobs/:id', (_r, { id }) => {
     const j = getJob(id);
     if (!j) throw new HttpError(404, `未找到任务 ${id}`);
-    return json(j);
+    return json({ ...j, canInterject: canInterject(j.id) });
   }),
 ];

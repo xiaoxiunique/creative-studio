@@ -1,6 +1,7 @@
-import { useState, type PointerEvent, type RefObject } from 'react';
+import { api } from '../api';
+import { useEffect, useState, type PointerEvent, type RefObject } from 'react';
 import type { Comment } from '../../../server/types';
-import { frameAt, frameMention, selectionMention, type Mention } from '../../../server/reviewMentions';
+import { frameMs, frameMention, selectionMention, type Mention } from '../../../server/reviewMentions';
 import { fmt } from '../meta';
 import type { Shot } from './timeline';
 import './selection.css';
@@ -28,8 +29,22 @@ export function Player({ video, src, shots, active, time, start, comments, updat
   const [range, setRange] = useState<[number, number]>();
   const [aspect, setAspect] = useState(9 / 16);
   const picture = { aspectRatio: aspect, width: 'min(100%, ' + aspect * 100 + 'cqh)' };
-  const current = () => frameAt(video.current?.currentTime ?? time, total);
-  const step = (delta: number) => seek((frameAt((current() + delta) / 30, total) + .03) / 30);
+  const [index, setIndex] = useState<{ src: string; pts: number[] }>();
+  useEffect(() => {
+    let live = true;
+    const path = src.split('?')[0].replace(/\/video$/, '/frames');
+    api.get<number[]>(path).then(pts => {
+      if (live && Array.isArray(pts)) setIndex({ src, pts });
+    }).catch(() => { if (live) setIndex({ src, pts: [] }); });
+    return () => { live = false; };
+  }, [src]);
+  const pts = index?.src === src ? index.pts : [];
+  const current = () => video.current?.currentTime ?? time;
+  const frame = (t: number) => Math.max(0, pts.findLastIndex(p => p <= t + .00001));
+  const at = (t: number) => pts[frame(t)] ?? t;
+  const step = (delta: number) => {
+    if (pts.length) seek(pts[Math.max(0, Math.min(pts.length - 1, frame(current()) + delta))]);
+  };
   const cancel = () => { setBoxing(false); setBox(undefined); setRange(undefined); };
   function reference(id: string) {
     const m = selectionMention(id, total);
@@ -37,7 +52,11 @@ export function Player({ video, src, shots, active, time, start, comments, updat
     cancel();
   }
   function span(a: number, b: number) {
-    return [frameAt(Math.min(a, b), total), Math.min(Math.round(total * 30), Math.ceil(Math.max(a, b) * 30))];
+    // Round both boundaries down: a PTS at 0.066667 must not become part of
+    // a range ending on that frame just because its label reads 0.067.
+    const next = pts.find(p => p >= Math.max(a,b));
+    return [Math.floor(at(Math.min(a,b)) * 1000), next == null
+      ? Math.round((pts.length ? total : Math.max(a,b)) * 1000) : Math.floor(next * 1000)];
   }
   return <div className="review-player" onKeyDown={e => {
     if (e.key === 'Escape') cancel();
@@ -64,24 +83,24 @@ export function Player({ video, src, shots, active, time, start, comments, updat
           const a = box[0], b = point(e);
           const [x, y, r, d] = [Math.min(a.x,b.x), Math.min(a.y,b.y), Math.max(a.x,b.x), Math.max(a.y,b.y)].map(n => Math.round(n * 1000));
           if (r - x < 5 || d - y < 5) { setBox(undefined); return; }
-          reference(['region', current(), x, y, r - x, d - y].join(':'));
+          reference(['regionMs', frameMs(at(current()), total), x, y, r - x, d - y].join(':'));
         }}>
         {box ? <i style={rect(...box)} /> : <span>拖动框选，松开引用</span>}
       </div>}
     </div>
     <div className="frame-tools" role="group" aria-label="逐帧与引用">
-      <button title="上一帧（←）" aria-label="上一帧" onClick={() => step(-1)}>‹</button>
-      <time>{(frameAt(time, total) / 30).toFixed(3)} s</time>
-      <button title="下一帧（→）" aria-label="下一帧" onClick={() => step(1)}>›</button>
+      <button title="上一帧（←）" aria-label="上一帧" disabled={!pts.length} onClick={() => step(-1)}>‹</button>
+      <time>{at(time).toFixed(3)} s</time>
+      <button title="下一帧（→）" aria-label="下一帧" disabled={!pts.length} onClick={() => step(1)}>›</button>
       {cite && <>
         <button onClick={() => {
           video.current?.pause(); cancel();
-          cite(frameMention(Math.round(current() * 1000 / 30)));
+          cite(frameMention(frameMs(at(current()), total)));
         }}>＋ 引用当前帧</button>
         <button aria-pressed={boxing} onClick={() => {
           video.current?.pause(); cancel(); setBoxing(!boxing);
         }}>{boxing ? '取消框选' : '框选画面'}</button>
-        <small>{range ? span(...range).map(n => (n / 30).toFixed(2)).join(' – ') + ' 秒' : '拖动时间轴引用片段'}</small>
+        <small>{range ? span(...range).map(n => (n / 1000).toFixed(2)).join(' – ') + ' 秒' : '拖动时间轴引用片段'}</small>
       </>}
     </div>
     <div className="controls">
@@ -98,8 +117,8 @@ export function Player({ video, src, shots, active, time, start, comments, updat
         const t = point(e).x * total;
         if (cite && Math.abs(t - range[0]) / total * e.currentTarget.clientWidth >= 3) {
           const [a,b] = span(range[0], t);
-          seek(a / 30 + .001);
-          reference('range:' + a + ':' + b);
+          seek(at(Math.min(range[0], t)));
+          reference('rangeMs:' + a + ':' + b);
         } else { seek(t); cancel(); }
       }}>
         {shots.map((s, i) => <button key={s.id} aria-label={'跳到第 ' + (i + 1) + ' 段'} className={'sg' + (active === i ? ' sel' : '')}

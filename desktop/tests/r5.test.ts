@@ -5,7 +5,7 @@ import { CodexAdapter } from '../server/agents/codex';
 import { runCommand, setAgentOverride } from '../server/agents/registry';
 import { saveMaterialFile, saveMaterialText } from '../server/materials';
 import { compareFilm } from '../server/media/compare';
-import { setRecognizerForTest } from '../server/media/speech';
+import { setRecognizerForTest, waitForSpeech } from '../server/media/speech';
 import { home } from '../server/paths';
 import { startFilm } from '../server/production/agentFilm';
 import { waitForJob } from '../server/production/jobs';
@@ -90,7 +90,7 @@ const base = (video:string): Version => ({video,edit:{segments},changedSegmentId
 
 motion('the finished movie drives the speech track, not assistant metadata', async () => {
   setRecognizerForTest(async path => {
-    expect(path.endsWith('out/video.mp4')).toBe(true);
+    expect(path.endsWith('.mp4')).toBe(true);
     return [{start:.1,end:.4,text:'五元'},{start:1.3,end:1.7,text:'售完'}];
   });
   setAgentOverride(fakeAgent({async act({cwd}) {
@@ -99,6 +99,7 @@ motion('the finished movie drives the speech track, not assistant metadata', asy
   }}));
   const job = startFilm(project(),'成片',[]);
   expect((await waitForJob(job.id)).error).toBeUndefined();
+  await waitForSpeech(stores.works.version(job.workId!,1)!.video!);
   expect(stores.works.version(job.workId!,1)?.edit.segments.map(s=>s.speech)).toEqual(['五元','售完']);
 },20000);
 

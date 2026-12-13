@@ -114,6 +114,7 @@ export async function compareFilm(base: Version, video: string, segments: Segmen
     let frame = 0;
     const requested = refs.filter(r => r.at != null && ['shot', 'region', 'frame', 'range'].includes(r.kind));
     const outside: string[] = [], changed: string[] = [];
+    const ranges = requested.filter(r => r.kind === 'range' && r.end != null).sort((a,b) => a.at! - b.at!);
     let cursor = 0;
     for (const [i, s] of segments.entries()) {
       const { start, end } = s.src;
@@ -131,7 +132,25 @@ export async function compareFilm(base: Version, video: string, segments: Segmen
           visual ||
           !!a.audio !== !!b.audio || (pcm && different(pcm[0], pcm[1], Math.round(start * RATE), Math.round(end * RATE)))) {
         changed.push(s.id);
-        if (beyondBox || (requested.length && !requested.some(r => r.at! < end && (r.end ?? r.at! + .0001) > start))) outside.push(s.id);
+        const wholeShot = requested.some(r => r.kind !== 'range' && r.at! < end && (r.end ?? r.at! + .0001) > start);
+        if (beyondBox) outside.push(s.id);
+        else if (requested.length && !wholeShot) {
+          // Inspect the complement of all requested half-open intervals. Never
+          // let a 20 ms audio window straddle the boundary of a permitted edit.
+          const gaps: [number,number][] = [];
+          let t = start;
+          for (const r of ranges) {
+            if (r.at! >= end) break;
+            if (r.at! > t) gaps.push([t, r.at!]);
+            t = Math.max(t, r.end!);
+          }
+          if (t < end) gaps.push([t, end]);
+          if (!ranges.some(r => r.at! < end && r.end! > start) || gaps.some(([lo,hi]) =>
+            !!a.audio !== !!b.audio || (pcm && different(pcm[0], pcm[1], Math.round(lo * RATE), Math.round(hi * RATE))) ||
+            (tail < hi && b.times.at(-1)! >= lo) ||
+            delta?.slice(first, frame).some((diff,k) => diff && a.times[first+k] >= lo && a.times[first+k] < hi)
+          )) outside.push(s.id);
+        }
       }
       // A confirmed cut or audio edit does not verify an unaligned picture.
       if (unknown) uncheckedSegmentIds.push(s.id);

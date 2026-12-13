@@ -11,6 +11,7 @@ struct Upload: Codable, Identifiable, Sendable {
   let workId: String?
   var jobId: String?
   var interrupt: Bool?
+  var nextDraft: Bool?
   var uploadedIds: [String]?
   var rejected: Bool?
   var failure: String?
@@ -100,7 +101,7 @@ extension APIClient {
   private func manifest(_ item: Upload) -> URL { directory.appending(path: item.id + ".json") }
   func enqueue(
     project: String, kind: MaterialKind, text: String? = nil, file: URL? = nil,
-    workId: String? = nil, jobId: String? = nil, interrupt: Bool? = nil, attachments: [Upload]? = nil, existingIds: [String]? = nil
+    workId: String? = nil, jobId: String? = nil, interrupt: Bool? = nil, nextDraft: Bool? = nil, attachments: [Upload]? = nil, existingIds: [String]? = nil
   ) throws {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let id = UUID().uuidString
@@ -116,12 +117,12 @@ extension APIClient {
     let stamp = max(now, previous?.addingTimeInterval(0.002) ?? now)
     let item = Upload(
       id: id, projectId: project, kind: kind, capturedAt: stamp.ISO8601Format(.init(includingFractionalSeconds: true)), file: name,
-      text: text, workId: workId, jobId: jobId, interrupt: interrupt, attachments: attachments, existingIds: existingIds)
+      text: text, workId: workId, jobId: jobId, interrupt: interrupt, nextDraft: nextDraft, attachments: attachments, existingIds: existingIds)
     try JSONEncoder().encode(item).write(to: manifest(item), options: .atomic)
     items.append(item)
   }
   func enqueueMessage(project: String, text: String, files: [Take], ids: [String] = [],
-    workId: String? = nil, jobId: String? = nil, interrupt: Bool = false) throws {
+    workId: String? = nil, jobId: String? = nil, interrupt: Bool = false, nextDraft: Bool = false) throws {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     var children: [Upload] = []
     do {
@@ -133,7 +134,7 @@ extension APIClient {
           capturedAt: Date().ISO8601Format(.init(includingFractionalSeconds: true)),
           file: url.lastPathComponent, text: nil, workId: nil))
       }
-      try enqueue(project: project, kind: .note, text: text, workId: workId, jobId: jobId, interrupt: interrupt, attachments: children, existingIds: ids)
+      try enqueue(project: project, kind: .note, text: text, workId: workId, jobId: jobId, interrupt: interrupt, nextDraft: nextDraft, attachments: children, existingIds: ids)
     } catch {
       for name in children.compactMap(\.file) { try? FileManager.default.removeItem(at: directory.appending(path: name)) }
       throw error
@@ -143,6 +144,7 @@ extension APIClient {
   func status(_ item: Upload) -> String {
     if preparing == item.id { return "正在上传素材…" }
     if sending == item.id { return "正在同步…" }
+    if item.nextDraft == true { return "下一轮草稿 · 未发送" }
     if let failure = item.failure { return "同步失败 · " + failure }
     return "待同步 · 已保存在手机"
   }
@@ -175,6 +177,9 @@ extension APIClient {
   private func failed(_ item: Upload, _ error: Error) throws {
     var updated = item
     switch error {
+    case StudioError.rejected where item.jobId != nil && item.uploadedIds != nil:
+      updated.nextDraft = true
+      updated.interrupt = false
     case StudioError.rejected(let reason):
       updated.failure = reason + (item.attachments == nil ? " · 请删除后重新上传" : " · 请修改或删除，无法直接重试")
       updated.rejected = true
@@ -193,7 +198,7 @@ extension APIClient {
     guard preparing == nil else { return }
     defer { preparing = nil }
     while let item = items.first(where: {
-      projects.contains($0.projectId) && $0.attachments != nil && $0.uploadedIds == nil && $0.failure == nil
+      projects.contains($0.projectId) && $0.nextDraft != true && $0.attachments != nil && $0.uploadedIds == nil && $0.failure == nil
     }) {
       try Task.checkCancellation()
       preparing = item.id
@@ -210,7 +215,7 @@ extension APIClient {
     defer { sending = nil }
     var attempted: Set<String> = []
     while let item = items.first(where: {
-      projects.contains($0.projectId) && !attempted.contains($0.id) &&
+      projects.contains($0.projectId) && $0.nextDraft != true && !attempted.contains($0.id) &&
         ($0.failure == nil || ($0.attachments == nil && $0.rejected != true))
     }) {
       if preparedOnly && item.attachments != nil && item.uploadedIds == nil { return }

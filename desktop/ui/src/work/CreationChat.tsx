@@ -5,7 +5,7 @@ import { CreationRecord } from '../views/Production';
 import { WorkActions } from './WorkActions';
 import { go, useStudio } from '../store';
 import { MaterialPreview } from '../views/Materials';
-import { LiveChat } from './LiveChat';
+import { LiveChat, SavedInterjection } from './LiveChat';
 import { useConversation } from './useConversation';
 import './creation-chat.css';
 
@@ -34,6 +34,7 @@ export function CreationChat({ work, busy, status, send }: {
     {status}
     <LiveChat key={job?.id} job={job} />
     {!busy && <div className="composer">
+      <SavedInterjection key={job?.id} id={work.id} restore={(text, ids) => { write(s => [s, text].filter(Boolean).join('\n')); select(s => [...new Set([...s, ...ids])]); }} />
       <textarea value={draft} onChange={e => write(e.target.value)} maxLength={2000} placeholder="补充想法，或直接重试…" />
       <MaterialPicker projectId={work.projectId} ids={ids} change={select} exclude={work.materialIds} />
       <footer><button className="btn" onClick={() => send({ message: draft.trim() || work.script, materialIds: ids })}>

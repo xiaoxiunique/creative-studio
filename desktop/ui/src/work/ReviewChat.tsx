@@ -1,10 +1,10 @@
 import { AssistantText } from './AssistantText';
 import { useEffect, useImperativeHandle, type Ref, useRef, useState, type ReactNode } from 'react';
 import type { ConversationTurn, Version, Work } from '../../../server/types';
-import { frameAt, frameMention, type Mention } from '../../../server/reviewMentions';
+import { frameMs, frameMention, type Mention } from '../../../server/reviewMentions';
 import { MaterialPicker } from './MaterialPicker';
 import { ReviewInput } from './ReviewInput';
-import { LiveChat } from './LiveChat';
+import { LiveChat, SavedInterjection } from './LiveChat';
 import { useConversation } from './useConversation';
 import { fmt } from '../meta';
 import './review-chat.css';
@@ -53,7 +53,7 @@ export function ReviewChat({ cite, position, work, version, active, at, agent, b
     setPending(question); setDraft(''); setError('');
     try {
       const ok = await revise('chat', { message: question.message, shot: question.shot, at: question.shot ? now : undefined, materialIds,
-        mentions: question.shot ? [frameMention(Math.round(frameAt(now, duration) * 1000 / 30)).id] : mentions.map(m => m.id) });
+        mentions: question.shot ? [frameMention(frameMs(now, duration)).id] : mentions.map(m => m.id) });
       if (!ok) { setDraft(question.message); return; }
       select([]);
       setMentions([]);
@@ -99,7 +99,8 @@ export function ReviewChat({ cite, position, work, version, active, at, agent, b
       {job?.status === 'running' && job.videoAction ? null : old ? <p className="review-readonly">历史版本 · 只读</p> :
         <form className="review-compose" onSubmit={e => { e.preventDefault(); send(); }}>
           {!mentions.length && <button type="button" className="review-ref" aria-pressed={reference} disabled={!!pending}
-            onClick={() => setReference(!reference)}>{reference ? '第 ' + (active + 1) + ' ' + unit + ' · 当前帧 ' + (frameAt(at, duration) / 30).toFixed(2) + 's　×' : '＋ 引用当前' + (version.motion ? '镜头' : '片段')}</button>}
+            onClick={() => setReference(!reference)}>{reference ? '第 ' + (active + 1) + ' ' + unit + ' · 当前帧 ' + at.toFixed(2) + 's　×' : '＋ 引用当前' + (version.motion ? '镜头' : '片段')}</button>}
+          <SavedInterjection key={job?.id} id={work.id} restore={(text, ids) => { setDraft(s => [s, text].filter(Boolean).join('\n')); select(s => [...new Set([...s, ...ids])]); }} />
           <MaterialPicker projectId={work.projectId} ids={materialIds} change={select} exclude={version.materialIds ?? work.materialIds} />
           <ReviewInput workId={work.id} version={version} at={at} input={input} draft={draft} change={setDraft}
             mentions={mentions} select={setMentions} pending={!!pending} send={send} />

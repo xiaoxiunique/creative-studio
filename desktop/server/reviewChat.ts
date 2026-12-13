@@ -6,6 +6,7 @@ import { coverPath, takePath, versionAssets } from './assets';
 import { emit } from './events';
 import { HttpError } from './http/router';
 import { materialPath } from './materials';
+import { frameTimes } from './media/render';
 import { totalDuration } from './media/edit';
 import { frameMention, reviewMentions, selectionMention, type Mention } from './reviewMentions';
 import { stores, transaction } from './store';
@@ -32,9 +33,10 @@ export async function snapshot(w: Work, v: Version, ref: Mention, dir: string, i
   let time = 0;
   if (ref.kind === 'shot') time = (ref.at! + ref.end!) / 2;
   else if (ref.kind === 'frame' || ref.kind === 'region' || ref.kind === 'range') {
-    const start = Math.floor(ref.at! * 30 + .015);
-    const last = ref.end ? Math.round(ref.end * 30) - 1 : start;
-    time = Math.max(0, (start + Math.round((last - start) * sample / 2)) / 30 - .001);
+    const pts = path ? await frameTimes(path) : [];
+    const start = Math.max(0, pts.findLastIndex(t => t <= ref.at! + .0005));
+    const last = ref.end ? Math.max(start, pts.findLastIndex(t => t < ref.end! - .0005)) : start;
+    time = Math.max(0, (pts[start + Math.round((last - start) * sample / 2)] ?? ref.at!) - .001);
   }
   else if (ref.id === 'cover') path = coverPath(w.id, v.n);
   else if (ref.id === 'poster') time = (v.edit.segments[0].src.end - v.edit.segments[0].src.start) / 2;
