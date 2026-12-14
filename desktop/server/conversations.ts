@@ -62,8 +62,16 @@ export function withUnderstanding(r: ProjectReply): ProjectReply {
     ? { ...r, userText: m.understanding } : r;
 }
 
-// 照片、视频、语音的文件名是手机随机生成的，不能当标题；文档保留原名。
-const mediaName = (m: Material) => ['photo', 'screenshot', 'video', 'voice'].includes(m.kind) ? '' : m.filename;
+// 标题优先用作者自己写的字；只发了素材时写「6 张照片」，不用随机文件名，也不用助手的理解。
+const COUNT_NAMES: Partial<Record<Material['kind'], string>> = { photo: '张照片', screenshot: '张截图', video: '个视频', voice: '段语音' };
+function materialsName(ids: string[] = [], projectId: string) {
+  const ms = ids.map(id => stores.materials.get(id)).filter((m): m is Material => !!m && m.projectId === projectId);
+  const note = ms.find(m => !COUNT_NAMES[m.kind]);
+  if (note) return note.text || note.filename || '';
+  const counts = new Map<string, number>();
+  for (const m of ms) counts.set(COUNT_NAMES[m.kind]!, (counts.get(COUNT_NAMES[m.kind]!) ?? 0) + 1);
+  return [...counts].map(([name, n]) => `${n} ${name}`).join('、');
+}
 
 function shortTitle(text: string) {
   return [...text.trim().replace(/\s+/g, ' ')].slice(0, 22).join('');
@@ -83,8 +91,7 @@ export function listConversations(projectId: string, films: Work[] = stores.work
   // 没说过话的想法对话不进列表。
   const threads: ConversationSummary[] = ideas.filter(i => i.first).map(({ id, created, first, last }) => {
     const r: ProjectReply | null = first && JSON.parse(first);
-    const m = r?.materialIds?.[0] && stores.materials.get(r.materialIds[0]);
-    const title = r ? shortTitle(withUnderstanding(r).userText || (m && m.projectId === projectId && (mediaName(m) || m.understanding || m.text)) || r.brief || r.text) : '';
+    const title = r ? shortTitle(r.userText || materialsName(r.materialIds, projectId) || r.brief || r.text) : '';
     return { id, title: title || '新对话', updatedAt: last || created };
   });
   for (const w of films) {

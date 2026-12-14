@@ -309,7 +309,7 @@ test('新对话不堆空会话：已有空对话就复用，列表不显示空�
   expect((await create()).id).toBe(second.id);
 });
 
-test('只发了一段语音的对话，标题不用手机生成的文件名', async () => {
+test('只发了一段语音的对话，标题写「1 段语音」，不用文件名也不用助手的理解', async () => {
   const { material } = await saveMaterialFile({
     bytes: new Uint8Array([1, 2, 3]), filename: 'FBF5264B-214C-4E36-A256-ED56B1350A2A.m4a', kind: 'voice',
     projectId, capturedAt: new Date().toISOString(), clientId: crypto.randomUUID(),
@@ -318,7 +318,7 @@ test('只发了一段语音的对话，标题不用手机生成的文件名', as
   const a = await create();
   await chat(a.id, '', [material.id]);
   const title = (await list()).find((c: { id: string }) => c.id === a.id).title;
-  expect(title).toBe('一段关于熊猫血家庭的录音');
+  expect(title).toBe('1 段语音');
 });
 
 test('删除对话：只删消息和对话，素材留下；默认对话删了等于清空', async () => {
