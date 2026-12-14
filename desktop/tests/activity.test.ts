@@ -15,7 +15,10 @@ test('sidebar shows a real production stage across spaces, running before queued
   expect(list[0].progress?.step).toBe(0);
   expect(list[1].detail).toBe('在 Mac 上排队');
   const drawing = { ...job, log: ['正在制作视频 · codex'] };
-  expect(videoActivity([drawing], works, now)[0].detail).toBe('正在制作视频 · codex');
+  expect(videoActivity([drawing], works, now)[0].detail).toBe('正在剪辑');
+  for (const line of ['处理音画', '正在操作作品文件', '读取媒体信息', '正在使用工具 · Bash']) {
+    expect(videoActivity([{ ...job, log: [line] }], works, now)[0].detail).toBe('正在剪辑');
+  }
   const changed = { ...job, workId: 'two', log: ['正在检查成片'] };
   expect(videoActivity([changed], works, now)[0]).toMatchObject({ title: '正在制作新版', detail: '正在检查成片' });
 });

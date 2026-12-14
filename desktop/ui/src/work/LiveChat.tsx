@@ -1,4 +1,3 @@
-import { Disclosure } from '../components/Disclosure';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { AssistantText } from './AssistantText';
@@ -7,7 +6,7 @@ import { useStudio } from '../store';
 import { uploadFiles } from '../views/uploadFiles';
 import { useEffect, useState } from 'react';
 import type { Job } from '../../../server/types';
-import { api, fileUrl } from '../api';
+import { api } from '../api';
 
 const key = (work: string) => 'interjection:' + work;
 
@@ -41,10 +40,8 @@ export function LiveChat({ job }: { job?: Job }) {
     else if (JSON.parse(sessionStorage.getItem(k) ?? 'null')?.job === job.id) sessionStorage.removeItem(k);
   }, [job?.workId, job?.canInterject, job?.id, text, ids]);
   if (!job || job.status !== 'running' || job.videoAction !== 'film') return null;
-  const lines = job.log.slice(2);
-  const recent = lines.slice(-5);
-  const frame = lines.findLast(line => line.startsWith('preview:'));
-  const waiting = lines.findLast(line => /^(等你回复：|你：)/.test(line))?.startsWith('等你回复：');
+  const last = job.log.findLast(line => /^(等你回复：|你：)/.test(line));
+  const waiting = last && last.startsWith('等你回复：');
   const send = async (interrupt = false) => {
     if ((!text.trim() && !ids.length) || sending) return;
     setSending(true);
@@ -56,11 +53,7 @@ export function LiveChat({ job }: { job?: Job }) {
     finally { setSending(false); }
   };
   return <div className="live-chat">
-    <div role="log">
-      {lines.length > 5 && <Disclosure title="之前的进展">{lines.slice(0, -5).filter(l => !l.startsWith('preview:')).map((l,i) => <AssistantText key={i} text={l} />)}</Disclosure>}
-      {frame && <img src={fileUrl('/api/works/' + job.workId + '/previews/' + frame.slice(8))} alt="助手自查画面" />}
-      {recent.filter(l => !l.startsWith('preview:')).map((l, i) => <div key={i} className={l.startsWith('等你回复：') ? 'question' : ''}><AssistantText text={l} /></div>)}
-    </div>
+    {waiting && <div className="question" role="status"><AssistantText text={last} /></div>}
     {job.canInterject && <>
       {job.projectId && <fieldset disabled={sending} className="live-files">
         <MaterialPicker projectId={job.projectId} ids={ids} change={select} />

@@ -18,6 +18,7 @@ import type { ProjectReply, Topic, Version, Work } from '../types';
 import { startSpeech } from '../media/speech';
 import { compareFilm } from '../media/compare';
 import { connectStudio } from './live';
+import { assistantReply, readEditNotes } from './editNotes';
 import { enqueue } from './jobs';
 
 type Shot = { start: number; end: number; description: string; sourceId?: string; narration?: string; subtitle?: string };
@@ -56,6 +57,10 @@ export async function stageMaterials(root: string, projectId: string, ids: strin
     if (m.file) await copyFile(materialPath(m), path, constants.COPYFILE_FICLONE);
     else writeFileSync(path, m.text ?? '');
     const duration = m.file && ['voice', 'video'].includes(m.kind) ? await probeDuration(path, signal) : null;
+    if (duration != null && Number.isFinite(duration) && duration > 0 && duration !== m.duration) {
+      stores.materials.update(m.id, current => ({ ...current, duration }));
+      emit({ type: 'material', id: m.id });
+    }
     index.push(materialEntry(m, name, duration));
   }
   json(join(dir, 'index.json'), index);
@@ -265,8 +270,8 @@ export function continueFilm(w: Work, input: Request) {
         onLog: live.onLog, timeoutMs: 0, prompt }), message);
       result = await run('你是这条作品的创作搭档。读 AGENTS.md、request.json 和 materials/index.json。优先用 understanding，除精确剪辑、原声或原文核对外不重读已理解的文件。自行判断是否制作。'
         + (base ? '本次以 previous/ 为准，局部修改请保留未指定的画面和声音。' : '')
-        + '讨论只写 out/reply.txt；制作则交付 out/video.mp4、out/shots.json、out/title.txt 和依照最后成片、对话写的 out/publish.json（title、body 为字符串，tags 为字符串数组）。'
-        + '可以用 bun studio.mjs 的 step、preview、ask 同步步骤、自查帧和提问。结束前用 inbox 查看插话。最后简短中文回复，不要向用户提内部文件路径、文件名或命令。用户说：\n' + input.message);
+        + '讨论只写 out/reply.txt；制作则交付 out/video.mp4、out/shots.json、out/edit-notes.json（3–6 条剪辑决定，at 按成片秒数，改片只写本次变化）、out/title.txt 和依照最后成片、对话写的 out/publish.json（title、body 为字符串，tags 为字符串数组）。'
+        + '需要作者决定时用 bun studio.mjs ask 提问。结束前用 inbox 查看插话。最后简短中文回复，不要向用户提内部文件路径、文件名或命令。用户说：\n' + input.message);
       while (live.unread().length) {
         const count = live.turns.length;
         result = await run('继续本次工作，查看 AGENTS.md 和已有输出。请处理刚收到的插话：' + JSON.stringify(live.unread()));
@@ -289,8 +294,9 @@ export function continueFilm(w: Work, input: Request) {
       for (const id of t.materialIds ?? []) if (!ids.includes(id)) ids.push(id);
     }
     const record = (reply: string, versionN?: number, discussion = false) => {
+      reply = assistantReply(reply);
       const job = stores.jobs.get(jobId);
-      const turns = [{ discussion, createdAt: job?.createdAt, steps: job?.log, message: input.message,
+      const turns = [{ discussion, createdAt: job?.createdAt, message: input.message,
         reply: '', versionN, at, shot, materialIds: extra, mentions: refs },
         ...live.turns.map(turn => ({ ...turn, discussion, versionN }))];
       turns[0].reply = live.turns.length ? '收到，开始做。' : reply;
@@ -325,6 +331,7 @@ export function continueFilm(w: Work, input: Request) {
     const dir = workDir(w.id);
     const version: Version = { n, shotBased: true, aspectRatio, parent: w.currentVersion, createdAt: new Date().toISOString(), by, materialIds: ids,
       video: join(dir, 'v' + n + '-' + jobId + '.mp4'), edit: { segments }, note: input.message, ...changes };
+    version.editNotes = readEditNotes(outputText('edit-notes.json'), shots.at(-1)!.end);
     const copy = outputText('publish.json');
     if (copy) try {
       const { title, body, tags } = JSON.parse(copy);

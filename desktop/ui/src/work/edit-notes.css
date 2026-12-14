@@ -1,0 +1,6 @@
+.edit-notes{margin:16px 0;padding:12px 14px;border:1px solid var(--line);border-radius:14px;font-size:13px;line-height:1.6}
+.edit-notes h3{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-weight:600;font-size:14px}
+.edit-notes small,.edit-notes b{color:var(--ink2)}
+.edit-notes :is(button,p){display:grid;grid-template-columns:44px 1fr auto;width:100%;text-align:left;align-items:baseline;gap:9px;padding:10px 0;border-top:1px solid var(--line)}
+.edit-notes :is(time,span){text-align:center;border-radius:6px;background:var(--soft);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;padding:2px 0}
+.edit-notes button:hover time{background:var(--ink);color:white}

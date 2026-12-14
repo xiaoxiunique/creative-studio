@@ -4,6 +4,7 @@ import { listMaterials, materialUsages, saveMaterialFile, saveMaterialText } fro
 import { materialDir } from '../server/paths';
 import { stores } from '../server/store';
 import type { Work } from '../server/types';
+import { attachmentName } from '../ui/src/meta';
 import { freshHome } from './helpers';
 
 beforeEach(freshHome);
@@ -52,4 +53,11 @@ test('usages from versions', () => {
     motion: { source: '', draft: true, voice: 'mac', direction: '', images: ['mat_ref'], visuals: [], report: [], passed: true } });
   expect(materialUsages('mat_ref')).toEqual([{ workId: 'wrk_1', versionN: 2, reference: true }]);
   expect(materialUsages('mat_x')).toEqual([{ workId: 'wrk_1', versionN: 1, segmentId: 's2', atSec: 4 }]);
+});
+
+test('作品附件按媒体类型和时长命名，不显示设备文件名', () => {
+  const file = { filename: crypto.randomUUID() + '.mov', kind: 'video' as const, duration: 42.3 };
+  expect(attachmentName(file)).toBe('视频 · 0:42');
+  expect(attachmentName({ ...file, kind: 'photo' })).toBe('照片');
+  expect(attachmentName({ ...file, kind: 'voice', duration: 8 })).toBe('语音 · 0:08');
 });

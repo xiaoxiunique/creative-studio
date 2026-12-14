@@ -161,10 +161,33 @@ import Testing
   }
 }
 
+@Test func editNoteTimestamps() throws {
+  let raw = """
+    {"n":2,"parent":1,"edit":{"segments":[]},"by":{"agent":"codex"},"note":"","createdAt":"","changedSegmentIds":[],
+     "editNotes":[{"at":0,"text":"开场淡入"},{"at":12.5,"text":"接上后半句"},{"text":"保留原声"}]}
+    """
+  let version = try JSONDecoder().decode(Version.self, from: Data(raw.utf8))
+  #expect(version.editNotes?.map(\.at) == [0, 12.5, nil])
+  #expect(version.editNotes?.last?.text == "保留原声")
+}
+
+@Test func workAttachmentLabels() throws {
+  func label(_ kind: String, duration: Int?) throws -> String {
+    let raw = """
+      {"id":"m","filename":"00937ACD-769C-44A5-A010-B2B7897A1020.mov","kind":"\(kind)","capturedAt":"","duration":\(duration.map(String.init) ?? "null")}
+      """
+    return try JSONDecoder().decode(Material.self, from: Data(raw.utf8)).attachmentName
+  }
+  #expect(try label("video", duration: 42) == "视频 · 0:42")
+  #expect(try label("voice", duration: 8) == "语音 · 0:08")
+  #expect(try label("photo", duration: nil) == "照片")
+  #expect(try label("video", duration: nil) == "视频")
+}
+
 @Test func filmJobControls() throws {
   let raw = #"[{"id":"a","kind":"produce","videoAction":"film","status":"running","log":["正在制作视频 · codex"]},{"id":"b","kind":"produce","videoAction":"film","status":"failed","log":[]}]"#
   let jobs = try JSONDecoder().decode([Job].self, from: Data(raw.utf8))
-  #expect(jobs[0].canCancel && jobs[0].label == "正在制作视频 · codex")
+  #expect(jobs[0].canCancel && jobs[0].label == "正在剪辑")
   #expect(!jobs[1].canCancel)
 }
 

@@ -6,7 +6,6 @@
 .film-picker b { position: absolute; top: 6px; right: 6px; background: var(--primary); color: white; border-radius: 50%; width: 21px; line-height: 21px; }
 .live-chat { margin: 14px 0; line-height: 1.65; font-size: 13px; color: var(--ink2); overflow-wrap: anywhere; }
 .live-chat p { margin: 6px 0; white-space: pre-wrap; }
-.live-chat img { max-width: 100%; max-height: 210px; border-radius: 12px; display: block; margin: 10px 0; }
 .live-chat .question, .scope-warning { background: var(--accent); color: var(--ink); padding: 10px 14px; border-radius: 10px; font-weight: 600; }
 .scope-warning { margin: 6px 0; font-size: 13px; max-height: 76px; overflow: auto; flex: none; }
 .live-files { border:0; display:flex; align-items:center; gap:8px; margin:8px 0; padding:0; min-width:0 }
@@ -17,7 +16,8 @@
 .spoken-lines del { opacity:.62 }
 .creation { max-width: 800px; line-height: 1.65; }
 .creation .recent-media { margin: 12px 0 12px auto; display: flex; justify-content: end; gap: 10px; flex-wrap: wrap; }
-.creation .recent-media > div { background: var(--soft); border-radius: 12px; width: 150px; height: 100px; overflow: hidden; }
+.creation .recent-media small { position: absolute; left: 6px; bottom: 6px; padding: 2px 6px; border-radius: 6px; color: white; background: #111b; }
+.creation .recent-media > div { position: relative; background: var(--soft); border-radius: 12px; width: 150px; height: 100px; overflow: hidden; }
 .creation .review-answer { padding: 0; margin-block: 16px; }
 .creation .composer { margin-top: 18px; }
 .live-chat form { display: flex; align-items: center; gap: 8px; margin-top: 8px; }

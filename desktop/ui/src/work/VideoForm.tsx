@@ -40,7 +40,7 @@ function CancelVideo({ id }: { id: string }) {
   </>;
 }
 
-export function VideoStatus({ progress, job, preview }: { progress: VideoProgress; job?: Job; preview?: number }) {
+export function VideoStatus({ progress, job }: { progress: VideoProgress; job?: Job }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -50,15 +50,14 @@ export function VideoStatus({ progress, job, preview }: { progress: VideoProgres
   const active = job?.status === 'queued' || job?.status === 'running';
   return <div className="video-status">
     <div className="video-message" role="status">
-      <Spinner /><strong>{title}</strong><span key={detail}>{detail}</span>
+      <Spinner /><strong>{title === '等你回复' ? title : detail}</strong>
+      {job && <time>· 已用 {fmt(Math.max(0, now - Date.parse(job.createdAt)) / 1000)}</time>}
     </div>
     <div className="video-status-actions">
-      {job && <time>已用 {fmt(Math.max(0, now - Date.parse(job.createdAt)) / 1000)}</time>}
       {active && <CancelVideo key={job.id} id={job.id} />}
     </div>
     <div className="video-steps" aria-hidden="true">
       {steps.map((name, i) => <i key={name} className={i < step ? 'done' : i === step ? 'active' : ''} />)}
     </div>
-    <small>{preview ? '原版 v' + preview + ' 会保留。' : ''}{active && '可以离开此页，Mac 会继续制作。'}</small>
   </div>;
 }

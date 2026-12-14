@@ -59,7 +59,7 @@ export function listConversations(projectId: string, films: Work[] = stores.work
     const updatedAt = [w.createdAt, w.comments.at(-1)?.createdAt, w.versions.at(-1)?.createdAt,
       stores.works.conversation(w.id, 1)[0]?.createdAt, job?.finishedAt ?? job?.createdAt]
       .reduce<string>((max, value) => value && value > max ? value : max, '');
-    threads.push({ id: w.id, workId: w.id, title: w.title === '未命名作品' ? shortTitle(w.script) || w.title : w.title, updatedAt });
+    threads.push({ id: w.id, workId: w.id, title: w.title, updatedAt });
   }
   return threads.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }

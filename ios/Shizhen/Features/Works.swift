@@ -74,9 +74,11 @@ struct WorkDetail: View {
   @State private var deleting = false
   @State private var retry = false
   @State private var draft: Upload?
+  let startVersion: Int?
   let start: Double?
   init(id: String, version: Int? = nil, start: Double? = nil) {
     self.id = id
+    startVersion = version
     _selected = State(initialValue: version)
     self.start = start
   }
@@ -94,7 +96,7 @@ struct WorkDetail: View {
             }.padding()
           }
         } else if let v = work.versions.first(where: { $0.n == selected }) ?? work.current {
-          Review(work: work, version: v, selected: $selected, start: selected == v.n ? start : nil)
+          Review(work: work, version: v, selected: $selected, start: startVersion == v.n ? start : nil)
             .id(v.n)
             .onChange(of: work.currentVersion) { _, _ in selected = nil }
         } else {

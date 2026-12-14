@@ -49,6 +49,7 @@ struct ConversationList: View {
 private struct FilmSummary: View {
   @Environment(Studio.self) private var studio
   let work: Work
+  var inChat = false
 
   var body: some View {
     if let n = work.currentVersion {
@@ -58,11 +59,14 @@ private struct FilmSummary: View {
       Image(systemName: "film").frame(width: 43, height: 54).background(Color.wash, in: RoundedRectangle(cornerRadius: 9))
     }
     VStack(alignment: .leading, spacing: 4) {
-      Text(studio.conversations.first { $0.id == work.id }?.title ?? work.title)
+      Text(work.title)
         .font(.subheadline.bold()).lineLimit(1)
       let status = studio.status(work)
       let prefix = work.currentVersion.map { status.hasPrefix("v\($0)") ? "" : "v\($0) · " } ?? ""
-      Text(prefix + status).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+      let job = studio.job(work.id)
+      if !inChat || job == nil || job?.status == "done" {
+        Text(prefix + status).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+      }
     }
   }
 }
@@ -108,7 +112,7 @@ struct WorkChat: View {
     VStack(spacing: 0) {
       NavigationLink(value: work.id) {
         HStack(spacing: 12) {
-          FilmSummary(work: work)
+          FilmSummary(work: work, inChat: true)
           Spacer(minLength: 4)
           Label(work.current == nil ? "详情" : "审片", systemImage: "play.circle")
             .font(.subheadline.weight(.semibold))
@@ -120,7 +124,7 @@ struct WorkChat: View {
             VStack(alignment: .leading, spacing: 7) {
               Text("制作要求").font(.caption).foregroundStyle(.secondary)
               Text(brief).lineSpacing(3)
-              sources(studio.workChat?.turns.first?.materialIds ?? work.versions.first?.materialIds ?? work.materialIds)
+              sources(studio.workChat?.turns.first?.materialIds ?? work.versions.first?.materialIds ?? work.materialIds, brief: brief)
             }.card()
             ForEach(events) { event in
               switch event.item {
@@ -177,11 +181,12 @@ struct WorkChat: View {
       .padding(.leading, 44).frame(maxWidth: .infinity, alignment: .trailing)
   }
 
-  @ViewBuilder private func sources(_ ids: [String]?) -> some View {
+  @ViewBuilder private func sources(_ ids: [String]?, brief: String = "") -> some View {
     let items = (ids ?? []).compactMap { id in studio.media.first { $0.id == id } }
     ForEach(items) { item in
       Button { detail = item } label: {
-        Label(item.filename ?? item.text ?? item.kind.label, systemImage: item.kind.icon)
+        let spoken = item.kind == .video && items.count == 1 && brief.contains("口播")
+        Label((spoken ? "口播" : "") + item.attachmentName, systemImage: item.kind.icon)
           .font(.footnote).lineLimit(1)
       }.buttonStyle(Secondary())
     }
@@ -207,18 +212,49 @@ struct WorkChat: View {
     if !turn.reply.isEmpty {
       AssistantBubble(title: "制作助手") { AssistantText(turn.reply) }
     }
-    if let lines = turn.steps, !lines.isEmpty {
-      DisclosureGroup("制作过程") {
-        ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-          if line.hasPrefix("preview:") {
-            RemoteImage(fit: true, path: work.path("previews/" + line.dropFirst(8))).frame(height: 170).clipped()
-          } else { AssistantText(line).frame(maxWidth: .infinity, alignment: .leading) }
+  }
+
+  @ViewBuilder private func ready(_ version: Version) -> some View {
+    if let notes = version.editNotes, !notes.isEmpty {
+      VStack(alignment: .leading, spacing: 8) {
+        HStack {
+          Text("剪辑说明").font(.headline)
+          Spacer()
+          NavigationLink { WorkDetail(id: work.id, version: version.n) } label: {
+            Label("审片 v\(version.n)", systemImage: "play.circle.fill")
+              .font(.subheadline.weight(.semibold)).frame(minHeight: 36)
+          }.buttonStyle(.plain)
         }
-      }.font(.footnote).foregroundStyle(.secondary)
+        ForEach(notes.indices, id: \.self) { i in
+          Divider()
+          let note = notes[i]
+          if let at = note.at {
+            NavigationLink { WorkDetail(id: work.id, version: version.n, start: at) } label: {
+              noteRow(note)
+            }.buttonStyle(.plain)
+          } else { noteRow(note) }
+        }
+      }.card()
+    } else {
+      versionLink(version)
     }
   }
 
-  private func ready(_ version: Version) -> some View {
+  private func noteRow(_ note: Version.EditNote) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: 12) {
+      Text(note.at.map(clock) ?? "全片")
+        .font(.footnote.monospacedDigit().weight(.semibold))
+        .frame(minWidth: 44).padding(.vertical, 5)
+        .background(Color.wash, in: RoundedRectangle(cornerRadius: 7))
+      Text(note.text).font(.subheadline).lineSpacing(3)
+        .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+      if note.at != nil {
+        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+      }
+    }.frame(minHeight: 44).contentShape(Rectangle())
+  }
+
+  private func versionLink(_ version: Version) -> some View {
     NavigationLink { WorkDetail(id: work.id, version: version.n) } label: {
       HStack(spacing: 12) {
         RemoteImage(path: work.path("versions/\(version.n)/cover")).frame(width: 62, height: 76)

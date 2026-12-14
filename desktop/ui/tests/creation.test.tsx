@@ -114,13 +114,29 @@ test('first use selects the logged in assistant, keeps models in advanced settin
   expect(document.body.textContent).toContain('install');
 });
 
-test('live progress, preview and reply appear in the same conversation', async () => {
+test('live conversation keeps the question and timer without previews or tool logs', async () => {
   const data = { ...studio, jobs: { job: { id: 'job', kind: 'produce', videoAction: 'film', canInterject: true, workId: 'w',
-    status: 'running', createdAt: new Date().toISOString(), log: ['整理素材', '制作', '测试构图', 'preview:test.png', '等你回复：横屏吗？'] } } };
+    status: 'running', createdAt: new Date().toISOString(), log: ['整理素材', '制作', '测试构图', '处理音画', '正在操作作品文件', 'preview:test.png', '等你回复：横屏吗？'] } } };
   await act(async () => root.render(<Ctx.Provider value={data as never}><WorkView id="w" /></Ctx.Provider>));
-  expect(document.querySelector('.live-chat img')?.getAttribute('src')).toContain('/previews/test.png');
-  expect(document.body.textContent).toContain('测试构图');
+  expect(document.querySelector('.live-chat img')).toBeNull();
+  expect(document.body.textContent).not.toMatch(/测试构图|处理音画|正在操作作品文件|preview:/);
+  expect(document.body.textContent).toContain('横屏吗？');
+  expect(document.querySelector('.video-status time')?.textContent).toContain('已用');
+  expect(document.querySelector('.video-steps')).not.toBeNull();
   expect(document.querySelector('.live-chat button')?.textContent).toBe('回复');
+});
+
+test('edit notes seek only timed decisions, including zero, and hide when absent', async () => {
+  const { EditNotes } = await import('../src/work/EditNotes');
+  const version = { n: 2, editNotes: [{ at: 0, text: '开场切入' }, { at: 12.5, text: '删掉停顿' }, { text: '保留原声' }] };
+  const times: number[] = [];
+  await act(async () => root.render(<EditNotes version={version as never} seek={at => times.push(at)} />));
+  expect(document.body.textContent).toContain('剪辑说明 v2');
+  expect(document.body.textContent).toContain('全片保留原声');
+  for (const button of document.querySelectorAll<HTMLButtonElement>('.edit-notes button')) button.click();
+  expect(times).toEqual([0, 12.5]);
+  await act(async () => root.render(<EditNotes version={{ n: 1 } as never} seek={() => {}} />));
+  expect(document.querySelector('.edit-notes')).toBeNull();
 });
 
 test('voice material plays directly in the drawer', async () => {

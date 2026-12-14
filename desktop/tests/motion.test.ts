@@ -15,6 +15,8 @@ afterEach(() => setAgentOverride(null));
 test.skipIf(!process.env.TEST_MOTION)('real ffmpeg deliveries reuse a workspace and send frame, region, history and notes without changing v1', async () => {
   const p = createProject({ name: '测试', type: 'personal-ip' });
   const note = saveMaterialText({ projectId: p.id, kind: 'note', text: '周末', capturedAt: '', clientId: 'n' }).material;
+  const notes = [[{ at: 0, text: '开场保留海浪声' }, { at: 1.25, text: '结尾切到远景' }, { text: '全片调高音量' }],
+    [{ at: 1, text: '把远景换成夕阳' }]];
   const roots: string[] = [];
   const requests: any[] = [];
   setAgentOverride(fakeAgent({ async act({ cwd }) {
@@ -23,6 +25,7 @@ test.skipIf(!process.env.TEST_MOTION)('real ffmpeg deliveries reuse a workspace 
     requests.push(JSON.parse(readFileSync(join(cwd, 'request.json'), 'utf8')));
     expect(existsSync(join(cwd, 'out/video.mp4'))).toBe(false);
     if (roots.length === 3) return;
+    writeFileSync(join(cwd, 'out/edit-notes.json'), roots.length === 4 ? 'bad' : JSON.stringify(notes[roots.length - 1]));
     await runCommand(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=' + (roots.length === 1 ? 'blue' : 'red') + ':s=320x180:r=24:d=2',
       '-f', 'lavfi', '-i', 'sine=duration=2', '-c:v', 'libx264', '-c:a', 'aac', 'out/video.mp4'], cwd, 10000);
     writeFileSync(join(cwd, 'out/shots.json'), JSON.stringify([
@@ -49,8 +52,14 @@ test.skipIf(!process.env.TEST_MOTION)('real ffmpeg deliveries reuse a workspace 
     expect(existsSync(join(roots[1], requests[1].references[0].file))).toBe(true);
     expect(readFileSync(v1.video!)).toEqual(original);
     expect(stores.works.version(first.workId, 2)).toMatchObject({ parent: 1, changedSegmentIds: ['shot-1', 'shot-2'], outsideSegmentIds: ['shot-1', 'shot-2'], outsideBoxSegmentIds: ['shot-2'], materialIds: [note.id, added.id] });
+    expect(stores.works.version(first.workId, 1)?.editNotes).toEqual(notes[0]);
+    const film = await fetch(server.url + '/api/' + path, { headers: { Authorization: 'Bearer ' + server.token } }).then(r => r.json());
+    expect(film.versions.map((v: any) => v.editNotes)).toEqual(notes);
     const missing = await post(path + '/chat', { message: '再做', versionN: 2 });
     expect((await waitForJob(missing.id)).error).toContain('video.mp4');
+    const failed = await fetch(server.url + '/api/jobs/' + missing.id, { headers: { Authorization: 'Bearer ' + server.token } }).then(r => r.json());
+    expect(failed.error).toContain('成片');
+    expect(failed.error).not.toContain('video.mp4');
     expect(stores.works.get(first.workId)?.currentVersion).toBe(2);
     const restored = await post(path + '/current', { versionN: 1 });
     expect(restored.currentVersion).toBe(1);

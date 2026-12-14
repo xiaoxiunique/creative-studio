@@ -19,7 +19,9 @@ import { listProjectReplies, proposalHistory, saveProjectReply } from '../../pro
 import { generatePublish, generateTopics } from '../../writing';
 import { creativeSpace } from '../../freeplay';
 import { stores, transaction } from '../../store';
-import type { Work } from '../../types';
+import { totalDuration } from '../../media/edit';
+import { assistantReply, legacyEditNotes } from '../../production/editNotes';
+import type { Job, Work } from '../../types';
 import { deleteWork, moveWork } from '../../library';
 import { reviewSnapshot, autoPublishVersion, currentPackage, publicationsOf } from '../../publish/publish';
 import { body, HttpError, json, route, serveFile } from '../router';
@@ -38,9 +40,40 @@ function assetVersion(id: string, n: string) {
 }
 
 function forClient(w: Work) {
-  return { ...w, versions: w.versions.map(v => ({ ...v, shotBased: hasShots(v) })), publications: publicationsOf(w.id),
+  const turns = w.versions.some(v => !v.editNotes) ? stores.works.conversation(w.id) : [];
+  const versions = w.versions.map(v => ({ ...v, shotBased: hasShots(v),
+    editNotes: v.editNotes ?? legacyEditNotes(turns, v.n, totalDuration(v.edit)) }));
+  const creation = w.creation && { ...w.creation,
+    turns: w.creation.turns.map(({ message, reply }) => ({ message, reply: assistantReply(reply) })) };
+  return { ...w, creation, versions, publications: publicationsOf(w.id),
     coverUpdatedAt: w.currentVersion ? statSync(coverPath(w.id, w.currentVersion), { throwIfNoEntry: false })?.mtimeMs : undefined,
     preparedVersion: w.preparedVersion && !currentPackage(w) ? undefined : w.preparedVersion };
+}
+
+function productionError(reason: string) {
+  if (/不连续|时长不符/.test(reason)) return '片段时间和成片没有对上，请重新制作。';
+  if (/shots\.json/.test(reason)) return '成片缺少可用的分段说明，请重新制作。';
+  if (/损坏|解码/.test(reason)) return '成片无法正常播放，请重新制作。';
+  if (/video\.mp4/.test(reason)) return '助手没有交付可播放的成片，请重新制作。';
+  if (/登录|auth|login/i.test(reason)) return '制作助手需要在 Mac 上重新登录。';
+  if (/ENOSPC/.test(reason)) return 'Mac 剩余空间不足，请腾出空间再试。';
+  if (/重启/.test(reason)) return 'Mac 服务重启中断了制作，请重试。';
+  if (/ffprobe/.test(reason)) return '无法读取素材的时长，请检查音视频能否播放。';
+  if (/素材|ENOENT/.test(reason)) return '无法读取制作所需的文件，请检查素材后重试。';
+  if (/切换/.test(reason)) return '作品已切换版本，未覆盖旧片。';
+  return '制作助手意外中断，请重试。';
+}
+
+// Keep diagnostics on the Mac; expose only the current stage or unanswered question.
+function clientJob(job: Job) {
+  const result = { ...job, canInterject: canInterject(job.id) };
+  if (!job.videoAction) return result;
+  if (job.error) result.error = productionError(job.error);
+  const last = job.log.at(-1) ?? '';
+  const interaction = job.log.findLast(line => /^(等你回复：|你：)/.test(line));
+  if (job.status === 'running' && interaction?.startsWith('等你回复：')) result.log = [interaction];
+  else result.log = /^(正在整理 \d+ 份素材|正在检查成片|已回复|正在拼接画面和声音|正在核对拼接结果)$/.test(last) ? [last] : [];
+  return result;
 }
 
 function requireIdle(id: string) {
@@ -80,7 +113,7 @@ export const workRoutes = [
     if (!existsSync(file)) throw new HttpError(404, '预览不存在');
     return serveFile(file, req, name.endsWith('png') ? 'image/png' : 'image/jpeg');
   }),
-  route('GET', '/api/jobs', () => json(stores.jobs.latestByTarget().map(j => ({ ...j, canInterject: canInterject(j.id) })))),
+  route('GET', '/api/jobs', () => json(stores.jobs.latestByTarget().map(clientJob))),
   route('GET', '/api/projects/:id/topics', (_r, { id }) =>
     json(stores.topics.forProject(id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)))),
   route('POST', '/api/projects/:id/brief', async (req, { id }) => {
@@ -92,7 +125,7 @@ export const workRoutes = [
       if (receipt?.jobId) {
         const job = getJob(receipt.jobId);
         if (!job) throw new HttpError(409, '原制作任务已不存在');
-        return job;
+        return clientJob(job);
       }
       const proposal = replies.find(r => r.id === proposalId && r.brief && !r.workId);
       if (proposalId != null && !proposal) throw new HttpError(404, '未找到制作提议');
@@ -123,7 +156,8 @@ export const workRoutes = [
   route('GET', '/api/works/:id', (_r, { id }) => json(forClient(work(id)))),
   route('GET', '/api/works/:id/conversation', (_r, { id }) => {
     const w = work(id);
-    return json({ brief: w.creation?.brief ?? w.script, turns: stores.works.conversation(id), comments: w.comments });
+    const turns = stores.works.conversation(id).map(({ steps, ...turn }) => ({ ...turn, reply: assistantReply(turn.reply) }));
+    return json({ brief: w.creation?.brief ?? w.script, turns, comments: w.comments });
   }),
   route('POST', '/api/works/:id/conversation/import', async (req, { id }) => {
     const { source, turns } = await body(req);
@@ -142,7 +176,7 @@ export const workRoutes = [
     if (batchId != null) {
       if (typeof batchId !== 'string' || !batchId) throw new HttpError(400, '无效批次');
       const prior = stores.jobs.byBatch(id, batchId);
-      if (prior) return json(prior);
+      if (prior) return json(clientJob(prior));
     }
     return json(continueFilm(w, input));
   }),
@@ -191,7 +225,7 @@ export const workRoutes = [
     work(id);
     const b = await body(req);
     requireIdle(id);
-    try { return json(setCurrent(id, Number(b.versionN))); } catch (e) { throw new HttpError(400, (e as Error).message); }
+    try { return json(forClient(setCurrent(id, Number(b.versionN)))); } catch (e) { throw new HttpError(400, (e as Error).message); }
   }),
   route('PATCH', '/api/works/:id', async (req, { id }) => {
     const { title } = await body(req);
@@ -285,14 +319,14 @@ export const workRoutes = [
   route('POST', '/api/jobs/:id/cancel', async (_r, { id }) => {
     const job = getJob(id);
     if (!job) throw new HttpError(404, '未找到任务');
-    if (job.status === 'cancelled') return json(job);
+    if (job.status === 'cancelled') return json(clientJob(job));
     const result = await cancelJob(id);
-    if (result?.status !== 'cancelled') throw new HttpError(409, result?.error ?? '任务已结束或不支持取消，未删除已有版本');
-    return json(result);
+    if (result?.status !== 'cancelled') throw new HttpError(409, result?.error ? productionError(result.error) : '任务已结束或不支持取消，未删除已有版本');
+    return json(clientJob(result));
   }),
   route('GET', '/api/jobs/:id', (_r, { id }) => {
     const j = getJob(id);
     if (!j) throw new HttpError(404, `未找到任务 ${id}`);
-    return json({ ...j, canInterject: canInterject(j.id) });
+    return json(clientJob(j));
   }),
 ];

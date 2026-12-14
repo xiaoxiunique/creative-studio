@@ -68,7 +68,7 @@ test('project assistant remembers, starts once per batch, continues with context
   expect(staged[0]).toContain(m.id);
   expect(staged[0]).toContain('做吧');
   expect(stores.works.all()).toHaveLength(1);
-  expect(stores.works.conversation(go.workId)[0].steps).toContain('正在思考 · claude');
+  expect(stores.works.conversation(go.workId)[0].steps).toBeUndefined();
   expect(stores.jobs.get(go.jobId)?.log.join('')).not.toContain('正在制作视频');
   decision = { action: 'continue', workId: go.workId, reply: '继续' };
   const next = await chat('可以', '3');

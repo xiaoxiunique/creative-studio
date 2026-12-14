@@ -121,7 +121,8 @@ test('v8 旧库升级两次：默认对话、回执、已确认和待确认提�
     expect(await request(base + '/replies')).toEqual(old);
     expect(await request(base + '/chat', { batchId: 'sent', text: '重发' })).toEqual(old[0]);
     expect(database().query('SELECT * FROM chat_receipts').all()).toHaveLength(1);
-    expect((await request('works/' + workId + '/conversation')).turns).toEqual(turns);
+    expect(stores.works.conversation(workId)).toEqual(turns);
+    expect((await request('works/' + workId + '/conversation')).turns).toEqual(turns.map(({ steps, ...t }) => t));
   }
 });
 
@@ -231,4 +232,26 @@ test('安静模式不靠关键词白名单限制表达；助手的客套回执�
   expect((await chat(idea.id, '今天回家的路上听见了蝉鸣。')).text).toBe('');
   setAgentOverride(fakeAgent({ answer: () => '{"action":"reply","reply":"雨后，蝉声绕过街角。"}' }));
   expect((await chat(idea.id, '将上句扩成一句有画面感的旁白')).text).toContain('街角');
+});
+
+test('作品标题不取制作要求，旧版按版本提取助手的剪辑决定，聊天不回传工具步骤', async () => {
+  const brief = '使用刚才上传的录像，调整声音，剪掉多余的停顿';
+  setAgentOverride(fakeAgent({ act({ cwd }) { writeFileSync(join(cwd, 'out/reply.txt'), '好的'); } }));
+  const job = await request(base + '/brief', { brief });
+  await waitForJob(job.id);
+  const id = job.workId;
+  const by = { agent: 'claude' } as const;
+  for (const n of [1, 2]) stores.works.appendVersion(id, { n, parent: n === 1 ? null : 1, createdAt: '', video: null,
+    edit: { segments: [{ id: 's', src: { start: 0, end: 40 }, caption: '', by, overlays: [] }] }, by, note: brief, changedSegmentIds: [] });
+  stores.works.addTurn(id, { versionN: 1, message: brief, reply: '已完成。\n- 0:12 接顺了开头的两句话\n处理音画\n全片音量调高，保留语速和音色。',
+    steps: ['正在操作作品文件', '读取媒体信息', '我会剪掉开头。', '0:28 缩短了两秒停顿', '你：剪掉结尾'] });
+  stores.works.addTurn(id, { versionN: 2, message: '剪掉开头', reply: '已完成', steps: ['处理音画'] });
+  stores.works.addTurn(id, { discussion: true, versionN: 2, message: '', reply: '保留原声还是换掉？' });
+  const [film] = await request('works');
+  expect(film.versions[0].editNotes).toEqual([{ at: 12, text: '接顺了开头的两句话' },
+    { text: '全片音量调高，保留语速和音色' }, { at: 28, text: '缩短了两秒停顿' }]);
+  expect(film.versions[1].editNotes).toBeUndefined();
+  const chat = await request('works/' + id + '/conversation');
+  expect(JSON.stringify(chat)).not.toMatch(/steps|处理音画|正在操作作品文件|读取媒体信息/);
+  expect((await list()).find((c: { id: string }) => c.id === id).title).toBe(film.title);
 });

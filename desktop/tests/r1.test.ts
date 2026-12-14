@@ -64,7 +64,8 @@ test('assistant shares a frame, asks and receives an interruption; discussion ad
   const logs = () => stores.jobs.get(job.id)!.log;
   for (let i = 0; i < 60 && !logs().some(l => l.includes('横屏')); i++) await Bun.sleep(50);
   expect(logs()).toContain('等你回复：要横屏吗？');
-  expect(logs()).toContain('处理音画');
+  const visible = await (await api('jobs/' + job.id)).json();
+  expect(visible.log).toEqual(['等你回复：要横屏吗？']);
   expect(logs().join('')).not.toContain('private');
   const preview = logs().find(l => l.startsWith('preview:'))!.slice(8);
   expect((await api('works/' + job.workId + '/previews/' + preview)).ok).toBe(true);

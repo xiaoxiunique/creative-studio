@@ -4,6 +4,7 @@ import { AssistantText } from './AssistantText';
 import { useEffect, useImperativeHandle, type Ref, useRef, useState, type ReactNode } from 'react';
 import type { ConversationTurn, Version, Work } from '../../../server/types';
 import { frameMs, frameMention, type Mention } from '../../../server/reviewMentions';
+import { EditNotes } from './EditNotes';
 import { MaterialPicker } from './MaterialPicker';
 import { ReviewInput } from './ReviewInput';
 import { LiveChat, SavedInterjection } from './LiveChat';
@@ -41,9 +42,10 @@ export function ReviewChat({ cite, position, work, version, active, at, agent, b
     requestAnimationFrame(() => input.current?.focus());
   });
   const unit = version.motion ? '镜' : '段';
+  const stage = job?.log.at(-1);
   useEffect(() => {
     if (!tools && log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [pending, turns, tools, error, job?.log.length]);
+  }, [pending, turns, tools, error, stage]);
 
   async function send() {
     if (!draft.trim() || pending || busy || old || loading) return;
@@ -96,6 +98,7 @@ export function ReviewChat({ cite, position, work, version, active, at, agent, b
               {turn.reply ? <AssistantText text={turn.reply} /> : <small role="status">正在处理…</small>}
             </div>}
           </div>)}
+          <EditNotes version={version} seek={seek} />
           <LiveChat key={job?.id} job={job} />
           {error && <p role="alert">{error}</p>}
         </div>

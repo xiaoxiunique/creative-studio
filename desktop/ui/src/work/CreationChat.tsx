@@ -6,6 +6,7 @@ import type { Work } from '../../../server/types';
 import { CreationRecord } from '../views/Production';
 import { WorkActions } from './WorkActions';
 import { go, useStudio } from '../store';
+import { attachmentName } from '../meta';
 import { MaterialPreview } from '../views/Materials';
 import { LiveChat, SavedInterjection } from './LiveChat';
 import { useConversation } from './useConversation';
@@ -21,11 +22,11 @@ export function CreationChat({ work, busy, status, send }: {
   const materials = useStudio().materials;
   const { job, turns, error } = useConversation(work.id);
   return <section className="view on"><div className="page"><div className="studio-page creation">
-    <header><Button variant="ghost" onClick={() => go('#/works')}>‹ 作品库</Button><h2 className="mr-auto">创作对话</h2> <CreationRecord film={work} /><WorkActions work={work} busy={busy} /></header>
+    <header><Button variant="ghost" onClick={() => go('#/works')}>‹ 作品库</Button><h2 className="mr-auto">{work.title}</h2> <CreationRecord film={work} /><WorkActions work={work} busy={busy} /></header>
     <div className="review-mine">{work.creation?.brief || work.script}</div>
     <div className="recent-media">{work.materialIds?.map(id => {
       const m = materials.find(x => x.id === id);
-      return m && <div key={id}><MaterialPreview m={m} /></div>;
+      return m && <div key={id}><MaterialPreview m={m} /><small>{attachmentName(m)}</small></div>;
     })}</div>
     {turns.map((t, i) => <div key={t.seq}>
       {t.question && <AssistantText text={t.question} />}

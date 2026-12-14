@@ -43,6 +43,7 @@ export type MaterialStage = 'pending' | 'working' | 'ready' | 'failed';
 export interface Material {
   id: string; projectId: string | null; kind: MaterialKind; file?: string; filename?: string; text?: string;
   capturedAt: string; createdAt: string; clientId?: string;
+  duration?: number;
   stage?: MaterialStage;
   understanding?: string; understandingError?: string; understandingKey?: string;
 }
@@ -99,7 +100,9 @@ export interface FilmStyle {
   grade: 'natural' | 'warm' | 'cool' | 'mono'; size: number;
 }
 export interface Edit { segments: Segment[]; style?: FilmStyle }
+export type EditNote = { at?: number; text: string };
 export interface Version {
+  editNotes?: EditNote[];
   shotBased?: boolean;
   uncheckedSegmentIds?: string[];
   inheritedPublish?: boolean;

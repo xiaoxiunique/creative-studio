@@ -7,7 +7,7 @@ import { NativeSelect } from '../components/ui/native-select';
 import { uploadFiles } from './uploadFiles';
 import { useEffect, useState } from 'react';
 import { api, fileUrl, newClientId } from '../api';
-import { fmt, when } from '../meta';
+import { attachmentName, fmt, when } from '../meta';
 import { go, useStudio } from '../store';
 import type { Material, MaterialKind, Usage } from '../../../server/types';
 
@@ -22,7 +22,7 @@ export function MaterialPreview({ m, big }: { m: Material; big?: boolean }) {
     return <a href={fileUrl('/api/materials/' + m.id + '/file')} download={m.filename}>下载文档 · {m.filename}</a>;
   if (isImage(m)) return <img className="pvimg" src={fileUrl(`/api/materials/${m.id}/file`)} alt="" style={big ? { aspectRatio: 'auto' } : undefined} />;
   if (isVideo(m)) return <video className="pvimg" src={fileUrl(`/api/materials/${m.id}/file`)} muted preload="metadata" controls={big} />;
-  return <div className="note-tx">{m.text ?? m.filename ?? m.file}</div>;
+  return <div className="note-tx">{m.text ?? attachmentName(m)}</div>;
 }
 
 const STAGES = { pending: '待理解', working: '理解中', ready: '已理解', failed: '无法理解' };

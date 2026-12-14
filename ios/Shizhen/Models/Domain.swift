@@ -85,6 +85,19 @@ struct Material: Codable, Identifiable, Hashable {
   var understanding: String? = nil
   var understandingError: String? = nil
 
+  var duration: Double?
+
+  var attachmentName: String {
+    switch kind {
+    case .note: return file == nil ? text ?? kind.label : filename ?? "文档"
+    case .link: return text ?? kind.label
+    case .video, .voice:
+      if let duration, duration > 0 { return kind.label + " · " + clock(duration) }
+      return kind.label
+    default: return kind.label
+    }
+  }
+
   var stageLabel: String {
     switch stage {
     case "working": "理解中"
@@ -264,6 +277,11 @@ struct Edit: Codable, Hashable {
   }
 }
 struct Version: Codable, Identifiable, Hashable {
+  struct EditNote: Codable, Hashable {
+    let at: Double?
+    let text: String
+  }
+  var editNotes: [EditNote]?
   var shotBased: Bool?
   var uncheckedSegmentIds, outsideSegmentIds, outsideBoxSegmentIds: [String]?
   var removedSegments: Int?
@@ -323,7 +341,6 @@ struct WorkConversation: Decodable, Equatable, Sendable {
     var createdAt: String?
     var materialIds: [String]?
     var question: String?
-    var steps: [String]?
     let seq: Int
     let message, reply: String
     let versionN, shot: Int?
@@ -381,14 +398,21 @@ struct Job: Codable, Identifiable, Hashable {
   let id, kind, status: String
   let workId, projectId, error, resultWorkId: String?
   let videoAction, resumeFrom: String?
+  var createdAt: String?
   var canInterject: Bool?
   let log: [String]
   var canCancel: Bool { active && videoAction != nil }
   var active: Bool { ["queued", "running"].contains(status) }
   var label: String {
     if status == "queued" { return "在 Mac 上排队" }
-    if videoAction == "splice" { return log.last ?? "正在拼版" }
-    if videoAction == "film" { return log.last(where: { !$0.hasPrefix("preview:") }) ?? "正在思考" }
+    if videoAction == "splice" { return log.last == "正在核对拼接结果" ? "正在核对拼接结果" : "正在拼版" }
+    if videoAction == "film" {
+      if let line = log.last(where: { $0.hasPrefix("等你回复：") || $0.hasPrefix("你：") }),
+        line.hasPrefix("等你回复：") { return line }
+      if log.last == "正在检查成片" { return "正在检查成片" }
+      if log.last?.hasPrefix("正在整理 ") == true { return "正在整理素材" }
+      return "正在剪辑"
+    }
     if let step = log.last(where: { $0.hasPrefix("正在配音") || $0 == "转写口播" || $0 == "渲染成片" || $0.hasPrefix("交给 ") }) {
       return step
     }

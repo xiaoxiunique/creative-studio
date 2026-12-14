@@ -1,4 +1,4 @@
-import type { AgentId, ProjectType, Maker, Version } from '../../server/types';
+import type { AgentId, Material, ProjectType, Maker, Version } from '../../server/types';
 
 export const TYPE_LABEL: Record<ProjectType, string> = { general: '通用创作', 'personal-ip': '个人 IP', 'hot-news': '热点追踪', media: '媒体号', ad: '广告片' };
 export const TYPE_BADGE: Record<ProjectType, string> = { general: '通', 'personal-ip': '人', 'hot-news': '热', media: '媒', ad: '广' };
@@ -10,6 +10,13 @@ export const DEST_LABEL: Record<string, string> = {
 export const AGENT_NAME: Record<AgentId | 'manual' | 'narration', string> = { claude: 'Claude Code', codex: 'Codex', bp: 'bp', manual: '手动', narration: 'Mac 配音' };
 
 export const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+export function attachmentName(m: Pick<Material, 'kind' | 'duration' | 'filename' | 'text'>) {
+  if (m.kind === 'note') return m.filename || m.text || '随记';
+  if (m.kind === 'link') return m.text || '链接';
+  const label = { video: '视频', voice: '语音', photo: '照片', screenshot: '截图' }[m.kind];
+  return (m.kind === 'video' || m.kind === 'voice') && m.duration && m.duration > 0 ? label + ' · ' + fmt(m.duration) : label;
+}
+
 export const when = (iso: string) => {
   const d = new Date(iso), now = new Date();
   const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;

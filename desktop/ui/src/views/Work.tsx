@@ -57,11 +57,10 @@ export function WorkView({ id, t }: { id: string; t?: number }) {
     setPending(prev => prev && { ...prev, jobId: job.id });
     await waitJob(job.id);
   };
-  const progress = running && job.log.at(-1);
   const videoJob = pending?.jobId ? s.jobs[pending.jobId] : job;
   const video = videoProgress(pending?.action, videoJob, !!version, !!pending?.jobId);
-  const status = video ? <VideoStatus progress={video} job={running || pending?.jobId ? videoJob : undefined} preview={version?.n} />
-    : busy ? <p role="status" className="render-status"><span className="spin" />{progress && !progress.startsWith('{') ? progress : busy}</p>
+  const status = video ? <VideoStatus progress={video} job={running || pending?.jobId ? videoJob : undefined} />
+    : busy ? <p role="status" className="render-status"><span className="spin" />{busy}</p>
     : failure && <Alert variant="destructive"><AlertDescription>{failure}</AlertDescription></Alert>;
 
   if (!version) return <CreationChat work={work} busy={!!busy} status={status}
@@ -139,7 +138,7 @@ function Editor({ work, version, production, time, busy, status, select, restore
         {!old && <Button variant="outline" size="sm" onClick={() => go('#/works/' + work.id + '?cover&t=' + at)}>封面</Button>}
         <WorkAssets work={work} version={version.n} pause={() => player.current?.pause()} seek={seek} reset={() => select(work.currentVersion!)} />
         <WorkActions work={work} busy={busy} />
-        <CreationRecord film={work} version={version} pause={() => player.current?.pause()} />
+        <CreationRecord film={work} version={version} seek={seek} pause={() => player.current?.pause()} />
         {parent && <Button variant="outline" size="sm" onClick={() => { player.current?.pause(); setCompare(true); }}>对比 v{parent.n}</Button>}
         <Button size="sm" disabled={busy || (!old && (motion?.draft || motion?.passed === false))} onClick={() => {
           player.current?.pause();
