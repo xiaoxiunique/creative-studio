@@ -72,6 +72,9 @@ struct ConversationDrawer: View {
           }
         }.padding(.horizontal, 10).padding(.bottom, 24)
       }
+      #if DEBUG
+        DebugReset(close: close)
+      #endif
     }
     .frame(maxHeight: .infinity, alignment: .top)
     .background(Color.canvas.ignoresSafeArea())
@@ -98,6 +101,49 @@ struct ConversationDrawer: View {
       .accessibilityAddTraits(current ? .isSelected : [])
   }
 }
+
+#if DEBUG
+  /// 只在 Debug 包里出现：一键清空，从头测流程。
+  private struct DebugReset: View {
+    @Environment(Studio.self) private var studio
+    let close: () -> Void
+    @State private var confirming = false
+    @State private var resetting = false
+
+    var body: some View {
+      VStack(spacing: 0) {
+        Divider().padding(.horizontal, 20)
+        Button { confirming = true } label: {
+          HStack(spacing: 10) {
+            if resetting { ProgressView().controlSize(.small) } else { Image(systemName: "ladybug") }
+            Text(resetting ? "正在清空…" : "清空所有数据")
+            Spacer(minLength: 0)
+            Text("调试").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+              .padding(.horizontal, 6).padding(.vertical, 2).background(Color.wash, in: Capsule())
+          }
+          .font(.subheadline).foregroundStyle(.red)
+          .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+          .padding(.horizontal, 10).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).disabled(!studio.online || resetting)
+        .padding(.horizontal, 10).padding(.vertical, 4)
+      }
+      .confirmationDialog("清空所有数据？", isPresented: $confirming, titleVisibility: .visible) {
+        Button("清空", role: .destructive) {
+          resetting = true
+          Task {
+            await studio.resetAllData()
+            resetting = false
+            close()
+          }
+        }
+        Button("取消", role: .cancel) {}
+      } message: {
+        Text("删除 Mac 上的项目、素材、对话和作品，以及手机上待同步的内容。配对和平台账号保留，旧数据会备份在 Mac 上。")
+      }
+    }
+  }
+#endif
 
 private struct FilmSummary: View {
   @Environment(Studio.self) private var studio

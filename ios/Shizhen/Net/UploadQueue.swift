@@ -170,6 +170,11 @@ extension APIClient {
     }
     items.removeAll { $0.id == item.id }
   }
+  /// 调试清空用：丢掉手机上所有待同步的素材。
+  func removeAll() {
+    try? FileManager.default.removeItem(at: directory)
+    items = []
+  }
   private func persist(_ item: Upload) throws {
     guard let i = items.firstIndex(where: { $0.id == item.id }) else { return }
     try JSONEncoder().encode(item).write(to: manifest(item), options: .atomic)

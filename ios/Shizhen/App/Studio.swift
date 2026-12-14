@@ -203,6 +203,26 @@ private struct ProjectChatRequest: Encodable, Sendable {
     reset()
     state = .checking
   }
+  #if DEBUG
+    /// 开发调试：清空 Mac 上的创作数据和手机本地缓存，从头测流程。配对和平台账号保留。
+    func resetAllData() async {
+      guard let api else { return }
+      struct Reset: Decodable { let backup: String }
+      do {
+        let _: Reset = try await api.post("/api/debug/reset", [String: String]())
+        queue.removeAll()
+        for key in UserDefaults.standard.dictionaryRepresentation().keys where key.hasPrefix("chat.") {
+          UserDefaults.standard.removeObject(forKey: key)
+        }
+        projects = []; projectId = ""; selectedID = nil
+        materials = []; materialGroups = []; groupsKey = ""
+        works = []; jobs = []; topics = []
+        conversations = []; replies = []; workChat = nil
+        proposals = ProposalProgress()
+        await refresh()
+      } catch { report(error) }
+    }
+  #endif
   func report(_ issue: Error) {
     if issue is CancellationError || (issue as? URLError)?.code == .cancelled { return }
     if issue as? StudioError == .unauthorized {

@@ -10,6 +10,7 @@ import { materialRoutes } from './routes/materials';
 import { projectRoutes } from './routes/projects';
 import { workRoutes } from './routes/works';
 import { publishRoutes } from '../publish/routes';
+import { resetAllData } from '../debugReset';
 
 const VERSION = '0.1.0';
 const UI_DIST = join(import.meta.dir, '..', '..', 'ui', 'dist');
@@ -30,6 +31,7 @@ export function isTailnetIP(address: string): boolean {
 const routes: Route[] = [
   route('GET', '/api/health', () => json({ name: 'shizhen', version: VERSION })),
   ...projectRoutes, ...materialRoutes, ...workRoutes, ...publishRoutes, ...agentRoutes,
+  route('POST', '/api/debug/reset', async () => json(await resetAllData())),
 ];
 const OPEN = new Set(['/api/health']);
 
