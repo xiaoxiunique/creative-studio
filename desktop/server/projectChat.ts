@@ -3,6 +3,7 @@ import { chatStream } from './agents/chatStream';
 import { queueReply, requeueReply, saveProjectReply, waitForReply, type ReplyTask } from './replyQueue';
 import { sharedUrl } from './materialLinks';
 import { materialPath, saveMaterialText } from './materials';
+import { bpSession } from './agents/bpSession';
 import { chatAgent, getAgent } from './agents/registry';
 import type { AgentAdapter } from './agents/types';
 import { extractJson } from './agents/json';
@@ -306,7 +307,7 @@ async function respond(envelope: Envelope, input: Input, task: ReplyTask, existi
     + '按素材的 understanding 和时间选择相关 materialIds，今天指 today。已有理解不必重读原件。制作使用需要的本次及前文素材，后续可以在制作中向用户提问。不要声称已经做好或已经开始制作。\n' + JSON.stringify(context);
   let raw: string;
   const chat = chatAgent(project.settings.production);
-  const agent = input.agent ?? getAgent(chat);
+  const agent = input.agent ?? (process.env.SHIZHEN_CHAT === 'bp' ? bpSession(conversationId) : getAgent(chat));
   try {
     raw = await agent.ask(prompt, { model: chat.model, timeoutMs: 150000,
       signal: task.signal, onLog: chatStream(ids.length, task.progress) });
