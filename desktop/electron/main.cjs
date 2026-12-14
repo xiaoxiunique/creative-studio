@@ -102,6 +102,7 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.whenReady().then(async () => {
+    if (process.platform === 'darwin') app.dock.setIcon(join(__dirname, 'resources', 'icon.png'));
     await connect();
     app.on('second-instance', openWindow);
     app.on('activate', openWindow);
