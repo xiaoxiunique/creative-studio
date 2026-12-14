@@ -58,8 +58,8 @@ export function NewTopic({ onClose, onCreated, act }: { onClose: () => void; onC
             <details>
               <summary className="text-xs text-muted-foreground mb-2">高级</summary>
               <Row label="英文短名">
-              <Input className={INPUT} placeholder={name} value={f.name} onChange={set("name")} />
-              {f.name && !NAME.test(f.name) && <p className="mt-[4px] text-xs text-destructive">只能用小写字母、数字和 -</p>}
+                <Input className={INPUT} placeholder={name} value={f.name} onChange={set("name")} />
+                {f.name && !NAME.test(f.name) && <p className="mt-[4px] text-xs text-destructive">只能用小写字母、数字和 -</p>}
               </Row>
             </details>
             <Row label="定位"><Textarea className="px-[10px] py-[8px] text-sm leading-[1.55] md:text-sm" rows={4} placeholder="讲什么、不讲什么、风格" value={f.positioning} onChange={set("positioning")} /></Row>

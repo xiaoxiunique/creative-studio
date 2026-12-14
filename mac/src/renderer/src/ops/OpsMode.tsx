@@ -46,6 +46,7 @@ function useRoutines(active: boolean): RoutineItem[] {
   }, [active]);
   return list;
 }
+const taskLabel = (task: string) => task.replace('（在 Peek 里预览）', '').replace('（你点了才发）', '');
 const ROUTINE_KEY = "ops.routine";
 
 type View = "overview" | "schedule" | "published" | "chat";
@@ -75,7 +76,7 @@ export function OpsMode({ active }: { active: boolean }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-background text-foreground">
-      {ops.error && (
+      {ops.error && ops.detail && (
         <div className="flex gap-4 items-start border-b bg-fill-destructive px-6 py-2 text-destructive">
           <details className="flex-1 min-w-0 wrap-anywhere">
             <summary>运营数据加载失败 · 详情</summary>{ops.error}
@@ -93,7 +94,10 @@ export function OpsMode({ active }: { active: boolean }) {
         </>
       ) : !topic || !detail ? (
         <div className="m-auto">
-          {ops.error ? null : ops.loaded && ops.topics.length === 0
+          {ops.error ? <Empty>
+            <details className="wrap-anywhere"><summary>运营数据加载失败 · 详情</summary>{ops.error}</details>
+            <Button variant="outline" className="mx-auto mt-3 flex" onClick={ops.refresh}>重试</Button>
+          </Empty> : ops.loaded && ops.topics.length === 0
             ? <Empty>还没有选题<Button className="mt-4 mx-auto flex" onClick={() => setCreating(true)}><Plus />新选题</Button></Empty>
             : <Skeleton className="h-40 w-80" />}
         </div>
@@ -158,7 +162,7 @@ function TopicSwitcher({ topics, current, detail, routines, routine, onSelect, o
         <button type="button" className="-ml-[8px] flex min-w-0 items-center gap-2 rounded-lg px-3 py-2 text-left bg-muted hover:bg-select">
           <span className="truncate text-xl font-semibold">{routine ? chosen?.name ?? "日常任务" : current.product}</span>
           <ChevronDown size={16} className="shrink-0" />
-          {routine ? <span className="truncate text-sm text-muted-foreground">{chosen?.task}</span> : <span className="truncate text-sm text-muted-foreground">
+          {routine ? <span className="truncate text-sm text-muted-foreground">{taskLabel(chosen?.task ?? "")}</span> : <span className="truncate text-sm text-muted-foreground">
             {(platforms.length ? platforms : ["还没选账号"]).join(" · ")} · 每天 {current.perDay || 1} 条
             {detail.generating ? " · 正在做视频" : ""}{detail.agentBusy ? " · 运营 AI 在干活" : ""}
           </span>}
@@ -189,7 +193,7 @@ function TopicSwitcher({ topics, current, detail, routines, routine, onSelect, o
                     {r.id === routine ? <Check className="inline mr-1" size={16} /> : null}{r.name}
                     {r.attention > 0 && <span className="ml-[6px] rounded-full bg-fill-warning px-[6px] text-caption font-semibold text-warning">{r.attention} 待处理</span>}
                   </div>
-                  <div className="line-clamp-2 text-xs text-muted-foreground">{r.task}</div>
+                  <div className="line-clamp-2 text-xs text-muted-foreground">{taskLabel(r.task)}</div>
                 </DropdownMenuItem>
               ))}
             </DropdownMenuGroup>

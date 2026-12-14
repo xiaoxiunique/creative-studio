@@ -1,9 +1,9 @@
-import { ExternalLink } from "lucide-react";
+import { ArrowUpRight, ExternalLink } from 'lucide-react';
 import { OpsLibrary } from "./Library";
 import { ConfirmAction } from "../components/ConfirmAction";
 /** 点开一条：左边封面和视频，右边为什么选、各平台标题和文案（确认前能改，按平台切换）、做视频的说明；
  * 底下固定一排：重做 / 换个题 / 确认发布 / 保存文案。标题和按钮不动，只有中间滚 */
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -24,6 +24,7 @@ export function ItemDialog({ startRedo, topic, item, media, autoPublish, onClose
   const [copy, setCopy] = useState<Record<string, PlatformCopy>>(copyOf);
   const [tab, setTab] = useState(() => Object.keys(copyOf())[0] ?? "");
   const [why, setWhy] = useState("");
+  const reason = useRef<HTMLInputElement>(null);
   const [redoWhy, setRedoWhy] = useState("");
   const [more, setMore] = useState<"redo" | "swap" | null>(startRedo && canRedo(item) ? "redo" : null);
   // 别处（运营 AI、手机）改了文案也跟着换
@@ -46,7 +47,12 @@ export function ItemDialog({ startRedo, topic, item, media, autoPublish, onClose
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex max-h-[min(720px,calc(100vh-48px))] w-[880px] max-w-[calc(100%-48px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[880px]">
+      <DialogContent onOpenAutoFocus={event => {
+        if (startRedo && reason.current) {
+          event.preventDefault();
+          reason.current.focus();
+        }
+      }} className="flex max-h-[min(720px,calc(100vh-48px))] w-[880px] max-w-[calc(100%-48px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[880px]">
         <div className="shrink-0 border-b px-6 py-[18px] pr-[48px]">
           <DialogTitle className="text-xl font-semibold leading-[1.4]">{item.title || item.topic}</DialogTitle>
           <DialogDescription className="mt-[4px] flex items-center gap-[6px] text-sm text-muted-foreground">
@@ -70,7 +76,7 @@ export function ItemDialog({ startRedo, topic, item, media, autoPublish, onClose
 
           <div className="flex min-w-0 flex-1 flex-col gap-4">
             {item.titleWhy && <Field label="为什么选这个">{item.titleWhy}</Field>}
-            {item.error && <Field label="出了什么问题"><span className="text-destructive">{item.error}</span></Field>}
+            {item.error && <Field label="出了什么问题"><details className="text-destructive wrap-anywhere"><summary>详情</summary>{item.error}</details></Field>}
             <div className="flex flex-wrap gap-[6px]">
               {Object.keys(copy).map((p) => (
                 <button key={p} type="button" onClick={() => setTab(p)}
@@ -95,10 +101,10 @@ export function ItemDialog({ startRedo, topic, item, media, autoPublish, onClose
                 {post && post.status === "posted" && (
                   <div className="text-sm text-muted-foreground">
                     已发 {post.due.slice(5, 16).replace("T", " ")} · {post.nickname}
-                    {post.url && <a className="ml-[8px] text-primary" href={post.url} target="_blank" rel="noreferrer">打开 ↗</a>}
+                    {post.url && <a className="ml-[8px] text-primary" href={post.url} target="_blank" rel="noreferrer">打开 <ArrowUpRight size={14} className="inline" /></a>}
                   </div>
                 )}
-                {post?.error && <div className="text-sm text-destructive">{post.error}</div>}
+                {post?.error && <details className="text-destructive wrap-anywhere"><summary>发布失败 · 详情</summary>{post.error}</details>}
                 {retryable(item).includes(tab) && (
                   <ConfirmAction title={`重新发布到${platformLabel(tab)}？`} description={`${post?.nickname ?? ""} · ${item.title || item.topic}`} action="确认重发"
                     onConfirm={() => act(() => client.retry(topic.name, item.id, tab))}>
@@ -116,13 +122,13 @@ export function ItemDialog({ startRedo, topic, item, media, autoPublish, onClose
           </div>
         </div>
 
-        {more === "redo" && (
+        {more === "redo" && canRedo(item) && (
           <div className="flex shrink-0 gap-[8px] border-t px-6 py-[12px]">
-            <Input autoFocus className="h-[34px] px-[10px] text-sm md:text-sm" placeholder="重做的原因：哪里不满意、要怎么改（会加进给做视频的说明）" value={redoWhy} onChange={(e) => setRedoWhy(e.target.value)} />
+            <Input autoFocus className="h-[34px] px-[10px] text-sm md:text-sm" ref={reason} placeholder="重做的原因：哪里不满意、要怎么改（会加进给做视频的说明）" value={redoWhy} onChange={(e) => setRedoWhy(e.target.value)} />
             <Button className={BTN} onClick={() => act(async () => { await client.redo(topic.name, item.id, redoWhy); setRedoWhy(""); setMore(null); })}>提交重做</Button>
           </div>
         )}
-        {more === "swap" && (
+        {more === "swap" && canSwap(item, localDate(new Date())) && (
           <div className="flex shrink-0 gap-[8px] border-t px-6 py-[12px]">
             <Input autoFocus className="h-[34px] px-[10px] text-sm md:text-sm" placeholder="换个题：为什么（可不填）" value={why} onChange={(e) => setWhy(e.target.value)} />
             <ConfirmAction danger title="换掉这个选题？" description={`换掉后「${item.title || item.topic}」不再发。`} action="换个题"

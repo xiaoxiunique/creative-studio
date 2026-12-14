@@ -249,15 +249,13 @@ export function took(start: string | null | undefined, end: string | null | unde
 export const PLATFORMS = ["xiaohongshu", "channels", "douyin", "bilibili", "youtube", "kuaishou", "toutiao", "weibo"];
 
 // 兼容原创作规则的导出；界面平台徽标统一由 PlatformMark 绘制。
-const BADGE: Record<string, string> = { channels: "视", douyin: "抖", bilibili: "B", youtube: "Y", kuaishou: "快", toutiao: "头", weibo: "微" };
-
 export function platformLabel(platform: string): string {
   return isPlatformId(platform) ? platformInfo(platform).label : "小红书";
 }
 
 /** 角标上的字 */
 export function platformBadge(platform: string): string {
-  return BADGE[platform] ?? "书";
+  return isPlatformId(platform) && platform !== "xiaohongshu" ? platformInfo(platform).badge : "书";
 }
 
 export function titleName(platform: string): string {
@@ -284,11 +282,11 @@ export function audience(p: Pick<CreationPublication, "platform" | "public" | "a
   return p.platform === "channels" || p.public === true ? "公开" : "仅自己可见";
 }
 
-/** 角标底色（抖音用压暗的青色，好衬白字；B 站蓝） */
+/** 旧创作规则的兼容值，仅供旧调用方；界面统一使用 PlatformMark。 */
 export function platformColor(platform: string): string {
-  return ({
-    channels: "#fa9921", douyin: "#008c99", bilibili: "#00a1d6", youtube: "#ff0033", kuaishou: "#ff4906", toutiao: "#f04142", weibo: "#e6162d",
-  } as Record<string, string>)[platform] ?? "#ff2442";
+  if (platform === "channels") return "#fa9921";
+  if (platform === "douyin") return "#008c99";
+  return platformInfo(isPlatformId(platform) ? platform : "xiaohongshu").color;
 }
 
 // MARK: 发布的草稿和状态（hub 的 check_draft_for、PublishCards.swift、PublicationList.swift）

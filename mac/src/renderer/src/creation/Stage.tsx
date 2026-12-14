@@ -176,11 +176,11 @@ export function Stage({ project, versions, current, runs, loaded, media, onSelec
             <DialogTitle>和上一版对比</DialogTitle>
             <div className="grid grid-cols-2 gap-4">
               {[previous, current].map(v => {
-                const output = v === current ? outputPath : v.outputs[0];
+                const output = v === current ? outputPath : v.outputs[current.outputs.indexOf(outputPath ?? "")] ?? v.outputs[0];
                 const cover = versionCover(v);
                 return (
                   <figure key={v.version} className="min-w-0">
-                    {output ? <video src={media(output)} controls className="h-[62vh] w-full rounded-lg bg-black object-contain" />
+                    {output ? <video src={media(output)} controls muted={v === previous} className="h-[62vh] w-full rounded-lg bg-black object-contain" />
                       : <Thumb className="h-[62vh] rounded-lg overflow-hidden" name={v.version} url={cover ? media(cover) : undefined} />}
                     <figcaption className="mt-2 truncate"><b>{versionTitle(v.version)}</b>　{v.note}</figcaption>
                   </figure>

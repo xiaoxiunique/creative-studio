@@ -1,3 +1,4 @@
+import { ChevronLeft, ChevronRight } from "lucide-react";
 /** 排期日历：每天一列，每条一张带封面的小卡（时间、状态、标题），等你确认的直接带「去确认」；没排的日子留一个虚线框 */
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -60,9 +61,9 @@ export function WeekCalendar({ items, autoPublish, planAt, onOpen }: { items: Op
       <div className="flex items-center gap-[8px]">
         <span className="text-sm text-muted-foreground">点一条看详情、确认、重做</span>
         <div className="flex-1" />
-        <Button variant="outline" className="h-[30px] w-[32px] p-0 text-sm" onClick={() => setPage(page - 1)}>‹</Button>
+        <Button variant="outline" className="h-[30px] w-[32px] p-0 text-sm" onClick={() => setPage(page - 1)} aria-label="上一周"><ChevronLeft /></Button>
         <span className="min-w-[110px] text-center text-sm tabular-nums">{days[0].date.slice(5)} – {days[6].date.slice(5)}</span>
-        <Button variant="outline" className="h-[30px] w-[32px] p-0 text-sm" onClick={() => setPage(page + 1)}>›</Button>
+        <Button variant="outline" className="h-[30px] w-[32px] p-0 text-sm" onClick={() => setPage(page + 1)} aria-label="下一周"><ChevronRight /></Button>
         <Button variant="outline" className="h-[30px] px-[10px] text-sm" disabled={page === 0} onClick={() => setPage(0)}>本周</Button>
       </div>
       <DayColumns days={days} items={shown} autoPublish={autoPublish} media={media} planAt={planAt} onOpen={onOpen} />

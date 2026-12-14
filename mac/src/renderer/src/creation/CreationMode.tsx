@@ -1,13 +1,13 @@
 /**
- * 创作模式（macOS 的样子）：左边项目列表；右边顶上工具栏（标题、＋ 新项目、满意、发布…），
+ * 创作模式：左边项目列表；右边顶上工具栏（标题、满意、发布…），
  * 下面中间是舞台（大播放器、分段条、各版缩略图），最右一栏「对话 / 详情」。
  * 舞台上引用的片段 / 此刻按项目存在这里，交给对话的输入框随下一句发出；引用时切到对话、光标进输入框。
  * 选中的项目等导航状态只放在 React 里，不进 URL hash（工作台把 hash 变化当成账号模式的跳转）。
  * 切到别的模式时这一栏只是隐藏：把里面的视频全停下，回来时只续播自动播放的那个（最新结果）。
  */
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { PanelLeft } from "lucide-react";
-import { MoreMenu } from "../components";
+import { PanelLeft, Plus } from "lucide-react";
+import { Empty, MoreMenu } from "../components";
 import { ConfirmAction } from "../components/ConfirmAction";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -67,10 +67,15 @@ export function CreationMode({ creation, active, selected, setSelected }: {
     setSelected(projects[0]?.name ?? null);
   }, [projects, selected]);
 
+  const [failed, setFailed] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   // 打开一个项目：拉它的对话和详情
   useEffect(() => {
-    if (selected) void creation.load(selected).catch(() => {});
-  }, [selected, creation.load]);
+    let current = true;
+    setFailed(null);
+    if (selected) void creation.load(selected).catch(() => { if (current) setFailed(selected); });
+    return () => { current = false; };
+  }, [selected, creation.load, attempt]);
 
   // amux 断开又连上：重拉打开的项目（断线时没拉成的详情会一直停在「加载中…」）
   const lastConnection = useRef(creation.connection);
@@ -92,7 +97,7 @@ export function CreationMode({ creation, active, selected, setSelected }: {
 
   useEffect(() => {
     if (!notice) return;
-    const timer = setTimeout(() => setNotice(null), 2500);
+    const timer = setTimeout(() => setNotice(null), 5000);
     return () => clearTimeout(timer);
   }, [notice]);
 
@@ -162,7 +167,7 @@ export function CreationMode({ creation, active, selected, setSelected }: {
   return (
     <CreationActive.Provider value={active}>
     <div
-      className="flex h-screen relative" ref={root}
+      className="flex h-full relative" ref={root}
       onDragEnter={(e) => { if (takesFiles(e)) setDragging((n) => n + 1); }}
       onDragLeave={(e) => { if (takesFiles(e)) setDragging((n) => Math.max(0, n - 1)); }}
       onDragOver={(e) => {
@@ -213,10 +218,14 @@ export function CreationMode({ creation, active, selected, setSelected }: {
         </header>
         {project ? (
           <div className="flex-1 min-h-0 flex">
-            <Stage
+            {failed === project.name && !detail ? (
+              <div className="m-auto">
+                <Empty>项目加载失败<Button variant="outline" className="mx-auto flex mt-3" onClick={() => setAttempt(n => n + 1)}>重试</Button></Empty>
+              </div>
+            ) : <Stage
               key={project.name} project={project} versions={versionList} current={current} runs={runs} loaded={detail != null}
               media={media} onSelectVersion={selectVersion} playKey={playKey} quotes={projectQuotes} onQuote={quote}
-            />
+            />}
             <aside className="w-[clamp(320px,28vw,380px)] flex-none border-l-[0.5px] border-border flex flex-col min-h-0 bg-background">
               <div className="h-[44px] flex-none flex items-center justify-start px-[16px] border-b-[0.5px] border-border">
                 <Tabs value={tab} onValueChange={(v) => setTab(v as "chat" | "details")}>
@@ -245,7 +254,11 @@ export function CreationMode({ creation, active, selected, setSelected }: {
             </aside>
           </div>
         ) : (
-          <div className="grid place-items-center gap-[12px] py-[80px] text-muted-foreground">{projects.length ? "选一个项目" : "还没有创作项目，点「＋ 新项目」开始"}</div>
+          <div className="m-auto">
+            {creation.connection === 'offline' ? <Empty>连不上拾帧服务</Empty>
+              : !projects.length && creation.connection === "live" && !creation.error &&
+              <Empty>还没有创作项目<Button className="mx-auto mt-4 flex" onClick={() => setCreating(true)}><Plus />新项目</Button></Empty>}
+          </div>
         )}
         {notice && <div className="absolute left-1/2 bottom-[40px] -translate-x-1/2 py-[7px] px-[16px] rounded-full bg-command/82 backdrop-blur-[12px] text-white text-xs pointer-events-none z-5">{notice}</div>}
       </div>

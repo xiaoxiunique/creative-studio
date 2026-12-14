@@ -23,7 +23,7 @@ import { Dialog, DialogContent, DialogTitle } from "./components/ui/dialog";
 const openLogin = (platform: PlatformId, reloginId: string | null = null) => invoke("login:open", platform, reloginId);
 const check = (id: string) => invoke("account:check", id);
 const PAGE = "pt-[4px] px-[24px] pb-[30px] max-w-[1180px]";
-const SIDE_ITEM = "flex items-center gap-[8px] w-full min-h-[32px] bg-transparent py-[5px] px-[10px] rounded-lg text-left text-sm font-normal";
+const SIDE_ITEM = "flex items-center gap-[8px] w-full min-h-[32px] hover:bg-fill py-[5px] px-[10px] rounded-lg text-left text-sm font-normal";
 const COUNT = "text-muted-foreground text-xs tabular-nums";
 const ICON = "w-[18px] text-center text-muted-foreground";
 const SECTION = "text-muted-foreground text-xs font-normal pt-[14px] px-[8px] pb-[4px]";
@@ -38,7 +38,7 @@ export function MainWindow({ state, route, navigate }: { state: AppState; route:
   }
   else content = <Overview state={state} attentionOnly={false} navigate={navigate} />;
   return (
-    <div className="flex h-screen">
+    <div className="flex h-full">
       <Sidebar state={state} path={path} navigate={navigate} />
       <div className="flex-1 min-w-0 flex flex-col bg-background">
         <div className="flex-none h-[24px] [-webkit-app-region:drag]" />
@@ -173,8 +173,8 @@ function Overview({ state, attentionOnly, navigate }: { state: AppState; attenti
 function Tile({ title, value, note, color }: { title: string; value: number; note?: string; color?: string }) {
   return (
     <div className="bg-muted rounded-xl p-[12px]">
-      <div className="text-muted-foreground">{color && <span className="inline-block size-[7px] rounded-full" style={{ background: color }} />} {title}</div>
-      <div className="text-2xl font-semibold tabular-nums">{value}{note && <span className="text-muted-foreground text-xs font-normal"> {note}</span>}</div>
+      <div className="text-muted-foreground flex items-center gap-1.5">{color && <span className="inline-block size-[7px] rounded-full" style={{ background: color }} />} {title}</div>
+      <div className="text-2xl font-semibold tabular-nums mt-1">{value}{note && <span className="text-muted-foreground text-xs font-normal"> {note}</span>}</div>
     </div>
   );
 }
@@ -311,24 +311,24 @@ function AccountDetail({ summary, state }: { summary: AccountSummary; state: App
 function Problem({ summary }: { summary: AccountSummary }) {
   const { account, health } = summary;
   const label = platformInfo(account.platform).label;
-  const detail = summary.checks[0]?.detail ?? "";
+  const detail = summary.checks[0]?.detail;
   let title: string, text: string, action: { label: string; run: () => void } | null;
   switch (health) {
     case "expired":
-      title = "登录已失效"; text = `${detail}。重新登录后，检测和平台工具才能继续用。`;
+      title = "登录已失效"; text = `重新登录后，检测和平台工具才能继续用。`;
       action = { label: "重新登录", run: () => void openLogin(account.platform, account.id) };
       break;
     case "verify":
-      title = "需要身份验证"; text = `${detail}。在${label}页面里完成一次验证。`;
+      title = "需要身份验证"; text = `在${label}页面里完成一次验证。`;
       action = { label: "去验证", run: () => void invoke("account:openPage", account.id) };
       break;
     case "banned":
-      title = "账号受限"; text = `${detail}。`; action = null;
+      title = "账号受限"; text = ""; action = null;
       break;
     case "error":
       title = "上次检测没有完成"; text = summary.consecutiveErrors >= ERROR_ALERT_THRESHOLD
-        ? `${detail}。已连续 ${summary.consecutiveErrors} 次出错，下一轮自动检测时再试。这不代表登录失效。`
-        : `${detail}。10 分钟后自动重试，这不代表登录失效。`;
+        ? `已连续 ${summary.consecutiveErrors} 次出错，下一轮自动检测时再试。这不代表登录失效。`
+        : `10 分钟后自动重试，这不代表登录失效。`;
       action = { label: "重试", run: () => void check(account.id) };
       break;
     default:
@@ -338,7 +338,10 @@ function Problem({ summary }: { summary: AccountSummary }) {
     <Alert variant={health === "expired" || health === "banned" ? "destructive" : "default"} className="has-data-[slot=alert-action]:pr-24">
       <TriangleAlert />
       <AlertTitle>{title}</AlertTitle>
-      <AlertDescription>{text}</AlertDescription>
+      <AlertDescription>
+        {text}
+        {detail && <details className="wrap-anywhere"><summary>详情</summary>{detail}</details>}
+      </AlertDescription>
       {action && <AlertAction><Button size="sm" disabled={summary.checking} onClick={action.run}>{action.label}</Button></AlertAction>}
     </Alert>
   );
@@ -408,7 +411,7 @@ function delta(series: MetricRow[]): string {
   if (first.day === last.day) return `${first.day.slice(5)} 起记录`;
   const change = last.value - first.value;
   const span = Math.round((Date.parse(last.day) - Date.parse(first.day)) / 86400_000);
-  return `近 ${span} 天 ${change > 0 ? "▲ " : change < 0 ? "▼ " : ""}${change === 0 ? "0" : formatCount(Math.abs(change))}`;
+  return `近 ${span} 天 ${change > 0 ? "增加 " : change < 0 ? "减少 " : ""}${change === 0 ? "0" : formatCount(Math.abs(change))}`;
 }
 
 function pageCount(state: AppState, accountId: string) {

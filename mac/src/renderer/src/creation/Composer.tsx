@@ -91,7 +91,7 @@ export function AttachmentStrip({ attachments }: { attachments: Attachments }) {
               <span className="absolute left-0 bottom-0 h-[3px] bg-primary [transition:width_0.2s]" style={{ width: `${a.progress * 100}%` }} />
             </>
           )}
-          <button className="absolute top-[2px] right-[2px] w-[18px] h-[18px] min-h-0 p-0 rounded-full bg-black/60 text-white text-[9px] leading-[18px]" aria-label="移除" onClick={() => attachments.remove(a.id)}><X className="mx-auto" size={12} /></button>
+          <button className="absolute top-[2px] right-[2px] w-[18px] h-[18px] min-h-0 p-0 rounded-full bg-black/60 text-white" aria-label="移除" onClick={() => attachments.remove(a.id)}><X className="mx-auto" size={12} /></button>
         </div>
       ))}
     </div>

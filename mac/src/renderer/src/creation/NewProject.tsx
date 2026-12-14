@@ -1,3 +1,4 @@
+import { Check, Plus, Sparkles } from "lucide-react";
 /**
  * 「＋ 新项目」（照 NewProjectSheet.swift）：定风格、比例、配音、模型，说想做什么，可以带素材；
  * 「开始做」后服务端起名建项目，这边切到新项目。素材和输入框一样马上上传（useAttachments），
@@ -20,9 +21,9 @@ import { placeholderGradient, Thumb } from "./ProjectList";
 import { composeMessage } from "./rules";
 import { DEFAULT_SPEC, FALLBACK_VOICES, RATIOS, pickVoice, type CreationModel, type CreationSpec, type CreationStyle, type CreationVoice } from "./types";
 
-/** 选中的风格（按钮 aria-pressed）描蓝边、右上角打勾 */
-const STYLE_THUMB = "relative w-[96px] h-[128px] rounded-lg overflow-hidden border-[0.5px] border-border [&>img]:object-cover group-aria-pressed:border-[3px] group-aria-pressed:border-primary group-aria-pressed:after:content-['✓'] group-aria-pressed:after:absolute group-aria-pressed:after:top-[5px] group-aria-pressed:after:right-[5px] group-aria-pressed:after:w-[18px] group-aria-pressed:after:h-[18px] group-aria-pressed:after:rounded-full group-aria-pressed:after:bg-primary group-aria-pressed:after:text-primary-foreground group-aria-pressed:after:text-caption group-aria-pressed:after:grid group-aria-pressed:after:place-items-center";
-const STYLE = "group flex-none w-[96px] p-0 whitespace-normal border-none bg-transparent flex flex-col gap-[6px] text-left text-xs min-h-0 font-normal";
+/** 选中的风格（按钮 aria-pressed）描边、右上角打勾 */
+const STYLE_THUMB = "relative w-[96px] h-[128px] rounded-lg overflow-hidden border-[0.5px] border-border [&>img]:object-cover group-aria-pressed:border-[3px] group-aria-pressed:border-primary";
+const STYLE = "relative group flex-none w-[96px] p-0 whitespace-normal border-none bg-transparent flex flex-col gap-[6px] text-left text-xs min-h-0 font-normal";
 const SECTION = "flex flex-col gap-[8px]";
 const SECTION_TITLE = "m-0 text-sm font-semibold text-muted-foreground";
 
@@ -118,11 +119,13 @@ export function NewProject({ creation, dropRef, onClose, onCreated }: {
           <h4 className={SECTION_TITLE}>风格</h4>
           <div className="flex gap-[10px] overflow-x-auto pb-[4px]">
             <button className={STYLE} aria-pressed={spec.style == null} onClick={() => setSpec((s) => ({ ...s, style: null }))}>
-              <div className={cn(STYLE_THUMB, "grid place-items-center text-2xl text-muted-foreground bg-[linear-gradient(135deg,color-mix(in_srgb,var(--foreground)_14%,transparent),color-mix(in_srgb,var(--foreground)_6%,transparent))]")}>✦</div>
+              <div className={cn(STYLE_THUMB, "grid place-items-center text-2xl text-muted-foreground bg-[linear-gradient(135deg,color-mix(in_srgb,var(--foreground)_14%,transparent),color-mix(in_srgb,var(--foreground)_6%,transparent))]")}><Sparkles /></div>
+              <Check className="absolute right-2 top-2 hidden size-4 rounded-full bg-primary p-0.5 text-primary-foreground group-aria-pressed:block" />
               <span className={cn("line-clamp-2", spec.style == null && "font-semibold")}>自由发挥</span>
             </button>
             {styles.map((style) => (
               <button key={style.id} className={STYLE} aria-pressed={spec.style === style.id} onClick={() => setSpec((s) => ({ ...s, style: style.id }))}>
+                <Check className="absolute right-2 top-2 z-10 hidden size-4 rounded-full bg-primary p-0.5 text-primary-foreground group-aria-pressed:block" />
                 <StyleThumb style={style} config={creation.config} />
                 <span className={cn("line-clamp-2", spec.style === style.id && "font-semibold")}>{style.title}</span>
               </button>
@@ -146,7 +149,7 @@ export function NewProject({ creation, dropRef, onClose, onCreated }: {
             {voices.map((v) => (
               <ToggleGroupItem key={v.id} value={v.id} className="h-auto flex-col items-start gap-px py-1.5">
                 <span>{v.title}</span>
-                {v.summary && <small className="text-muted-foreground text-[10.5px] font-normal">{v.summary}</small>}
+                {v.summary && <small className="text-muted-foreground text-caption font-normal">{v.summary}</small>}
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
@@ -178,7 +181,7 @@ export function NewProject({ creation, dropRef, onClose, onCreated }: {
         </section>
 
         <DialogFooter className="flex-row items-center">
-          <Button variant="outline" size="sm" disabled={submitting} onClick={() => fileInput.current?.click()}>＋ 素材</Button>
+          <Button variant="outline" size="sm" disabled={submitting} onClick={() => fileInput.current?.click()}><Plus />素材</Button>
           <input
             ref={fileInput} type="file" multiple accept={ACCEPT} hidden
             onChange={(e) => {

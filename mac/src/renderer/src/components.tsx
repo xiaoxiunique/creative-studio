@@ -4,7 +4,7 @@ import { Badge as UiBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CardAction, CardContent, CardDescription, CardHeader, CardTitle, Card as UiCard } from "@/components/ui/card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { EmptyDescription, EmptyHeader, Empty as UiEmpty } from "@/components/ui/empty";
+import { EmptyHeader, Empty as UiEmpty } from "@/components/ui/empty";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Icon, type IconName } from "./icons";
 import { formatCount, formatSigned } from "@shared/health";
@@ -76,7 +76,7 @@ export function Card({ title, subtitle, accessory, children }: { title: string; 
 export function Empty({ children }: { children: ReactNode }) {
   return (
     <UiEmpty className="border border-dashed">
-      <EmptyHeader><div className="text-muted-foreground mb-2"><Brand size={44} /></div><EmptyDescription>{children}</EmptyDescription></EmptyHeader>
+      <EmptyHeader><div className="text-muted-foreground mb-2"><Brand size={44} /></div><div className="text-sm text-muted-foreground">{children}</div></EmptyHeader>
     </UiEmpty>
   );
 }

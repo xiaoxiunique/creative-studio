@@ -66,7 +66,7 @@ export function SettingsPage({ state, group, onSelect }: {
     void invoke("settings:update", { ...settings, cdpPort: value });
   };
   return (
-    <div className="flex min-w-0 flex-1">
+    <div className="flex min-w-0 min-h-0 flex-1">
       <nav className="w-[clamp(200px,17vw,232px)] bg-side border-r p-3 [-webkit-app-region:drag]">
         <h3 className="text-base m-2 mb-4">设置</h3>
         {groups.map(([id, label, Icon]) => (
@@ -76,7 +76,7 @@ export function SettingsPage({ state, group, onSelect }: {
           </button>
         ))}
       </nav>
-      <main className="min-w-0 flex-1 overflow-auto pb-6">
+      <main key={group} className="min-w-0 flex-1 overflow-auto pb-6">
         <div className="h-6 [-webkit-app-region:drag]" />
         {group === 'ai' ? <McpPage state={state} /> : (
           <div className="px-6">

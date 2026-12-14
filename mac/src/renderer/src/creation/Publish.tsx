@@ -1,4 +1,4 @@
-import { ChevronDown, Globe, Lock } from "lucide-react";
+import { ChevronDown, Globe, Lock, Check, X, Circle, CircleHelp, ArrowUpRight, type LucideIcon } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ConfirmAction } from "../components/ConfirmAction";
 /**
@@ -142,7 +142,7 @@ export function PublishLiveCard({ publication: p, cover, actions }: {
     case "draftfailed":
       content = (
         <>
-          <div className="text-muted-foreground text-xs">{p.error ?? "没写出文案"}</div>
+          <div className="text-muted-foreground text-xs">没写出文案</div>
           <div className="flex gap-[8px] *:flex-1"><Button disabled={busy} onClick={run(actions.redraft)}>重写</Button></div>
         </>
       );
@@ -151,7 +151,7 @@ export function PublishLiveCard({ publication: p, cover, actions }: {
     case "failed":
       content = (
         <>
-          {p.status === "failed" && <div className="text-xs text-destructive">上次没发成：{p.error ?? ""}</div>}
+          {p.status === "failed" && <div className="text-xs text-destructive">上次没发成</div>}
           <div className="flex items-start gap-[10px]">
             {coverView}
             <div className="flex-1 min-w-0 flex flex-col gap-[6px]">
@@ -163,12 +163,12 @@ export function PublishLiveCard({ publication: p, cover, actions }: {
                 <span className={cn(COUNT, count < min || count > max ? "text-destructive" : "text-muted-foreground")}>{count}/{max}</span>
               </div>
               <Textarea
-                className="max-h-60 min-h-[70px] resize-none text-[12.5px] leading-[1.4] text-muted-foreground" rows={4} value={desc} placeholder={p.platform === "channels" ? "描述" : p.platform === "bilibili" ? "简介" : youtube ? "说明" : "正文"}
+                className="max-h-60 min-h-[70px] resize-none text-sm leading-[1.4] text-muted-foreground" rows={4} value={desc} placeholder={p.platform === "channels" ? "描述" : p.platform === "bilibili" ? "简介" : youtube ? "说明" : "正文"}
                 onChange={(e) => setDesc(e.target.value)}
               />
               {tagged && (
                 <div className="flex items-start gap-[6px]">
-                  <Input className="h-8 text-[12.5px]" value={tagText} placeholder={youtube ? "标签（可不填），用逗号分开" : "标签，用空格分开"} onChange={(e) => setTagText(e.target.value)} />
+                  <Input className="h-8 text-sm" value={tagText} placeholder={youtube ? "标签（可不填），用逗号分开" : "标签，用空格分开"} onChange={(e) => setTagText(e.target.value)} />
                   {youtube
                     ? <span className={cn(COUNT, youtubeTagsLength(tags) > 500 ? "text-destructive" : "text-muted-foreground")}>{youtubeTagsLength(tags)}/500</span>
                     : <span className={cn(COUNT, tags.length < 1 || tags.length > TAG_MAX ? "text-destructive" : "text-muted-foreground")}>{tags.length}/{TAG_MAX}</span>}
@@ -203,7 +203,7 @@ export function PublishLiveCard({ publication: p, cover, actions }: {
       content = (
         <>
           {summary}
-          {p.url && <Button variant="link" className="h-auto self-start p-0 text-sm" onClick={() => openPost(p)}>在{platformLabel(p.platform)}打开 ↗</Button>}
+          {p.url && <Button variant="link" className="h-auto self-start p-0 text-sm" onClick={() => openPost(p)}>在{platformLabel(p.platform)}打开 <ArrowUpRight size={14} /></Button>}
           <div className="flex gap-[8px] *:flex-1"><Button variant="outline" onClick={actions.anotherAccount}>发到别的账号</Button></div>
         </>
       );
@@ -211,7 +211,7 @@ export function PublishLiveCard({ publication: p, cover, actions }: {
     case "unknown":
       content = (
         <>
-          <div className="text-muted-foreground text-xs">{p.error ?? "不确定发没发出去"}</div>
+          <div className="text-muted-foreground text-xs">不确定发没发出去</div>
           <div className="text-muted-foreground text-xs">先去{platformLabel(p.platform)} App 里看一眼，别重复发。</div>
           <div className="flex gap-[8px] *:flex-1">
             <Button variant="outline" disabled={busy} onClick={run(actions.verify)}>再核对一次</Button>
@@ -228,7 +228,10 @@ export function PublishLiveCard({ publication: p, cover, actions }: {
         platform={p.platform} nickname={p.nickname} state={publishStateLabel(p)}
         onAccount={editable || p.status === "draftfailed" ? actions.switchAccount : undefined}
       />
-      <div className="p-[12px] flex flex-col gap-[10px]">{content}</div>
+      <div className="p-[12px] flex flex-col gap-[10px]">
+        {content}
+        {p.error && <details className="wrap-anywhere text-xs text-muted-foreground"><summary>详情</summary>{p.error}</details>}
+      </div>
     </div>
   );
 }
@@ -285,7 +288,7 @@ export function AccountPicker({ platform, load, onPick, onClose }: {
           })
         ) : error ? (
           <div>
-            <div className="text-muted-foreground text-xs">{error}</div>
+            <div className="text-muted-foreground text-xs">无法加载账号</div>
             <div><Button variant="outline" onClick={fetch}>重试</Button></div>
           </div>
         ) : (
@@ -298,8 +301,8 @@ export function AccountPicker({ platform, load, onPick, onClose }: {
 
 const PUB_LINE = "flex items-center gap-[6px] text-muted-foreground text-xs text-left border-none bg-none p-0 whitespace-normal min-h-0 font-normal";
 
-const ICON: Partial<Record<CreationPublication["status"], [string, string]>> = {
-  published: ["✓", "text-success"], failed: ["✕", "text-destructive"], draftfailed: ["✕", "text-destructive"], unknown: ["?", "text-warning"],
+const ICON: Partial<Record<CreationPublication["status"], [LucideIcon, string]>> = {
+  published: [Check, "text-success"], failed: [X, "text-destructive"], draftfailed: [X, "text-destructive"], unknown: [CircleHelp, "text-warning"],
 };
 
 /** 一版发到了哪些账号，一个账号一行；已发布且有链接的点开帖子 */
@@ -308,12 +311,12 @@ export function PublicationList({ publications }: { publications: CreationPublic
   return (
     <div className="flex flex-col gap-[4px] pl-[4px]">
       {publications.map((p) => {
-        const [icon, tone] = ICON[p.status] ?? ["○", "text-muted-foreground"];
+        const [StatusIcon, tone] = ICON[p.status] ?? [Circle, "text-muted-foreground"];
         const line = (
           <>
-            {isActivePublication(p.status) ? <Spinner className="size-3 text-muted-foreground" /> : <span className={cn("w-[12px] text-center font-bold flex-none", tone)}>{icon}</span>}
+            {isActivePublication(p.status) ? <Spinner className="size-3 text-muted-foreground" /> : <StatusIcon className={tone} size={14} />}
             <span>{publicationLine(p)}</span>
-            {p.status === "published" && p.url && <span>↗</span>}
+            {p.status === "published" && p.url && <ArrowUpRight size={14} />}
           </>
         );
         return p.status === "published" && p.url

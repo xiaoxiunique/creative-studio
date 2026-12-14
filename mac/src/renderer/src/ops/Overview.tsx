@@ -1,3 +1,4 @@
+import { ArrowUpRight } from "lucide-react";
 /** 概览 tab：先看账号数据，再看今天发什么，最后是接下来几天。疑似限流放最上面 */
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -36,7 +37,7 @@ export function Overview({ detail, onOpen, onSchedule }: {
           <div key={l.itemId + l.platform} className="flex items-center gap-[12px] rounded-xl border border-destructive/30 bg-fill-destructive px-[16px] py-[12px] text-sm">
             <b className="text-destructive">疑似限流</b>
             <button type="button" className="min-w-0 truncate text-left hover:underline" onClick={() => onOpen(l.itemId)}>{platformLabel(l.platform)}「{l.title}」发出后播放远低于平时</button>
-            {url && <a href={url} className="ml-auto shrink-0 text-sm text-primary">在平台打开 ↗</a>}
+            {url && <a href={url} className="ml-auto shrink-0 text-sm text-primary">在平台打开 <ArrowUpRight size={14} className="inline" /></a>}
           </div>
         );
       })}
@@ -77,7 +78,7 @@ export function Overview({ detail, onOpen, onSchedule }: {
 
       <section>
         <h2 className={H2}>接下来 <small className={SUB}>明天起 5 天</small>
-          <button type="button" className="ml-auto text-sm font-normal text-primary hover:underline" onClick={onSchedule}>看完整排期 →</button>
+          <button type="button" className="ml-auto text-sm font-normal text-primary hover:underline" onClick={onSchedule}>看完整排期</button>
         </h2>
         <DayColumns days={next} items={upcoming} autoPublish={detail.autoPublish} media={media} planAt={detail.plan.planAt} onOpen={onOpen} />
       </section>
@@ -107,9 +108,13 @@ function AccountCard({ platform, nickname, stats }: { platform: string; nickname
           </div>
           <div className="flex h-[96px] items-end gap-[6px]">
             {views.map((v, k) => (
-              <div key={k} className="flex h-full flex-1 flex-col items-center justify-end gap-[3px]">
-                <em className="text-caption not-italic text-muted-foreground tabular-nums">{short(v)}</em>
-                <i className="block w-full rounded-t-[3px]" style={{ height: `${Math.max(4, (v / top) * 100)}%`, background: v === top ? "var(--primary)" : "var(--fill-strong)" }} />
+              <div key={k} className="grid h-full flex-1 grid-rows-[1fr_auto] text-center">
+                <div className="relative flex items-end">
+                  <div className="w-full" style={{ height: `${Math.max(3, (v / top) * 78)}%` }}>
+                    <em className="block -mt-4 h-4 text-caption not-italic text-muted-foreground tabular-nums">{short(v)}</em>
+                    <i className="block h-full rounded-t-sm" style={{ background: v === top ? "var(--primary)" : "var(--fill-strong)" }} />
+                  </div>
+                </div>
                 <small className="text-caption text-muted-foreground tabular-nums">{label(k)}</small>
               </div>
             ))}

@@ -1,4 +1,5 @@
-import { Settings, WifiOff } from 'lucide-react';
+import { Activity, Settings, WifiOff } from 'lucide-react';
+import { Button } from "../components/ui/button";
 import { SettingsPage, type SettingsGroup } from '../SettingsPage';
 import { Brand } from '../components';
 import { OpsLibrary } from '../ops/Library';
@@ -42,12 +43,14 @@ export function Workbench({ state, route, navigate }: { state: AppState; route: 
   useEffect(() => {
     if (lastRoute.current === routeKey) return;
     lastRoute.current = routeKey;
-    select("accounts");
+    if (route.path === '/settings' || route.path === '/mcp') setSettings(route.path === '/mcp' ? 'ai' : 'general');
+    else select("accounts");
   }, [routeKey]);
   // 主进程跳到的正好是当前 hash 时不会触发 hashchange，直接听 navigate 事件兜底
   useEffect(() => bridge.on("navigate", () => select("accounts")), []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
       if (e.metaKey && e.key === ',') {
         e.preventDefault();
         setSettings('general');
@@ -92,13 +95,6 @@ export function Workbench({ state, route, navigate }: { state: AppState; route: 
           );
         })}
         <div className="mt-auto flex flex-col items-stretch gap-3">
-          {creation.connection === 'offline' && (
-            <div role="status" className="flex flex-col items-center gap-1 rounded-lg bg-fill-warning p-1 text-caption text-warning" title={creation.config?.httpBase}>
-              <WifiOff size={16} /><span className="text-center">连不上拾帧服务</span>
-              <button className="font-semibold" onClick={creation.retry}>重试</button>
-              <button className="font-semibold" onClick={() => setSettings('advanced')}>去设置</button>
-            </div>
-          )}
           <UsageBadge />
           <button className={cn("flex flex-col items-center gap-1 rounded-lg py-2 text-caption hover:bg-select", settings && "bg-select")}
             title="设置（⌘,）" onClick={() => setSettings(settings ? null : 'general')}>
@@ -106,10 +102,19 @@ export function Workbench({ state, route, navigate }: { state: AppState; route: 
           </button>
         </div>
       </nav>
-      {MODES.map((m) => (
-        <div key={m.id} className="flex-1 min-w-0" style={!settings && m.id === mode ? undefined : { display: "none" }}>{panes[m.id]}</div>
-      ))}
-      {settings && <SettingsPage group={settings} onSelect={setSettings} state={state} />}
+      <div className="flex flex-1 min-w-0 flex-col">
+        {creation.connection === 'offline' && (
+          <div role="status" className="flex items-center justify-center gap-3 border-b bg-fill-warning py-2 text-warning">
+            <WifiOff size={16} /><span title={creation.config?.httpBase}>连不上拾帧服务</span>
+            <Button size="xs" variant="outline" onClick={creation.retry}>重试</Button>
+            <Button size="xs" variant="ghost" onClick={() => setSettings('advanced')}>去设置</Button>
+          </div>
+        )}
+        {MODES.map(m => (
+          <div key={m.id} className="flex-1 min-h-0" style={!settings && m.id === mode ? undefined : { display: "none" }}>{panes[m.id]}</div>
+        ))}
+        {settings && <SettingsPage group={settings} onSelect={setSettings} state={state} />}
+      </div>
     </div>
   );
 }
@@ -132,9 +137,8 @@ function UsageBadge() {
     ...usage.top.slice(0, 8).map((row) => `${row.label}　${formatMemory(row.memoryMB)} · CPU ${Math.round(row.cpu)}%`),
   ].join("\n");
   return (
-    <div className="mt-auto flex flex-col items-center gap-[1px] pt-[6px] text-caption leading-[13px] text-muted-foreground tabular-nums" title={title}>
-      <span className={cn(usage.cpu >= 100 && "text-destructive")}>CPU {Math.round(usage.cpu)}%</span>
-      <span className={cn(usage.memoryMB >= 4096 && "text-destructive")}>{formatMemory(usage.memoryMB)}</span>
+    <div title={title} className={cn('self-center text-muted-foreground', (usage.cpu >= 100 || usage.memoryMB >= 4096) && 'text-warning')}>
+      <Activity size={16} aria-label="资源占用" />
     </div>
   );
 }

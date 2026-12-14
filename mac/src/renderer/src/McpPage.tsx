@@ -47,7 +47,7 @@ export function McpPage({ state }: { state: AppState }) {
         <Switch aria-label="启用" checked={config.isEnabled} onCheckedChange={(checked) => apply({ ...config, isEnabled: checked })} />
       </div>
       <div className="flex flex-wrap items-center gap-3 rounded-xl bg-muted px-4 py-3 mb-4">
-        <span className="text-muted-foreground">本机地址</span><span className="select-text">{mcp.baseUrl}</span>
+        <Button variant="outline" size="sm" title={url} onClick={() => invoke("shell:copy", url)}>复制本机地址</Button>
         <span className="ml-auto text-muted-foreground">访问令牌</span>
         <span className="select-text break-all font-mono text-xs">{showToken ? config.token : "••••••••"}</span>
         <MoreMenu label="管理令牌" items={[
@@ -72,7 +72,7 @@ export function McpPage({ state }: { state: AppState }) {
       ))}
 
       <h3 className="mt-[18px] mb-[10px] flex gap-[10px] items-baseline">选择平台</h3>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(136px,1fr))] gap-[8px]">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-[8px]">
         {[null, ...PLATFORMS.map((p) => p.id)].map((id) => {
           const tools = mcp.tools.filter((t) => !t.platform || !id || t.platform === id);
           return (

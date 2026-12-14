@@ -21,7 +21,9 @@ export function RequestSummary({ request }: { request: PendingConfirmation }) {
       <p className="my-1">{request.summary}</p>
       <div className="flex items-start gap-3 text-xs text-muted-foreground">
         <details className="flex-1"><summary>详情</summary>{request.tool}</details>
-        <progress className="mt-1 w-20 h-2 accent-primary" value={remaining} max={120} />
+        <div className="mt-1 h-1.5 w-20 overflow-hidden rounded-full bg-fill-strong">
+          <div className="h-full bg-primary" style={{ width: (remaining / 120) * 100 + '%' }} />
+        </div>
         <span className="tabular-nums">{remaining} 秒后自动拒绝</span>
       </div>
     </div>

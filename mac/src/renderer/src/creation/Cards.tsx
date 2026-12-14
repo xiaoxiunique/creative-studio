@@ -1,3 +1,4 @@
+import { Check, Play, TriangleAlert } from "lucide-react";
 /**
  * 对话里 AI 那边的一轮（照 ChatItems.swift 的 RunCard）：同一张卡从「正在改」长成结果；
  * 进度卡（阶段、进度条、预计时间）、结果卡（视频、改了什么、继续改 / 满意、发布、这一版的发布记录）、失败卡（重试）。
@@ -91,7 +92,8 @@ export function RunCard({ run, kind, version, isFinal, isLatestResult, media, on
     case "interrupted":
       return (
         <div className={CARD}>
-          <div className="wrap-anywhere">⚠ {run.error ?? "这一轮没做成"}</div>
+          <div className="wrap-anywhere"><TriangleAlert size={16} className="inline mr-2" />这一轮没做成
+            {run.error && <details className="mt-1"><summary>详情</summary>{run.error}</details>}</div>
           {run.retryable && <div className="flex gap-[8px] *:flex-1"><Button onClick={onRetry}>重试</Button></div>}
         </div>
       );
@@ -105,7 +107,7 @@ export function Changes({ changes }: { changes: string[] }) {
   if (changes.length === 0) return null;
   return (
     <ul className="m-0 p-0 list-none flex flex-col gap-[5px] text-foreground/82 text-sm leading-[1.5]">
-      {changes.map((c, i) => <li key={i} className="pl-[17px] relative before:content-['✓'] before:absolute before:left-0 before:text-success before:font-bold">{c}</li>)}
+      {changes.map((c, i) => <li key={i} className="pl-5 relative"><Check className="absolute left-0 top-0.5 text-success" size={14} />{c}</li>)}
     </ul>
   );
 }
@@ -138,7 +140,7 @@ function ResultThumb({ run, kind, version, media, onOpen }: {
   return (
     <button className="relative h-[64px] flex-none p-0 min-h-0 rounded-sm overflow-hidden bg-transparent shadow-[0_0_0_0.5px_var(--border)] enabled:hover:brightness-[0.92]" disabled={!run.version} onClick={() => run.version && onOpen(run.version)} title={playable ? "在舞台上播放" : "在舞台上看"}>
       <Thumb className="h-full aspect-[var(--ratio,3/4)] max-w-[114px] bg-muted" name={run.id} url={url} />
-      {playable && <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[24px] h-[24px] rounded-full grid place-items-center bg-black/45 backdrop-blur-[6px] text-white text-[9px] pointer-events-none">▶</span>}
+      {playable && <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[24px] h-[24px] rounded-full grid place-items-center bg-black/45 backdrop-blur-[6px] text-white pointer-events-none"><Play size={12} fill="currentColor" /></span>}
     </button>
   );
 }

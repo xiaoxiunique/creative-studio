@@ -26,7 +26,10 @@ type AccountPick =
   | { kind: "start"; version: string; request: string; platform: string | null; clear?: () => void }
   | { kind: "switch"; id: string };
 
-const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const errorText = (e: unknown) => {
+  const message = e instanceof Error ? e.message : String(e);
+  return /[一-龥]/.test(message) && !/amux|127[.]0|Error:|https?:/.test(message) ? message : '操作失败，请重试';
+};
 
 export function Chat({ project, detail, runs, creation, media, composerRef, dropRef, publishRef, onOpenVersion, onSatisfied, onNotice, quotes, onQuotes }: {
   project: CreationProject; detail: CreationProjectDetail | undefined;
@@ -245,10 +248,10 @@ function MyMessage({ versions, run, creation, collapsed = false }: { versions: C
         <div className={cn(MINE_BUBBLE, "select-text")}>
           {text}
           {folded && (
-            <span className="text-muted-foreground"> · 同一份说明，重新开始做 <Button variant="link" className="h-auto p-0 align-baseline" onClick={() => setOpen(true)}>展开</Button></span>
+            <span className="text-primary-foreground/80"> · 同一份说明，重新开始做 <Button variant="link" className="h-auto p-0 align-baseline text-inherit" onClick={() => setOpen(true)}>展开</Button></span>
           )}
           {run.quotes.length > 0 && (
-            <div className="flex flex-wrap gap-[4px] mt-[6px]">{run.quotes.map((q, i) => <span key={i} className="text-caption py-[1px] px-[7px] rounded-full bg-select">{quoteLabel(q, versions)}</span>)}</div>
+            <div className="flex flex-wrap gap-[4px] mt-[6px]">{run.quotes.map((q, i) => <span key={i} className="text-caption py-[1px] px-[7px] rounded-full bg-primary-foreground/15">{quoteLabel(q, versions)}</span>)}</div>
           )}
         </div>
       )}

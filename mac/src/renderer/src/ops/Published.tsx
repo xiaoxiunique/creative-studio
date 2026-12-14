@@ -1,3 +1,4 @@
+import { ArrowUpRight } from "lucide-react";
 import { Empty } from "../components";
 /** 已发 tab：发出去的每一条，各平台发没发成、几点发的、链接；疑似限流的标出来，没发成的能重发 */
 import { Button } from "@/components/ui/button";
@@ -34,7 +35,7 @@ export function Published({ detail, onOpen, onSchedule }: { onSchedule: () => vo
                   : <span className="inline-flex items-center gap-[5px] text-destructive"><i className="size-[7px] rounded-full bg-destructive" />{post.status === "unclear" ? "结果不明" : "没发成"}</span>}
                 {limited.has(`${i.id}|${p}`) && <span className="rounded-full bg-fill-destructive px-[7px] text-caption text-destructive">疑似限流</span>}
                 <span className="ml-auto" />
-                {post.url && <a href={post.url} className="text-primary">打开 ↗</a>}
+                {post.url && <a href={post.url} className="text-primary">打开 <ArrowUpRight size={14} className="inline" /></a>}
                 {retryable(i).includes(p) && (
                   <Button variant="outline" className="h-[24px] px-[8px] text-xs" onClick={() => onOpen(i.id)}>查看{platformLabel(p)}</Button>
                 )}

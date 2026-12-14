@@ -1,3 +1,4 @@
+import { ArrowUpRight } from "lucide-react";
 /** 运营里的「日常任务」主题（公众号、微博、补发快手）：概览、执行记录、计划、数据四个 tab。
  *  数据经主进程 routine:detail 读 CronBox 和各项目自己的文件，30 秒刷新；这里只读，发布、暂停用 CronBox 客户端 */
 import { useEffect, useState } from "react";
@@ -64,7 +65,7 @@ export function RoutineView({ id }: { id: RoutineId }) {
       <div className="min-h-0 flex-1 overflow-auto px-6 pb-[40px] pt-[22px]">
         {detail.problems.length > 0 && (
           <div className="mb-[18px] rounded-xl border border-destructive/30 bg-fill-destructive px-[16px] py-[10px] text-sm text-destructive">
-            {detail.problems.map((problem) => <div key={problem}>{problem.replaceAll("CronBox", "定时任务")}</div>)}
+            <details className="wrap-anywhere"><summary>部分任务数据加载失败 · 详情</summary>{detail.problems.join("；")}</details>
           </div>
         )}
         {view === "overview" && <Overview detail={detail} />}
@@ -134,10 +135,10 @@ function Entries({ entries }: { entries: RoutineEntry[] }) {
         <div key={`${entry.title}-${index}`} className={ROW}>
           <span className="w-[96px] shrink-0 tabular-nums text-muted-foreground">{when(entry.at)}</span>
           <div className="min-w-0 flex-1">
-            {entry.url ? <a href={entry.url} className="hover:underline">{entry.title} ↗</a> : entry.title}
+            {entry.url ? <a href={entry.url} className="hover:underline">{entry.title} <ArrowUpRight size={14} className="inline" /></a> : entry.title}
             {entry.note && <div className="text-xs text-destructive">{entry.note}</div>}
           </div>
-          {entry.links?.map((link) => <a key={link.url} href={link.url} className="shrink-0 text-xs text-primary">{link.label} ↗</a>)}
+          {entry.links?.map((link) => <a key={link.url} href={link.url} className="shrink-0 text-xs text-primary">{link.label} <ArrowUpRight size={14} className="inline" /></a>)}
         </div>
       ))}
     </div>
@@ -175,11 +176,11 @@ function Runs({ runs }: { runs: RoutineRun[] }) {
               <span className="w-[96px] shrink-0 tabular-nums text-muted-foreground">{when(run.startedAt)}</span>
               <span className="w-[150px] shrink-0">{run.label}</span>
               <span className={cn("w-[56px] shrink-0 font-medium", status.color)}>{status.label}</span>
-              <span className="min-w-0 flex-1 truncate text-muted-foreground">{run.error || run.logs.trim().split("\n").pop() || ""}</span>
+              <span className="min-w-0 flex-1 truncate text-muted-foreground">查看详情</span>
               <span className="shrink-0 text-xs text-muted-foreground">{seconds(run.durationMs)}</span>
             </button>
             {open === run.id && (
-              <pre className="max-h-[360px] overflow-auto whitespace-pre-wrap break-all border-b border-border bg-muted px-[14px] py-[10px] text-xs leading-[1.5]">{run.logs.trim() || "（没有输出）"}</pre>
+              <pre className="max-h-[360px] overflow-auto whitespace-pre-wrap break-all border-b border-border bg-muted px-[14px] py-[10px] text-xs leading-[1.5]">{[run.error, run.logs.trim()].filter(Boolean).join("\n") || "（没有输出）"}</pre>
             )}
           </div>
         );
