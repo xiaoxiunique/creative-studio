@@ -1,0 +1,250 @@
+/**
+ * 创作模式（macOS 的样子）：左边项目列表；右边顶上工具栏（标题、＋ 新项目、满意、发布…），
+ * 下面中间是舞台（大播放器、分段条、各版缩略图），最右一栏「对话 / 详情」。
+ * 舞台上引用的片段 / 此刻按项目存在这里，交给对话的输入框随下一句发出；引用时切到对话、光标进输入框。
+ * 选中的项目等导航状态只放在 React 里，不进 URL hash（工作台把 hash 变化当成账号模式的跳转）。
+ * 切到别的模式时这一栏只是隐藏：把里面的视频全停下，回来时只续播自动播放的那个（最新结果）。
+ */
+import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
+import { cameBack } from "../amuxSocket";
+import { mediaUrl } from "./client";
+import { CreationActive } from "./Cards";
+import { Chat, subtitle } from "./Chat";
+import { Details } from "./Details";
+import { NewProject } from "./NewProject";
+import { carriesFiles } from "./composing";
+import { ProjectList } from "./ProjectList";
+import { Stage } from "./Stage";
+import { addQuote, builtElsewhere, finalState, mergedRuns, versionTitle } from "./rules";
+import { isActiveRun, type CreationQuote } from "./types";
+import type { useCreation } from "./useCreation";
+
+export type Creation = ReturnType<typeof useCreation>;
+
+export function CreationMode({ creation, active }: { creation: Creation; active: boolean }) {
+  const { projects, config } = creation;
+  const [selected, setSelected] = useState<string | null>(null);
+  /** 舞台上的版本，按项目记；没选过就是最新版 */
+  const [versions, setVersions] = useState<Record<string, string>>({});
+  /** 右栏看对话还是详情 */
+  const [tab, setTab] = useState<"chat" | "details">("chat");
+  /** 输入框里引用了、还没发的，按项目记 */
+  const [quotes, setQuotes] = useState<Record<string, CreationQuote[]>>({});
+  /** 每加一，舞台从头带声音播一次 */
+  const [playKey, setPlayKey] = useState(0);
+  const publishRef = useRef<((version: string) => void) | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  /** 打开的项目的输入框接拖进来的文件 */
+  const dropRef = useRef<((files: File[]) => void) | null>(null);
+  /** 「＋ 新项目」开着时，拖进来的文件当它的素材 */
+  const [creating, setCreating] = useState(false);
+  const newDropRef = useRef<((files: File[]) => void) | null>(null);
+  const [dragging, setDragging] = useState(0);
+  const root = useRef<HTMLDivElement>(null);
+
+  // 离开创作：所有视频停下（详情播放器、发出的视频都可能带声音）；回来只续播标了自动播放的
+  useEffect(() => {
+    const videos = root.current?.querySelectorAll("video") ?? [];
+    if (!active) {
+      videos.forEach((v) => v.pause());
+      return;
+    }
+    root.current?.querySelectorAll<HTMLVideoElement>("video[data-autoplay]").forEach((v) => void v.play().catch(() => {}));
+  }, [active]);
+
+  // 没选或选中的项目没了（被删），就选列表第一个
+  useEffect(() => {
+    if (selected && projects.some((p) => p.name === selected)) return;
+    setSelected(projects[0]?.name ?? null);
+  }, [projects, selected]);
+
+  // 打开一个项目：拉它的对话和详情
+  useEffect(() => {
+    if (selected) void creation.load(selected).catch(() => {});
+  }, [selected, creation.load]);
+
+  // amux 断开又连上：重拉打开的项目（断线时没拉成的详情会一直停在「加载中…」）
+  const lastConnection = useRef(creation.connection);
+  useEffect(() => {
+    const before = lastConnection.current;
+    lastConnection.current = creation.connection;
+    if (selected && cameBack(before, creation.connection)) void creation.load(selected).catch(() => {});
+  }, [creation.connection, selected, creation.load]);
+
+  // 最新一轮做完（离开进行中的状态）可能出了新版本，重拉详情（手机上 runs.last?.status 变了就拉）
+  const lastStatus = selected ? creation.runs(selected).at(-1)?.status : undefined;
+  const watched = useRef<{ name: string | null; active: boolean }>({ name: null, active: false });
+  useEffect(() => {
+    const active = lastStatus != null && isActiveRun(lastStatus);
+    const before = watched.current;
+    watched.current = { name: selected, active };
+    if (selected && before.name === selected && before.active && !active) void creation.load(selected).catch(() => {});
+  }, [selected, lastStatus, creation.load]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), 2500);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  const listed = projects.find((p) => p.name === selected);
+  const detail = selected ? creation.detail(selected) : undefined;
+  // 定稿只认一处：运营的条目跟运营确认的版本走，下面各处的 ✓ / 已定稿都按它
+  const fin = finalState(listed ?? { finalVersion: null }, detail?.versionList ?? [], detail?.opsDay ?? null);
+  const project = useMemo(() => listed && { ...listed, finalVersion: fin.version }, [listed, fin.version]);
+  const rawRuns = selected ? creation.runs(selected) : [];
+  const runs = useMemo(
+    () => mergedRuns(rawRuns, builtElsewhere(detail?.versionList ?? [], rawRuns)),
+    [rawRuns, detail?.versionList],
+  );
+
+  const name = selected ?? "";
+  const media = (path: string) => (config ? mediaUrl(config, name, path) : undefined);
+  const versionList = useMemo(
+    () => (detail?.versionList ?? []).map((v) => ({ ...v, final: v.version === fin.version })),
+    [detail?.versionList, fin.version],
+  );
+  const current = versionList.find((v) => v.version === versions[name]) ?? versionList[0];
+  const selectVersion = (v: string) => setVersions((all) => ({ ...all, [name]: v }));
+  // 对话里点了某一版的结果：舞台换到这一版并带声音播
+  const openVersion = (v: string) => {
+    selectVersion(v);
+    setPlayKey((k) => k + 1);
+  };
+  const isFinal = current != null && current.version === fin.version;
+  const canPublish = current != null && current.outputs.length > 0 && !detail?.opsDay;
+  /** 整个项目移到 Mac 的废纸篓（amux 那边做），可以从访达里放回；在做视频 / 在发布的删不了 */
+  const remove = () => {
+    if (!project) return;
+    if (!window.confirm(`把「${project.title || project.name}」移到废纸篓？整个项目会移到 Mac 的废纸篓，可以从访达里放回。`)) return;
+    creation.remove(project.name)
+      .then(() => setSelected(null))
+      .catch((error) => setNotice(`没删掉：${error instanceof Error ? error.message : String(error)}`));
+  };
+  const satisfied = (v: string) => {
+    creation.setFinal(name, v).catch(() => setNotice("没定稿成功，再试一次"));
+  };
+  const focusComposer = () => {
+    setTab("chat");
+    requestAnimationFrame(() => composerRef.current?.focus());
+  };
+  const projectQuotes = quotes[name] ?? [];
+  const setProjectQuotes = (list: CreationQuote[]) => setQuotes((all) => ({ ...all, [name]: list }));
+  const quote = (q: CreationQuote) => {
+    setQuotes((all) => ({ ...all, [name]: addQuote(all[name] ?? [], q) }));
+    focusComposer();
+  };
+
+  // 文件拖到这一栏任何地方都交给打开的项目（「＋ 新项目」开着时交给它）；都没有就什么也不做（也不让窗口跳到那个文件）
+  const takesFiles = (e: DragEvent) => carriesFiles(Array.from(e.dataTransfer.types));
+  const onDrop = (e: DragEvent) => {
+    if (!takesFiles(e)) return;
+    e.preventDefault();
+    setDragging(0);
+    (creating ? newDropRef : dropRef).current?.(Array.from(e.dataTransfer.files));
+  };
+
+  return (
+    <CreationActive.Provider value={active}>
+    <div
+      className="flex h-screen relative" ref={root}
+      onDragEnter={(e) => { if (takesFiles(e)) setDragging((n) => n + 1); }}
+      onDragLeave={(e) => { if (takesFiles(e)) setDragging((n) => Math.max(0, n - 1)); }}
+      onDragOver={(e) => {
+        if (!takesFiles(e)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = project || creating ? "copy" : "none";
+      }}
+      onDrop={onDrop}
+    >
+      <ProjectList
+        projects={projects} selected={selected} onSelect={setSelected} config={config}
+        connection={creation.connection} error={creation.error} onRetry={creation.retry}
+      />
+      <div className="flex-1 min-w-0 flex flex-col relative bg-bg">
+        {/* 当前这版封面的大模糊，铺在整个内容区底下，玻璃透出它的颜色 */}
+        <header className="h-[56px] flex-none flex items-center gap-[8px] pr-[14px] pl-[20px] border-b-[0.5px] border-line [-webkit-app-region:drag] [&>button]:[-webkit-app-region:no-drag]">
+          <div className="flex flex-col min-w-0 leading-[1.25]">
+            <h3 className="text-[15px] font-semibold truncate">{project ? project.title || project.name : "创作"}</h3>
+            {project && (
+              <span className={cn("text-[12px] truncate", runs.some((r) => r.status === "working") ? "text-brand" : "text-fg-muted")}>{subtitle(project, runs, creation.connection)}</span>
+            )}
+          </div>
+          <span className="flex-1" />
+          {project && <Button variant="ghost" className="text-destructive" onClick={remove}>删除</Button>}
+          <Button variant="outline" onClick={() => setCreating(true)}>＋ 新项目</Button>
+          {project && current && (isFinal
+            ? <Badge variant="secondary" className="bg-success/15 text-success">{detail?.opsDay ? "运营已确认" : "已定稿"}</Badge>
+            : <>
+              {fin.version && fin.stale && (
+                <Badge variant="secondary">{versionTitle(fin.version)}{detail?.opsDay ? "运营已确认" : "已定稿"} · 有更新</Badge>
+              )}
+              {/* 运营的条目在运营里确认，这里定稿不改它要发的版本 */}
+              {!detail?.opsDay && (
+                <Button variant="outline" onClick={() => satisfied(current.version)}>
+                  {fin.version ? "定这一版" : "满意"}（{versionTitle(current.version)}）
+                </Button>
+              )}
+            </>)}
+          {project && canPublish && (
+            <Button onClick={() => { setTab("chat"); publishRef.current?.(current.version); }}>发布…</Button>
+          )}
+        </header>
+        {project ? (
+          <div className="flex-1 min-h-0 flex">
+            <Stage
+              key={project.name} project={project} versions={versionList} current={current} runs={runs} loaded={detail != null}
+              media={media} onSelectVersion={selectVersion} playKey={playKey} quotes={projectQuotes} onQuote={quote}
+            />
+            <aside className="w-[380px] flex-none border-l-[0.5px] border-line flex flex-col min-h-0 bg-bg">
+              <div className="h-[44px] flex-none flex items-center justify-start px-[16px] border-b-[0.5px] border-line">
+                <Tabs value={tab} onValueChange={(v) => setTab(v as "chat" | "details")}>
+                  <TabsList variant="line">
+                    <TabsTrigger value="chat">对话</TabsTrigger>
+                    <TabsTrigger value="details">详情</TabsTrigger>
+                  </TabsList>
+                </Tabs>
+              </div>
+              {/* 对话一直挂着（输入框里的字、附件、滚动位置不丢），看详情时只是藏起来 */}
+              <div className="flex-1 min-h-0 flex flex-col" style={tab === "chat" ? undefined : { display: "none" }}>
+                <Chat
+                  key={project.name} project={project} detail={detail} runs={runs} creation={creation}
+                  media={media} composerRef={composerRef} dropRef={dropRef} publishRef={publishRef} onOpenVersion={openVersion}
+                  onSatisfied={satisfied} onNotice={setNotice} quotes={projectQuotes} onQuotes={setProjectQuotes}
+                />
+              </div>
+              {tab === "details" && (
+                <div className="flex-1 min-h-0 flex flex-col">
+                  <Details
+                    project={project} detail={detail} runs={runs} current={current} media={media}
+                    onContinue={focusComposer} onSatisfied={satisfied}
+                  />
+                </div>
+              )}
+            </aside>
+          </div>
+        ) : (
+          <div className="grid place-items-center gap-[12px] py-[80px] text-fg-muted">{projects.length ? "选一个项目" : "还没有创作项目，点「＋ 新项目」开始"}</div>
+        )}
+        {notice && <div className="absolute left-1/2 bottom-[40px] -translate-x-1/2 py-[7px] px-[16px] rounded-[99px] bg-command/82 backdrop-blur-[12px] text-white text-[12px] pointer-events-none z-5">{notice}</div>}
+      </div>
+      {creating && (
+        <NewProject
+          creation={creation} dropRef={newDropRef} onClose={() => setCreating(false)}
+          onCreated={(name) => {
+            setCreating(false);
+            setSelected(name);
+            setTab("chat");
+          }}
+        />
+      )}
+      {(project || creating) && dragging > 0 && <div className={cn("absolute inset-0 z-7 grid place-items-center border-2 border-dashed border-brand rounded-[12px] m-[8px] bg-brand/10 text-brand font-semibold pointer-events-none", creating && "z-60")}>{creating ? "松开，把图片 / 视频加到素材里" : "松开，把图片 / 视频加到消息里"}</div>}
+    </div>
+    </CreationActive.Provider>
+  );
+}

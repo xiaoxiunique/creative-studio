@@ -1,0 +1,489 @@
+{
+ "metrics": [
+  {
+   "english_metric_name": "play_cnt",
+   "metric_name": "播放量",
+   "metric_value": 0,
+   "trends": [
+    {
+     "date_time": "20260924",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0,
+     "yumme_value": 0
+    },
+    {
+     "date_time": "20260925",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0,
+     "yumme_value": 0
+    },
+    {
+     "date_time": "20260926",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0,
+     "yumme_value": 0
+    },
+    {
+     "date_time": "20260927",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0,
+     "yumme_value": 0
+    },
+    {
+     "date_time": "20260928",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0,
+     "yumme_value": 0
+    },
+    {
+     "date_time": "20260929",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0,
+     "yumme_value": 0
+    },
+    {
+     "date_time": "20260930",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0,
+     "yumme_value": 0
+    }
+   ]
+  },
+  {
+   "english_metric_name": "digg_cnt",
+   "metric_name": "作品点赞",
+   "metric_value": 0,
+   "trends": [
+    {
+     "date_time": "20260924",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0,
+     "yumme_value": 0
+    },
+    {
+     "date_time": "20260925",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0,
+     "yumme_value": 0
+    },
+    {
+     "date_time": "20260926",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0,
+     "yumme_value": 0
+    },
+    {
+     "date_time": "20260927",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0,
+     "yumme_value": 0
+    },
+    {
+     "date_time": "20260928",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0,
+     "yumme_value": 0
+    },
+    {
+     "date_time": "20260929",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0,
+     "yumme_value": 0
+    },
+    {
+     "date_time": "20260930",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0,
+     "yumme_value": 0
+    }
+   ]
+  },
+  {
+   "english_metric_name": "share_count",
+   "metric_name": "作品分享",
+   "metric_value": 0,
+   "trends": [
+    {
+     "date_time": "20260924",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0,
+     "yumme_value": 0
+    },
+    {
+     "date_time": "20260925",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0,
+     "yumme_value": 0
+    },
+    {
+     "date_time": "20260926",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0,
+     "yumme_value": 0
+    },
+    {
+     "date_time": "20260927",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0,
+     "yumme_value": 0
+    },
+    {
+     "date_time": "20260928",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0,
+     "yumme_value": 0
+    },
+    {
+     "date_time": "20260929",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0,
+     "yumme_value": 0
+    },
+    {
+     "date_time": "20260930",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0,
+     "yumme_value": 0
+    }
+   ]
+  },
+  {
+   "english_metric_name": "comment_cnt",
+   "metric_name": "作品评论",
+   "metric_value": 0,
+   "trends": [
+    {
+     "date_time": "20260924",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0
+    },
+    {
+     "date_time": "20260925",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0
+    },
+    {
+     "date_time": "20260926",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0
+    },
+    {
+     "date_time": "20260927",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0
+    },
+    {
+     "date_time": "20260928",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0
+    },
+    {
+     "date_time": "20260929",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0
+    },
+    {
+     "date_time": "20260930",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0
+    }
+   ]
+  },
+  {
+   "english_metric_name": "net_fans_cnt",
+   "metric_name": "净增粉丝",
+   "metric_value": 0,
+   "trends": [
+    {
+     "date_time": "20260924",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0,
+     "yumme_value": 0
+    },
+    {
+     "date_time": "20260925",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0,
+     "yumme_value": 0
+    },
+    {
+     "date_time": "20260926",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0,
+     "yumme_value": 0
+    },
+    {
+     "date_time": "20260927",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0,
+     "yumme_value": 0
+    },
+    {
+     "date_time": "20260928",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0,
+     "yumme_value": 0
+    },
+    {
+     "date_time": "20260929",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0,
+     "yumme_value": 0
+    },
+    {
+     "date_time": "20260930",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0,
+     "yumme_value": 0
+    }
+   ]
+  },
+  {
+   "english_metric_name": "cancel_fans_cnt",
+   "metric_name": "取关粉丝",
+   "metric_value": 0,
+   "trends": [
+    {
+     "date_time": "20260924",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0
+    },
+    {
+     "date_time": "20260925",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0
+    },
+    {
+     "date_time": "20260926",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0
+    },
+    {
+     "date_time": "20260927",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0
+    },
+    {
+     "date_time": "20260928",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0
+    },
+    {
+     "date_time": "20260929",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0
+    },
+    {
+     "date_time": "20260930",
+     "douyin_value": 0,
+     "value": 0,
+     "xigua_value": 0
+    }
+   ]
+  },
+  {
+   "english_metric_name": "cover_click_ratio",
+   "metric_name": "封面点击率",
+   "trends": [
+    {
+     "date_time": "20260924",
+     "value": 0
+    },
+    {
+     "date_time": "20260925",
+     "value": 0
+    },
+    {
+     "date_time": "20260926",
+     "value": 0
+    },
+    {
+     "date_time": "20260927",
+     "value": 0
+    },
+    {
+     "date_time": "20260928",
+     "value": 0
+    },
+    {
+     "date_time": "20260929",
+     "value": 0
+    },
+    {
+     "date_time": "20260930",
+     "value": 0
+    }
+   ]
+  },
+  {
+   "english_metric_name": "homepage_view_cnt",
+   "metric_name": "主页访问",
+   "metric_value": 1,
+   "trends": [
+    {
+     "date_time": "20260924",
+     "value": 0
+    },
+    {
+     "date_time": "20260925",
+     "value": 0
+    },
+    {
+     "date_time": "20260926",
+     "value": 1
+    },
+    {
+     "change_rate": -1,
+     "date_time": "20260927",
+     "value": 0
+    },
+    {
+     "date_time": "20260928",
+     "value": 0
+    },
+    {
+     "date_time": "20260929",
+     "value": 0
+    },
+    {
+     "date_time": "20260930",
+     "value": 0
+    }
+   ]
+  },
+  {
+   "english_metric_name": "publish_cnt",
+   "metric_name": "投稿量",
+   "metric_value": 0,
+   "trends": [
+    {
+     "date_time": "20260924",
+     "value": 0
+    },
+    {
+     "date_time": "20260925",
+     "value": 0
+    },
+    {
+     "date_time": "20260926",
+     "value": 0
+    },
+    {
+     "date_time": "20260927",
+     "value": 0
+    },
+    {
+     "date_time": "20260928",
+     "value": 0
+    },
+    {
+     "date_time": "20260929",
+     "value": 0
+    },
+    {
+     "date_time": "20260930",
+     "value": 0
+    }
+   ]
+  },
+  {
+   "english_metric_name": "completion_rate_5s",
+   "metric_name": "5秒完播率",
+   "trends": []
+  },
+  {
+   "english_metric_name": "bounce_rate_2s",
+   "metric_name": "2秒跳出率",
+   "trends": []
+  },
+  {
+   "english_metric_name": "avg_view_second",
+   "metric_name": "平均播放时长",
+   "trends": []
+  },
+  {
+   "english_metric_name": "total_fans_cnt",
+   "metric_name": "总粉丝量",
+   "metric_value": 18,
+   "trends": [
+    {
+     "date_time": "20260924",
+     "value": 18
+    },
+    {
+     "change_rate": 0,
+     "date_time": "20260925",
+     "value": 18
+    },
+    {
+     "change_rate": 0,
+     "date_time": "20260926",
+     "value": 18
+    },
+    {
+     "change_rate": 0,
+     "date_time": "20260927",
+     "value": 18
+    },
+    {
+     "change_rate": 0,
+     "date_time": "20260928",
+     "value": 18
+    },
+    {
+     "change_rate": 0,
+     "date_time": "20260929",
+     "value": 18
+    },
+    {
+     "change_rate": 0,
+     "date_time": "20260930",
+     "value": 18
+    }
+   ]
+  }
+ ],
+ "status_code": 0,
+ "status_msg": ""
+}

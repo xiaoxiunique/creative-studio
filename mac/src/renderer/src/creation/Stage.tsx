@@ -1,0 +1,218 @@
+/**
+ * 创作的舞台（中间最大的一块）：选中那一版的大播放器（暂停时 ← / → 逐帧）或图片，
+ * 下面是分段条（点一段跳过去，右键引用这一段）和各版缩略图（点一张换版本）。还没有版本时显示正在做到哪。
+ * 播放器下面「引用此刻」截下这一帧、「引用片段」引用播到的那一段，都放进对话输入框（照 FrameQuoteView / MaterialRef.swift）。
+ * `playKey` 每加一就从头带声音播一次（在对话里点了某一版的结果）。
+ */
+import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { MapPin, Quote } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { cn } from "@/lib/utils";
+import { ImagePreview, Thumb } from "./ProjectList";
+import { grabFrame } from "./frameGrab";
+import { frameQuote, frameStep, quoteKey, seconds, segmentAt, segmentQuote, stageText, versionCover, versionTitle } from "./rules";
+import { isActiveRun, type CreationProject, type CreationQuote, type CreationRun, type CreationSegment, type CreationVersion } from "./types";
+
+const SEGMENT_COLOR: Record<string, string> = { changed: "#ff9500", new: "#34c759" };
+export const segmentColor = (change: string) => SEGMENT_COLOR[change] ?? "#c7c7cc";
+const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+const AREA = "flex-1 min-w-0 flex flex-col items-center gap-[10px] pt-[18px] px-[22px] pb-[14px] bg-bg";
+const EMPTY = "m-auto flex flex-col items-center gap-[8px]";
+
+export function Stage({ project, versions, current, runs, loaded, media, onSelectVersion, playKey, quotes, onQuote }: {
+  project: CreationProject;
+  /** 新的在前 */
+  versions: CreationVersion[];
+  current: CreationVersion | undefined;
+  runs: CreationRun[];
+  /** 详情拉到了没有 */
+  loaded: boolean;
+  media: (path: string) => string | undefined;
+  onSelectVersion: (version: string) => void;
+  playKey: number;
+  /** 输入框里已经引用的（分段条上描出来） */
+  quotes: CreationQuote[];
+  onQuote: (quote: CreationQuote) => void;
+}) {
+  const [output, setOutput] = useState<string | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const player = useRef<HTMLVideoElement>(null);
+  /** 播到哪了（秒），「引用片段」按它找那一段 */
+  const [time, setTime] = useState(0);
+  const [grabbing, setGrabbing] = useState(false);
+  const outputPath = current && (current.outputs.find((o) => o === output) ?? current.outputs[0]);
+  const src = outputPath ? media(outputPath) : undefined;
+
+  // 换版本就回到这一版的第一个成片
+  useEffect(() => {
+    setOutput(null);
+    setTime(0);
+  }, [current?.version]);
+  // 对话里点了结果：带声音从头播
+  useEffect(() => {
+    if (playKey === 0) return;
+    const v = player.current;
+    if (!v) return;
+    v.currentTime = 0;
+    void v.play().catch(() => {});
+  }, [playKey]);
+
+  const seek = (s: CreationSegment) => {
+    const v = player.current;
+    if (!v) return;
+    v.currentTime = s.t0;
+    v.focus();
+  };
+
+  /** 停在这一帧，截下来连同时间一起引用；截不到也照样引用 */
+  const quoteMoment = async () => {
+    const v = player.current;
+    if (!v || !current || !outputPath || !src) return;
+    v.pause();
+    const at = v.currentTime;
+    setGrabbing(true);
+    const image = await grabFrame(src, at);
+    setGrabbing(false);
+    onQuote({ ...frameQuote(current.version, outputPath, at), image });
+  };
+
+  if (!loaded) return <section className={AREA}><div className={cn(EMPTY, "text-fg-muted")}>加载中…</div></section>;
+  if (!current) {
+    const run = runs.findLast((r) => isActiveRun(r.status));
+    return (
+      <section className={AREA}>
+        <div className={EMPTY}>
+          {run ? <><Spinner className="size-3 text-muted-foreground" /><b>正在做第一版</b><span className="text-fg-muted">{stageText(run.stage, "正在理解你的要求")}</span></> : <span className="text-fg-muted">还没有版本，在右边说说想做什么</span>}
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section className={AREA}>
+      <ImagePreview url={preview} onClose={() => setPreview(null)} />
+      {current.outputs.length > 1 && (
+        <div className="flex-none">
+          <ToggleGroup type="single" variant="outline" size="sm" value={outputPath} onValueChange={(o) => o && setOutput(o)}>
+            {current.outputs.map((o) => (
+              <ToggleGroupItem key={o} value={o}>{fileName(o)}</ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </div>
+      )}
+      <div className="flex-1 min-h-0 w-full flex items-center justify-center">
+        {src ? <BigPlayer src={src} videoRef={player} onTime={setTime} />
+          : current.images.length > 0 ? (
+            <div className={cn("h-full max-w-full items-center justify-center rounded-[12px] shadow-[0_6px_24px_rgba(0,0,0,0.12)]", current.images.length > 1 ? "grid grid-cols-[1fr_1fr] gap-[6px] aspect-square" : "flex")}>
+              {current.images.slice(0, 4).map((path) => (
+                <Thumb
+                  key={path} name={path} url={media(path)} onPreview={setPreview}
+                  className={cn("max-w-full shadow-[0_6px_24px_rgba(0,0,0,0.12)] bg-soft overflow-hidden min-h-0", current.images.length > 1 ? "h-auto aspect-auto rounded-[10px]" : "h-full aspect-[var(--ratio,3/4)] rounded-[12px]")}
+                />
+              ))}
+            </div>
+          ) : <div className={cn(EMPTY, "text-fg-muted")}>这一版没有视频或图片</div>}
+      </div>
+      <div className="flex-none flex items-center gap-[12px] text-fg-muted text-[12px] tabular-nums">
+        <span>{[project.kind === "image" ? "" : seconds(current.duration), src ? "暂停时 ← / → 逐帧" : ""].filter((s) => s !== "").join(" · ")}</span>
+        {src && <StageQuotes segment={segmentAt(current.segments, time)} grabbing={grabbing} onMoment={() => void quoteMoment()} onSegment={(s) => onQuote(segmentQuote(current.version, s))} />}
+      </div>
+      {current.segments.length > 0 && (
+        <div className="flex-none flex gap-[2px] h-[5px] w-[min(520px,100%)]">
+          {current.segments.map((s) => {
+            const quoted = quotes.some((q) => quoteKey(q) === quoteKey(segmentQuote(current.version, s)));
+            return (
+              <i
+                key={s.id} className={cn("min-w-[3px] rounded-[99px] cursor-pointer hover:brightness-90 hover:[transform:scaleY(1.6)]", quoted && "shadow-[0_0_0_1.5px_var(--brand)] [transform:scaleY(1.6)]")} title={`${s.id} · ${seconds(s.dur)}（右键引用）`}
+                style={{ flexGrow: Math.max(0, s.dur), background: segmentColor(s.change) }}
+                onClick={() => seek(s)}
+                onContextMenu={(e) => { e.preventDefault(); onQuote(segmentQuote(current.version, s)); }}
+              />
+            );
+          })}
+        </div>
+      )}
+      {versions.length > 1 && (
+        <div className="flex-none flex gap-[10px] overflow-x-auto max-w-full pt-[4px] px-[2px] pb-0">
+          {[...versions].reverse().map((v) => {
+            const cover = versionCover(v);
+            return (
+              <button key={v.version} className={cn("flex flex-col items-center gap-[4px] bg-transparent p-0 min-h-0 text-[11px] font-normal text-fg-muted", v.version === current.version && "text-brand font-semibold", "hover:text-text")} onClick={() => onSelectVersion(v.version)} title={v.note || versionTitle(v.version)}>
+                <Thumb className={cn("h-[56px] aspect-[var(--ratio,3/4)] max-w-[80px] rounded-[6px] overflow-hidden bg-soft shadow-[0_0_0_0.5px_var(--line)] opacity-80", v.version === current.version && "opacity-100 shadow-[0_0_0_2px_var(--brand)]")} name={v.version} url={cover ? media(cover) : undefined} />
+                <span>{versionTitle(v.version)}{v.final || project.finalVersion === v.version ? " ✓" : ""}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** 播放器下面的两个引用：这一帧，和播到的那一段（没分段或播到段外就没有） */
+function StageQuotes({ segment, grabbing, onMoment, onSegment }: {
+  segment: CreationSegment | undefined; grabbing: boolean; onMoment: () => void; onSegment: (s: CreationSegment) => void;
+}) {
+  return (
+    <span className="inline-flex gap-[6px]">
+      <Button variant="outline" size="sm" disabled={grabbing} onClick={onMoment} title="停在这一帧，截下来放进输入框，说说这里怎么改">
+        <MapPin />{grabbing ? "截取中…" : "引用此刻"}
+      </Button>
+      {segment && (
+        <Button variant="outline" size="sm" onClick={() => onSegment(segment)} title={`把 ${segment.id}（${segment.t0.toFixed(1)}s 起，${seconds(segment.dur)}）放进输入框`}>
+          <Quote />引用片段 {segment.id}
+        </Button>
+      )}
+    </span>
+  );
+}
+
+/**
+ * 大播放器：暂停时 ← / → 走一帧。帧率由播放时相邻两帧的媒体时间差量出来（换片子重量），
+ * 没播过量不到就按 30fps。
+ */
+function BigPlayer({ src, videoRef, onTime }: { src: string; videoRef: RefObject<HTMLVideoElement | null>; onTime: (seconds: number) => void }) {
+  const fps = useRef<number | null>(null);
+
+  useEffect(() => {
+    fps.current = null;
+    const video = videoRef.current;
+    if (!video || !("requestVideoFrameCallback" in video)) return;
+    let lastTime: number | null = null;
+    let minGap = Infinity;
+    let handle = 0;
+    const onFrame = (_now: number, meta: VideoFrameCallbackMetadata) => {
+      if (lastTime != null && meta.mediaTime > lastTime) {
+        minGap = Math.min(minGap, meta.mediaTime - lastTime);
+        // 最小的间隔就是一帧（掉帧只会让间隔变大）
+        if (minGap > 1 / 241) fps.current = Math.round(1 / minGap);
+      }
+      lastTime = meta.mediaTime;
+      handle = video.requestVideoFrameCallback(onFrame);
+    };
+    handle = video.requestVideoFrameCallback(onFrame);
+    return () => video.cancelVideoFrameCallback(handle);
+  }, [src, videoRef]);
+
+  // 捕获阶段先拦下，免得 Chromium 自带控件把方向键当成快进 / 快退
+  const onKeyDownCapture = (e: KeyboardEvent) => {
+    const video = videoRef.current;
+    if (!video || !video.paused || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const step = frameStep(fps.current) * (e.key === "ArrowLeft" ? -1 : 1);
+    video.currentTime = Math.min(Math.max(0, video.currentTime + step), Number.isFinite(video.duration) ? video.duration : Infinity);
+  };
+
+  return (
+    <div className="h-full max-w-full flex items-center justify-center outline-none" tabIndex={-1} onKeyDownCapture={onKeyDownCapture}>
+      <video
+        key={src} ref={videoRef} src={src} controls playsInline preload="auto"
+        className="max-h-full max-w-full rounded-[12px] bg-black block shadow-[0_6px_24px_rgba(0,0,0,0.12),0_0_0_0.5px_rgba(0,0,0,0.08)]"
+        onTimeUpdate={(e) => onTime(e.currentTarget.currentTime)} onSeeked={(e) => onTime(e.currentTarget.currentTime)}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,456 @@
+[
+  {
+    "cardData": {
+      "auctionType": "b",
+      "categoryId": 50023914,
+      "detailParams": {
+        "picWidth": "1414",
+        "itemId": "1086634468094",
+        "picUrl": "http://img.alicdn.com/bao/uploaded/i3/1875335843/O1CN01Q305qIhxrCG2s01O_!!1875335843-0-xy_chat.jpg",
+        "imageInfos": "[{\"heightSize\":1056,\"major\":true,\"type\":0,\"url\":\"http://img.alicdn.com/bao/uploaded/i3/1875335843/O1CN01Q305qIhxrCG2s01O_!!1875335843-0-xy_chat.jpg\",\"videoCover\":false,\"widthSize\":1414}]",
+        "picHeight": "1056",
+        "postInfo": "包邮",
+        "soldPrice": "220",
+        "title": "xhs9.46.0最新纯算shield最新xhsAPP版本:"
+      },
+      "detailUrl": "fleamarket://awesome_detail?itemId=1086634468094&hitNativeDetail=true&flutter=true&needNotPreGet=true&isSkill=true",
+      "id": "1086634468094",
+      "itemLabelDataVO": {
+        "labelBucketId": "16",
+        "labelData": {
+          "r2": {
+            "tagList": [
+              {
+                "data": {
+                  "color": "#3B3F49",
+                  "gradientDirection": "to right",
+                  "type": "gradientImageText",
+                  "content": "24小时内发布",
+                  "leftImage": {
+                    "marginRight": "2",
+                    "width": "14",
+                    "url": "https://gw.alicdn.com/imgextra/i3/O1CN01Z6BeDa1w4qA2xZLFJ_!!6000000006255-2-tps-42-42.png",
+                    "height": "14",
+                    "marginLeft": "2"
+                  },
+                  "rightImage": {},
+                  "gradientColors": [
+                    "#F7F7CC",
+                    "#FFFFFF"
+                  ],
+                  "borderRadius": "9",
+                  "size": "12",
+                  "labelId": "492",
+                  "lineHeight": "1.2",
+                  "gradientType": "linear",
+                  "height": "18"
+                },
+                "utParams": {
+                  "args": {
+                    "LabelSystem2.0": "1",
+                    "content": "24小时内发布"
+                  },
+                  "arg1": "46_tag_r2_492"
+                }
+              }
+            ],
+            "config": {
+              "mutualLabelBizGroup": "false"
+            }
+          },
+          "r1": {
+            "tagList": [
+              {
+                "data": {
+                  "marginRight": "4",
+                  "labelId": "13",
+                  "width": "28",
+                  "type": "img",
+                  "alignment": "middle",
+                  "content": "freeShippingIcon",
+                  "url": "https://gw.alicdn.com/imgextra/i1/O1CN017BILHl1VNARooBnhe_!!6000000002640-2-tps-84-60.png",
+                  "height": "20"
+                },
+                "utParams": {
+                  "args": {
+                    "LabelSystem2.0": "1",
+                    "content": "freeShippingIcon"
+                  },
+                  "arg1": "46_tag_r1_13"
+                }
+              }
+            ],
+            "config": {
+              "mutualLabelBizGroup": "true"
+            }
+          }
+        },
+        "serviceUtParams": "[{\"arg1\":\"46_tag_r2_492\",\"args\":{\"LabelSystem2.0\":\"1\",\"content\":\"24小时内发布\"}},{\"arg1\":\"46_tag_r1_13\",\"args\":{\"LabelSystem2.0\":\"1\",\"content\":\"freeShippingIcon\"}}]",
+        "trackParams": {
+          "zhimaOffline": "false",
+          "labelBucketId": "16",
+          "oldZhima": "false",
+          "zhimaLogBucketId": "16",
+          "labId": "320"
+        },
+        "unShowLabelUtParams": "{}"
+      },
+      "itemStatus": 0,
+      "picInfo": {
+        "hasVideo": false,
+        "height": 1056,
+        "picUrl": "http://img.alicdn.com/bao/uploaded/i3/1875335843/O1CN01Q305qIhxrCG2s01O_!!1875335843-0-xy_chat.jpg",
+        "width": 1414
+      },
+      "priceInfo": {
+        "preText": "¥",
+        "price": "220"
+      },
+      "title": "xhs9.46.0最新纯算shield最新xhsAPP版本:",
+      "trackParams": {
+        "isShopUser": "1",
+        "XyhBucketInfo": "db",
+        "labelBucketId": "16",
+        "serviceUtParams": "[{\"arg1\":\"46_tag_r2_492\",\"args\":{\"LabelSystem2.0\":\"1\",\"content\":\"24小时内发布\"}},{\"arg1\":\"46_tag_r1_13\",\"args\":{\"LabelSystem2.0\":\"1\",\"content\":\"freeShippingIcon\"}}]",
+        "XyhBucketId": "13"
+      }
+    },
+    "cardType": 1003
+  },
+  {
+    "cardData": {
+      "auctionType": "b",
+      "categoryId": 50023914,
+      "detailParams": {
+        "picWidth": "1255",
+        "itemId": "1083650023665",
+        "picUrl": "http://img.alicdn.com/bao/uploaded/i4/1875335843/O1CN01wEoyBxEjTQB2Xz7y_!!1875335843-0-xy_chat.jpg",
+        "imageInfos": "[{\"heightSize\":1219,\"major\":true,\"type\":0,\"url\":\"http://img.alicdn.com/bao/uploaded/i4/1875335843/O1CN01wEoyBxEjTQB2Xz7y_!!1875335843-0-xy_chat.jpg\",\"videoCover\":false,\"widthSize\":1255}]",
+        "picHeight": "1219",
+        "postInfo": "包邮",
+        "soldPrice": "1.99",
+        "title": "豆包无限额度生成最新方法【秒发】豆包无限生成方法最新官方版分"
+      },
+      "detailUrl": "fleamarket://awesome_detail?itemId=1083650023665&hitNativeDetail=true&flutter=true&needNotPreGet=true&isSkill=true",
+      "id": "1083650023665",
+      "itemLabelDataVO": {
+        "labelBucketId": "16",
+        "labelData": {
+          "r2": {
+            "tagList": [
+              {
+                "data": {
+                  "color": "#3B3F49",
+                  "gradientDirection": "to right",
+                  "type": "gradientImageText",
+                  "content": "24小时内发布",
+                  "leftImage": {
+                    "marginRight": "2",
+                    "width": "14",
+                    "url": "https://gw.alicdn.com/imgextra/i3/O1CN01Z6BeDa1w4qA2xZLFJ_!!6000000006255-2-tps-42-42.png",
+                    "height": "14",
+                    "marginLeft": "2"
+                  },
+                  "rightImage": {},
+                  "gradientColors": [
+                    "#F7F7CC",
+                    "#FFFFFF"
+                  ],
+                  "borderRadius": "9",
+                  "size": "12",
+                  "labelId": "492",
+                  "lineHeight": "1.2",
+                  "gradientType": "linear",
+                  "height": "18"
+                },
+                "utParams": {
+                  "args": {
+                    "LabelSystem2.0": "1",
+                    "content": "24小时内发布"
+                  },
+                  "arg1": "46_tag_r2_492"
+                }
+              }
+            ],
+            "config": {
+              "mutualLabelBizGroup": "false"
+            }
+          },
+          "r1": {
+            "tagList": [
+              {
+                "data": {
+                  "marginRight": "4",
+                  "labelId": "13",
+                  "width": "28",
+                  "type": "img",
+                  "alignment": "middle",
+                  "content": "freeShippingIcon",
+                  "url": "https://gw.alicdn.com/imgextra/i1/O1CN017BILHl1VNARooBnhe_!!6000000002640-2-tps-84-60.png",
+                  "height": "20"
+                },
+                "utParams": {
+                  "args": {
+                    "LabelSystem2.0": "1",
+                    "content": "freeShippingIcon"
+                  },
+                  "arg1": "46_tag_r1_13"
+                }
+              }
+            ],
+            "config": {
+              "mutualLabelBizGroup": "true"
+            }
+          }
+        },
+        "serviceUtParams": "[{\"arg1\":\"46_tag_r2_492\",\"args\":{\"LabelSystem2.0\":\"1\",\"content\":\"24小时内发布\"}},{\"arg1\":\"46_tag_r1_13\",\"args\":{\"LabelSystem2.0\":\"1\",\"content\":\"freeShippingIcon\"}}]",
+        "trackParams": {
+          "zhimaOffline": "false",
+          "labelBucketId": "16",
+          "oldZhima": "false",
+          "zhimaLogBucketId": "16",
+          "labId": "320"
+        },
+        "unShowLabelUtParams": "{}"
+      },
+      "itemStatus": 0,
+      "picInfo": {
+        "hasVideo": false,
+        "height": 1219,
+        "picUrl": "http://img.alicdn.com/bao/uploaded/i4/1875335843/O1CN01wEoyBxEjTQB2Xz7y_!!1875335843-0-xy_chat.jpg",
+        "width": 1255
+      },
+      "priceInfo": {
+        "preText": "¥",
+        "price": "1.99"
+      },
+      "title": "豆包无限额度生成最新方法【秒发】豆包无限生成方法最新官方版分",
+      "trackParams": {
+        "isShopUser": "1",
+        "XyhBucketInfo": "db",
+        "labelBucketId": "16",
+        "serviceUtParams": "[{\"arg1\":\"46_tag_r2_492\",\"args\":{\"LabelSystem2.0\":\"1\",\"content\":\"24小时内发布\"}},{\"arg1\":\"46_tag_r1_13\",\"args\":{\"LabelSystem2.0\":\"1\",\"content\":\"freeShippingIcon\"}}]",
+        "XyhBucketId": "13"
+      }
+    },
+    "cardType": 1003
+  },
+  {
+    "cardData": {
+      "auctionType": "b",
+      "categoryId": 50025387,
+      "detailParams": {
+        "picWidth": "1105",
+        "itemId": "1084532126668",
+        "picUrl": "http://img.alicdn.com/bao/uploaded/i3/1875335843/O1CN0151qgnp6hEhB2F6P3_!!1875335843-0-xy_chat.jpg",
+        "imageInfos": "[{\"heightSize\":1104,\"major\":true,\"type\":0,\"url\":\"http://img.alicdn.com/bao/uploaded/i3/1875335843/O1CN0151qgnp6hEhB2F6P3_!!1875335843-0-xy_chat.jpg\",\"videoCover\":false,\"widthSize\":1105}]",
+        "picHeight": "1104",
+        "postInfo": "包邮",
+        "soldPrice": "3100",
+        "title": "Mac mini M4 16G+256G 丐版，持续收，跑模"
+      },
+      "detailUrl": "fleamarket://awesome_detail?itemId=1084532126668&hitNativeDetail=true&flutter=true&needNotPreGet=true",
+      "id": "1084532126668",
+      "itemLabelDataVO": {
+        "labelBucketId": "16",
+        "labelData": {
+          "r2": {
+            "tagList": [
+              {
+                "data": {
+                  "color": "#3B3F49",
+                  "gradientDirection": "to right",
+                  "type": "gradientImageText",
+                  "content": "24小时内发布",
+                  "leftImage": {
+                    "marginRight": "2",
+                    "width": "14",
+                    "url": "https://gw.alicdn.com/imgextra/i3/O1CN01Z6BeDa1w4qA2xZLFJ_!!6000000006255-2-tps-42-42.png",
+                    "height": "14",
+                    "marginLeft": "2"
+                  },
+                  "rightImage": {},
+                  "gradientColors": [
+                    "#F7F7CC",
+                    "#FFFFFF"
+                  ],
+                  "borderRadius": "9",
+                  "size": "12",
+                  "labelId": "492",
+                  "lineHeight": "1.2",
+                  "gradientType": "linear",
+                  "height": "18"
+                },
+                "utParams": {
+                  "args": {
+                    "LabelSystem2.0": "1",
+                    "content": "24小时内发布"
+                  },
+                  "arg1": "46_tag_r2_492"
+                }
+              }
+            ],
+            "config": {
+              "mutualLabelBizGroup": "false"
+            }
+          },
+          "r1": {
+            "tagList": [
+              {
+                "data": {
+                  "marginRight": "4",
+                  "labelId": "13",
+                  "width": "28",
+                  "type": "img",
+                  "alignment": "middle",
+                  "content": "freeShippingIcon",
+                  "url": "https://gw.alicdn.com/imgextra/i1/O1CN017BILHl1VNARooBnhe_!!6000000002640-2-tps-84-60.png",
+                  "height": "20"
+                },
+                "utParams": {
+                  "args": {
+                    "LabelSystem2.0": "1",
+                    "content": "freeShippingIcon"
+                  },
+                  "arg1": "46_tag_r1_13"
+                }
+              }
+            ],
+            "config": {
+              "mutualLabelBizGroup": "true"
+            }
+          }
+        },
+        "serviceUtParams": "[{\"arg1\":\"46_tag_r2_492\",\"args\":{\"LabelSystem2.0\":\"1\",\"content\":\"24小时内发布\"}},{\"arg1\":\"46_tag_r1_13\",\"args\":{\"LabelSystem2.0\":\"1\",\"content\":\"freeShippingIcon\"}}]",
+        "trackParams": {
+          "zhimaOffline": "false",
+          "labelBucketId": "16",
+          "oldZhima": "false",
+          "zhimaLogBucketId": "16",
+          "labId": "320"
+        },
+        "unShowLabelUtParams": "{}"
+      },
+      "itemStatus": 0,
+      "picInfo": {
+        "hasVideo": false,
+        "height": 1104,
+        "picUrl": "http://img.alicdn.com/bao/uploaded/i3/1875335843/O1CN0151qgnp6hEhB2F6P3_!!1875335843-0-xy_chat.jpg",
+        "width": 1105
+      },
+      "priceInfo": {
+        "preText": "¥",
+        "price": "3100"
+      },
+      "title": "Mac mini M4 16G+256G 丐版，持续收，跑模",
+      "trackParams": {
+        "isShopUser": "1",
+        "XyhBucketInfo": "db",
+        "labelBucketId": "16",
+        "serviceUtParams": "[{\"arg1\":\"46_tag_r2_492\",\"args\":{\"LabelSystem2.0\":\"1\",\"content\":\"24小时内发布\"}},{\"arg1\":\"46_tag_r1_13\",\"args\":{\"LabelSystem2.0\":\"1\",\"content\":\"freeShippingIcon\"}}]",
+        "XyhBucketId": "13"
+      }
+    },
+    "cardType": 1003
+  },
+  {
+    "cardData": {
+      "auctionType": "b",
+      "categoryId": 50025445,
+      "detailParams": {
+        "picWidth": "1080",
+        "itemId": "766469759682",
+        "picUrl": "http://img.alicdn.com/bao/uploaded/i4/O1CN01yg4XIk1t298WHDqED_!!0-fleamarket.jpg",
+        "imageInfos": "[{\"heightSize\":1440,\"major\":true,\"type\":0,\"url\":\"http://img.alicdn.com/bao/uploaded/i4/O1CN01yg4XIk1t298WHDqED_!!0-fleamarket.jpg\",\"videoCover\":false,\"widthSize\":1080},{\"heightSize\":1440,\"major\":false,\"type\":0,\"url\":\"http://img.alicdn.com/bao/uploaded/i1/O1CN01Uq34XI1t298P6EzOz_!!0-fleamarket.jpg\",\"videoCover\":false,\"widthSize\":1080},{\"heightSize\":1440,\"major\":false,\"type\":0,\"url\":\"http://img.alicdn.com/bao/uploaded/i3/O1CN01vdRktQ1t298Xf43t6_!!0-fleamarket.jpg\",\"videoCover\":false,\"widthSize\":1080}]",
+        "picHeight": "1440",
+        "soldPrice": "100",
+        "title": "低价出售椭圆仪，100元自行搬运"
+      },
+      "detailUrl": "fleamarket://awesome_detail?itemId=766469759682&hitNativeDetail=true&flutter=true&needNotPreGet=true",
+      "id": "766469759682",
+      "itemLabelDataVO": {
+        "labelBucketId": "16",
+        "labelData": {},
+        "serviceUtParams": "[]",
+        "trackParams": {
+          "zhimaOffline": "false",
+          "labelBucketId": "16",
+          "oldZhima": "false",
+          "zhimaLogBucketId": "16",
+          "labId": "320"
+        },
+        "unShowLabelUtParams": "{}"
+      },
+      "itemStatus": 1,
+      "picInfo": {
+        "hasVideo": false,
+        "height": 1440,
+        "picUrl": "http://img.alicdn.com/bao/uploaded/i4/O1CN01yg4XIk1t298WHDqED_!!0-fleamarket.jpg",
+        "width": 1080
+      },
+      "priceInfo": {
+        "preText": "¥",
+        "price": "100"
+      },
+      "title": "低价出售椭圆仪，100元自行搬运",
+      "trackParams": {
+        "isShopUser": "1",
+        "XyhBucketInfo": "db",
+        "labelBucketId": "16",
+        "serviceUtParams": "[]",
+        "XyhBucketId": "13"
+      }
+    },
+    "cardType": 1003
+  },
+  {
+    "cardData": {
+      "auctionType": "b",
+      "categoryId": 50023914,
+      "detailParams": {
+        "picWidth": "1024",
+        "itemId": "711669308570",
+        "picUrl": "http://img.alicdn.com/bao/uploaded/i3/O1CN01fr3Qj21t292b1ZRXt_!!53-fleamarket.heic",
+        "imageInfos": "[{\"heightSize\":1024,\"major\":true,\"type\":0,\"url\":\"http://img.alicdn.com/bao/uploaded/i3/O1CN01fr3Qj21t292b1ZRXt_!!53-fleamarket.heic\",\"videoCover\":false,\"widthSize\":1024}]",
+        "picHeight": "1024",
+        "soldPrice": "100",
+        "title": "补货专用"
+      },
+      "detailUrl": "fleamarket://awesome_detail?itemId=711669308570&hitNativeDetail=true&flutter=true&needNotPreGet=true",
+      "id": "711669308570",
+      "itemLabelDataVO": {
+        "labelBucketId": "16",
+        "labelData": {},
+        "serviceUtParams": "[]",
+        "trackParams": {
+          "zhimaOffline": "false",
+          "labelBucketId": "16",
+          "oldZhima": "false",
+          "zhimaLogBucketId": "16",
+          "labId": "320"
+        },
+        "unShowLabelUtParams": "{}"
+      },
+      "itemStatus": 1,
+      "picInfo": {
+        "hasVideo": false,
+        "height": 1024,
+        "picUrl": "http://img.alicdn.com/bao/uploaded/i3/O1CN01fr3Qj21t292b1ZRXt_!!53-fleamarket.heic",
+        "width": 1024
+      },
+      "priceInfo": {
+        "preText": "¥",
+        "price": "100"
+      },
+      "title": "补货专用",
+      "trackParams": {
+        "isShopUser": "1",
+        "XyhBucketInfo": "db",
+        "labelBucketId": "16",
+        "serviceUtParams": "[]",
+        "XyhBucketId": "13"
+      }
+    },
+    "cardType": 1003
+  }
+]
