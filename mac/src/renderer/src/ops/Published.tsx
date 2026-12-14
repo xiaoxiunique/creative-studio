@@ -1,12 +1,11 @@
 /** 已发 tab：发出去的每一条，各平台发没发成、几点发的、链接；疑似限流的标出来，没发成的能重发 */
 import { Button } from "@/components/ui/button";
 import { platformLabel } from "../creation/rules";
-import * as client from "./client";
 import { postedItems, retryable, timeOf } from "./board";
 import { Cover, PlatformBadge, useMedia } from "./parts";
 import type { TopicDetail } from "./types";
 
-export function Published({ detail, onOpen, act }: { detail: TopicDetail; onOpen: (id: string) => void; act: (f: () => Promise<unknown>) => Promise<void> }) {
+export function Published({ detail, onOpen }: { detail: TopicDetail; onOpen: (id: string) => void }) {
   const items = postedItems(detail.items);
   const media = useMedia(items);
   const limited = new Set(detail.limits.map((l) => `${l.itemId}|${l.platform}`));
@@ -32,7 +31,7 @@ export function Published({ detail, onOpen, act }: { detail: TopicDetail; onOpen
                 <span className="ml-auto" />
                 {post.url && <a href={post.url} className="text-primary">打开 ↗</a>}
                 {retryable(i).includes(p) && (
-                  <Button variant="outline" className="h-[24px] px-[8px] text-xs" onClick={() => void act(() => client.retry(detail.plan.name, i.id, p))}>重发{platformLabel(p)}</Button>
+                  <Button variant="outline" className="h-[24px] px-[8px] text-xs" onClick={() => onOpen(i.id)}>查看{platformLabel(p)}</Button>
                 )}
               </div>
             ))}

@@ -1,3 +1,4 @@
+import { Plus } from "lucide-react";
 /**
  * 创作的项目列表（照 CreationHomeView / CreationProjectRow）：有进行中一轮的排前，其余按最近活动，
  * 搜索框下面按标签分 tab（全占说、儿童英语对话…，运营选题给自己做的项目打的），按 今天 / 昨天 / 更早 分组；每行封面（按图片比例）、标题、在做什么或最后一句、时间，发过的平台在下面各一个小标签。
@@ -64,7 +65,8 @@ function subtitle(p: CreationProject) {
   return "还没有版本";
 }
 
-export function ProjectList({ projects, selected, onSelect, config, connection, error, onRetry }: {
+export function ProjectList({ collapsed, onNew, projects, selected, onSelect, config, connection, error, onRetry }: {
+  collapsed: boolean; onNew: () => void;
   projects: CreationProject[]; selected: string | null; onSelect: (name: string) => void;
   config: AmuxConfig | null; connection: SocketStatus; error: string | null; onRetry: () => void;
 }) {
@@ -82,7 +84,11 @@ export function ProjectList({ projects, selected, onSelect, config, connection, 
   };
 
   return (
-    <aside className="w-[260px] flex-none bg-side border-r-[0.5px] border-border flex flex-col min-h-0 pt-[14px] [-webkit-app-region:drag] *:[-webkit-app-region:no-drag]">
+    <aside style={collapsed ? { display: "none" } : undefined} className="w-[clamp(232px,20vw,260px)] flex-none bg-side border-r-[0.5px] border-border flex flex-col min-h-0 pt-[14px] [-webkit-app-region:drag] *:[-webkit-app-region:no-drag]">
+      <div className="flex items-center justify-between px-4 mb-3">
+        <h3 className="text-base">创作项目</h3>
+        <Button variant="outline" size="sm" onClick={onNew}><Plus />新项目</Button>
+      </div>
       {connection === "offline" && (
         <Alert variant="destructive" className="mx-2.5 mb-2 w-auto">
           <AlertDescription className="wrap-anywhere">连不上 amux{config ? `（${config.httpBase}）` : ""}</AlertDescription>
@@ -91,9 +97,9 @@ export function ProjectList({ projects, selected, onSelect, config, connection, 
       )}
       <Input className="mx-3 mb-1 w-auto" placeholder="搜索项目" value={query} onChange={(e) => setQuery(e.target.value)} />
       {tabs.length > 0 && (
-        <div className="mx-3 mt-[6px] mb-[2px] flex flex-wrap gap-[4px]">
+        <div className="mx-3 mt-[6px] mb-[2px] flex overflow-x-auto gap-1 pb-1">
           {tabs.map((t) => (
-            <button key={t.id} className={cn("h-[24px] px-[9px] rounded-full text-xs font-normal min-h-0", t.id === current ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground")} onClick={() => pick(t.id)}>
+            <button key={t.id} className={cn("shrink-0 h-[24px] px-[9px] rounded-full text-xs font-normal min-h-0", t.id === current ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground")} onClick={() => pick(t.id)}>
               {t.label}<span className="ml-[4px] opacity-70">{t.count}</span>
             </button>
           ))}
@@ -109,7 +115,7 @@ export function ProjectList({ projects, selected, onSelect, config, connection, 
           <button key={p.name} className={cn("flex items-center gap-[10px] w-full bg-transparent py-[6px] px-[8px] rounded-lg text-left text-sm font-normal min-h-0", p.name === selected && "bg-select")} onClick={() => onSelect(p.name)}>
             <Thumb className="h-[48px] aspect-[var(--ratio,3/4)] max-w-[64px] min-w-[28px] rounded-sm flex-none overflow-hidden bg-muted shadow-[0_0_0_0.5px_var(--border)]" name={p.name} url={config && p.latest?.cover ? mediaUrl(config, p.name, p.latest.cover) : undefined} />
             <div className="flex-1 min-w-0 flex flex-col gap-[2px]">
-              <div className="font-medium truncate">{p.title || p.name}</div>
+              <div className="font-medium truncate">{p.title || "未命名项目"}</div>
               <div className="text-muted-foreground text-xs truncate">{subtitle(p)}</div>
               {!!p.published?.length && (
                 <div className="mt-1 flex flex-wrap gap-1">

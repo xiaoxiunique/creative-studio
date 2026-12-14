@@ -81,7 +81,7 @@ export function RunCard({ run, kind, version, isFinal, isLatestResult, media, on
               </div>
             )}
           </div>
-          {onPublish && <Button className="w-full" onClick={onPublish}>发布</Button>}
+          {onPublish && isFinal && <Button className="w-full" onClick={onPublish}>发布</Button>}
           <PublicationList publications={publications} />
         </div>
       );

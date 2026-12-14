@@ -1,4 +1,4 @@
-/** 排期日历：每天一列，每条一张带封面的小卡（时间、状态、标题），等你确认的直接带「确认发布」；没排的日子留一个虚线框 */
+/** 排期日历：每天一列，每条一张带封面的小卡（时间、状态、标题），等你确认的直接带「去确认」；没排的日子留一个虚线框 */
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -13,12 +13,12 @@ export function DayColumns({ days, items, autoPublish, media, planAt, onOpen }: 
 }) {
   const today = localDate(new Date());
   return (
-    <div className="grid gap-[10px]" style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
+    <div className={cn("grid gap-3", days.length === 7 ? "min-[1200px]:grid-cols-7" : "min-[1200px]:grid-cols-5")}>
       {days.map(({ date: d, weekday }) => {
         const on = items.filter((i) => (i.postAt || i.date).slice(0, 10) === d).sort((a, b) => a.postAt.localeCompare(b.postAt));
         return (
           <div key={d} className="flex min-w-0 flex-col gap-[8px]">
-            <div className={cn("mx-auto rounded-full px-[10px] py-[3px] text-center text-sm tabular-nums", d === today ? "bg-fill-info font-semibold text-primary" : "text-muted-foreground")}>
+            <div className={cn("min-[1200px]:mx-auto self-start rounded-full px-[10px] py-[3px] text-center text-sm tabular-nums", d === today ? "bg-primary font-semibold text-primary-foreground" : "text-muted-foreground")}>
               {weekday} {d.slice(5)}
             </div>
             {on.length === 0 && (
@@ -28,16 +28,16 @@ export function DayColumns({ days, items, autoPublish, media, planAt, onOpen }: 
             )}
             {on.map((i) => (
               <div key={i.id} role="button" tabIndex={0} onClick={() => onOpen(i.id)} onKeyDown={(e) => e.key === "Enter" && onOpen(i.id)}
-                className="cursor-pointer overflow-hidden rounded-lg border bg-background transition-shadow hover:shadow-md">
-                <Cover item={i} src={media[i.id]?.cover} className="aspect-[4/3] w-full" />
-                <div className="px-[9px] pb-[10px] pt-[8px]">
+                className="max-[1200px]:flex max-[1200px]:items-center cursor-pointer overflow-hidden rounded-lg border bg-background transition-shadow hover:shadow-md">
+                <Cover item={i} src={media[i.id]?.cover} className="aspect-[4/3] w-full max-[1200px]:w-24" />
+                <div className="flex-1 p-3 max-[1200px]:flex max-[1200px]:items-center max-[1200px]:gap-5">
                   <div className="flex items-center justify-between gap-[6px]">
                     <b className="text-xs tabular-nums">{timeOf(i.postAt)}</b>
                     <StatusChip item={i} autoPublish={autoPublish} className="text-caption" />
                   </div>
-                  <div className="mt-[4px] line-clamp-2 text-sm leading-[1.4]">{i.title || i.topic}</div>
+                  <div className="flex-1 line-clamp-2 text-sm leading-[1.4]">{i.title || i.topic}</div>
                   {nextAction(i, autoPublish) === "confirm" && (
-                    <Button className="mt-[8px] h-[28px] w-full text-xs" onClick={(e) => { e.stopPropagation(); onOpen(i.id); }}>确认发布</Button>
+                    <Button variant="outline" className="min-[1200px]:mt-2 h-7 min-[1200px]:w-full text-xs" onClick={(e) => { e.stopPropagation(); onOpen(i.id); }}>去确认</Button>
                   )}
                 </div>
               </div>

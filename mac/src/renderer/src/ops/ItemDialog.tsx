@@ -1,3 +1,4 @@
+import { ConfirmAction } from "../components/ConfirmAction";
 /** 点开一条：左边封面和视频，右边为什么选、各平台标题和文案（确认前能改，按平台切换）、做视频的说明；
  * 底下固定一排：重做 / 换个题 / 确认发布 / 保存文案。标题和按钮不动，只有中间滚 */
 import { useEffect, useState } from "react";
@@ -13,8 +14,8 @@ import { BTN, Cover, StatusChip, type ItemMedia } from "./parts";
 import { copyPlatforms } from "./settings";
 import type { OpsItem, PlatformCopy, Topic } from "./types";
 
-export function ItemDialog({ topic, item, media, autoPublish, onClose, act }: {
-  topic: Topic; item: OpsItem; media?: ItemMedia; autoPublish: boolean; onClose: () => void; act: (f: () => Promise<unknown>) => Promise<void>;
+export function ItemDialog({ startRedo, topic, item, media, autoPublish, onClose, act }: {
+  startRedo: boolean; topic: Topic; item: OpsItem; media?: ItemMedia; autoPublish: boolean; onClose: () => void; act: (f: () => Promise<unknown>) => Promise<void>;
 }) {
   // 选题现在的每个平台都给一份，新加的平台是空的等你填
   const copyOf = () => Object.fromEntries(copyPlatforms(item, topic).map((p) => [p, item.copy[p] ?? { title: "", desc: "" }]));
@@ -22,7 +23,7 @@ export function ItemDialog({ topic, item, media, autoPublish, onClose, act }: {
   const [tab, setTab] = useState(() => Object.keys(copyOf())[0] ?? "");
   const [why, setWhy] = useState("");
   const [redoWhy, setRedoWhy] = useState("");
-  const [more, setMore] = useState<"redo" | "swap" | null>(null);
+  const [more, setMore] = useState<"redo" | "swap" | null>(startRedo && canRedo(item) ? "redo" : null);
   // 别处（运营 AI、手机）改了文案也跟着换
   useEffect(() => setCopy(copyOf()), [item.id, item.status, JSON.stringify(item.copy), topic.accounts.map((a) => a.platform).join()]);
   const version = versionLine(item);
@@ -90,7 +91,10 @@ export function ItemDialog({ topic, item, media, autoPublish, onClose, act }: {
                 )}
                 {post?.error && <div className="text-sm text-destructive">{post.error}</div>}
                 {retryable(item).includes(tab) && (
-                  <Button variant="outline" className={BTN + " self-start"} onClick={() => act(() => client.retry(topic.name, item.id, tab))}>重发{platformLabel(tab)}</Button>
+                  <ConfirmAction title={`重新发布到${platformLabel(tab)}？`} description={`${post?.nickname ?? ""} · ${item.title || item.topic}`} action="确认重发"
+                    onConfirm={() => act(() => client.retry(topic.name, item.id, tab))}>
+                    <Button variant="outline" className={BTN + " self-start"}>重发{platformLabel(tab)}</Button>
+                  </ConfirmAction>
                 )}
               </div>
             )}
@@ -112,7 +116,10 @@ export function ItemDialog({ topic, item, media, autoPublish, onClose, act }: {
         {more === "swap" && (
           <div className="flex shrink-0 gap-[8px] border-t px-6 py-[12px]">
             <Input autoFocus className="h-[34px] px-[10px] text-sm md:text-sm" placeholder="换个题：为什么（可不填）" value={why} onChange={(e) => setWhy(e.target.value)} />
-            <Button className={BTN} onClick={() => act(() => client.swap(topic.name, item.id, why))}>换个题</Button>
+            <ConfirmAction danger title="换掉这个选题？" description={`换掉后「${item.title || item.topic}」不再发。`} action="换个题"
+              onConfirm={() => act(async () => { await client.swap(topic.name, item.id, why); onClose(); })}>
+              <Button variant="destructive" className={BTN}>换个题</Button>
+            </ConfirmAction>
           </div>
         )}
 

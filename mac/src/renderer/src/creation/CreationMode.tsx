@@ -6,6 +6,9 @@
  * 切到别的模式时这一栏只是隐藏：把里面的视频全停下，回来时只续播自动播放的那个（最新结果）。
  */
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { PanelLeft } from "lucide-react";
+import { MoreMenu } from "../components";
+import { ConfirmAction } from "../components/ConfirmAction";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -119,13 +122,19 @@ export function CreationMode({ creation, active }: { creation: Creation; active:
   const isFinal = current != null && current.version === fin.version;
   const canPublish = current != null && current.outputs.length > 0 && !detail?.opsDay;
   /** 整个项目移到 Mac 的废纸篓（amux 那边做），可以从访达里放回；在做视频 / 在发布的删不了 */
-  const remove = () => {
-    if (!project) return;
-    if (!window.confirm(`把「${project.title || project.name}」移到废纸篓？整个项目会移到 Mac 的废纸篓，可以从访达里放回。`)) return;
-    creation.remove(project.name)
-      .then(() => setSelected(null))
-      .catch((error) => setNotice(`没删掉：${error instanceof Error ? error.message : String(error)}`));
-  };
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => {
+    if (!active) return;
+    const toggle = (e: KeyboardEvent) => {
+      if (e.metaKey && e.key === '0') {
+        e.preventDefault();
+        setCollapsed(value => !value);
+      }
+    };
+    window.addEventListener('keydown', toggle);
+    return () => window.removeEventListener('keydown', toggle);
+  }, [active]);
   const satisfied = (v: string) => {
     creation.setFinal(name, v).catch(() => setNotice("没定稿成功，再试一次"));
   };
@@ -162,22 +171,20 @@ export function CreationMode({ creation, active }: { creation: Creation; active:
       }}
       onDrop={onDrop}
     >
-      <ProjectList
+      <ProjectList collapsed={collapsed} onNew={() => setCreating(true)}
         projects={projects} selected={selected} onSelect={setSelected} config={config}
         connection={creation.connection} error={creation.error} onRetry={creation.retry}
       />
       <div className="flex-1 min-w-0 flex flex-col relative bg-background">
-        {/* 当前这版封面的大模糊，铺在整个内容区底下，玻璃透出它的颜色 */}
-        <header className="h-[56px] flex-none flex items-center gap-[8px] pr-[14px] pl-[20px] border-b-[0.5px] border-border [-webkit-app-region:drag] [&>button]:[-webkit-app-region:no-drag]">
+        <header className="h-16 flex-none flex items-center gap-2 px-4 border-b [-webkit-app-region:drag] [&>button]:[-webkit-app-region:no-drag]">
+          <Button variant="ghost" size="icon" aria-label="切换项目列表" title="切换项目列表（⌘0）" onClick={() => setCollapsed(!collapsed)}><PanelLeft /></Button>
           <div className="flex flex-col min-w-0 leading-[1.25]">
-            <h3 className="text-base font-semibold truncate">{project ? project.title || project.name : "创作"}</h3>
+            <h3 className="text-xl font-semibold truncate">{project ? project.title || "未命名项目" : "创作"}</h3>
             {project && (
               <span className={cn("text-xs truncate", runs.some((r) => r.status === "working") ? "text-primary" : "text-muted-foreground")}>{subtitle(project, runs, creation.connection)}</span>
             )}
           </div>
           <span className="flex-1" />
-          {project && <Button variant="ghost" className="text-destructive" onClick={remove}>删除</Button>}
-          <Button variant="outline" onClick={() => setCreating(true)}>＋ 新项目</Button>
           {project && current && (isFinal
             ? <Badge variant="secondary" className="bg-success/15 text-success">{detail?.opsDay ? "运营已确认" : "已定稿"}</Badge>
             : <>
@@ -186,14 +193,22 @@ export function CreationMode({ creation, active }: { creation: Creation; active:
               )}
               {/* 运营的条目在运营里确认，这里定稿不改它要发的版本 */}
               {!detail?.opsDay && (
-                <Button variant="outline" onClick={() => satisfied(current.version)}>
+                <Button onClick={() => satisfied(current.version)}>
                   {fin.version ? "定这一版" : "满意"}（{versionTitle(current.version)}）
                 </Button>
               )}
             </>)}
           {project && canPublish && (
-            <Button onClick={() => { setTab("chat"); publishRef.current?.(current.version); }}>发布…</Button>
+            <Button variant={isFinal ? "default" : "outline"} onClick={() => { setTab("chat"); publishRef.current?.(current.version); }}>发布…</Button>
           )}
+          {project && <>
+            <MoreMenu items={[{ label: '删除项目', icon: 'trash', danger: true, onSelect: () => setRemoving(project.name) }]} />
+            <ConfirmAction open={removing === project.name} onOpenChange={() => setRemoving(null)} danger action="移到废纸篓"
+              title={`把「${project.title || '未命名项目'}」移到废纸篓？`} description="整个项目会移到 Mac 的废纸篓，可以从访达里放回。"
+              onConfirm={() => void creation.remove(project.name)
+                .then(() => setNotice('已移到废纸篓'))
+                .catch(() => setNotice('没能删除项目'))} />
+          </>}
         </header>
         {project ? (
           <div className="flex-1 min-h-0 flex">
@@ -201,7 +216,7 @@ export function CreationMode({ creation, active }: { creation: Creation; active:
               key={project.name} project={project} versions={versionList} current={current} runs={runs} loaded={detail != null}
               media={media} onSelectVersion={selectVersion} playKey={playKey} quotes={projectQuotes} onQuote={quote}
             />
-            <aside className="w-[380px] flex-none border-l-[0.5px] border-border flex flex-col min-h-0 bg-background">
+            <aside className="w-[clamp(320px,28vw,380px)] flex-none border-l-[0.5px] border-border flex flex-col min-h-0 bg-background">
               <div className="h-[44px] flex-none flex items-center justify-start px-[16px] border-b-[0.5px] border-border">
                 <Tabs value={tab} onValueChange={(v) => setTab(v as "chat" | "details")}>
                   <TabsList variant="line">

@@ -62,6 +62,7 @@ export function OpsMode({ active }: { active: boolean }) {
   };
   const [view, setView] = useState<View>("overview");
   const [open, setOpen] = useState<string | null>(null);
+  const [redo, setRedo] = useState(false);
   const [creating, setCreating] = useState(false);
   const [settings, setSettings] = useState(false);
   const detail = ops.detail;
@@ -107,16 +108,16 @@ export function OpsMode({ active }: { active: boolean }) {
           </Tabs>
           {/* 聊天自己管滚动（输入框固定在底下），别的页整页滚 */}
           <div className={view === "chat" ? "flex min-h-0 flex-1 flex-col" : "min-h-0 flex-1 overflow-auto px-6 pb-[40px] pt-[22px]"}>
-            {view === "overview" && <Overview detail={detail} onOpen={setOpen} onSchedule={() => setView("schedule")} act={ops.act} />}
+            {view === "overview" && <Overview detail={detail} onOpen={(id, startRedo = false) => { setRedo(startRedo); setOpen(id); }} onSchedule={() => setView("schedule")} />}
             {view === "schedule" && <WeekCalendar items={detail.items} autoPublish={detail.autoPublish} planAt={topic.planAt} onOpen={setOpen} />}
-            {view === "published" && <Published detail={detail} onOpen={setOpen} act={ops.act} />}
+            {view === "published" && <Published detail={detail} onOpen={setOpen} />}
             {view === "chat" && <OpsChat name={topic.name} messages={detail.messages} busy={detail.agentBusy} act={ops.act} />}
           </div>
           {openItem && (
             <ItemDialog
               key={openItem.id /* 换一条就重新来过：上一条写的原因、文案不带过去 */}
               topic={topic} item={openItem} media={openMedia[openItem.id]} autoPublish={detail.autoPublish}
-              onClose={() => setOpen(null)} act={ops.act}
+              startRedo={redo} onClose={() => { setOpen(null); setRedo(false); }} act={ops.act}
             />
           )}
           <Sheet open={settings} onOpenChange={setSettings}>

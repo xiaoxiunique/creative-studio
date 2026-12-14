@@ -3,27 +3,33 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { PlatformMark } from "../components";
 import { platformLabel } from "../creation/rules";
-import * as client from "./client";
-import { itemsOn, localDate, nextAction, nextDays, retryable, timeOf } from "./board";
+import { itemsOn, localDate, nextAction, nextDays, timeOf } from "./board";
 import { BTN, Cover, PlatformBadge, StatusChip, useMedia } from "./parts";
 import type { OpsItem, PlatformStats, TopicDetail } from "./types";
 import { DayColumns } from "./WeekCalendar";
 
-type Act = (f: () => Promise<unknown>) => Promise<void>;
-
 const H2 = "mb-[12px] flex items-baseline gap-[10px] text-base font-semibold";
 const SUB = "text-sm font-normal text-muted-foreground";
 
-export function Overview({ detail, onOpen, onSchedule, act }: { detail: TopicDetail; onOpen: (id: string) => void; onSchedule: () => void; act: Act }) {
+export function Overview({ detail, onOpen, onSchedule }: {
+  detail: TopicDetail; onOpen: (id: string, redo?: boolean) => void; onSchedule: () => void;
+}) {
   const now = new Date();
   const today = localDate(now);
   const todays = itemsOn(detail.items, today);
   const next = nextDays(now, 5);
   const upcoming = detail.items.filter((i) => { const d = (i.postAt || i.date).slice(0, 10); return d >= next[0].date && d <= next[4].date; });
   const media = useMedia([...todays, ...upcoming]);
-  const name = detail.plan.name;
+  const pending = detail.items.filter(i => nextAction(i, detail.autoPublish) === "confirm");
   return (
     <div className="flex flex-col gap-[26px]">
+      {pending.length > 0 && (
+        <button className="flex items-center gap-3 rounded-xl border p-4 text-left hover:bg-muted" onClick={() => onOpen(pending[0].id)}>
+          <span className="size-2 rounded-full bg-warning" /><b className="text-base">待你确认 {pending.length} 条</b>
+          <span className="min-w-0 flex-1 truncate text-muted-foreground">{pending[0].title || pending[0].topic}</span>
+          <span className="font-medium">去确认</span>
+        </button>
+      )}
       {detail.limits.map((l) => {
         const url = detail.items.find((i) => i.id === l.itemId)?.posts[l.platform]?.url;
         return (
@@ -60,10 +66,10 @@ export function Overview({ detail, onOpen, onSchedule, act }: { detail: TopicDet
         {todays.length === 0
           ? <div className="py-[32px] text-center text-sm text-muted-foreground">今天没有排期</div>
           : (
-            <div className="grid grid-cols-4 gap-4">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4">
               {todays.map((i) => (
                 <TodayCard key={i.id} item={i} cover={media[i.id]?.cover} autoPublish={detail.autoPublish} onOpen={() => onOpen(i.id)}
-                  onRetry={(p) => act(() => client.retry(name, i.id, p))} onRedo={() => act(() => client.redo(name, i.id))} />
+                  onRedo={() => onOpen(i.id, true)} />
               ))}
             </div>
           )}
@@ -137,8 +143,8 @@ function Direction({ text, planAt }: { text: string; planAt: string }) {
   );
 }
 
-function TodayCard({ item, cover, autoPublish, onOpen, onRetry, onRedo }: {
-  item: OpsItem; cover?: string; autoPublish: boolean; onOpen: () => void; onRetry: (platform: string) => void; onRedo: () => void;
+function TodayCard({ item, cover, autoPublish, onOpen, onRedo }: {
+  item: OpsItem; cover?: string; autoPublish: boolean; onOpen: () => void; onRedo: () => void;
 }) {
   const action = nextAction(item, autoPublish);
   return (
@@ -154,9 +160,9 @@ function TodayCard({ item, cover, autoPublish, onOpen, onRetry, onRedo }: {
         </div>
         {action !== "none" && (
           <div className="mt-[10px] flex gap-[6px]" onClick={(e) => e.stopPropagation()}>
-            {action === "confirm" && <Button className={BTN + " flex-1"} onClick={onOpen}>确认发布</Button>}
+            {action === "confirm" && <Button variant="outline" className={BTN + " flex-1"} onClick={onOpen}>去确认</Button>}
             {action === "redo" && <Button variant="outline" className={BTN + " flex-1"} onClick={onRedo}>重做</Button>}
-            {action === "retry" && retryable(item).map((p) => <Button key={p} variant="outline" className={BTN + " flex-1"} onClick={() => onRetry(p)}>重发{platformLabel(p)}</Button>)}
+            {action === "retry" && <Button variant="outline" className={BTN + " flex-1"} onClick={onOpen}>查看重发</Button>}
           </div>
         )}
       </div>

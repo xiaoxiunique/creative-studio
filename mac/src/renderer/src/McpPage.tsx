@@ -1,3 +1,4 @@
+import { ConfirmAction } from "./components/ConfirmAction";
 import { useState } from "react";
 import { TriangleAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -9,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { invoke } from "./api";
-import { Empty, KindTag, PlatformMark } from "./components";
+import { Empty, MoreMenu, KindTag, PlatformMark } from "./components";
 
 const apply = (config: McpConfig) => invoke("mcp:apply", config);
 const TABLE = "table bg-card border border-border rounded-xl overflow-hidden";
@@ -19,6 +20,7 @@ const NAME = "w-[210px] flex-none font-semibold wrap-anywhere";
 export function McpPage({ state }: { state: AppState }) {
   const { mcp } = state;
   const [endpoint, setEndpoint] = useState<PlatformId | null>(null);
+  const [regenerate, setRegenerate] = useState(false);
   const [showToken, setShowToken] = useState(false);
   const config = mcp.config;
   const path = endpoint ? `/mcp/${endpoint}` : "/mcp";
@@ -33,31 +35,29 @@ export function McpPage({ state }: { state: AppState }) {
   return (
     <div className="pt-[4px] px-[24px] pb-[30px] max-w-[1180px]">
       <div className="flex items-center gap-[6px] mb-[16px]">
-        <div><h1>MCP 服务</h1><div className="text-muted-foreground">把账号能力交给 AI Agent</div></div>
+        <h1>给 AI 用</h1>
+        <span className="text-muted-foreground">今天调用 {mcp.todayCalls} 次 · 失败 {mcp.todayFailures} 次</span>
         <span className="flex-1" />
-        <label className="inline-flex items-center gap-[6px]">启用 <Switch checked={config.isEnabled} onCheckedChange={(checked) => apply({ ...config, isEnabled: checked })} /></label>
+        {status.state === "running" ? <span className="text-success">运行中</span>
+          : status.state === "failed" ? <Button variant="outline" title={status.message} onClick={() => invoke("mcp:restart")}>启动失败，重试</Button>
+          : status.state === "starting" ? "启动中…" : "已关闭"}
+        <Switch aria-label="启用" checked={config.isEnabled} onCheckedChange={(checked) => apply({ ...config, isEnabled: checked })} />
       </div>
-
-      <div className="flex items-start gap-[24px] p-[14px] bg-muted-foreground/6 border-[0.5px] border-border rounded-lg mb-[14px]">
-        <div className="flex flex-col gap-[3px] font-medium"><div className="text-muted-foreground text-xs">状态</div>
-          {status.state === "running" ? <span className="text-success">● 运行中</span>
-            : status.state === "failed" ? <span className="text-destructive">{status.message} <Button variant="outline" size="sm" onClick={() => invoke("mcp:restart")}>重试</Button></span>
-            : status.state === "starting" ? "启动中…" : <span className="text-muted-foreground">已关闭</span>}
-        </div>
-        <div className="flex flex-col gap-[3px] font-medium"><div className="text-muted-foreground text-xs">地址（仅本机）</div><span className="font-mono text-xs select-text">{mcp.baseUrl}</span></div>
-        <div className="flex flex-col gap-[3px] font-medium"><div className="text-muted-foreground text-xs">访问令牌</div>
-          <span className="inline">
-            <span className="font-mono text-xs select-text">{showToken ? config.token : config.token.slice(0, 7) + "••••••" + config.token.slice(-4)}</span>
-            <Button variant="outline" size="sm" onClick={() => setShowToken(!showToken)}>{showToken ? "隐藏" : "显示"}</Button>
-            <Button variant="outline" size="sm" onClick={() => invoke("shell:copy", config.token)}>复制</Button>
-            <Button variant="outline" size="sm" onClick={() => invoke("mcp:regenerateToken")}>重新生成</Button>
-          </span>
-        </div>
-        <div className="flex flex-col gap-[3px] font-medium"><div className="text-muted-foreground text-xs">今日调用</div>{mcp.todayCalls} 次 · 失败 {mcp.todayFailures}</div>
-        <span className="flex-1" />
-        <label className="inline-flex items-center gap-[6px]"><span className="text-muted-foreground text-xs">需要令牌</span>
+      <div className="flex flex-wrap items-center gap-3 rounded-xl bg-muted px-4 py-3 mb-4">
+        <span className="text-muted-foreground">本机地址</span><span className="select-text">{mcp.baseUrl}</span>
+        <span className="ml-auto text-muted-foreground">访问令牌</span>
+        <span className="select-text break-all font-mono text-xs">{showToken ? config.token : "••••••••"}</span>
+        <MoreMenu label="管理令牌" items={[
+          { label: showToken ? "隐藏" : "显示", icon: showToken ? "eyeOff" : "eye", onSelect: () => setShowToken(!showToken) },
+          { label: "复制", icon: "copy", onSelect: () => void invoke("shell:copy", config.token) },
+          { label: "重新生成", icon: "refresh", danger: true, onSelect: () => setRegenerate(true) },
+        ]} />
+        <label className="inline-flex items-center gap-2">需要令牌
           <Switch checked={config.requiresToken} onCheckedChange={(checked) => apply({ ...config, requiresToken: checked })} /></label>
       </div>
+      <ConfirmAction open={regenerate} onOpenChange={setRegenerate} danger title="重新生成访问令牌？"
+        description="旧令牌会失效，已连接的 AI 客户端要重新配置。" action="重新生成"
+        onConfirm={() => { setShowToken(false); void invoke("mcp:regenerateToken"); }} />
 
       {mcp.pending.map((request) => (
         <Alert key={request.id} className="mb-2.5 flex items-center gap-3">
@@ -81,8 +81,8 @@ export function McpPage({ state }: { state: AppState }) {
           );
         })}
       </div>
-      <div className="flex items-center gap-[8px] mt-[8px] bg-command text-command-foreground p-[10px] rounded-lg">
-        <span className="font-mono text-xs truncate select-text">{command}</span>
+      <div className="flex items-center gap-[8px] mt-[8px] border bg-command text-command-foreground p-[10px] rounded-lg">
+        <span className="font-mono text-xs truncate select-text">{config.requiresToken ? command.replace(config.token, "••••••••") : command}</span>
         <span className="flex-1" />
         <Button variant="secondary" size="sm" onClick={() => invoke("shell:copy", command)}>复制命令</Button>
         <Button variant="secondary" size="sm" onClick={() => invoke("shell:copy", json)}>通用 JSON</Button>
