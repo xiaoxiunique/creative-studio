@@ -306,3 +306,45 @@ import Testing
   #expect(finished.count == 1)
   #expect(finished[0]?.url == secondURL)
 }
+
+@Test @MainActor func stagedMediaUploadShowsImmediatelyBeforeCopyFinishes() async throws {
+  let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+  try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let clip = folder.appending(path: "big.mov")
+  try Data([9, 8, 7]).write(to: clip)
+  let take = Take(kind: .video, url: clip)
+
+  let queue = UploadQueue(directory: folder.appending(path: "queue"))
+  let staged = Studio.makeStagedUpload(
+    id: "batch-1", project: "p", text: "", files: [take], childIDs: ["child-1"], ids: [],
+    workId: nil, conversationId: "cnv-1", versionN: nil, jobId: nil, interrupt: false)
+  #expect(staged.isStaging)
+  #expect(queue.status(staged) == "正在准备素材…")
+  #expect(staged.attachments?.first?.id == "child-1")
+  #expect(staged.attachments?.first?.localURL(in: queue.directory) == clip)
+
+  try await queue.enqueueMessage(
+    id: "batch-1", project: "p", text: "", files: [take], conversationId: "cnv-1", attachmentIds: ["child-1"])
+  let persisted = try #require(queue.pending.first)
+  #expect(!persisted.isStaging)
+  #expect(persisted.id == staged.id)
+  #expect(persisted.attachments?.first?.id == "child-1")
+  #expect(persisted.attachments?.first?.localURL(in: queue.directory)?.lastPathComponent == "child-1.mov")
+}
+
+@Test func composerBlockedNoticeExplainsWhenInterjectionIsNotReady() throws {
+  let queued = try JSONDecoder().decode(Job.self, from: Data(
+    #"{"id":"j1","kind":"produce","videoAction":"film","status":"queued","log":[]}"#.utf8))
+  let preparing = try JSONDecoder().decode(Job.self, from: Data(
+    #"{"id":"j2","kind":"produce","videoAction":"film","status":"running","canInterject":false,"log":[]}"#.utf8))
+  let ready = try JSONDecoder().decode(Job.self, from: Data(
+    #"{"id":"j3","kind":"produce","videoAction":"film","status":"running","canInterject":true,"log":[]}"#.utf8))
+  let done = try JSONDecoder().decode(Job.self, from: Data(
+    #"{"id":"j4","kind":"produce","videoAction":"film","status":"done","log":[]}"#.utf8))
+  #expect(MessageComposer.blockedNotice(for: queued) == "排队中，就绪后可发补充要求")
+  #expect(MessageComposer.blockedNotice(for: preparing) == "准备中，就绪后可发补充要求")
+  #expect(MessageComposer.blockedNotice(for: ready) == nil)
+  #expect(MessageComposer.blockedNotice(for: done) == nil)
+  #expect(MessageComposer.blockedNotice(for: nil) == nil)
+}

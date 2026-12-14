@@ -119,7 +119,33 @@ private struct ProjectChatRequest: Encodable, Sendable {
   var returnToChat = 0
   private var staging: [Upload] = []
   var chatUploads: [Upload] {
-    (pendingUploads + staging).filter { ($0.conversationId ?? $0.workId ?? $0.projectId) == conversationID }
+    let queued = Set(pendingUploads.map(\.id))
+    return (pendingUploads + staging.filter { !queued.contains($0.id) })
+      .filter { ($0.conversationId ?? $0.workId ?? $0.projectId) == conversationID }
+  }
+
+  nonisolated static func makeStagedUpload(
+    id: String,
+    project: String,
+    text: String,
+    files: [Take],
+    childIDs: [String],
+    ids: [String],
+    workId: String?,
+    conversationId: String,
+    versionN: Int?,
+    jobId: String?,
+    interrupt: Bool,
+    now: Date = Date()
+  ) -> Upload {
+    let stamp = now.ISO8601Format(.init(includingFractionalSeconds: true))
+    let children = zip(childIDs, files).map { childID, take in
+      Upload(id: childID, projectId: project, kind: take.kind, capturedAt: stamp,
+        file: nil, text: nil, workId: nil, previewPath: take.url.path)
+    }
+    return Upload(id: id, projectId: project, kind: .note, capturedAt: stamp, file: nil,
+      text: text, workId: workId, conversationId: conversationId, versionN: versionN,
+      jobId: jobId, interrupt: interrupt, attachments: children, existingIds: ids.isEmpty ? nil : ids)
   }
   private func clearChat() {
     selectedID = nil
@@ -239,6 +265,7 @@ private struct ProjectChatRequest: Encodable, Sendable {
       do {
         let _: Reset = try await api.post("/api/debug/reset", [String: String]())
         queue.removeAll()
+        staging = []
         for key in UserDefaults.standard.dictionaryRepresentation().keys where key.hasPrefix("chat.") {
           UserDefaults.standard.removeObject(forKey: key)
         }
@@ -344,18 +371,19 @@ private struct ProjectChatRequest: Encodable, Sendable {
     }
     // 连点发送时保持顺序：上一条入队完成再处理下一条。
     let batch = UUID().uuidString
-    if work == nil {
-      staging.append(Upload(id: batch, projectId: project, kind: .note,
-        capturedAt: Date().ISO8601Format(.init(includingFractionalSeconds: true)), file: nil,
-        text: text, workId: nil, conversationId: target, attachments: []))
-    }
+    let childIDs = files.map { _ in UUID().uuidString }
+    staging.append(Self.makeStagedUpload(
+      id: batch, project: project, text: text, files: files, childIDs: childIDs, ids: ids,
+      workId: work?.id, conversationId: target, versionN: work?.currentVersion,
+      jobId: active?.id, interrupt: interrupt))
     let previous = outbox
     outbox = Task {
       _ = await previous.value
       do {
         defer { staging.removeAll { $0.id == batch } }
         try await queue.enqueueMessage(id: batch, project: project, text: text, files: files, ids: ids,
-          workId: work?.id, conversationId: target, versionN: work?.currentVersion, jobId: active?.id, interrupt: interrupt)
+          workId: work?.id, conversationId: target, versionN: work?.currentVersion,
+          jobId: active?.id, interrupt: interrupt, attachmentIds: childIDs)
         // 入队真正拷贝文件是异步的。拷贝落定之前删临时件，录像会报「文件不存在」。
         ComposerFiles.discard(files)
         Task { await drain() }

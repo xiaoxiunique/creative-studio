@@ -509,5 +509,6 @@ struct PublishPackage: Codable {
 }
 func clock(_ t: Double) -> String {
   let n = t.isFinite ? max(0, Int(t)) : 0
+  if n >= 3600 { return String(format: "%d:%02d:%02d", n / 3600, n / 60 % 60, n % 60) }
   return String(format: "%d:%02d", n / 60, n % 60)
 }

@@ -32,6 +32,11 @@ struct MessageComposer: View {
     } catch { studio.report(error) }
   }
 
+  nonisolated static func blockedNotice(for job: Job?) -> String? {
+    guard let job, job.active, job.canInterject != true else { return nil }
+    return job.status == "queued" ? "排队中，就绪后可发补充要求" : "准备中，就绪后可发补充要求"
+  }
+
   var body: some View {
     let files = Binding(get: { studio.attachments[conversationID] ?? [] }, set: { studio.attachments[conversationID] = $0 })
     let ids = studio.references[conversationID] ?? []
@@ -47,6 +52,7 @@ struct MessageComposer: View {
       placeholder: studio.chatWork == nil ? "写下想法或粘贴链接…" : "回复制作助手或提出修改…",
       sendLabel: studio.online ? "发送" : "保存到待发", selectedCount: ids.count,
       canSubmit: job?.active != true || job?.canInterject == true,
+      statusNotice: Self.blockedNotice(for: job),
       interrupt: canInterrupt ? { submit(interrupt: true) } : nil,
       stop: pending.map { reply in { Task { await studio.stopReply(reply) } } }
     ) { submit() }
@@ -97,6 +103,7 @@ struct ComposerInput: View {
   var selectedCount = 0
   var requiresText = false
   var canSubmit = true
+  var statusNotice: String? = nil
   var sending = false
   var cameraPresented: Binding<Bool>?
   var interrupt: (() -> Void)?
@@ -150,6 +157,13 @@ struct ComposerInput: View {
           .font(.caption).foregroundStyle(.secondary)
       } else if !files.isEmpty && !voice.recording && !studio.online {
         Text("离线 · 发送后排队，连接后自动上传").font(.caption).foregroundStyle(.secondary)
+      } else if let statusNotice {
+        HStack(spacing: 5) {
+          Image(systemName: "clock").font(.caption2)
+          Text(statusNotice)
+        }
+        .font(.caption).foregroundStyle(.secondary)
+        .padding(.horizontal, 4)
       }
       if voice.recording {
         Label("正在录音 · 点停止转成文字", systemImage: "waveform")

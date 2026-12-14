@@ -672,3 +672,8 @@ import Testing
   #expect(!Material.localTimestamp("2026-12-14T08:05", timeZone: shanghai).contains("T"))
   #expect(Material.localTimestamp("", timeZone: shanghai).isEmpty)
 }
+
+@Test func clockShowsHoursPastAnHour() {
+  #expect(clock(65) == "1:05")
+  #expect(clock(32827) == "9:07:07")
+}

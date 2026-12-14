@@ -21,6 +21,19 @@ struct Upload: Codable, Identifiable, Sendable {
   var existingIds: [String]?
   /// Mac 回执里的素材 ID：逐个落盘，重试时已传完的附件不再重复上传。
   var receiptId: String?
+  /// 拷贝进持久化队列前，指向原临时文件供聊天流立刻预览。
+  var previewPath: String? = nil
+
+  func localURL(in directory: URL) -> URL? {
+    if let file { return directory.appending(path: file) }
+    if let previewPath { return URL(filePath: previewPath) }
+    return nil
+  }
+
+  var isStaging: Bool {
+    (file == nil && previewPath != nil)
+      || (attachments?.contains { $0.file == nil && $0.previewPath != nil } == true)
+  }
 
   /// 作品页提交时一次性传完草稿附件，拿回执里的素材 ID。
   @MainActor func receipts(send: (Upload) async throws -> Material?) async throws -> [String] {
@@ -166,12 +179,12 @@ private final class UploadProgressObserver: NSObject, URLSessionTaskDelegate, @u
   }
 
   func enqueueMessage(id: String = UUID().uuidString, project: String, text: String, files: [Take], ids: [String] = [],
-    workId: String? = nil, conversationId: String? = nil, versionN: Int? = nil, jobId: String? = nil, interrupt: Bool = false, nextDraft: Bool = false) async throws {
+    workId: String? = nil, conversationId: String? = nil, versionN: Int? = nil, jobId: String? = nil, interrupt: Bool = false, nextDraft: Bool = false, attachmentIds: [String] = []) async throws {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     var children: [Upload] = []
     do {
-      for take in files {
-        let id = UUID().uuidString
+      for (index, take) in files.enumerated() {
+        let id = attachmentIds.indices.contains(index) ? attachmentIds[index] : UUID().uuidString
         let url = directory.appending(path: id).appendingPathExtension(take.url.pathExtension)
         try await Self.copyOffMain(take.url, url)
         // 队列里的副本也要有原比例和时长：附件发出去之前就能按原比例占位、显示时长。
@@ -191,6 +204,7 @@ private final class UploadProgressObserver: NSObject, URLSessionTaskDelegate, @u
   }
 
   func status(_ item: Upload) -> String {
+    if item.isStaging { return "正在准备素材…" }
     if preparing == item.id {
       let children = item.attachments ?? []
       let done = children.filter { $0.receiptId != nil }.count

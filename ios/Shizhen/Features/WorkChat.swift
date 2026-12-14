@@ -238,6 +238,7 @@ struct WorkChat: View {
   @FocusState private var typing: Bool
   @State private var detail: Material?
   @State private var scroll = ChatScrollState()
+  @State private var chatHeight: CGFloat = 0
   private var job: Job? { studio.job(work.id) }
   private var brief: String { studio.workChat?.brief ?? work.script }
 
@@ -280,9 +281,16 @@ struct WorkChat: View {
               VideoTask(work: work, job: job).id(job.id).card()
             }
             ForEach(studio.chatUploads.filter { $0.jobId == nil && $0.id != job?.batchId }) { item in
-              mine(item.text ?? "", label: studio.queue.status(item))
-              QueuedAttachments(upload: item)
-              if item.failure != nil { FailedUpload(item: item) }
+              VStack(alignment: .trailing, spacing: 6) {
+                QueuedAttachments(upload: item)
+                let text = (item.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                if !text.isEmpty {
+                  mine(text, label: studio.queue.status(item))
+                } else {
+                  Text(studio.queue.status(item)).font(.caption).foregroundStyle(.secondary)
+                }
+                if item.failure != nil { FailedUpload(item: item) }
+              }.frame(maxWidth: .infinity, alignment: .trailing)
             }
             if let n = work.preparedVersion, n == work.currentVersion {
               NavigationLink { PublishView(work: work) } label: {
@@ -290,8 +298,12 @@ struct WorkChat: View {
               }.buttonStyle(.plain)
             }
             Color.clear.frame(height: 1).id("latest")
-          }.padding(16).contentShape(Rectangle()).gesture(WorksSwipe(open: openWorks))
+          }.padding(16)
+            .frame(maxWidth: .infinity, minHeight: chatHeight, alignment: .topLeading)
+            .contentShape(Rectangle())
+            .gesture(WorksSwipe(open: openWorks))
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { chatHeight = $0 }
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .scrollDismissesKeyboard(.interactively)
         .chatScrollTracking(scroll)
@@ -300,7 +312,15 @@ struct WorkChat: View {
           guard old == nil || scroll.atBottom else { return }
           withAnimation(.snappy(duration: 0.24)) { reader.scrollTo("latest", anchor: .bottom) }
         }
+        .onChange(of: studio.chatUploads.last?.id) {
+          guard scroll.atBottom else { return }
+          withAnimation(.snappy(duration: 0.24)) { reader.scrollTo("latest", anchor: .bottom) }
+        }
         .onChange(of: job?.label) {
+          guard scroll.atBottom else { return }
+          withAnimation(.snappy(duration: 0.24)) { reader.scrollTo("latest", anchor: .bottom) }
+        }
+        .onChange(of: job?.status) {
           guard scroll.atBottom else { return }
           withAnimation(.snappy(duration: 0.24)) { reader.scrollTo("latest", anchor: .bottom) }
         }

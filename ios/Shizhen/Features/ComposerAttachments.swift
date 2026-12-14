@@ -232,9 +232,9 @@ struct QueuedAttachments: View {
   var body: some View {
     let children = upload.attachments ?? []
     let entries = children.compactMap { child -> TrayAttachment? in
-      guard let name = child.file else { return nil }
+      guard let url = child.localURL(in: studio.queue.directory) else { return nil }
       return TrayAttachment(id: child.id,
-        take: Take(kind: child.kind, url: studio.queue.directory.appending(path: name)),
+        take: Take(kind: child.kind, url: url),
         progress: studio.queue.fraction(child.id), failed: child.failure != nil)
     }
     if !entries.isEmpty {
