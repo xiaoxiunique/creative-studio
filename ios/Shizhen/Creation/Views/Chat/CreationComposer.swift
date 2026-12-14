@@ -257,7 +257,6 @@ enum CreationRecentBar {
     static func recent(_ projects: [CreationProject]) -> [CreationProject] {
         Array(projects.sorted { $0.updatedAt > $1.updatedAt }.prefix(5))
     }
-
 }
 
 private struct AttachmentChip: View {

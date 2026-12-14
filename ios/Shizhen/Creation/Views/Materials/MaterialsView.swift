@@ -38,12 +38,9 @@ struct MaterialsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("内容", selection: $tab) {
-                ForEach(Tab.allCases) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            StudioTabs(selection: $tab, choices: Tab.allCases.map { ($0, $0.rawValue) })
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
 
             ScrollView {
                 if let version {
@@ -152,15 +149,17 @@ struct MaterialsView: View {
         } else {
             let current = outputs.first { $0.path == output } ?? outputs[0]
             VStack(alignment: .leading, spacing: 10) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(outputs) { ref in
-                            Button(ref.label) { output = ref.path }
-                                .font(.caption.weight(.medium))
-                                .padding(.horizontal, 12).frame(minHeight: 44)
-                                .foregroundStyle(ref == current ? CreationTheme.onAccent : Color.primary)
-                                .background(ref == current ? CreationTheme.accent : CreationTheme.card, in: Capsule())
-                                .buttonStyle(.plain)
+                if outputs.count > 1 {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(outputs) { ref in
+                                Button(ref.label) { output = ref.path }
+                                    .font(.caption.weight(.medium))
+                                    .padding(.horizontal, 12).frame(minHeight: 44)
+                                    .foregroundStyle(ref == current ? CreationTheme.onAccent : Color.primary)
+                                    .background(ref == current ? CreationTheme.accent : CreationTheme.card, in: Capsule())
+                                    .buttonStyle(.plain)
+                            }
                         }
                     }
                 }
@@ -170,10 +169,8 @@ struct MaterialsView: View {
                         .background(Color.black)
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                         .materialContextMenu(current, url: u, onQuote: quote, onSaved: show)
-                    HStack {
-                        Text([CreationFormat.versionTitle(v.version), CreationFormat.durationText(v.duration)].filter { !$0.isEmpty }.joined(separator: " · "))
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
+                    Text([CreationFormat.versionTitle(v.version), CreationFormat.durationText(v.duration)].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.footnote).foregroundStyle(.secondary)
                     HStack(spacing: 10) {
                         Button { quote(current.quote(), false) } label: {
                             Label("引用", systemImage: "quote.opening").frame(maxWidth: .infinity, minHeight: 44)
@@ -225,8 +222,10 @@ struct MaterialsView: View {
                     ForEach(refs) { ref in
                         let u = url(ref.path)
                         VStack(alignment: .leading, spacing: 0) {
-                            VideoThumbnail(url: u, name: ref.path, at: 0)
-                                .frame(height: 150)
+                            VideoThumbnail(url: u, name: ref.path, at: 0, fallback: v.outputs.first.flatMap(url), offset: ref.segment?.previewTime ?? 0)
+                                .frame(height: 150).clipped()
+                                .contentShape(Rectangle())
+                                .onTapGesture { if let u { playing = PlayingItem(url: u) } }
                                 .overlay(alignment: .topLeading) {
                                     if let change = ref.segment?.change, change != "same" {
                                         Circle().fill(SegmentTimeline.color(for: change)).frame(width: 9, height: 9).padding(7)
@@ -243,7 +242,6 @@ struct MaterialsView: View {
                         .background(CreationTheme.card)
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         .contentShape(Rectangle())
-                        .onTapGesture { if let u { playing = PlayingItem(url: u) } }
                         .materialContextMenu(ref, url: u, onQuote: quote, onSaved: show)
                     }
                 }
@@ -291,37 +289,44 @@ struct MaterialsView: View {
             ForEach(versions) { v in
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 6) {
-                            Text(CreationFormat.versionTitle(v.version)).font(.subheadline.weight(.semibold))
-                            if v.final {
-                                Text("已定稿").font(.caption.weight(.medium)).foregroundStyle(CreationTheme.accent)
+                        Button {
+                            selectedVersion = v.version
+                            output = nil
+                            tab = .output
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack(spacing: 6) {
+                                    Text(CreationFormat.versionTitle(v.version)).font(.subheadline.weight(.semibold))
+                                    if v.final {
+                                        Text("已定稿").font(.caption.weight(.medium)).foregroundStyle(CreationTheme.accent)
+                                    }
+                                    if v.draft == true {
+                                        Text("草稿").font(.caption.weight(.medium)).foregroundStyle(.orange)
+                                    }
+                                }
+                                Text([CreationFormat.dateText(v.created), CreationFormat.durationText(v.duration)].filter { !$0.isEmpty }.joined(separator: " · "))
+                                    .font(.caption).foregroundStyle(.secondary)
                             }
-                            if v.draft == true {
-                                Text("草稿").font(.caption.weight(.medium)).foregroundStyle(.orange)
-                            }
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
                         }
-                        Text([CreationFormat.dateText(v.created), CreationFormat.durationText(v.duration)].filter { !$0.isEmpty }.joined(separator: " · "))
-                            .font(.caption).foregroundStyle(.secondary)
+                        .buttonStyle(.plain)
                         if !v.note.isEmpty {
                             VersionNote(text: v.note)
                         }
                     }
                     Spacer()
-                    Menu("对比") {
+                    Menu {
                         ForEach(versions.filter { $0.version != v.version }) { other in
                             Button(CreationFormat.versionTitle(other.version)) { compare = ComparePair(a: v, b: other) }
                         }
+                    } label: {
+                        Text("对比").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                     }
                     .font(.footnote)
                     .disabled(versions.count < 2)
                 }
                 .padding(12)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    selectedVersion = v.version
-                    output = nil
-                    tab = .output
-                }
                 Divider().padding(.leading, 12)
             }
         }
@@ -490,16 +495,21 @@ struct ImageViewer: View {
     }
 }
 
-private struct VersionNote: View {
+struct VersionNote: View {
     let text: String
     @State private var expanded = false
+    private var technical: Bool {
+        [".mjs", "NaN", "file://", "TypeError", "ffmpeg", "/Users/"].contains(where: text.contains)
+    }
 
     var body: some View {
         Button { expanded.toggle() } label: {
-            Text(text).font(.footnote).foregroundStyle(.secondary)
+            Text(expanded || !technical ? text : "查看制作记录")
+                .font(.footnote).foregroundStyle(CreationTheme.secondaryText)
                 .multilineTextAlignment(.leading)
                 .lineLimit(expanded ? nil : 2)
-                .frame(minHeight: 44, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

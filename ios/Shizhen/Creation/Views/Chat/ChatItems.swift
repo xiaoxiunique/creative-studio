@@ -274,8 +274,7 @@ private struct ProgressContent: View {
                 .id(run.stage ?? "")
                 .transition(.push(from: .bottom))
                 .animation(reduceMotion ? nil : CreationTheme.change, value: run.stage)
-                .frame(height: 18, alignment: .leading)
-                .clipped()
+                .frame(minHeight: 18, alignment: .leading)
 
             Text("可以先去干别的，好了会通知你")
                 .font(.caption)
@@ -423,7 +422,7 @@ private struct ResultContent: View {
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
                                 Image(systemName: "checkmark").font(.caption.weight(.bold))
                                     .foregroundStyle(CreationTheme.accent)
-                                Text(change).font(.footnote).foregroundStyle(CreationTheme.secondaryText)
+                                VersionNote(text: change)
                             }
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                         }
@@ -492,7 +491,7 @@ private struct FailureContent: View {
                     Text("重试")
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 9)
+                        .frame(minHeight: 44)
                         .foregroundStyle(CreationTheme.onAccent)
                         .background(CreationTheme.accent, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                 }

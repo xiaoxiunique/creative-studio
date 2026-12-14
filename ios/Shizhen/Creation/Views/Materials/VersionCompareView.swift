@@ -23,12 +23,8 @@ struct VersionCompareView: View {
             VStack(spacing: 8) {
                 pane(a, top)
                 pane(b, bottom)
-                Picker("声音", selection: $listenToBottom) {
-                    Text("听上方").tag(false)
-                    Text("听下方").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .onChange(of: listenToBottom) { _, _ in updateAudio() }
+                StudioTabs(selection: $listenToBottom, choices: [(false, "听上方"), (true, "听下方")])
+                    .onChange(of: listenToBottom) { _, _ in updateAudio() }
                 controls
             }
             .padding(12)

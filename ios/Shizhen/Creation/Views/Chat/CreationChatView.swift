@@ -231,7 +231,7 @@ struct CreationChatView: View {
         .sheet(isPresented: $showingLog) {
             TextSheet(title: "详细记录", text: runs.map(\.logEntry).joined(separator: "\n\n———\n\n"))
         }
-        .confirmationDialog("移到废纸篓？", isPresented: $confirmDelete) {
+        .confirmationDialog("移到废纸篓？", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("移到废纸篓", role: .destructive) {
                 Task {
                     do {

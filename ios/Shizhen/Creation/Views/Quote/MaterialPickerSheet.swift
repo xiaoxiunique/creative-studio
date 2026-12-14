@@ -46,10 +46,7 @@ struct MaterialPickerSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 10) {
-                Picker("类型", selection: $kind) {
-                    ForEach(Self.kinds, id: \.self) { Text(title($0)).tag($0) }
-                }
-                .pickerStyle(.segmented)
+                StudioTabs(selection: $kind, choices: Self.kinds.map { ($0, title($0)) })
 
                 if kind == .segment, let v = current {
                     SegmentTimeline(
@@ -105,6 +102,9 @@ struct MaterialPickerSheet: View {
                             CreationTheme.mediaBackground
                             Image(systemName: "doc.text").font(.title2).foregroundStyle(.secondary)
                         }
+                    case .segment:
+                        VideoThumbnail(url: media(ref.path), name: ref.path, at: 0,
+                                       fallback: current?.outputs.first.flatMap(media), offset: ref.segment?.previewTime ?? 0)
                     default: VideoThumbnail(url: media(ref.path), name: ref.path, at: 0)
                     }
                 }

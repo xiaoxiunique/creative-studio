@@ -19,18 +19,20 @@ struct SegmentTimeline: View {
             let blocks = MaterialRef.timelineBlocks(segments)
             let gap: CGFloat = 2
             let width = max(0, geo.size.width - gap * CGFloat(max(0, blocks.count - 1)))
-            HStack(spacing: gap) {
-                ForEach(Array(blocks.enumerated()), id: \.element.id) { index, block in
-                    RoundedRectangle(cornerRadius: 3, style: .continuous)
-                        .fill(highlighted.isEmpty || highlighted.contains(block.id)
-                              ? (highlighted.contains(block.id) ? CreationTheme.accent : Self.color(for: block.change))
-                              : Self.color(for: block.change).opacity(0.35))
-                        .frame(width: width * block.fraction, height: 18)
-                        .frame(height: 44).contentShape(Rectangle())
-                        .onTapGesture {
-                            if let s = segments.first(where: { $0.id == block.id }) { onTap?(s) }
-                        }
-                        .accessibilityLabel("第 \(index + 1) 段")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: gap) {
+                    ForEach(Array(blocks.enumerated()), id: \.element.id) { index, block in
+                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            .fill(highlighted.isEmpty || highlighted.contains(block.id)
+                                  ? (highlighted.contains(block.id) ? CreationTheme.accent : Self.color(for: block.change))
+                                  : Self.color(for: block.change).opacity(0.35))
+                            .frame(width: max(44, width * block.fraction), height: 18)
+                            .frame(height: 44).contentShape(Rectangle())
+                            .onTapGesture {
+                                if let s = segments.first(where: { $0.id == block.id }) { onTap?(s) }
+                            }
+                            .accessibilityLabel("第 \(index + 1) 段")
+                    }
                 }
             }
         }
