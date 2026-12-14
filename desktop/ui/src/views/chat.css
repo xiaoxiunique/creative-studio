@@ -99,3 +99,23 @@ button.file-name:hover { text-decoration: underline; }
   .chat-activity::before { animation: chat-breathe 1s ease-in-out infinite alternate; }
 }
 @keyframes chat-breathe { to { opacity: .32; transform: scale(.75); } }
+.work-card, .version-card { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.work-card-thumb, .version-card-thumb { flex: none; width: 58px; height: 74px; border-radius: 9px; overflow: hidden; background: color-mix(in srgb, var(--ink) 7%, transparent); display: grid; place-items: center; color: var(--ink2); position: relative; }
+.work-card-thumb :is(img,video), .version-card-thumb :is(img,video) { width: 100%; height: 100%; object-fit: cover; display: block; }
+.work-card-play { position: absolute; inset: 0; display: grid; place-items: center; background: #0006; color: #fff; }
+.work-card-main, .version-card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; text-align: left; }
+.work-card-main b, .version-card-main b { font-size: 14.5px; overflow-wrap: anywhere; }
+.work-card-main p, .version-card-main p { font-size: 13px; color: var(--ink2); }
+.work-card-main p.bad { color: var(--destructive); }
+.work-card-main small, .version-card-main small { font-size: 12px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.work-card .film-steps { margin: 2px 0; }
+.work-card .film-steps i { height: 3px; flex: 1; border-radius: 2px; background: var(--line); }
+.work-card .film-steps i.done { background: var(--ink3); }
+.work-card .film-steps i.active { background: var(--ink); }
+.work-card-question { padding: 7px 10px; border-radius: 9px; background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
+.work-card-actions { flex: none; display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.work-card-actions button { gap: 5px; white-space: nowrap; }
+@media (max-width: 620px) {
+  .work-card, .version-card { flex-wrap: wrap; }
+  .work-card-actions { flex-direction: row; width: 100%; justify-content: flex-end; }
+}

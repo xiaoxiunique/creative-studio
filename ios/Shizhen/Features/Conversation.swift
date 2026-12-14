@@ -7,15 +7,12 @@ struct ConversationEntry: Identifiable {
     case material(Material)
     case bundle(media: [Material], note: Material?)
     case reply(ProjectReply)
-    case work(Work)
   }
   let id: String
   let time: Date
   let content: Content
 
-  static func timeline(
-    media: [Material], uploads: [Upload], works: [Work], replies: [ProjectReply] = []
-  ) -> [Self] {
+  static func timeline(media: [Material], uploads: [Upload], replies: [ProjectReply] = []) -> [Self] {
     let precise = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
     func date(_ value: String) -> Date {
       (try? precise.parse(value)) ?? (try? Date.ISO8601FormatStyle().parse(value)) ?? .distantPast
@@ -36,10 +33,6 @@ struct ConversationEntry: Identifiable {
     }
     for reply in replies {
       raw.append(Self(id: reply.batchId ?? reply.id, time: date(reply.createdAt), content: .reply(reply)))
-    }
-    for work in works {
-      let stamp = work.current?.createdAt ?? work.createdAt ?? ""
-      raw.append(Self(id: work.id, time: max(date(stamp), replies.last(where: { $0.workId == work.id }).map { date($0.createdAt).addingTimeInterval(0.001) } ?? .distantPast), content: .work(work)))
     }
     let sorted = raw.sorted { $0.time < $1.time }
     return compactVisualBundles(sorted)
@@ -184,13 +177,19 @@ struct Conversation: View {
     let entries = ConversationEntry.timeline(
       media: [],
       uploads: studio.chatUploads,
-      works: [],
       replies: studio.projectReplies)
     let sizes = self.sizes
     VStack(spacing: 0) {
+      if studio.loadingChat {
+        ProgressView()
+          .controlSize(.small)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .contentShape(Rectangle())
+          .gesture(WorksSwipe(open: openWorks))
+      } else {
       ScrollViewReader { reader in
         ScrollView {
-          LazyVStack(spacing: 14) {
+          VStack(spacing: 14) {
             if entries.isEmpty {
               welcome
             }
@@ -198,8 +197,12 @@ struct Conversation: View {
             ForEach(entries) { entry in
               VStack(spacing: 14) {
                 switch entry.content {
-                case .work(let work):
-                  WorkMessageRow(work: work)
+                case .reply(let reply) where reply.isTurn:
+                  turnMessage(reply)
+                case .reply(let reply) where reply.isVersion:
+                  versionCard(reply)
+                case .reply(let reply) where reply.isWorkCard:
+                  workCard(reply)
                 case .reply(let reply):
                   if reply.batchId != nil || reply.isSilent {
                     // 语音只是这条消息的输入方式，转成的文字已经作为正文显示，不再单独占一条气泡。
@@ -227,17 +230,6 @@ struct Conversation: View {
                   if reply.isSilent {
                     Image(systemName: "checkmark").font(.caption).foregroundStyle(.secondary)
                       .accessibilityLabel("已收到").frame(maxWidth: .infinity, alignment: .trailing)
-                  } else if let id = reply.workId, let film = studio.films.first(where: { $0.id == id }) {
-                    let started = reply.proposalId != nil || reply.text == "已开始制作"
-                    if !started { AssistantText(reply.text) }
-                    Button { studio.openConversation(id) } label: {
-                      VStack(alignment: .leading, spacing: 9) {
-                        let title = studio.conversations.first { $0.id == id }?.title ?? film.title
-                        Text((started ? "已开始制作" : "") + "《" + title + "》")
-                          .font(.headline)
-                        Label("进入作品对话", systemImage: "arrow.right.circle").font(.subheadline)
-                      }.card()
-                    }.buttonStyle(.plain)
                   } else {
                     AssistantReplyRow(reply: reply) { text in prompting = PromptRequest(text: text) }
                   }
@@ -301,9 +293,16 @@ struct Conversation: View {
         .chatScrollTracking(scroll)
         .onTapGesture { typing = false }
         .onChange(of: entries.last?.id, initial: true) { old, _ in
-          // 正在往上翻时不拽人；在底部（或第一次载入）才跟着新消息走。
-          guard old == nil || scroll.atBottom else { return }
-          withAnimation(.snappy(duration: 0.24)) { reader.scrollTo("latest", anchor: .bottom) }
+          // 初次进入直接停在最新一条，不播跳底动画；之后有新消息且在底部才平滑跟随。
+          if old == nil {
+            reader.scrollTo("latest", anchor: .bottom)
+          } else if scroll.atBottom {
+            withAnimation(.snappy(duration: 0.24)) { reader.scrollTo("latest", anchor: .bottom) }
+          }
+          scrollToFocus(reader, entries: entries)
+        }
+        .onChange(of: studio.focusWork, initial: true) { _, _ in
+          scrollToFocus(reader, entries: entries)
         }
         .onChange(of: studio.projectReplies) {
           if scroll.atBottom { reader.scrollTo("latest", anchor: .bottom) }
@@ -323,6 +322,7 @@ struct Conversation: View {
           }
           .animation(.snappy(duration: 0.22), value: scroll.scrolledUp)
         }
+      }
       }
       MessageComposer(project: project, conversationID: studio.conversationID, typing: $typing, suggestedDraft: $suggestedPrompt, openWorks: openWorks)
     }
@@ -416,6 +416,70 @@ struct Conversation: View {
       Label("制作视频", systemImage: "film")
     }.buttonStyle(Secondary())
       .accessibilityHint("先编辑要求和素材，再开始制作")
+  }
+
+  /// 制作助手的轮次：作者的补充、助手的提问和回话都排在同一条时间线里。
+  private func turnMessage(_ reply: ProjectReply) -> some View {
+    VStack(alignment: .leading, spacing: 14) {
+      if let text = reply.userText, !text.isEmpty {
+        Text(text).padding(13).background(Color.wash, in: RoundedRectangle(cornerRadius: 16))
+          .padding(.leading, 48).frame(maxWidth: .infinity, alignment: .trailing)
+          .contextMenu {
+            Button { copy(text) } label: { Label("复制", systemImage: "doc.on.doc") }
+          }
+      }
+      if let question = reply.question, !question.isEmpty {
+        AssistantBubble(title: "制作助手") { AssistantText(question) }
+      }
+      if !reply.text.isEmpty {
+        AssistantBubble(title: "制作助手") { AssistantText(reply.text) }
+      }
+    }
+  }
+
+  @ViewBuilder private func versionCard(_ reply: ProjectReply) -> some View {
+    if let id = reply.workId, let work = studio.films.first(where: { $0.id == id }),
+      let version = work.versions.first(where: { $0.n == reply.versionN }) {
+      NavigationLink { WorkDetail(id: work.id, version: version.n) } label: {
+        HStack(spacing: 12) {
+          RemoteImage(path: work.path("versions/\(version.n)/cover"))
+            .frame(width: 58, height: 72).clipShape(RoundedRectangle(cornerRadius: 10))
+          VStack(alignment: .leading, spacing: 5) {
+            Text("v\(version.n) · \(work.title)").font(.subheadline.bold()).lineLimit(2)
+            Text(version.changeSummary.isEmpty ? "成片已就绪" : version.changeSummary)
+              .font(.caption).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.leading)
+            Text(clock(version.edit.duration)).font(.caption).foregroundStyle(.secondary)
+          }
+          Spacer(minLength: 4)
+          Image(systemName: "play.circle.fill").font(.title2)
+        }.card()
+      }.buttonStyle(.plain)
+    }
+  }
+
+  @ViewBuilder private func workCard(_ reply: ProjectReply) -> some View {
+    if let id = reply.workId, let work = studio.films.first(where: { $0.id == id }) {
+      WorkMessageCard(work: work).id("work:" + work.id)
+    } else {
+      AssistantBubble(title: "拾帧助手") {
+        Text("作品正在同步，稍后会出现在这个对话里。").foregroundStyle(.secondary)
+      }
+    }
+  }
+
+  /// 从作品库点进来时停在作品卡上；加载完再滚，滚一次就交回用户。
+  private func scrollToFocus(_ reader: ScrollViewProxy, entries: [ConversationEntry]) {
+    guard let target = studio.focusWork else { return }
+    let visible = entries.contains { entry in
+      guard case .reply(let reply) = entry.content else { return false }
+      return reply.workId == target && reply.isWorkCard
+    }
+    guard visible else { return }
+    // 等这一帧布局完再滚；entries 先到时下一次变化还会再试。
+    DispatchQueue.main.async {
+      withAnimation(.snappy(duration: 0.22)) { reader.scrollTo("work:" + target, anchor: .center) }
+      if studio.focusWork == target { studio.focusWork = nil }
+    }
   }
 
   private func message(_ entry: ConversationEntry, kind: MaterialKind, text: String?,
@@ -697,6 +761,12 @@ private struct AssistantReplyRow: View {
   let reply: ProjectReply
   let onRead: (String) -> Void
 
+  /// 提议开工后由作品卡接手，不再重复显示确认块。
+  private var started: Bool {
+    if case .started = studio.proposals.phase(for: reply, replies: studio.projectReplies) { return true }
+    return false
+  }
+
   var body: some View {
     AssistantBubble(title: "拾帧助手") {
       VStack(alignment: .leading, spacing: 16) {
@@ -743,7 +813,7 @@ private struct AssistantReplyRow: View {
           }.buttonStyle(.plain).accessibilityLabel("查看全文").accessibilityValue("口播稿，\(script.count) 字")
             .accessibilityHint("读完可打开提词器录制")
         }
-        if let brief = reply.brief, !brief.isEmpty {
+        if let brief = reply.brief, !brief.isEmpty, !started {
           Divider()
           VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -787,77 +857,64 @@ private struct AssistantReplyRow: View {
   }
 }
 
-private struct WorkMessageRow: View {
-  @Environment(Studio.self) private var studio
-  let work: Work
-
-  private var headerLabel: String {
-    if let job = studio.job(work.id), job.active {
-      return job.label.hasPrefix("等你回复：") ? "拾帧助手 · 等你回复" : "拾帧助手 · 制作中"
-    }
-    if work.current != nil { return "拾帧助手 · 成片已就绪" }
-    return "拾帧助手 · 作品"
-  }
-
-  var body: some View {
-    HStack(alignment: .top, spacing: 9) {
-      AssistantAvatar()
-      VStack(alignment: .leading, spacing: 5) {
-        Text(headerLabel).font(.caption2.weight(.medium)).foregroundStyle(.secondary).padding(.leading, 2)
-        NavigationLink(value: work.id) {
-          WorkMessageCard(work: work)
-        }.buttonStyle(.plain)
-      }
-    }
-    .padding(.trailing, 24)
-    .frame(maxWidth: .infinity, alignment: .leading)
-  }
-}
-
 struct WorkMessageCard: View {
   @Environment(Studio.self) private var studio
   let work: Work
 
-  private var activeJob: Job? {
-    let task = studio.job(work.id)
-    return task?.active == true ? task : nil
-  }
-
-  private var failedJob: Job? {
-    let task = studio.job(work.id)
-    return task?.status == "failed" ? task : nil
-  }
-
-  private var hint: String {
-    if let activeJob { return activeJob.label.hasPrefix("等你回复：") ? "查看提问" : "查看制作进度" }
-    if work.current != nil { return "查看成片" }
-    return "继续创作"
+  private var job: Job? { studio.job(work.id) }
+  private var activeJob: Job? { job?.active == true ? job : nil }
+  private var failedJob: Job? { job?.status == "failed" ? job : nil }
+  private var version: Version? { work.versions.first { $0.n == work.currentVersion } }
+  private var question: String? {
+    activeJob?.log.last { $0.hasPrefix("等你回复：") }
+      .map { String($0.dropFirst("等你回复：".count)) }
   }
 
   var body: some View {
-    HStack(spacing: 12) {
-      thumb
-      VStack(alignment: .leading, spacing: 5) {
-        Text(work.title).font(.subheadline.bold()).lineLimit(2).multilineTextAlignment(.leading)
-        Text(studio.status(work))
-          .font(.caption)
-          .foregroundStyle(failedJob != nil ? Color.red : Color.secondary)
-          .lineLimit(2)
-        HStack(spacing: 6) {
-          if activeJob != nil {
-            Text(activeJob?.label.hasPrefix("等你回复：") == true ? "待回复" : "制作中").font(.caption.bold()).foregroundStyle(Color.ink)
-              .padding(.horizontal, 7).padding(.vertical, 2)
-              .background(Color.wash, in: Capsule())
-          } else if let n = work.currentVersion {
-            Text("v\(n)").font(.caption2.bold()).foregroundStyle(Color.ink)
-              .padding(.horizontal, 7).padding(.vertical, 2)
-              .background(Color.wash, in: Capsule())
+    VStack(alignment: .leading, spacing: 12) {
+      NavigationLink(value: work.id) {
+        HStack(spacing: 12) {
+          thumb
+          VStack(alignment: .leading, spacing: 5) {
+            Text(work.title).font(.subheadline.bold()).lineLimit(2).multilineTextAlignment(.leading)
+            Text(studio.status(work))
+              .font(.caption)
+              .foregroundStyle(failedJob != nil ? Color.red : Color.secondary)
+              .lineLimit(2)
+            if let stage = activeJob?.stage {
+              ProgressView(value: Double(stage.step), total: Double(stage.total)).tint(.ink)
+            }
           }
-          Text(hint).font(.caption.weight(.medium)).foregroundStyle(Color.ink)
+          Spacer(minLength: 4)
+          Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
+        }
+      }.buttonStyle(.plain)
+        .accessibilityHint(version == nil ? "查看制作进度" : "审片")
+
+      if let question {
+        Text(question).font(.callout).lineSpacing(3)
+          .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+          .background(Color.wash, in: RoundedRectangle(cornerRadius: 10))
+      }
+
+      HStack(spacing: 8) {
+        if let version {
+          NavigationLink(value: work.id) {
+            Label("审片", systemImage: "play.circle")
+              .labelStyle(.titleAndIcon)
+          }.buttonStyle(Secondary())
+          if work.preparedVersion == version.n {
+            NavigationLink { PublishView(work: work) } label: {
+              Label("发布包", systemImage: "shippingbox")
+            }.buttonStyle(Secondary())
+          }
+        }
+        Spacer(minLength: 0)
+        if job?.outcome != nil {
+          Button("重新制作") { Task { await studio.retryFilm(work) } }
+            .buttonStyle(Secondary()).disabled(!studio.online)
         }
       }
-      Spacer(minLength: 4)
-      Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
     }
     .padding(13)
     .background(Color.card, in: RoundedRectangle(cornerRadius: 16))
@@ -865,26 +922,24 @@ struct WorkMessageCard: View {
   }
 
   @ViewBuilder private var thumb: some View {
-    if activeJob != nil {
-      ZStack {
-        RoundedRectangle(cornerRadius: 13).fill(Color.wash)
-        ProgressView().tint(Color.ink)
-      }.frame(width: 48, height: 58)
-    } else if let v = work.preparedVersion, v == work.currentVersion {
-      RemoteImage(path: work.path("versions/\(v)/cover"))
-        .frame(width: 48, height: 62)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay(alignment: .center) {
-          Image(systemName: "play.fill").font(.caption).foregroundStyle(.white)
-            .padding(6).background(.black.opacity(0.45), in: Circle())
+    if let path = activeJob?.previewPath {
+      RemoteImage(fit: true, path: path)
+        .frame(width: 52, height: 64).clipShape(RoundedRectangle(cornerRadius: 11))
+    } else if let version {
+      RemoteImage(path: work.path("versions/\(version.n)/cover"))
+        .frame(width: 52, height: 64).clipShape(RoundedRectangle(cornerRadius: 11))
+        .overlay(alignment: .bottomTrailing) {
+          Text(clock(version.edit.duration)).font(.caption2.bold()).foregroundStyle(.white)
+            .padding(.horizontal, 5).padding(.vertical, 2)
+            .background(.black.opacity(0.55), in: Capsule()).padding(4)
         }
     } else if failedJob != nil {
       Image(systemName: "exclamationmark.triangle.fill")
         .font(.headline).foregroundStyle(.red)
-        .frame(width: 48, height: 58)
-        .background(Color.red.opacity(0.09), in: RoundedRectangle(cornerRadius: 13))
+        .frame(width: 52, height: 64)
+        .background(Color.red.opacity(0.09), in: RoundedRectangle(cornerRadius: 11))
     } else {
-      Image(systemName: work.current == nil ? "text.quote" : "play.fill")
+      Image(systemName: "film")
         .font(.headline).foregroundStyle(Color.onInk)
         .frame(width: 46, height: 46)
         .background(Color.ink, in: Circle())
@@ -1026,14 +1081,13 @@ struct FilmDraft: View {
     defer { submitting = false }
     do {
       let uploaded = try await ComposerFiles.upload(selection.files, project: project, api: api)
-      let origin = studio.conversationID
-      let brief = FilmBrief(conversationId: studio.chatWork == nil ? origin : nil, brief: draft, materialIds: ids + uploaded)
+      let brief = FilmBrief(conversationId: studio.chatWork == nil ? studio.conversationID : nil,
+        brief: draft, materialIds: ids + uploaded)
       guard let job = await studio.run("/api/projects/\(project)/brief", payload: brief, label: "正在提交…"),
         job.status != "failed" else {
         failure = studio.error ?? "还未提交，请稍后重试。"
         return
       }
-      if studio.conversationID == origin, let id = job.workId { studio.openConversation(id) }
       onStarted?()
       dismiss()
     } catch { failure = error.localizedDescription }

@@ -259,7 +259,7 @@ import Testing
   let first = try #require(items.first)
   let saved = Material(id: "m", capturedAt: first.capturedAt, kind: .note,
     projectId: "a", file: nil, text: first.text, clientId: first.id)
-  let messages = ConversationEntry.timeline(media: [saved], uploads: items, works: [])
+  let messages = ConversationEntry.timeline(media: [saved], uploads: items)
   #expect(messages.map(\.id) == items.prefix(3).map(\.id))
   #expect(messages.first?.time != Date.distantPast)
   if case .material(let material) = messages.first?.content { #expect(material.id == "m") }
@@ -358,7 +358,7 @@ import Testing
   let reply = ProjectReply(
     id: "rep_1", projectId: "p", text: "已按日期和内容归类好了。",
     createdAt: "2026-12-13T03:00:15Z", materialIds: ["m1", "m2"])
-  let entries = ConversationEntry.timeline(media: media, uploads: [], works: [], replies: [reply])
+  let entries = ConversationEntry.timeline(media: media, uploads: [], replies: [reply])
   #expect(entries.count == 2)
   if case .bundle(let photos, let note) = entries[0].content {
     #expect(photos.map(\.id) == ["m1", "m2"])
@@ -383,7 +383,7 @@ import Testing
     Material(id: "m1", capturedAt: stamp, kind: .video, projectId: "p", file: "v.mov", text: nil,
       clientId: "c1"),
   ]
-  let waiting = ConversationEntry.timeline(media: media, uploads: [parent], works: [])
+  let waiting = ConversationEntry.timeline(media: media, uploads: [parent])
   #expect(waiting.count == 1)
   if case .pending(let upload) = waiting[0].content {
     #expect(upload.id == "u1")
@@ -392,7 +392,7 @@ import Testing
   }
   let reply = ProjectReply(batchId: "u1", id: "rep_1", projectId: "p", text: "看过了。",
     createdAt: "2026-12-13T03:00:09.000Z", materialIds: ["m1"])
-  let answered = ConversationEntry.timeline(media: media, uploads: [parent], works: [], replies: [reply])
+  let answered = ConversationEntry.timeline(media: media, uploads: [parent], replies: [reply])
   #expect(answered.count == 1)
   if case .reply(let r) = answered[0].content {
     #expect(r.materialIds == ["m1"])
@@ -618,18 +618,23 @@ import Testing
   #expect(ready.processed)
 }
 
-@Test func workChatInterleavesReviewsAndProductionWithoutCopyingNotes() throws {
-  let work = try JSONDecoder().decode(Work.self, from: Data("""
-    {"id":"w","projectId":"p","title":"落日","script":"海面","currentVersion":1,"createdAt":"01",
-      "versions":[{"n":1,"edit":{"segments":[]},"by":{"agent":"codex"},"note":"","createdAt":"03","changedSegmentIds":[]}],
-      "comments":[{"id":"note","versionN":1,"atSec":0,"text":"留白","createdAt":"04"}]}
+@Test func mergedTimelineCarriesTurnsQuestionsAndVersions() throws {
+  let turn = try JSONDecoder().decode(ProjectReply.self, from: Data("""
+    {"id":"turn:w:2","projectId":"p","workId":"w","entry":"turn","userText":"开头短一点",
+      "text":"改好了","question":"横屏还是竖屏？","createdAt":"2026-12-14T08:00:00Z","seq":2}
     """.utf8))
-  let conversation = try JSONDecoder().decode(WorkConversation.self, from: Data("""
-    {"turns":[{"seq":1,"message":"原始想法","reply":"好"},
-      {"seq":2,"message":"修改","reply":"已完成","createdAt":"05","shot":1}]}
-    """.utf8))
-  let events = FilmEvent.timeline(work, conversation)
-  #expect(events.map(\.id) == ["turn-1", "v1", "note", "turn-2"])
+  #expect(turn.isTurn)
+  #expect(!turn.isSilent)
+  #expect(turn.question == "横屏还是竖屏？")
+  let card = try JSONDecoder().decode(ProjectReply.self, from: Data(
+    #"{"id":"version:w:2","projectId":"p","workId":"w","entry":"version","versionN":2,"text":"","createdAt":"2026-12-14T08:01:00Z"}"#.utf8))
+  #expect(card.isVersion)
+  #expect(card.versionN == 2)
+  let work = try JSONDecoder().decode(Work.self, from: Data(
+    #"{"id":"w","projectId":"p","conversationId":"cnv_1","title":"落日","script":"海面","currentVersion":1,"versions":[],"comments":[]}"#.utf8))
+  #expect(work.conversationId == "cnv_1")
+  let entries = ConversationEntry.timeline(media: [], uploads: [], replies: [turn, card])
+  #expect(entries.map(\.id) == ["turn:w:2", "version:w:2"])
 }
 
 @Test func materialUnderstandingStatesAndCorrection() throws {

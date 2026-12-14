@@ -12,7 +12,7 @@ import Testing
   replies.mergeReply(first)
   #expect(replies == [partial])
   let upload = Upload(id: "batch", projectId: "p", kind: .note, capturedAt: "", file: nil, text: first.userText, workId: nil)
-  let entries = ConversationEntry.timeline(media: [], uploads: [upload], works: [], replies: replies)
+  let entries = ConversationEntry.timeline(media: [], uploads: [upload], replies: replies)
   #expect(entries.map(\.id) == ["batch"])
   var stopped = partial
   stopped.status = "stopped"

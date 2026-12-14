@@ -155,13 +155,20 @@ test('v8 旧库升级两次：默认对话、回执、已确认和待确认提�
   for (let i = 0; i < 2; i++) {
     closeDatabase();
     const threads = await list();
-    expect(threads).toHaveLength(2);
-    const idea = threads.find((c: { workId?: string }) => !c.workId);
-    expect(idea.title).toBe('旧想法');
+    // 作品从开工回执找回来源对话，不再单列成一条。
+    expect(threads).toHaveLength(1);
+    const idea = threads[0];
+    expect(idea).toMatchObject({ id: projectId, workId, title: '旧想法' });
+    const merged = await request('conversations/' + idea.id + '/replies');
+    expect(merged.projectId).toBe(projectId);
+    expect(merged.replies.slice(0, 3)).toEqual([old[0], { ...old[1], entry: 'receipt' }, old[2]]);
+    expect(merged.replies.at(-1)).toMatchObject({ workId, entry: 'turn', text: '旧答复' });
+    expect((merged.replies.at(-1) as { userText?: string }).userText).toBeUndefined();
     expect(await replies(idea.id)).toEqual(old);
     expect(await request(base + '/replies')).toEqual(old);
     expect(await request(base + '/chat', { batchId: 'sent', text: '重发' })).toEqual(old[0]);
     expect(database().query('SELECT * FROM chat_receipts').all()).toHaveLength(1);
+    expect(stores.works.get(workId)?.conversationId).toBe(projectId);
     expect(stores.works.conversation(workId)).toEqual(turns);
     expect((await request('works/' + workId + '/conversation')).turns).toEqual(turns.map(({ steps, ...t }) => t));
   }

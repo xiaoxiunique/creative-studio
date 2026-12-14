@@ -1,6 +1,6 @@
 import { stopReply } from '../../replyQueue';
 import { withChatMedia } from '../../media/chatMedia';
-import { createConversation, deleteConversation, ideaProjectId, listConversations } from '../../conversations';
+import { createConversation, conversationProject, conversationReplies, deleteConversation, listConversations } from '../../conversations';
 import { deleteProject } from '../../library';
 import { freeplay, setFreeAgent } from '../../freeplay';
 import { getAgent, preferredAgent } from '../../agents/registry';
@@ -68,8 +68,9 @@ export const projectRoutes = [
   route('POST', '/api/projects/:id/conversations', (_r, { id }) => json(createConversation(id))),
   route('DELETE', '/api/conversations/:id', (_r, { id }) => { deleteConversation(id); return json({ ok: true }); }),
   route('GET', '/api/conversations/:id/replies', async (_r, { id }) => {
-    const projectId = ideaProjectId(id);
-    return json({ projectId, replies: await withChatMedia(listProjectReplies(projectId, id)) });
+    const projectId = conversationProject(id);
+    const replies = conversationReplies(projectId, id, listProjectReplies(projectId, id));
+    return json({ projectId, replies: await withChatMedia(replies) });
   }),
   route('GET', '/api/projects/:id/replies', async (_r, { id }, url) => {
     const replies = listProjectReplies(id, url.searchParams.get('conversationId') ?? undefined);

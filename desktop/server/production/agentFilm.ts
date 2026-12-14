@@ -213,7 +213,8 @@ export function restartFilmJob(job: Job): boolean {
   return true;
 }
 
-export function startFilm(projectId: string, brief: string, ids: string[], topic?: Topic, projectHistory?: ProjectReply[]) {
+export function startFilm(projectId: string, brief: string, ids: string[], topic?: Topic, projectHistory?: ProjectReply[],
+  conversationId?: string) {
   const p = creativeSpace(projectId);
   if (!p) throw new HttpError(404, '未找到项目');
   if (typeof brief !== 'string' || !brief.trim()) throw new HttpError(400, '请描述想制作的视频');
@@ -221,7 +222,7 @@ export function startFilm(projectId: string, brief: string, ids: string[], topic
   const title = filmTitle(brief);
   const w: Work = { id: newId('wrk'), title, autoTitle: title, projectId, topicId: topic?.id ?? null,
     script: brief.trim(), materialIds, takeFile: null, transcript: null, currentVersion: null, versions: [], comments: [],
-    createdAt: new Date().toISOString() };
+    conversationId: conversationId ?? null, createdAt: new Date().toISOString() };
   transaction(() => {
     stores.works.put(w);
     if (topic) stores.topics.put({ ...topic, status: 'used' });

@@ -2,15 +2,15 @@ import { createContext, useContext } from 'react';
 import type { ConversationSummary, Job, Material, Project, Topic, Work } from '../../server/types';
 import type { ConversationData, ThreadData } from './useConversationData';
 
-export type Route = { view: 'home' | 'ws' | 'lib' | 'chat' | 'works' | 'work' | 'settings' | 'accounts'; id?: string; t?: number; version?: number; focus?: string; cover?: boolean };
+export type Route = { view: 'home' | 'ws' | 'lib' | 'chat' | 'works' | 'work' | 'settings' | 'accounts'; id?: string; t?: number; version?: number; focus?: string; cover?: boolean; publish?: boolean };
 
 export function parseHash(h = location.hash): Route {
   const [path, q] = h.replace(/^#\/?/, '').split('?');
   const params = new URLSearchParams(q ?? '');
   const [view, id] = path.split('/');
-  if (view === 'chat') return id ? { view, id } : { view: 'ws' };
+  if (view === 'chat') return id ? { view, id, focus: params.get('focus') ?? undefined } : { view: 'ws' };
   if (view === 'process') return id && id !== 'next' ? { view: 'work', id } : { view: 'ws' };
-  if (view === 'works' && id) return { view: 'work', id, cover: params.has('cover'), version: Number(params.get('v')) || undefined, t: params.has('t') ? Number(params.get('t')) : undefined };
+  if (view === 'works' && id) return { view: 'work', id, cover: params.has('cover'), publish: params.has('publish'), version: Number(params.get('v')) || undefined, t: params.has('t') ? Number(params.get('t')) : undefined };
   if (view === 'lib') return { view: 'lib', focus: params.get('focus') ?? undefined };
   if (['ws', 'works', 'settings', 'accounts', 'home'].includes(view)) return { view: view as Route['view'] };
   return { view: 'home' };

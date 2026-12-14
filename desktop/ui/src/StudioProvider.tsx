@@ -50,7 +50,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
   const chatId = route.view === 'chat' ? route.id : undefined;
   const viewing = (route.view === 'work' || chatId) ? works.find(w => w.id === route.id) : undefined;
   const chat = useConversationData<ThreadData>(
-    ready && chatId && !viewing ? '/api/conversations/' + encodeURIComponent(chatId) + '/replies' : undefined, spaces);
+    ready && chatId ? '/api/conversations/' + encodeURIComponent(chatId) + '/replies' : undefined, spaces);
   const receiveReply = useEffectEvent((reply: ThreadData['replies'][number]) => {
     if (chatId === (reply.conversationId ?? reply.projectId)) chat.update(data => upsertReply(data, reply));
   });
@@ -105,7 +105,6 @@ export function StudioProvider({ children }: { children: ReactNode }) {
   };
   const projectId = current?.id;
   useEffect(() => {
-    if (chatId && viewing) { location.replace('#/works/' + viewing.id); return; }
     if (chat.error instanceof ApiError && chat.error.status === 404) {
       if (projectId && localStorage.getItem('conversation.' + projectId) === '#/chat/' + chatId)
         localStorage.removeItem('conversation.' + projectId);
@@ -116,7 +115,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     if (!owner) return;
     localStorage.setItem('conversation.' + owner, (chatId ? '#/chat/' : '#/works/') + route.id);
     rememberSpace(owner);
-  }, [chatId, viewing, chat.error, projectId, owner, route.id, rememberSpace]);
+  }, [chatId, chat.error, projectId, owner, route.id, rememberSpace]);
   const toast = useCallback((msg: string) => {
     setToasts((t) => [...t, msg]);
     setTimeout(() => setToasts((t) => t.slice(1)), 2600);

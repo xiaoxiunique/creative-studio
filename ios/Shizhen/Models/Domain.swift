@@ -192,9 +192,18 @@ struct ProjectReply: Codable, Identifiable, Hashable, Sendable {
   var media: [String: MediaSize]? = nil
   var status, activity, error: String?
   var revision: Int?
+  /// 合并时间线：turn 是作品对话轮次，version 是版本卡，receipt/work 是作品卡。
+  var entry, question: String?
+  var versionN, seq: Int?
   var pending: Bool { status == "pending" }
   var interrupted: Bool { status == "failed" || status == "stopped" }
-  var isSilent: Bool { !pending && !interrupted && text.isEmpty && brief == nil && workId == nil && script == nil }
+  var isTurn: Bool { entry == "turn" }
+  var isVersion: Bool { entry == "version" }
+  var isWorkCard: Bool { entry == "receipt" || entry == "work" }
+  var isSilent: Bool {
+    !pending && !interrupted && !isTurn && !isVersion && !isWorkCard
+      && text.isEmpty && brief == nil && workId == nil && script == nil
+  }
   var userText, batchId, workId, jobId, brief, script, proposalId: String?
   let id, projectId, text, createdAt: String
   let materialIds: [String]?
@@ -363,11 +372,11 @@ struct Comment: Codable, Identifiable, Hashable {
   let versionN: Int
   let atSec: Double
 }
-struct WorkConversation: Decodable, Equatable, Sendable {
+struct WorkConversation: Codable, Equatable, Sendable {
   let brief: String?
   let turns: [Turn]
 
-  struct Turn: Decodable, Identifiable, Equatable, Sendable {
+  struct Turn: Codable, Identifiable, Equatable, Sendable {
     var createdAt: String?
     var materialIds: [String]?
     var question: String?
@@ -379,7 +388,7 @@ struct WorkConversation: Decodable, Equatable, Sendable {
     var id: Int { seq }
   }
 
-  struct Mention: Decodable, Equatable, Sendable {
+  struct Mention: Codable, Equatable, Sendable {
     let name: String
     let detail: String?
   }
@@ -405,6 +414,7 @@ struct Publication: Codable, Identifiable, Hashable {
   }
 }
 struct Work: Codable, Identifiable, Hashable {
+  var conversationId: String?
   var materialIds: [String]?
   var createdAt: String?
   var publications: [Publication]? = nil

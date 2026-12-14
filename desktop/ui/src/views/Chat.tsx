@@ -4,12 +4,15 @@ import type { Job, Material, ProjectReply } from '../../../server/types';
 import { api, newClientId } from '../api';
 import { Button } from '../components/ui/button';
 import { Textarea } from '../components/ui/textarea';
-import { go, useStudio } from '../store';
+import { when } from '../meta';
+import { useStudio } from '../store';
 import { upsertReply, type ChatReply, type ThreadData } from '../useConversationData';
+import { AssistantText } from '../work/AssistantText';
 import { MaterialPicker } from '../work/MaterialPicker';
 import { ChatFiles } from './chat/ChatFiles';
 import { ChatLog } from './chat/ChatLog';
-import { Message } from './chat/Message';
+import { CopyText, Message } from './chat/Message';
+import { VersionCard, WorkCard } from './chat/WorkCard';
 import { useChatDraft } from './chat/useChatDraft';
 import './chat.css';
 
@@ -32,25 +35,37 @@ function Welcome({ hasMedia, suggest }: { hasMedia: boolean; suggest(text: strin
   </div>;
 }
 
+/** 制作助手在作品里的轮次：提问、作者的补充、助手的回话都留在同一个时间线上。 */
+function Turn({ reply }: { reply: ChatReply }) {
+  const { question, userText, text, createdAt } = reply;
+  return <article>
+    {createdAt && <time dateTime={createdAt}>{when(createdAt)}</time>}
+    {userText && <div className="chat-mine"><CopyText text={userText} />{userText}</div>}
+    {question && <div className="chat-answer"><AssistantText text={question} /><CopyText text={question} /></div>}
+    {text && <div className="chat-answer"><AssistantText text={text} /><CopyText text={text} /></div>}
+  </article>;
+}
+
 export function Chat() {
   const { route, chat } = useStudio();
   const id = route.view === 'chat' ? route.id : undefined;
+  const focus = route.view === 'chat' ? route.focus : undefined;
   const composer = useChatDraft(id ?? '');
   if (!id) return null;
   return <section className="view on chat">
     {chat.error && <p role="alert">{chat.error.message}<Button variant="link" onClick={chat.retry}>重试</Button></p>}
-    {chat.data ? <Thread key={id} id={id} {...chat.data} composer={composer} />
+    {chat.data ? <Thread key={id} id={id} focus={focus} {...chat.data} composer={composer} />
       : !chat.error && <p role="status">加载中…</p>}
   </section>;
 }
 
-function Thread({ id, projectId, replies, composer }: ThreadData & {
-  id: string; composer: ReturnType<typeof useChatDraft>;
+function Thread({ id, focus, projectId, replies, composer }: ThreadData & {
+  id: string; focus?: string; composer: ReturnType<typeof useChatDraft>;
 }) {
-  const { materials, works, conversations, chat, refresh } = useStudio();
+  const { materials, conversations, chat, refresh } = useStudio();
   const title = conversations.data?.find(c => c.id === id)?.title ?? '新对话';
   const items = new Map(materials.filter(m => m.projectId === projectId).map(m => [m.id, m]));
-  const receipts = new Map(replies.filter(r => r.proposalId).map(r => [r.proposalId, r.workId]));
+  const receipts = new Set(replies.filter(r => r.proposalId && r.workId).map(r => r.proposalId));
   const input = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const { draft, edit, update, add, retry } = composer;
@@ -91,11 +106,10 @@ function Thread({ id, projectId, replies, composer }: ThreadData & {
   const start = async (proposal: ProjectReply) => {
     update({ busy: 'start', error: undefined });
     try {
-      const job = await api.post<Job>(path + '/brief', {
+      await api.post<Job>(path + '/brief', {
         conversationId: id, brief: proposal.brief, materialIds: proposal.materialIds ?? [], proposalId: proposal.id,
       });
       await refresh();
-      if (job.workId && input.current) go('#/works/' + job.workId);
     } catch (e) { update({ error: (e as Error).message }); }
     finally { update({ busy: undefined }); }
   };
@@ -107,17 +121,21 @@ function Thread({ id, projectId, replies, composer }: ThreadData & {
       if (!busy) add(projectId, Array.from(e.dataTransfer.files));
     }}>
     <h1>{title}</h1>
-    <ChatLog>
+    <ChatLog focus={focus}>
       {!replies.length && !local.length && <Welcome hasMedia={!!items.size} suggest={prompt => {
         edit({ text: [text, prompt].filter(Boolean).join('\n') });
         input.current?.focus();
       }} />}
       {replies.map(r => {
-        const workId = r.workId ?? receipts.get(r.id);
-        const work = workId ? works.find(w => w.id === workId && w.projectId === projectId) : undefined;
+        if (r.entry === 'turn') return <Turn key={r.id} reply={r} />;
+        if (r.entry === 'version' && r.workId && r.versionN != null)
+          return <VersionCard key={r.id} workId={r.workId} n={r.versionN} />;
+        if ((r.entry === 'receipt' || r.entry === 'work') && r.workId)
+          return <WorkCard key={r.id} workId={r.workId} />;
+        // 开工回执把提议原地换成作品卡：保留助手说过的话，只收起「开始制作」。
         const attached = messageFiles(r, items);
-        return <Message key={r.batchId ?? r.id} reply={r} files={attached}
-          work={work} started={!!workId} start={() => start(r)} busy={!!busy}
+        return <Message key={r.batchId ?? r.id} reply={r} files={attached} started={receipts.has(r.id)}
+          start={() => start(r)} busy={!!busy}
           retry={() => composer.send(projectId, post, {
             batchId: newClientId(), text: r.userText ?? '', files: attached, attachmentIds: r.attachmentIds,
           })} />;

@@ -77,7 +77,8 @@ private struct ProjectChatRequest: Encodable, Sendable {
       false
     #endif
   }
-  private(set) var api = Pairing.load().map(APIClient.init)
+  private(set) var api: APIClient?
+  let cache: ChatCache
   @ObservationIgnored private var outbox = Task<Void, Never> {}
   @ObservationIgnored private var coalescing = false
   @ObservationIgnored private var groupsKey = ""
@@ -113,10 +114,70 @@ private struct ProjectChatRequest: Encodable, Sendable {
   private(set) var selectedID: String?
   var conversationID: String { selectedID ?? projectId }
   var activeConversation: ConversationSummary? { conversations.first { $0.id == conversationID } }
+  /// 作品自己的对话（没有来源对话的旧作品），消息走作品接口。
   var chatWork: Work? { films.first { $0.id == conversationID } }
-  var workChat: WorkConversation?
+  /// 这条对话里开工的作品：进度卡、制作提问和回答都挂在这里。
+  var conversationWorks: [Work] { films.filter { ($0.conversationId ?? $0.id) == conversationID } }
+  /// 从作品库点开时，对话滚到这张作品卡。
+  var focusWork: String?
+  /// 旧版作品对话的缓存。页面已经并入作品卡，只留给缓存读取，不再单独显示。
+  private(set) var workChat: WorkConversation?
   var references: [String: [String]] = [:]
   var returnToChat = 0
+  var loadingChat: Bool {
+    let id = conversationID
+    guard !id.isEmpty, chatWork == nil else { return false }
+    if cache.hasReplies(for: id) { return false }
+    if !projectReplies.isEmpty || !chatUploads.isEmpty { return false }
+    return api != nil && state != .offline
+  }
+
+  init(cache: ChatCache? = nil, api: APIClient? = Pairing.load().map(APIClient.init)) {
+    self.api = api
+    self.cache = cache ?? ChatCache(
+      fileURL: ChatCache.defaultURL(ephemeral: Self.isEphemeralDebug),
+      endpoint: api?.pairing.base.absoluteString,
+      token: api?.pairing.token)
+    restoreFromCache()
+  }
+
+  private func restoreFromCache() {
+    if projects.isEmpty && !cache.snapshot.projects.isEmpty {
+      projects = cache.snapshot.projects
+    }
+    if projectId.isEmpty, let cachedProject = cache.snapshot.projectId, !cachedProject.isEmpty {
+      projectId = cachedProject
+    }
+    if !projectId.isEmpty {
+      restoreCachedProject(projectId)
+    }
+  }
+
+  private func restoreCachedProject(_ id: String) {
+    let cachedConversations = cache.conversations(for: id)
+    if conversations != cachedConversations { conversations = cachedConversations }
+    let cachedMaterials = cache.materials(for: id)
+    if !cachedMaterials.isEmpty { materials = cachedMaterials }
+    let cachedWorks = cache.works(for: id)
+    if !cachedWorks.isEmpty { works = cachedWorks }
+    // 缓存只认当前配对，比全局 UserDefaults 更可信；两者一致时没有区别。
+    let remembered = Self.isEphemeralDebug
+      ? cache.lastConversation(for: id)
+      : (cache.lastConversation(for: id) ?? UserDefaults.standard.string(forKey: "chat." + id))
+    let target = remembered ?? cachedConversations.first?.id
+    selectedID = target
+    let activeID = target ?? id
+    if let cachedReplies = cache.replies(for: activeID) {
+      replies = cachedReplies
+      workChat = nil
+    } else if let cachedWork = cache.workChat(for: activeID) {
+      workChat = cachedWork
+      replies = []
+    } else {
+      replies = []
+      workChat = nil
+    }
+  }
   private var staging: [Upload] = []
   var chatUploads: [Upload] {
     let queued = Set(pendingUploads.map(\.id))
@@ -151,32 +212,84 @@ private struct ProjectChatRequest: Encodable, Sendable {
     selectedID = nil
     conversations = []
     replies = []
-    workChat = nil
+    focusWork = nil
   }
 
-  func openConversation(_ id: String) {
+  func openConversation(_ id: String, popToRoot: Bool = false, focus: String? = nil) {
     serial += 1
-    if conversationID != id {
-      replies = []
-      workChat = nil
+    let previous = conversationID
+    if previous != id {
+      if let cachedReplies = cache.replies(for: id) {
+        if replies != cachedReplies { replies = cachedReplies }
+        if workChat != nil { workChat = nil }
+      } else if let cachedWork = cache.workChat(for: id) {
+        if workChat != cachedWork { workChat = cachedWork }
+        if !replies.isEmpty { replies = [] }
+      } else {
+        if !replies.isEmpty { replies = [] }
+        if workChat != nil { workChat = nil }
+      }
     }
     selectedID = id
+    focusWork = focus
     if !Self.isEphemeralDebug { UserDefaults.standard.set(id, forKey: "chat." + projectId) }
-    returnToChat += 1
+    cache.rememberSelection(projectId: projectId, conversationID: id)
+    if popToRoot { returnToChat += 1 }
     Task { await refresh() }
   }
 
-  /// 抽屉里长按删除：作品连同版本一起删，普通对话只删消息。删的是正在看的对话就回到别的对话。
+  @discardableResult
+  func applyChatUpdate(
+    conversationID target: String,
+    workID: String?,
+    replies incomingReplies: [ProjectReply],
+    workChat incomingWorkChat: WorkConversation?,
+    originalReplies: [String: ProjectReply] = [:]
+  ) -> Bool {
+    var replaced = false
+    if let workID {
+      if workChat != incomingWorkChat {
+        workChat = incomingWorkChat
+        replaced = true
+      }
+      if let incomingWorkChat {
+        cache.storeWorkChat(incomingWorkChat, for: workID)
+      }
+      if !replies.isEmpty {
+        replies = []
+        replaced = true
+      }
+      return replaced
+    }
+    if workChat != nil {
+      workChat = nil
+      replaced = true
+    }
+    var merged = incomingReplies
+    for reply in replies where (reply.conversationId ?? reply.projectId) == target && originalReplies[reply.id] != reply {
+      merged.mergeReply(reply)
+    }
+    if replies != merged {
+      replies = merged
+      replaced = true
+    }
+    if !target.isEmpty {
+      cache.storeReplies(merged, for: target)
+    }
+    return replaced
+  }
+
+  /// 抽屉里长按删除：对话消息删掉，从它开工的作品保留并回到各自的对话。
+  /// 作品自己就是对话时（没有来源的旧作品），删掉对话等于删作品。
   func deleteConversation(_ chat: ConversationSummary) async {
     guard let api else { return }
     do {
-      if let work = chat.workId { try await api.delete("/api/works/" + work) }
-      else { try await api.delete("/api/conversations/" + chat.id) }
+      try await api.delete("/api/conversations/" + chat.id)
       conversations.removeAll { $0.id == chat.id }
+      cache.remove(conversationID: chat.id)
       if conversationID == chat.id {
         selectedID = nil
         replies = []
-        workChat = nil
         if !Self.isEphemeralDebug { UserDefaults.standard.removeObject(forKey: "chat." + projectId) }
       }
       await refresh()
@@ -198,6 +311,7 @@ private struct ProjectChatRequest: Encodable, Sendable {
     do {
       let chat: ConversationSummary = try await api.post("/api/projects/\(project)/conversations", [String: String]())
       guard self.api == api, projectId == project else { return }
+      cache.storeReplies([], for: chat.id)
       activeSheet = nil
       openConversation(chat.id)
     } catch { report(error) }
@@ -224,6 +338,7 @@ private struct ProjectChatRequest: Encodable, Sendable {
     let list = try await client.validate()
     try client.pairing.store()
     reset()
+    cache.resetIdentity(endpoint: client.pairing.base.absoluteString, token: client.pairing.token)
     projects = list
     if !list.contains(where: { $0.id == projectId }) { projectId = list.first?.id ?? "" }
     api = client
@@ -236,6 +351,7 @@ private struct ProjectChatRequest: Encodable, Sendable {
     staging = []
     projects = []
     works = []
+    focusWork = nil
     materials = []
     materialGroups = []
     groupsKey = ""
@@ -254,6 +370,7 @@ private struct ProjectChatRequest: Encodable, Sendable {
   func disconnect() {
     Pairing.clear()
     api = nil
+    cache.clear(endpoint: nil, token: nil)
     reset()
     state = .checking
   }
@@ -266,13 +383,14 @@ private struct ProjectChatRequest: Encodable, Sendable {
         let _: Reset = try await api.post("/api/debug/reset", [String: String]())
         queue.removeAll()
         staging = []
+        cache.clear()
         for key in UserDefaults.standard.dictionaryRepresentation().keys where key.hasPrefix("chat.") {
           UserDefaults.standard.removeObject(forKey: key)
         }
         projects = []; projectId = ""; selectedID = nil
         materials = []; materialGroups = []; groupsKey = ""
         works = []; jobs = []; topics = []
-        conversations = []; replies = []; workChat = nil
+        conversations = []; replies = []; focusWork = nil
         proposals = ProposalProgress()
         await refresh()
       } catch { report(error) }
@@ -294,7 +412,8 @@ private struct ProjectChatRequest: Encodable, Sendable {
     projectId = id
     activeSheet = nil
     topics = []
-    clearChat()
+    restoreCachedProject(id)
+    cache.rememberSelection(projectId: id, conversationID: selectedID)
     materialGroups = []
     groupsKey = ""
     materialGroupsNeedOrganize = false
@@ -322,15 +441,14 @@ private struct ProjectChatRequest: Encodable, Sendable {
       let id = list.contains { $0.id == projectId } ? projectId : (list.first?.id ?? "")
       let ideas: [Topic] = id.isEmpty ? [] : try await api.get("/api/projects/\(id)/topics")
       let chats: [ConversationSummary] = id.isEmpty ? [] : try await api.get("/api/projects/\(id)/conversations")
-      let remembered = Self.isEphemeralDebug ? nil : UserDefaults.standard.string(forKey: "chat." + id)
+      let remembered = Self.isEphemeralDebug
+        ? cache.lastConversation(for: id)
+        : (cache.lastConversation(for: id) ?? UserDefaults.standard.string(forKey: "chat." + id))
       let preferred = (id == projectId ? selectedID : nil) ?? remembered
       let pick = Self.pickConversation(chats, preferred: preferred, selected: id == projectId ? selectedID : nil)
       let chat = pick.summary
       var chatReplies: [ProjectReply] = []
-      var turns: WorkConversation?
-      if let work = chat?.workId {
-        turns = try await api.get("/api/works/\(work)/conversation")
-      } else if let chat {
+      if let chat {
         chatReplies = try await loadReplies(chat, project: id, api: api)
       }
       guard revision == serial, state != .unauthorized, !Task.isCancelled else { return }
@@ -342,14 +460,23 @@ private struct ProjectChatRequest: Encodable, Sendable {
       if jobs != tasks { jobs = tasks }
       if topics != ideas { topics = ideas }
       if conversations != chats { conversations = chats }
-      if selectedID != chat?.id ?? pick.emptyID { selectedID = chat?.id ?? pick.emptyID }
-      if workChat != turns { workChat = turns }
+      let nextSelected = chat?.id ?? pick.emptyID
+      if selectedID != nextSelected { selectedID = nextSelected }
+      let target = nextSelected ?? id
       // WS 或发送回执可能先于带附件尺寸的快照抵达；只补回请求期间变动的消息。
-      let target = chat?.id ?? pick.emptyID ?? id
-      for reply in replies where (reply.conversationId ?? reply.projectId) == target && original[reply.id] != reply {
-        chatReplies.mergeReply(reply)
-      }
-      if replies != chatReplies { replies = chatReplies }
+      applyChatUpdate(
+        conversationID: target,
+        workID: nil,
+        replies: chatReplies,
+        workChat: nil,
+        originalReplies: original)
+      cache.storeProjectContext(
+        projects: list,
+        projectId: id,
+        conversations: chats,
+        materials: media.filter { $0.projectId == id },
+        works: films.filter { $0.projectId == id },
+        selectedID: nextSelected)
       if state != .online { state = .online }
       // 分组只跟素材集合有关：集合没变就不再请求一次。
       let groupKey = id + ":" + self.media.map { $0.id + ":" + ($0.stage ?? "") }.joined(separator: ",")
@@ -361,29 +488,37 @@ private struct ProjectChatRequest: Encodable, Sendable {
   }
 
   func sendMessage(project: String, text: String, files: [Take] = [], ids: [String] = [], interrupt: Bool = false) throws {
-    let target = conversationID, work = chatWork
-    guard project == projectId, activeConversation?.workId == work?.id else { throw StudioError.message("请等作品同步后再发送") }
-    let active = work.flatMap { job($0.id) }.flatMap { $0.active ? $0 : nil }
+    let target = conversationID
+    // 没有来源对话的旧作品仍走作品接口；对话里的作品交给项目对话判断回答、修改还是新开工。
+    let standalone = chatWork
+    let active = interrupt
+      ? conversationWorks.compactMap { job($0.id) }.first(where: { $0.active && $0.canInterject == true })
+      : standalone.flatMap { job($0.id) }.flatMap { $0.active ? $0 : nil }
+    if interrupt, active == nil { throw StudioError.message("制作助手还未就绪，请稍后发送") }
     if let active, active.canInterject != true { throw StudioError.message("制作助手还未就绪，请稍后发送") }
-    guard !project.isEmpty else { throw StudioError.message("请选择项目") }
+    guard !project.isEmpty, project == projectId else { throw StudioError.message("请选择项目") }
     guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !files.isEmpty || !ids.isEmpty else {
       throw StudioError.message("请发送素材或文字")
     }
+    // 有任务在跑时把消息直接交给它（回答提问或打断）；否则交给项目对话，由助手判断下一步。
+    let workId = (interrupt || standalone != nil) ? (active?.workId ?? standalone?.id) : nil
+    let jobId = active?.id
+    let versionN = standalone?.currentVersion
     // 连点发送时保持顺序：上一条入队完成再处理下一条。
     let batch = UUID().uuidString
     let childIDs = files.map { _ in UUID().uuidString }
     staging.append(Self.makeStagedUpload(
       id: batch, project: project, text: text, files: files, childIDs: childIDs, ids: ids,
-      workId: work?.id, conversationId: target, versionN: work?.currentVersion,
-      jobId: active?.id, interrupt: interrupt))
+      workId: workId, conversationId: target, versionN: versionN,
+      jobId: jobId, interrupt: interrupt))
     let previous = outbox
     outbox = Task {
       _ = await previous.value
       do {
         defer { staging.removeAll { $0.id == batch } }
         try await queue.enqueueMessage(id: batch, project: project, text: text, files: files, ids: ids,
-          workId: work?.id, conversationId: target, versionN: work?.currentVersion,
-          jobId: active?.id, interrupt: interrupt, attachmentIds: childIDs)
+          workId: workId, conversationId: target, versionN: versionN,
+          jobId: jobId, interrupt: interrupt, attachmentIds: childIDs)
         // 入队真正拷贝文件是异步的。拷贝落定之前删临时件，录像会报「文件不存在」。
         ComposerFiles.discard(files)
         Task { await drain() }
@@ -487,15 +622,18 @@ private struct ProjectChatRequest: Encodable, Sendable {
     let reply = event.reply
     guard reply.projectId == projectId, (reply.conversationId ?? reply.projectId) == conversationID else { return }
     replies.mergeReply(reply)
+    cache.storeReplies(replies, for: conversationID, persist: !reply.pending)
   }
 
   func stopReply(_ reply: ProjectReply) async {
     guard let api, let i = replies.firstIndex(where: { $0.id == reply.id && $0.pending }) else { return }
     replies[i].status = "stopped"
+    cache.storeReplies(replies, for: conversationID, persist: true)
     do {
       let stopped: ProjectReply = try await api.post("/api/replies/" + reply.id + "/stop", [String: String]())
       guard self.api == api, conversationID == (reply.conversationId ?? reply.projectId) else { return }
       replies.mergeReply(stopped)
+      cache.storeReplies(replies, for: conversationID, persist: true)
     } catch {
       guard self.api == api else { return }
       report(error)
@@ -566,7 +704,7 @@ private struct ProjectChatRequest: Encodable, Sendable {
           guard reply.batchId == item.id else { throw StudioError.message("请更新 Mac 客户端") }
           if self.api == api, projectId == item.projectId, conversationID == (item.conversationId ?? item.projectId) {
             replies.mergeReply(reply)
-            if reply.proposalId != nil, let work = reply.workId { openConversation(work) }
+            cache.storeReplies(replies, for: conversationID, persist: !reply.pending)
           }
           return
         }
@@ -665,8 +803,7 @@ extension Studio {
         StartBrief(brief: brief, materialIds: reply.materialIds ?? [], proposalId: reply.id, conversationId: origin))
       guard self.api == api else { return }
       proposals.finish(reply.id, workID: job.workId ?? job.resultWorkId)
-      if conversationID == origin, let work = job.workId ?? job.resultWorkId { openConversation(work) }
-      await refresh()
+      if conversationID == origin { await refresh() }
     } catch {
       guard self.api == api else { return }
       proposals.finish(reply.id, workID: nil)

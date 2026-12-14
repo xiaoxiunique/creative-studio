@@ -36,16 +36,22 @@ struct WorksView: View {
         if let close { close() } else { studio.activeSheet = nil }
       }.buttonStyle(Primary())
     }
-    ForEach(studio.films) { work in WorkRow(work: work) }
+    ForEach(studio.films) { work in
+      // 打开它所在的对话，滚到作品卡；切换对话时 StudioTabs 会收掉这一页。
+      WorkRow(work: work) {
+        studio.openConversation(work.conversationId ?? work.id, focus: work.id)
+      }
+    }
   }
 }
 
 struct WorkRow: View {
   @Environment(Studio.self) var studio
   let work: Work
+  let open: () -> Void
   var body: some View {
     let job = studio.job(work.id)
-    NavigationLink(value: work.id) {
+    Button(action: open) {
       HStack(spacing: 13) {
         if job?.status == "running", let path = job?.previewPath {
           RemoteImage(fit: true, path: path)
@@ -153,10 +159,7 @@ struct WorkDetail: View {
             }
           }
         }
-        Button("作品对话") {
-          studio.activeSheet = nil
-          studio.openConversation(id)
-        }
+        Button("作品对话") { backToConversation() }
         Menu {
           NavigationLink("创作记录") { CreationRecord(workID: id) }
           if studio.projects.first(where: { $0.id == studio.works.first(where: { $0.id == id })?.projectId })?.inspiration != nil {
@@ -198,6 +201,12 @@ struct WorkDetail: View {
           }
         }
       }
+  }
+
+  private func backToConversation() {
+    studio.activeSheet = nil
+    let conversation = studio.works.first { $0.id == id }?.conversationId ?? id
+    studio.openConversation(conversation, popToRoot: true, focus: id)
   }
 }
 private struct ReviewSheet: Identifiable {
@@ -523,6 +532,7 @@ extension Segment {
     return speech == nil ? "暂无转写，点播本段核对" : "未识别到语音"
   }
 }
+
 struct ResponseSheet: View {
   @Environment(Studio.self) private var studio
   @Environment(\.dismiss) private var dismiss

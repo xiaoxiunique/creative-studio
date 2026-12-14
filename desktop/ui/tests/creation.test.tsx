@@ -163,21 +163,31 @@ const openChat = (id: string, replies: object[] = []) => {
   return act(async () => root.render(<Ctx.Provider value={data as never}><Chat /></Ctx.Provider>));
 };
 
-test('Mac reopens the phone thread with Markdown, material and work links', async () => {
-  await openChat('p', [{ id: 'r', userText: '拍什么？', text: '**清晨**\n\n- 码头\n- 渡船\n\n<img src="x">',
-    workId: 'w', materialIds: ['a'], createdAt: new Date().toISOString() }]);
+test('Mac reopens the phone thread with Markdown, material and the work card', async () => {
+  const now = new Date().toISOString();
+  const film = { ...work, title: '清晨', currentVersion: 1,
+    versions: [{ n: 1, parent: null, createdAt: now, by: { agent: 'codex' }, note: '', changedSegmentIds: [],
+      edit: { segments: [{ id: 's', src: { start: 0, end: 2 }, caption: '', overlays: [], by: { agent: 'codex' } }] } }] };
+  const data = { ...studio, works: [film], route: { view: 'chat', id: 'p' },
+    conversations: { data: [{ id: 'p', title: '拍什么？' }] },
+    chat: { data: { projectId: 'p', replies: [
+      { id: 'r', userText: '拍什么？', text: '**清晨**\n\n- 码头\n- 渡船\n\n<img src="x">',
+        materialIds: ['a'], createdAt: now },
+      { id: 'start', entry: 'receipt', proposalId: 'p1', workId: 'w', text: '已开始制作', createdAt: now },
+    ] }, update: () => {} } };
+  await act(async () => root.render(<Ctx.Provider value={data as never}><Chat /></Ctx.Provider>));
   const log = document.querySelector('[role=log]')!;
   expect(log.textContent).toContain('拍什么？');
   expect(log.querySelector('strong')?.textContent).toBe('清晨');
   expect(log.querySelectorAll('li')).toHaveLength(2);
   expect(log.querySelector('.assistant-text img')).toBeNull();
   expect(log.querySelector('.chat-files img')?.getAttribute('src')).toContain('/a/file');
-  expect(log.textContent).toContain('打开作品');
+  expect(log.querySelector('[data-work="w"]')?.textContent).toContain('清晨');
   await click('照片');
   expect(document.querySelector('[role=dialog] img')?.getAttribute('src')).toContain('/a/file');
   await click('素材库');
   expect(location.hash).toBe('#/lib?focus=a');
-  await click('打开作品 →');
+  await click('审片');
   expect(location.hash).toBe('#/works/w');
 });
 

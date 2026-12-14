@@ -74,6 +74,17 @@ function workData({ versions, comments, creation, ...meta }: Work) {
 }
 
 class Works extends ProjectItems<Work> {
+  /** 对话里的作品：开工自这条对话的，加上把作品本身当对话的旧作品。 */
+  forConversation(id: string) {
+    return this.select(`WHERE json_extract(data, '$.conversationId') = ?
+      OR (json_extract(data, '$.conversationId') IS NULL AND id = ?) ORDER BY seq`, id, id);
+  }
+
+  detachConversation(id: string) {
+    database().query(`UPDATE works SET data = json_set(data, '$.conversationId', NULL)
+      WHERE json_extract(data, '$.conversationId') = ?`).run(id);
+  }
+
   protected select(clause: string, ...params: string[]): Work[] {
     // Keep the desktop and phone response shape without an extra query per work.
     return database().query<{ data: string; versions: string; comments: string }, string[]>(`

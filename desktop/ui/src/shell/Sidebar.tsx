@@ -1,7 +1,7 @@
 import { SquarePen } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { ConversationSummary } from '../../../server/types';
-import { api } from '../api';
+import { api, fileUrl } from '../api';
 import { Button } from '../components/ui/button';
 import { VideoActivity } from './VideoActivity';
 import { go, jobFor, useStudio } from '../store';
@@ -77,11 +77,6 @@ function Conversations({ projectId }: { projectId: string }) {
     finally { wait(false); }
   };
   const byId = new Map(works.map(w => [w.id, w]));
-  const films = list.flatMap(c => {
-    const work = c.workId && byId.get(c.workId);
-    return work && work.projectId === projectId ? [work] : [];
-  });
-  const ideas = list.filter(c => !c.workId);
   return <>
     <div className="nav new-chat">
       <button ref={button} onClick={create} disabled={creating}
@@ -93,25 +88,25 @@ function Conversations({ projectId }: { projectId: string }) {
       {(error || conversations.error) && <p role="alert">{error || conversations.error?.message}
         <Button variant="link" size="xs" onClick={error ? create : conversations.retry}>重试</Button></p>}
       {!conversations.data && !conversations.error && <p role="status">加载中…</p>}
-      {films.length > 0 && <h5>作品</h5>}
-      {films.map(w => {
-        const version = w.versions.find(item => item.n === w.currentVersion);
-        const job = jobFor(jobs, w.id);
-        return <button key={w.id} title={w.title} aria-current={route.id === w.id ? 'page' : undefined}
-          onClick={() => go('#/works/' + w.id)}>
-          {version?.video && <span className="recent-cover"><CoverThumb work={w} version={version} /></span>}
+      {list.map(conversation => {
+        const work = conversation.workId ? byId.get(conversation.workId) : undefined;
+        const job = work && jobFor(jobs, work.id);
+        const version = work?.versions.find(item => item.n === work.currentVersion);
+        return <button key={conversation.id} title={conversation.title}
+          aria-current={route.view === 'chat' && route.id === conversation.id ? 'page' : undefined}
+          onClick={() => go('#/chat/' + conversation.id)}>
+          {work && (version?.video || job?.preview) && <span className="recent-cover">
+            {version?.video && !job?.preview ? <CoverThumb work={work} version={version} />
+              : job?.preview && <img src={fileUrl('/api/jobs/' + job.id + '/preview?p=' + encodeURIComponent(job.preview))} alt="" />}
+          </span>}
           <span className="recent-title">
-            <span>{w.title}</span>
-            <small>{job && job.status !== 'done' ? workStatus(w, job)
-              : version ? 'v' + version.n + (w.coverUpdatedAt ? ' · 已设封面' : ' · 封面待选') : '创作中'}</small>
+            <span>{conversation.title}</span>
+            {work && <small>{job && job.status !== 'done' ? workStatus(work, job)
+              : version ? 'v' + version.n + (work.preparedVersion === version.n ? ' · 发布包就绪' : ' · 待审片')
+              : '创作中'}</small>}
           </span>
         </button>;
       })}
-      {ideas.length > 0 && <h5>其他对话</h5>}
-      {ideas.map(c => <button key={c.id} title={c.title} aria-current={route.id === c.id ? 'page' : undefined}
-        onClick={() => go('#/chat/' + c.id)}>
-        <span className="recent-title"><span>{c.title}</span></span>
-      </button>)}
     </div>
   </>;
 }

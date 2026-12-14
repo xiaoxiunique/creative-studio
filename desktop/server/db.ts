@@ -168,7 +168,24 @@ function multipleConversations(db: Database) {
   `);
 }
 
-const migrations = [initialSchema, workHistory, materialIndex, conversationStore, accountsAndPublications, materialGroupCache, projectReplyStore, chatReceipts, multipleConversations];
+// A work started from a proposal belongs to that conversation. Older works can
+// recover the source from the reply that opened them; the rest stay on their own.
+function workConversation(db: Database) {
+  db.exec(`
+    UPDATE works SET data = json_set(data, '$.conversationId', (
+      SELECT r.conversation_id FROM project_replies r
+      WHERE json_extract(r.data, '$.workId') = json_extract(works.data, '$.id')
+      ORDER BY r.seq LIMIT 1
+    ))
+    WHERE json_type(works.data, '$.conversationId') IS NULL
+      AND EXISTS (
+        SELECT 1 FROM project_replies r
+        WHERE json_extract(r.data, '$.workId') = json_extract(works.data, '$.id')
+      );
+  `);
+}
+
+const migrations = [initialSchema, workHistory, materialIndex, conversationStore, accountsAndPublications, materialGroupCache, projectReplyStore, chatReceipts, multipleConversations, workConversation];
 let connection: Database | undefined;
 
 export function database(): Database {

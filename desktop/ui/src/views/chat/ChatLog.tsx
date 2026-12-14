@@ -1,10 +1,11 @@
 import { ArrowDown } from 'lucide-react';
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '../../components/ui/button';
 
-export function ChatLog({ children }: { children: ReactNode }) {
+export function ChatLog({ children, focus }: { children: ReactNode; focus?: string }) {
   const log = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
+  const focused = useRef<string | undefined>(undefined);
   const [away, setAway] = useState(false);
   useLayoutEffect(() => {
     const el = log.current!;
@@ -15,6 +16,16 @@ export function ChatLog({ children }: { children: ReactNode }) {
     observer.observe(el.firstElementChild!);
     return () => observer.disconnect();
   }, []);
+  // 从作品库点进来时停在作品卡上，随后交给用户自己滚动。
+  useEffect(() => {
+    if (!focus || focused.current === focus) return;
+    const card = log.current?.querySelector<HTMLElement>('[data-work="' + CSS.escape(focus) + '"]');
+    if (!card) return;
+    focused.current = focus;
+    follow.current = false;
+    card.scrollIntoView({ block: 'center' });
+    setAway(true);
+  }, [focus, children]);
   return <div className="chat-history">
     <div className="chat-log" role="log" ref={log} onScroll={e => {
       const el = e.currentTarget;

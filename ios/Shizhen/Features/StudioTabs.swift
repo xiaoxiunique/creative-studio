@@ -136,14 +136,12 @@ struct StudioTabs: View {
           .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
           Group {
-            if let work = studio.chatWork {
-              WorkChat(work: work) { path.append(HomeRoute.works) }
-            } else if studio.activeConversation?.workId != nil || studio.conversationID.hasPrefix("wrk_") {
-              ProgressView("正在同步作品…").frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-              Conversation(project: studio.projectId, openWorks: { path.append(HomeRoute.works) })
-            }
-          }.id(studio.conversationID).tint(.primary)
+            Conversation(project: studio.projectId, openWorks: { path.append(HomeRoute.works) })
+          }
+          .id(studio.conversationID)
+          .transition(.identity)
+          .transaction(value: studio.conversationID) { $0.animation = nil }
+          .tint(.primary)
         }
       }.background(Color.canvas)
         .navigationDestination(for: String.self) { id in WorkDetail(id: id) }
@@ -154,11 +152,16 @@ struct StudioTabs: View {
     // 对话列表在左侧：主界面整体右移露出抽屉。拖动只重算这一层，聊天内容不跟着重绘。
     .modifier(DrawerHost())
     .onChange(of: path.count) { _, count in if count > 0 { studio.drawerOpen = false } }
+    .onChange(of: studio.conversationID) {
+      if !path.isEmpty { path = NavigationPath() }
+    }
     .onChange(of: studio.returnToChat) {
-      // 版本卡、批注定位和创作记录还会推入不在 NavigationPath 里的视图。
-      // 一并回到聊天根页，而不是只弹出按作品 ID 打开的审片页。
-      path = NavigationPath()
-      stackID = studio.returnToChat
+      // 只有确实有子页面入栈时才清栈：优先弹 NavigationPath，非 NavigationPath 推入的子页才重建 NavigationStack。
+      if !path.isEmpty {
+        path = NavigationPath()
+      } else {
+        stackID = studio.returnToChat
+      }
     }
     .onChange(of: path.count) { _, _ in
       UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
@@ -275,7 +278,7 @@ struct Header: View {
           .contentShape(Rectangle())
       }.accessibilityLabel("对话列表、项目和设置")
       VStack(alignment: .leading, spacing: 2) {
-        Text(studio.chatWork?.title ?? studio.activeConversation?.title
+        Text(studio.activeConversation?.title
           ?? (studio.conversationID != studio.projectId ? "新对话" : nil) ?? studio.current?.name ?? "拾帧")
           .font(.headline).lineLimit(1)
         if let p = studio.current {

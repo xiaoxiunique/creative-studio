@@ -1,7 +1,7 @@
 import { Alert, AlertDescription } from '../components/ui/alert';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AgentChoice, Job, Version, Work } from '../../../server/types';
 import { api, fileUrl, JobCancelled, videoUrl, waitJob } from '../api';
 import { changes, fmt, maker, when } from '../meta';
@@ -38,8 +38,15 @@ export function WorkView({ id, t }: { id: string; t?: number }) {
   const busy = pending?.label || (running ? '处理中…' : '');
   const path = '/api/works/' + id;
   const retry = () => run('重新制作…', () => api.post(path + '/retry', {}), 'chat');
+  const version = work?.versions.find(v => v.n === selected) ?? work?.versions.find(v => v.n === work.currentVersion);
+  const opened = useRef(false);
+  // 从作品卡的「发布包」进来时直接打开已备好的包。
+  useEffect(() => {
+    if (!s.route.publish || opened.current || !work || !version || work.preparedVersion !== version.n) return;
+    opened.current = true;
+    api.get<Package>(path + '/publish').then(setPack).catch(e => s.toast((e as Error).message));
+  }, [s.route.publish, work, version, path, s]);
   if (!work || !project) return <div className="page">没有找到作品。<button onClick={() => go('#/works')}>返回作品列表</button></div>;
-  const version = work.versions.find(v => v.n === selected) ?? work.versions.find(v => v.n === work.currentVersion);
   const run = async (label: string, task: () => Promise<unknown>, action?: string) => {
     if (busy) return;
     setPending({ label, action }); setError('');

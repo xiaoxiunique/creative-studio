@@ -25,7 +25,7 @@ export function FilmGrid({ works }: { works: Work[] }) {
       : job?.status === 'queued' ? '排队中' : job?.status === 'interrupted' ? '被中断'
       : job?.status === 'cancelled' ? '已取消' : job?.status === 'failed' ? '制作失败' : '';
     return <div key={w.id} className="film-item">
-      <button className="film-open" onClick={() => go('#/works/' + w.id)}>
+      <button className="film-open" onClick={() => go('#/chat/' + (w.conversationId ?? w.id) + '?focus=' + w.id)}>
         <div className="film-cover">
           {(badge || !v) && <Badge variant={job?.status === 'failed' ? 'destructive' : 'secondary'}>
             {badge || '待制作'}

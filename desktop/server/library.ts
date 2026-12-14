@@ -24,6 +24,8 @@ function removeWork(w: Work) {
   db.query('DELETE FROM jobs WHERE work_id=?').run(w.id);
   db.query('DELETE FROM publications WHERE work_id=?').run(w.id);
   db.query("DELETE FROM project_replies WHERE json_extract(data,'$.workId')=?").run(w.id);
+  // 作品自己当对话时，普通聊天也挂在对话 ID 上，随作品一起删。
+  db.query('DELETE FROM project_replies WHERE conversation_id=?').run(w.id);
   stores.works.remove(w.id);
   if (w.topicId && !stores.works.all().some(item => item.topicId === w.topicId)) stores.topics.remove(w.topicId);
 }

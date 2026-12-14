@@ -40,16 +40,21 @@ struct MessageComposer: View {
   var body: some View {
     let files = Binding(get: { studio.attachments[conversationID] ?? [] }, set: { studio.attachments[conversationID] = $0 })
     let ids = studio.references[conversationID] ?? []
-    let pending = studio.chatWork == nil ? studio.projectReplies.first(where: { $0.pending }) : nil
-    let job = studio.chatWork.flatMap { studio.job($0.id) }
-    let canInterrupt = job?.canInterject == true && studio.online && job?.label.hasPrefix("等你回复：") != true
+    let pending = studio.projectReplies.first(where: { $0.pending })
+    // 这条对话里的作品正在制作：提问等回答，或插话给正在工作的制作助手。
+    let job = studio.conversationWorks.compactMap { studio.job($0.id) }.first { $0.active }
+    // 服务端把提问归成阶段「等你回复」，log 里才是带冒号的原文。
+    let waiting = job?.log.last?.hasPrefix("等你回复：") == true
+    let canInterrupt = job?.canInterject == true && studio.online && !waiting
+    let standalone = studio.chatWork != nil
     if !ids.isEmpty {
       Button { studio.references[conversationID] = [] } label: {
         Label("已引用 \(ids.count) 份素材 · 移除", systemImage: "xmark.circle")
       }.font(.footnote).padding(6)
     }
     ComposerInput(text: $draft, files: files, openWorks: openWorks, focus: typing,
-      placeholder: studio.chatWork == nil ? "写下想法或粘贴链接…" : "回复制作助手或提出修改…",
+      placeholder: standalone ? "回复制作助手或提出修改…"
+        : job?.active == true ? "回复制作助手…" : "写下想法或粘贴链接…",
       sendLabel: studio.online ? "发送" : "保存到待发", selectedCount: ids.count,
       canSubmit: job?.active != true || job?.canInterject == true,
       statusNotice: Self.blockedNotice(for: job),
@@ -116,17 +121,20 @@ struct ComposerInput: View {
   @State private var localCamera = false
   @State private var browser = false
   @State private var voice = VoiceMemo()
+  @State private var voiceTask: Task<Void, Never>?
   @State private var operation: Task<Void, Never>?
   @State private var progress = ""
   @State private var warning = ""
+  @State private var selection: TextSelection?
   @State private var transcribing = false
+  @State private var voiceError: String?
   @State private var permission: VoicePermission?
   @State private var sent = 0
 
   private var camera: Binding<Bool> { cameraPresented ?? $localCamera }
   private var typing: FocusState<Bool>.Binding { focus ?? $localFocus }
   private var remaining: Int { ComposerFiles.limit - files.count }
-  private var busy: Bool { operation != nil || sending }
+  private var busy: Bool { operation != nil || sending || voiceTask != nil }
   private var action: ComposerAction {
     .resolve(text: text, fileCount: files.count + selectedCount, requiresText: requiresText)
   }
@@ -155,7 +163,7 @@ struct ComposerInput: View {
       } else if !warning.isEmpty {
         Text(warning)
           .font(.caption).foregroundStyle(.secondary)
-      } else if !files.isEmpty && !voice.recording && !studio.online {
+      } else if !files.isEmpty && !studio.online {
         Text("离线 · 发送后排队，连接后自动上传").font(.caption).foregroundStyle(.secondary)
       } else if let statusNotice {
         HStack(spacing: 5) {
@@ -165,12 +173,8 @@ struct ComposerInput: View {
         .font(.caption).foregroundStyle(.secondary)
         .padding(.horizontal, 4)
       }
-      if voice.recording {
-        Label("正在录音 · 点停止转成文字", systemImage: "waveform")
-          .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
-          .frame(maxWidth: .infinity, minHeight: 44)
-      } else if let openWorks {
-        quickActionsBar(openWorks)
+      if let openWorks {
+        quickActionsBar(openWorks).disabled(voice.recording)
       }
       composerCard
       if let interrupt {
@@ -190,7 +194,6 @@ struct ComposerInput: View {
       }
     }
     .sensoryFeedback(.impact(weight: .light), trigger: sent)
-    .sensoryFeedback(.impact(weight: .light), trigger: voice.recording) { _, recording in recording }
     .photosPicker(isPresented: $album, selection: $photos, maxSelectionCount: max(1, remaining),
       selectionBehavior: .ordered, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current)
     .onChange(of: photos) { _, items in
@@ -210,7 +213,7 @@ struct ComposerInput: View {
       Button("暂不开启", role: .cancel) {}
     } message: { Text(permission?.localizedDescription ?? "") }
     .onChange(of: scene) { _, phase in
-      if phase == .background && voice.recording { cancel() }
+      if phase == .background && !transcribing && (voice.recording || voiceTask != nil) { cancel() }
     }
     .onChange(of: studio.activeSheet != nil || studio.showProjects) { _, covered in
       if covered { cancel() }
@@ -242,49 +245,50 @@ struct ComposerInput: View {
     .shadow(color: .black.opacity(0.035), radius: 6, y: 2)
   }
 
-  /// 录音和停止放在同一位置，避免用户需要重新寻找按钮。
+  private var voiceButton: some View {
+    Button(action: toggleVoice) {
+      VoiceIcon(recording: voice.recording, transcribing: transcribing)
+    }
+    .buttonStyle(.plain)
+    .disabled(busy)
+    .overlay {
+      // 加载指示不跟随禁用的按钮一起变淡。
+      if transcribing {
+        ProgressView().controlSize(.small).scaleEffect(0.9).tint(Color.primary.opacity(0.76))
+          .allowsHitTesting(false).accessibilityHidden(true)
+      }
+    }
+    .accessibilityLabel(voice.recording ? "结束说话" : "语音输入")
+    .accessibilityValue(transcribing ? "正在转成文字" : "")
+    .alert("语音没识别出来", isPresented: Binding(get: { voiceError != nil }, set: { if !$0 { voiceError = nil } })) {
+      Button("好", role: .cancel) {}
+    } message: { Text(voiceError ?? "") }
+    .task(id: voice.recording) {
+      // 系统中断录音时也要收尾，不让按钮一直停在录音态。
+      while !Task.isCancelled && voice.recording {
+        guard voice.sample() else { finish(); return }
+        try? await Task.sleep(for: .milliseconds(500))
+      }
+    }
+  }
+
   private var composerRow: some View {
     HStack(alignment: .bottom, spacing: 6) {
-      Button(action: toggleVoice) {
-        if transcribing {
-          ProgressView().controlSize(.small).tint(Color.primary.opacity(0.55))
-            .frame(width: 32, height: 32).frame(width: 44, height: 44)
-        } else {
-          ComposerIcon(symbol: voice.recording ? "stop.fill" : "mic.fill", solid: voice.recording)
-        }
+      voiceButton
+      TextField(placeholder, text: $text, selection: $selection, axis: .vertical)
+        .font(.body).lineLimit(1...5).focused(typing)
+        .padding(.horizontal, 2).padding(.vertical, 11)
+        .contentShape(Rectangle())
+        .onTapGesture { typing.wrappedValue = true }
+        .accessibilityLabel(placeholder).disabled(sending || operation != nil)
+      if openWorks == nil { attachMenu.disabled(voice.recording) }
+      if let stop {
+        Button(action: stop) { ComposerIcon(symbol: "stop.fill", solid: true) }.accessibilityLabel("停止")
       }
-      .buttonStyle(.plain)
-      .disabled(busy)
-      .accessibilityLabel(voice.recording ? "结束说话" : "语音输入")
-      .accessibilityHint(voice.recording ? "说完点一下，转成文字" : "点一下开始录音，转成文字")
-      if voice.recording {
-        VoiceMeter(voice: voice)
-          .task {
-            while !Task.isCancelled && voice.recording {
-              guard voice.sample() else { finish(); return }
-              try? await Task.sleep(for: .milliseconds(100))
-            }
-          }
-        Button(action: cancel) {
-          Text("取消").font(.subheadline.bold()).frame(minWidth: 52, minHeight: 44)
-            .contentShape(Rectangle())
-        }.accessibilityLabel("取消录音")
-      } else {
-        TextField(placeholder, text: $text, axis: .vertical)
-          .font(.body).lineLimit(1...5).focused(typing)
-          .padding(.horizontal, 2).padding(.vertical, 11)
-          .contentShape(Rectangle())
-          .onTapGesture { typing.wrappedValue = true }
-          .accessibilityLabel(placeholder).disabled(busy)
-        if openWorks == nil { attachMenu }
-        if let stop {
-          Button(action: stop) { ComposerIcon(symbol: "stop.fill", solid: true) }.accessibilityLabel("停止")
-        }
-        if !formAction && (stop == nil || canSend) {
-          Button { submit(send) } label: {
-            ComposerIcon(symbol: "arrow.up", solid: true, active: canSend)
-          }.disabled(!canSend).accessibilityLabel(sendLabel)
-        }
+      if !formAction && (stop == nil || canSend) {
+        Button { submit(send) } label: {
+          ComposerIcon(symbol: "arrow.up", solid: true, active: canSend)
+        }.disabled(!canSend).accessibilityLabel(sendLabel)
       }
     }
   }
@@ -348,7 +352,6 @@ struct ComposerInput: View {
     progress = label
     operation = Task {
       do { try await work() }
-      catch let error as VoicePermission { if !Task.isCancelled { permission = error } }
       catch { if !Task.isCancelled { warning = error.localizedDescription } }
       guard !Task.isCancelled else { return }
       progress = ""
@@ -373,38 +376,49 @@ struct ComposerInput: View {
 
   /// 点一下开始录音，再点一下转成文字。
   private func toggleVoice() {
-    voice.recording ? finish() : start()
-  }
-
-  private func start() {
-    typing.wrappedValue = false
+    guard !busy else { return }
+    if voice.recording {
+      finish()
+      UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.7)
+      return
+    }
+    // 识别失败时要给原录音留一个附件位置。
+    guard remaining > 0 else { warning = "附件已满，请先移除一份再录音。"; return }
     warning = ""
-    perform("正在打开麦克风…") { try await voice.start() }
+    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    voiceTask = Task {
+      do { try await voice.start() }
+      catch let error as VoicePermission { if !Task.isCancelled { permission = error } }
+      catch { if !Task.isCancelled { voiceError = error.localizedDescription } }
+      if !Task.isCancelled { voiceTask = nil }
+    }
   }
 
   private func finish() {
     guard let take = voice.finish() else { return }
     transcribing = true
-    progress = "正在转成文字…"
-    operation = Task {
+    voiceTask = Task {
       // 听写成功就只留文字；识别不出来才把录音留在附件里，当素材发出去。
       do {
-        let words = try await VoiceMemo.transcript(for: take.url)
+        let words = try await VoiceMemo.transcript(for: take.url).trimmingCharacters(in: .whitespacesAndNewlines)
         try Task.checkCancellation()
-        text += (text.isEmpty ? "" : "\n") + words
+        guard !words.isEmpty else { throw StudioError.message("没有听清。录音已放进附件。") }
+        let updated = text + words
+        text = updated
+        typing.wrappedValue = true
+        selection = TextSelection(insertionPoint: updated.endIndex)
         try? FileManager.default.removeItem(at: take.url)
       } catch {
         if Task.isCancelled {
           try? FileManager.default.removeItem(at: take.url)
         } else {
           ComposerFiles.append(take, to: &files)
-          warning = "没能识别出文字，录音已放进附件。"
+          voiceError = error.localizedDescription
         }
       }
       guard !Task.isCancelled else { return }
-      progress = ""
       transcribing = false
-      operation = nil
+      voiceTask = nil
     }
   }
 
@@ -412,31 +426,53 @@ struct ComposerInput: View {
     operation?.cancel()
     operation = nil
     progress = ""
+    voiceTask?.cancel()
+    voiceTask = nil
     transcribing = false
     voice.cancel()
   }
 }
 
-private struct VoiceMeter: View {
-  let voice: VoiceMemo
+private struct VoiceIcon: View {
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.colorScheme) private var scheme
+  let recording: Bool
+  let transcribing: Bool
+
   var body: some View {
-    HStack(spacing: 9) {
-      Circle().fill(.red).frame(width: 8, height: 8)
-      Text(clock(Double(voice.elapsed))).font(.subheadline.monospacedDigit().bold())
-      Canvas { context, size in
-        let count = Int(size.width / 5)
-        let samples = voice.levels.suffix(count)
-        for bar in 0..<count {
-          let index = bar - (count - samples.count)
-          let power = index < 0 ? 0 : samples[samples.startIndex + index]
-          let height = max(3, power * size.height)
-          let rect = CGRect(x: CGFloat(bar * 5), y: (size.height - height) / 2, width: 3, height: height)
-          context.fill(Path(roundedRect: rect, cornerRadius: 1.5),
-            with: .color(Color.ink.opacity(index < 0 ? 0.18 : 0.85)))
-        }
-      }.frame(height: 28).accessibilityHidden(true)
-    }.frame(height: 44).accessibilityElement(children: .combine)
-      .accessibilityLabel("正在录音，已录 \(voice.elapsed) 秒")
+    ZStack {
+      if recording {
+        Circle().fill(Color.ink)
+      } else {
+        Circle().fill(Color.primary.opacity(scheme == .dark ? 0.08 : 0.055))
+          .overlay(Circle().stroke(Color.hairline.opacity(0.82), lineWidth: 1))
+      }
+      if !transcribing {
+        Image(systemName: recording ? "stop.fill" : "mic")
+          .font(.system(size: 18, weight: .semibold)).symbolRenderingMode(.hierarchical)
+          .foregroundStyle(recording ? Color.onInk : Color.primary.opacity(0.76))
+      }
+    }
+    .frame(width: 32, height: 32)
+    .frame(width: 40, height: 44)
+    .contentShape(Rectangle())
+    .background { if recording && !reduceMotion { ListeningRing() } }
+    .scaleEffect(recording && !reduceMotion ? 1.08 : 1)
+    .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.6), value: recording)
+  }
+}
+
+private struct ListeningRing: View {
+  @State private var spread = false
+
+  var body: some View {
+    Circle()
+      .stroke(Color.accentColor.opacity(0.6), lineWidth: 2)
+      .scaleEffect(spread ? 1.7 : 1)
+      .opacity(spread ? 0 : 1)
+      .onAppear {
+        withAnimation(.easeOut(duration: 1.1).repeatForever(autoreverses: false)) { spread = true }
+      }
   }
 }
 
@@ -473,7 +509,7 @@ private struct RainbowStrip: View {
 private struct ComposerIcon: View {
   @Environment(\.isEnabled) private var enabled
   let symbol: String
-  /// 描边圆形给语音和附件，实心圆形留给发送。
+  /// 描边圆形给附件，实心圆形给发送和停止。
   var solid = false
   var active = true
 

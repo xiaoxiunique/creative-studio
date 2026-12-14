@@ -3,23 +3,32 @@ import { emit } from './events';
 import { creativeSpace } from './freeplay';
 import { HttpError } from './http/router';
 import { newId } from './ids';
+import { deleteWork } from './library';
 import { stores, transaction } from './store';
 import type { ConversationSummary, Material, ProjectReply, Work } from './types';
 
-// The original idea uses the project ID (including freeplay). A work is its own
-// conversation: moving or deleting it never requires copying or syncing turns.
-export function ideaProjectId(id: string) {
-  const row = database().query<{ project_id: string }, [string]>(
+// 一条对话有三种身份：项目默认对话（id 即项目）、另起的想法对话、作品自己的对话。
+// 作品并入来源对话后，第三种只留给没有来源的作品，移动或删除它都不必复制消息。
+export function conversationProject(id: string) {
+  if (typeof id !== 'string' || !id) throw new HttpError(404, '未找到本项目的想法对话');
+  const idea = database().query<{ project_id: string }, [string]>(
     'SELECT project_id FROM idea_conversations WHERE id=?').get(id);
-  const projectId = row?.project_id ?? id;
-  if (!creativeSpace(projectId)) throw new HttpError(404, '未找到本项目的想法对话');
-  return projectId;
+  if (idea) {
+    if (!creativeSpace(idea.project_id)) throw new HttpError(404, '未找到本项目的想法对话');
+    return idea.project_id;
+  }
+  if (creativeSpace(id)) return id;
+  const work = stores.works.get(id);
+  if (work && !work.conversationId && creativeSpace(work.projectId)) return work.projectId;
+  throw new HttpError(404, '未找到本项目的想法对话');
 }
 
 export function requireIdea(projectId: string, id = projectId) {
-  if (id !== projectId && (typeof id !== 'string' || !database()
-    .query('SELECT 1 FROM idea_conversations WHERE project_id=? AND id=?').get(projectId, id)))
-    throw new HttpError(404, '未找到本项目的想法对话');
+  if (id === projectId) return id;
+  if (typeof id !== 'string') throw new HttpError(404, '未找到本项目的想法对话');
+  const known = database().query('SELECT 1 FROM idea_conversations WHERE project_id=? AND id=?').get(projectId, id)
+    || stores.works.forConversation(id).some(w => w.id === id && w.projectId === projectId);
+  if (!known) throw new HttpError(404, '未找到本项目的想法对话');
   return id;
 }
 
@@ -42,14 +51,26 @@ export function createConversation(projectId: string): ConversationSummary {
   return { id, title: '新对话', updatedAt };
 }
 
-/** 删除想法对话：消息和对话本身删掉，素材留在素材库。默认对话（id 即项目 id）删了等于清空历史。 */
+/**
+ * 删除对话：消息和对话本身删掉，素材留在素材库。
+ * 从这条对话开工的作品不删，只是回到自己的对话；作品自己的对话（旧作品）删掉等于删作品。
+ */
 export function deleteConversation(id: string) {
-  const projectId = ideaProjectId(id);
-  if (id !== projectId) requireIdea(projectId, id);
+  const projectId = conversationProject(id);
+  requireIdea(projectId, id);
+  const standalone = stores.works.get(id);
+  if (standalone && !standalone.conversationId) {
+    deleteWork(standalone);
+    emit({ type: 'project', id: projectId });
+    return;
+  }
+  const detached = stores.works.forConversation(id).filter(w => w.conversationId === id);
   transaction(() => {
     database().query('DELETE FROM project_replies WHERE conversation_id=?').run(id);
     database().query('DELETE FROM idea_conversations WHERE id=?').run(id);
+    stores.works.detachConversation(id);
     emit({ type: 'project', id: projectId });
+    for (const work of detached) emit({ type: 'work', id: work.id });
   });
 }
 
@@ -77,6 +98,13 @@ function shortTitle(text: string) {
   return [...text.trim().replace(/\s+/g, ' ')].slice(0, 22).join('');
 }
 
+/** 作品最近一次动静：开工、成片、批注、制作提问和最后一张任务回执。 */
+export function workUpdatedAt(w: Work, job = stores.jobs.latestForWork(w.id)) {
+  return [w.createdAt, w.comments.at(-1)?.createdAt, w.versions.at(-1)?.createdAt,
+    stores.works.conversation(w.id, 1)[0]?.createdAt, job?.finishedAt ?? job?.createdAt]
+    .reduce<string>((max, value) => value && value > max ? value : max, '');
+}
+
 export function listConversations(projectId: string, films: Work[] = stores.works.forProject(projectId)) {
   const project = creativeSpace(projectId);
   if (!project) throw new HttpError(404, '未找到项目');
@@ -88,18 +116,27 @@ export function listConversations(projectId: string, films: Work[] = stores.work
       (SELECT data FROM project_replies WHERE conversation_id=ideas.id ORDER BY seq LIMIT 1) AS first,
       (SELECT json_extract(data,'$.createdAt') FROM project_replies WHERE conversation_id=ideas.id ORDER BY seq DESC LIMIT 1) AS last
     FROM ideas`).all(projectId, project.createdAt, projectId);
-  // 没说过话的想法对话不进列表。
+  const owned = new Map<string, Work[]>();
+  for (const w of films) if (w.conversationId) {
+    const list = owned.get(w.conversationId) ?? [];
+    list.push(w);
+    owned.set(w.conversationId, list);
+  }
+  const activity = new Map(films.map(w => [w.id, workUpdatedAt(w)]));
+  // 没说过话的想法对话不进列表，对话里的作品也不会让空对话冒出来。
   const threads: ConversationSummary[] = ideas.filter(i => i.first).map(({ id, created, first, last }) => {
     const r: ProjectReply | null = first && JSON.parse(first);
+    const works = owned.get(id) ?? [];
     const title = r ? shortTitle(r.userText || materialsName(r.materialIds, projectId) || r.brief || r.text) : '';
-    return { id, title: title || '新对话', updatedAt: last || created };
+    const updatedAt = works.reduce((max, w) => (activity.get(w.id) ?? '') > max ? activity.get(w.id)! : max, last || created);
+    const recent = works.reduce<Work | undefined>((pick, w) =>
+      !pick || (activity.get(w.id) ?? '') > (activity.get(pick.id) ?? '') ? w : pick, undefined);
+    return { id, title: title || '新对话', updatedAt, workId: recent?.id };
   });
+  // 没有来源对话的作品自己就是一条对话，标题用作品标题。
   for (const w of films) {
-    const job = stores.jobs.latestForWork(w.id);
-    const updatedAt = [w.createdAt, w.comments.at(-1)?.createdAt, w.versions.at(-1)?.createdAt,
-      stores.works.conversation(w.id, 1)[0]?.createdAt, job?.finishedAt ?? job?.createdAt]
-      .reduce<string>((max, value) => value && value > max ? value : max, '');
-    threads.push({ id: w.id, workId: w.id, title: w.title, updatedAt });
+    if (w.conversationId) continue;
+    threads.push({ id: w.id, workId: w.id, title: w.title, updatedAt: activity.get(w.id)! });
   }
   return threads.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
@@ -111,7 +148,58 @@ export function projectOverview(projectId: string, currentId: string, films = st
   return {
     materialCounts: counts,
     otherConversations: conversations.filter(c => c.id !== currentId).map(c => c.title),
-    workList: films.map(w => ({ id: w.id, title: w.title, version: w.currentVersion,
+    workList: films.map(w => ({ id: w.id, title: w.title, version: w.currentVersion, conversationId: w.conversationId ?? w.id,
       status: stores.jobs.latestForWork(w.id)?.status ?? (w.currentVersion ? '待审片' : '待制作') })),
   };
+}
+
+/** 对话的完整时间线：本对话的消息 + 来源作品的制作对话、版本和作品卡，按时间排。 */
+export function conversationReplies(projectId: string, conversationId: string, replies: ProjectReply[]) {
+  const works = stores.works.forConversation(conversationId).filter(w => w.projectId === projectId);
+  const opened = new Set(replies.flatMap(r => r.workId ? [r.workId] : []));
+  const entries: { sort: string; rank: number; reply: ProjectReply }[] = replies.map(reply => ({
+    sort: reply.createdAt, rank: 0, reply: { ...reply, entry: reply.proposalId && reply.workId ? 'receipt' : reply.entry },
+  }));
+  const time = (value?: string) => {
+    const parsed = value ? Date.parse(value) : NaN;
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+  // 开始制作、修改要求从对话发起时，同一句话会同时留在 project_replies 和作品对话里。用户自己的气泡只画一次。
+  const said = replies.filter(r => r.userText).map(r => ({ text: r.userText!, at: time(r.createdAt) }));
+  const jobs = stores.jobs.all();
+  for (const w of works) {
+    if (!opened.has(w.id)) entries.push({ sort: w.createdAt, rank: 1, reply: {
+      id: 'work:' + w.id, projectId, conversationId, workId: w.id, entry: 'work', text: '', createdAt: w.createdAt } });
+    const startedHere = replies.some(r => !!r.proposalId && r.workId === w.id);
+    for (const [i, turn] of stores.works.conversation(w.id).entries()) {
+      const createdAt = turn.createdAt ?? w.createdAt;
+      const duplicate = !!turn.message && said.some(s => s.text === turn.message && Math.abs(s.at - time(createdAt)) < 600000);
+      // 开工要求或修改要求已经由对话里的消息显示时，这一轮只留助手的问答。
+      // 有对应任务的，结束语放到本轮结束时，免得「做好了」抢在进度卡前面。
+      const hidden = duplicate || (i === 0 && startedHere);
+      if (hidden) {
+        const answer = turn.reply.trim();
+        const show = answer && answer !== '收到，开始做。';
+        if (!show && !turn.question) continue;
+        const job = jobs.find(j => j.workId === w.id && j.createdAt === createdAt);
+        const at = show ? job?.finishedAt ?? createdAt : createdAt;
+        entries.push({ sort: at, rank: 1, reply: {
+          id: `turn:${w.id}:${turn.seq}:${show ? 'done' : 'ask'}`, projectId, conversationId, workId: w.id, entry: 'turn',
+          question: turn.question, text: show ? answer : '', materialIds: turn.materialIds, seq: turn.seq, createdAt: at } });
+        continue;
+      }
+      entries.push({ sort: createdAt, rank: 1, reply: {
+        id: `turn:${w.id}:${turn.seq}`, projectId, conversationId, workId: w.id, entry: 'turn',
+        question: turn.question, userText: turn.message, text: turn.reply,
+        materialIds: turn.materialIds, seq: turn.seq, createdAt } });
+    }
+    for (const v of w.versions) {
+      if (v.parent == null) continue;
+      entries.push({ sort: v.createdAt, rank: 2, reply: {
+        id: `version:${w.id}:${v.n}`, projectId, conversationId, workId: w.id, entry: 'version',
+        versionN: v.n, text: '', createdAt: v.createdAt } });
+    }
+  }
+  return entries.sort((a, b) => time(a.sort) - time(b.sort) || a.rank - b.rank)
+    .map(entry => entry.reply);
 }

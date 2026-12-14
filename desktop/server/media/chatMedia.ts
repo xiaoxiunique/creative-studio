@@ -26,6 +26,7 @@ function attachments(reply: ProjectReply) {
 }
 
 export async function withChatMedia(replies: ProjectReply[]) {
+  if (!replies.length) return replies;
   const ids = new Set(replies.flatMap(attachments));
   const media: Record<string, MediaSize> = {};
   const queue = ids.values();

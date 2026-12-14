@@ -151,7 +151,8 @@ export const workRoutes = [
       const proposal = replies.find(r => r.id === proposalId && r.brief && !r.workId);
       if (proposalId != null && !proposal) throw new HttpError(404, '未找到制作提议');
       const ids = proposal?.materialIds ?? materialIds;
-      const job = startFilm(id, proposal?.brief ?? brief, ids, undefined, proposal && proposalHistory(replies, proposal));
+      const job = startFilm(id, proposal?.brief ?? brief, ids, undefined,
+        proposal && proposalHistory(replies, proposal), conversationId ?? id);
       saveProjectReply({ id: newId('rep'), projectId: id, conversationId, proposalId, text: '已开始制作', materialIds: ids,
         workId: job.workId, jobId: job.id, createdAt: new Date().toISOString() });
       return job;

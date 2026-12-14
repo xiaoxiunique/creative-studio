@@ -64,9 +64,18 @@ export interface MaterialGroupsResult {
   needsOrganize: boolean;
 }
 export interface ConversationSummary {
+  /** 有作品的对话带上最近一条作品，列表用它的缩略图和状态。作品自己就是对话时 workId 等于 id。 */
   id: string; title: string; updatedAt: string; workId?: string;
 }
 export interface ProjectReply {
+  /** 合并时间线：作品对话轮次、版本卡、开工回执。只出现在读取接口的返回里。 */
+  entry?: 'turn' | 'version' | 'receipt' | 'work';
+  /** 制作助手提出的问题（在轮次里） */
+  question?: string;
+  /** 版本卡对应的版本号 */
+  versionN?: number;
+  /** 作品对话轮次的序号，按作品独立 */
+  seq?: number;
   /** One durable turn: userText/attachmentIds are immutable, text is the assistant snapshot. */
   status?: 'pending' | 'done' | 'stopped' | 'failed';
   revision?: number;
@@ -147,6 +156,8 @@ export interface Creation {
   turns: { message: string; reply: string }[];
 }
 export interface Work {
+  /** 开工时所在的对话。删除对话时置空，作品就回到自己的对话。 */
+  conversationId?: string | null;
   /** 开工时从 brief 取的标题；用户改过标题后不再被 title.txt 覆盖。 */
   autoTitle?: string;
   materialIds?: string[];
