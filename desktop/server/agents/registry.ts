@@ -15,6 +15,11 @@ let override: AgentAdapter | null = null;
 /** test hook: every getAgent() returns this adapter while set */
 export function setAgentOverride(a: AgentAdapter | null) { override = a; }
 
+/** 聊天要逐字出：Codex 只能整段返回，聊天改用 Claude Sonnet；制作仍用项目设置的助手。 */
+export function chatAgent(production: AgentChoice): AgentChoice {
+  return production.agent === 'codex' ? { agent: 'claude', model: 'claude-sonnet-5-5' } : production;
+}
+
 export function getAgent(choice: AgentChoice): AgentAdapter {
   if (override) return override;
   switch (choice.agent) {

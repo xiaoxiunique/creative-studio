@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { extractJson } from '../server/agents/json';
-import { getAgent, runCommand } from '../server/agents/registry';
+import { chatAgent, getAgent, runCommand } from '../server/agents/registry';
 import { ClaudeAdapter } from '../server/agents/claude';
 import { CodexAdapter } from '../server/agents/codex';
 import { BpAdapter } from '../server/agents/bp';
@@ -128,4 +128,9 @@ test('bp runs with an isolated config directory instead of inheriting home MCP',
   expect(home).not.toBe(process.env.HOME);
   expect(home).toContain('shizhen-bp-');
   expect([bp, config]).toEqual([home, home]);
+});
+
+test('chat turns stream with Claude even when production uses Codex', () => {
+  expect(chatAgent({ agent: 'codex', model: 'gpt-6.3-astra' })).toEqual({ agent: 'claude', model: 'claude-sonnet-5-5' });
+  expect(chatAgent({ agent: 'claude', model: 'claude-opus-5-5' })).toEqual({ agent: 'claude', model: 'claude-opus-5-5' });
 });
