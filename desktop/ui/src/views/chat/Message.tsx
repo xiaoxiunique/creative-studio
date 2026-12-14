@@ -1,4 +1,4 @@
-import { Check, Copy, Film } from 'lucide-react';
+import { Check, Copy, Film, Quote } from 'lucide-react';
 import { memo, useState } from 'react';
 import { Button } from '../../components/ui/button';
 import { when } from '../../meta';
@@ -41,6 +41,7 @@ export function Message({ reply, files, showTime = false, start, started, busy, 
     </div>}
     {answer && <div className="chat-answer">{generating || interrupted
       ? <div className="chat-partial">{answer}</div> : <Answer text={answer} />}<CopyText text={answer} /></div>}
+    {reply.script && !generating && <ScriptCard script={reply.script} />}
     {brief && !started && !reply.workId && <div className="chat-proposal">
       <Film size={18} />
       <span>{brief}</span>
@@ -55,4 +56,17 @@ export function Message({ reply, files, showTime = false, start, started, busy, 
     </div>}
     {failed && <Button className="message-retry" variant="outline" size="sm" onClick={retry}>重试</Button>}
   </article>;
+}
+
+// 和手机一样按每秒约 4 个字估念稿时长。
+function readTime(script: string) {
+  const seconds = Math.max(1, Math.floor(([...script].length + 3) / 4));
+  return seconds < 60 ? `约 ${seconds} 秒` : `约 ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+function ScriptCard({ script }: { script: string }) {
+  return <section className="chat-script" aria-label="口播稿">
+    <header><Quote size={14} aria-hidden="true" /><b>口播稿</b><span>{readTime(script)}</span><CopyText text={script} /></header>
+    <p>{script}</p>
+  </section>;
 }

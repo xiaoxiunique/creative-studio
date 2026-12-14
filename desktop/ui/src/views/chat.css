@@ -134,3 +134,9 @@ button.file-name:hover { text-decoration: underline; }
   .work-card, .version-card { flex-wrap: wrap; }
   .work-card-actions { width: 100%; justify-content: flex-end; }
 }
+
+.chat-script { margin: 10px 0 0; padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.chat-script header { display: flex; align-items: center; gap: 6px; font-size: 13px; margin-bottom: 8px; }
+.chat-script header span { color: var(--ink3); margin-left: 4px; flex: 1; }
+.chat-script header .copy-message { position: static; opacity: 1; }
+.chat-script p { margin: 0; font-size: 14px; line-height: 1.8; white-space: pre-wrap; }
