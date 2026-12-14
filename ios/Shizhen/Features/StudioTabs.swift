@@ -90,6 +90,13 @@ struct StudioTabs: View {
   @State private var path = NavigationPath()
   @State private var stackID = 0
 
+  private var drawerShift: CGFloat {
+    studio.drawerOpen ? ConversationDrawer.width : min(studio.drawerDrag, ConversationDrawer.width)
+  }
+  private func closeDrawer() {
+    withAnimation(.snappy(duration: 0.28)) { studio.drawerOpen = false }
+  }
+
   var body: some View {
     @Bindable var studio = studio
     NavigationStack(path: $path) {
@@ -150,6 +157,23 @@ struct StudioTabs: View {
         .toolbar(.hidden, for: .navigationBar)
     }
     .id(stackID)
+    // 对话列表在左侧：主界面整体右移露出抽屉，点右侧或左滑收起。
+    .overlay {
+      if drawerShift > 0 {
+        Color.black.opacity(0.22 * drawerShift / ConversationDrawer.width).ignoresSafeArea()
+          .onTapGesture { closeDrawer() }
+          .gesture(DragGesture(minimumDistance: 12).onEnded { if $0.translation.width < -40 { closeDrawer() } })
+          .accessibilityLabel("关闭对话列表").accessibilityAddTraits(.isButton)
+      }
+    }
+    .offset(x: drawerShift)
+    .background(alignment: .leading) {
+      ConversationDrawer(close: closeDrawer)
+        .frame(width: ConversationDrawer.width)
+        .offset(x: (drawerShift - ConversationDrawer.width) * 0.3)
+        .opacity(drawerShift > 0 ? 1 : 0)
+    }
+    .onChange(of: path.count) { _, count in if count > 0 { studio.drawerOpen = false } }
     .onChange(of: studio.returnToChat) {
       // 版本卡、批注定位和创作记录还会推入不在 NavigationPath 里的视图。
       // 一并回到聊天根页，而不是只弹出按作品 ID 打开的审片页。
@@ -167,8 +191,6 @@ struct StudioTabs: View {
       }
     }) { destination in
       switch destination {
-      case .conversations:
-        ConversationList()
       case .materials:
         MaterialsSheet()
       case .queue:
@@ -235,7 +257,7 @@ struct Header: View {
       Spacer(minLength: 8)
       if !studio.projectId.isEmpty {
         HStack(spacing: 0) {
-          Button { studio.activeSheet = .conversations } label: {
+          Button { withAnimation(.snappy(duration: 0.28)) { studio.drawerOpen = true } } label: {
             Image(systemName: "list.bullet").frame(width: 44, height: 44)
           }.accessibilityLabel("对话列表")
           Button { Task { await studio.createConversation() } } label: {

@@ -26,7 +26,7 @@ struct StartBrief: Encodable {
 }
 
 enum StudioSheet: String, Identifiable {
-  case materials, profile, queue, conversations
+  case materials, profile, queue
   var id: String { rawValue }
 }
 
@@ -107,6 +107,9 @@ private struct ProjectChatRequest: Encodable, Sendable {
   var replies: [ProjectReply] = []
   private(set) var proposals = ProposalProgress()
   var conversations: [ConversationSummary] = []
+  /// 左侧对话抽屉：开合状态，以及右滑时手指拖出的距离。
+  var drawerOpen = false
+  var drawerDrag: CGFloat = 0
   private(set) var selectedID: String?
   var conversationID: String { selectedID ?? projectId }
   var activeConversation: ConversationSummary? { conversations.first { $0.id == conversationID } }

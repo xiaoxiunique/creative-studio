@@ -1,48 +1,69 @@
 import SwiftUI
 
-struct ConversationList: View {
+/// 左侧抽屉里的对话列表：新对话在顶部，作品对话和其他对话分组。
+struct ConversationDrawer: View {
+  static let width: CGFloat = 304
   @Environment(Studio.self) private var studio
-  @Environment(\.dismiss) private var dismiss
+  let close: () -> Void
 
   var body: some View {
-    NavigationStack {
-      List {
-        Section("作品") {
-          ForEach(studio.conversations.filter { $0.workId != nil }) { chat in
-            if let work = studio.films.first(where: { $0.id == chat.workId }) {
-              row(chat) { FilmSummary(work: work) }
+    VStack(alignment: .leading, spacing: 0) {
+      HStack {
+        Text("对话").font(.title2.bold())
+        Spacer()
+        Button {
+          Task { await studio.createConversation() }
+          close()
+        } label: {
+          Image(systemName: "square.and.pencil").font(.title3).frame(width: 44, height: 44)
+        }.accessibilityLabel("新对话").disabled(!studio.online)
+      }.padding(.leading, 20).padding(.trailing, 8).padding(.top, 8)
+      ScrollView {
+        LazyVStack(alignment: .leading, spacing: 2) {
+          let works = studio.conversations.filter { $0.workId != nil }
+          let others = studio.conversations.filter { $0.workId == nil }
+          if !works.isEmpty {
+            header("作品")
+            ForEach(works) { chat in
+              if let work = studio.films.first(where: { $0.id == chat.workId }) {
+                row(chat) { FilmSummary(work: work) }
+              }
             }
           }
-        }
-        Section("其他对话") {
-          ForEach(studio.conversations.filter { $0.workId == nil }) { chat in
-            row(chat) {
-              Image(systemName: "bubble.left").foregroundStyle(.secondary)
-              Text(chat.title).lineLimit(2)
+          if !others.isEmpty {
+            header("其他对话")
+            ForEach(others) { chat in
+              row(chat) {
+                Text(chat.title).font(.subheadline).lineLimit(2).multilineTextAlignment(.leading)
+              }
             }
           }
-        }
-      }.navigationTitle("对话列表").navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-          ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
-          ToolbarItem(placement: .confirmationAction) {
-            Button("新对话") { Task { await studio.createConversation() } }.disabled(!studio.online)
-          }
-        }
+        }.padding(.horizontal, 10).padding(.bottom, 24)
+      }
     }
+    .frame(maxHeight: .infinity, alignment: .top)
+    .background(Color.canvas.ignoresSafeArea())
+  }
+
+  private func header(_ title: String) -> some View {
+    Text(title).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+      .padding(.horizontal, 10).padding(.top, 18).padding(.bottom, 6)
   }
 
   private func row(_ chat: ConversationSummary, @ViewBuilder label: () -> some View) -> some View {
-    Button {
+    let current = studio.conversationID == chat.id
+    return Button {
       studio.openConversation(chat.id)
-      dismiss()
+      close()
     } label: {
       HStack(spacing: 12) {
         label()
-        Spacer(minLength: 4)
-        if studio.conversationID == chat.id { Image(systemName: "checkmark").font(.subheadline.bold()) }
-      }.frame(minHeight: 44).contentShape(Rectangle())
+        Spacer(minLength: 0)
+      }
+      .padding(.horizontal, 10).frame(minHeight: 48).contentShape(Rectangle())
+      .background(current ? Color.wash : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }.buttonStyle(.plain)
+      .accessibilityAddTraits(current ? .isSelected : [])
   }
 }
 

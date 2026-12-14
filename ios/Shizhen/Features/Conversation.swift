@@ -417,15 +417,17 @@ struct Conversation: View {
   }
 }
 
-/// 只接管从左滑开始的手势，竖向阅读交还 ScrollView；横滑经过按钮不能触发点按。
+/// 只接管横向开始的手势，竖向阅读交还 ScrollView；横滑经过按钮不能触发点按。
+/// 左滑进作品列表，右滑拉出左侧的对话列表（跟手）。
 struct WorksSwipe: UIGestureRecognizerRepresentable {
   let open: () -> Void
+  @Environment(Studio.self) private var studio
 
   final class Coordinator: NSObject, UIGestureRecognizerDelegate {
     func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
       guard let pan = gesture as? UIPanGestureRecognizer else { return false }
       let velocity = pan.velocity(in: nil)
-      return velocity.x < 0 && abs(velocity.y) < -velocity.x / 2
+      return abs(velocity.y) < abs(velocity.x) / 2
     }
   }
 
@@ -440,7 +442,19 @@ struct WorksSwipe: UIGestureRecognizerRepresentable {
 
   func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
     let delta = pan.translation(in: nil)
-    if pan.state == .ended && Conversation.isWorksSwipe(CGSize(width: delta.x, height: delta.y)) { open() }
+    switch pan.state {
+    case .changed:
+      studio.drawerDrag = max(0, delta.x)
+    case .ended, .cancelled, .failed:
+      let speed = pan.velocity(in: nil).x
+      let opens = pan.state == .ended && delta.x > 0 && (delta.x > 90 || speed > 600)
+      withAnimation(.snappy(duration: 0.28)) {
+        if opens { studio.drawerOpen = true }
+        studio.drawerDrag = 0
+      }
+      if pan.state == .ended && Conversation.isWorksSwipe(CGSize(width: delta.x, height: delta.y)) { open() }
+    default: break
+    }
   }
 }
 
