@@ -210,8 +210,9 @@ struct ComposerInput: View {
           ComposerFiles.remove(file, from: &files)
           warning = ""
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 12)
         .padding(.top, 8)
+        .padding(.bottom, 2)
         .disabled(busy || voice.recording)
       }
       composerRow

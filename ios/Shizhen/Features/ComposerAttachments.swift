@@ -97,25 +97,44 @@ struct AttachmentTray: View {
     .defaultScrollAnchor(remove == nil ? .trailing : .leading, for: .alignment)
   }
 
-  private func chip(_ file: Take, title: String, index: Int) -> some View {
-    HStack(spacing: 5) {
-      Image(systemName: file.kind.icon).font(.system(size: 11, weight: .semibold))
-      Text(title).font(.system(size: 12, weight: .medium))
-        .lineLimit(1).truncationMode(.middle).frame(maxWidth: 132, alignment: .leading)
-      if let remove {
-        Button { remove(file) } label: {
-          Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
-            .frame(width: 44, height: 44).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("移除第 \(index + 1) 份附件，" + title)
+  @ViewBuilder private func chip(_ file: Take, title: String, index: Int) -> some View {
+    if file.kind == .photo || file.kind == .screenshot || file.kind == .video {
+      // 照片和视频直接给缩略图，和系统信息、ChatGPT 的附件一样一眼认出是哪张。
+      MessagePreview(kind: file.kind, local: file.url)
+        .frame(width: 54, height: 54)
+        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(Color.hairline))
+        .overlay(alignment: .topTrailing) { removeBadge(file, title: title, index: index) }
+        .padding(.top, remove == nil ? 0 : 6).padding(.trailing, remove == nil ? 0 : 6)
+        .accessibilityElement(children: .contain).accessibilityLabel(title)
+    } else {
+      HStack(spacing: 5) {
+        Image(systemName: file.kind.icon).font(.system(size: 11, weight: .semibold))
+        Text(title).font(.system(size: 12, weight: .medium))
+          .lineLimit(1).truncationMode(.middle).frame(maxWidth: 132, alignment: .leading)
       }
+      .foregroundStyle(.primary)
+      .padding(.horizontal, 10)
+      .frame(height: 30)
+      .background(Color.primary.opacity(0.06), in: Capsule())
+      .overlay(alignment: .topTrailing) { removeBadge(file, title: title, index: index) }
+      .padding(.top, remove == nil ? 0 : 6).padding(.trailing, remove == nil ? 0 : 6)
     }
-    .foregroundStyle(.primary)
-    .padding(.leading, 9)
-    .padding(.trailing, remove == nil ? 9 : 2)
-    .frame(height: remove == nil ? 28 : 44)
-    .background(Color.primary.opacity(0.06), in: Capsule())
+  }
+
+  /// 右上角的小圆叉：看起来小，点击区域按 44pt 算。
+  @ViewBuilder private func removeBadge(_ file: Take, title: String, index: Int) -> some View {
+    if let remove {
+      Button { remove(file) } label: {
+        Image(systemName: "xmark").font(.system(size: 8, weight: .heavy)).foregroundStyle(Color.onInk)
+          .frame(width: 18, height: 18).background(Color.ink, in: Circle())
+          .overlay(Circle().stroke(Color.card, lineWidth: 1.5))
+          .frame(width: 44, height: 44).contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .offset(x: 19, y: -19)
+      .accessibilityLabel("移除第 \(index + 1) 份附件，" + title)
+    }
   }
 }
 
