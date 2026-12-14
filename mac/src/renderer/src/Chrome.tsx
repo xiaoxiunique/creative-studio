@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { ACTIVE_PLATFORMS, CREDENTIAL_PLATFORMS, PLATFORMS, platformInfo, type AppState } from "@shared/types";
+import { ChevronDown, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
+import { CREDENTIAL_PLATFORMS, PLATFORMS, platformInfo, type AppState } from "@shared/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { RequestSummary } from "./components/RequestSummary";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { invoke, usePushed } from "./api";
 import { IconButton, PlatformMark } from "./components";
@@ -19,26 +19,9 @@ interface LoginState {
   url: string;
 }
 
-const HINT: Record<string, string> = {
-  xiaohongshu: "在下面的页面里扫码或手机号登录小红书，登录后自动识别账号",
-  douyin: "在下面的抖音创作者中心扫码登录，登录后自动识别账号；之后的检测和发布都在这个浏览器环境里",
-  channels: "电脑上的微信开着时页面会显示「微信快捷登录」，点它后在微信里允许；也可以扫码",
-  xiaomifeng: "用小蜜蜂账号手机号接收短信验证码，走 URS 协议登录；也可以切到「粘贴凭据」导入安卓端导出的 state.json",
-  zuiyou: "最右没有网页登录：粘贴 zuiyou_account.json（androids/zuiyou/tools/zuiyou.py 的 import / login 生成）",
-  threads: "在下面的页面登录 Threads（Instagram 账号），登录后自动识别账号",
-  weibo: "点下面的「微信登录」再点「微信快捷登录」，或用微博 App 扫码，登录后自动识别账号",
-  wechat_mp: "点登录框里的「微信快捷登录」（电脑上的微信要开着），或切到扫码，用公众号管理员的微信登录，登录后自动识别账号",
-  toutiao: "勾选协议后点「微信登录」再点「微信快捷登录」，或用今日头条 App 扫码，登录后自动识别账号",
-  kuaishou: "点「微信快捷登录」或用微信扫码，登录后会自动进创作者中心并识别账号",
-  bilibili: "在下面的页面扫码或密码登录哔哩哔哩，登录后自动识别账号",
-  youtube: "在下面的页面登录 Google 账号进入 YouTube Studio，登录后自动识别频道；Google 提示「此浏览器或应用可能不安全」时切到「粘贴 Cookie」",
-};
-
 const BAR = "h-[52px] flex-none flex items-center gap-[8px] px-[12px] border-b-[0.5px] border-border bg-card";
 const FOOTER = "h-[30px] flex-none mt-auto flex items-center gap-[6px] px-[12px] border-t-[0.5px] border-border bg-card text-xs text-muted-foreground";
 const PASTE = "flex-1 p-[20px] flex flex-col gap-[10px] max-w-[900px]";
-
-const CREDENTIAL_HINT = "把 SDK 导出的 JSON 完整粘贴到下面，点「导入并识别」。这只是本机保存的登录凭据，不会上传；文件权限 0600。";
 
 /** 登录窗口的工具栏和底栏；中间的平台页面是主进程挂的 WebContentsView */
 export function LoginWindow() {
@@ -68,37 +51,26 @@ export function LoginWindow() {
   return (
     <div className="h-screen flex flex-col">
       <div className={BAR}>
-        {state.relogin ? (
-          <span className="flex items-center gap-[6px] font-semibold"><PlatformMark platform={state.platform} /> 重新登录「{state.relogin.nickname}」</span>
-        ) : (
-          <ToggleGroup type="single" variant="outline" size="sm" spacing={0} value={state.platform} onValueChange={(v) => v && invoke("login:select", v)}>
-            {ACTIVE_PLATFORMS.map((p) => (
-              <ToggleGroupItem key={p.id} value={p.id}>
-                <PlatformMark platform={p.id} size={14} /> {p.label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        )}
-        <ToggleGroup type="single" variant="outline" size="sm" spacing={0} value={state.mode} onValueChange={(v) => v && invoke("login:mode", v)}>
-          {!CREDENTIAL_PLATFORMS.includes(state.platform) && (
-            <ToggleGroupItem value="web">网页登录</ToggleGroupItem>
-          )}
-          {state.platform === "xiaomifeng" && (
-            <ToggleGroupItem value="protocol">手机号登录</ToggleGroupItem>
-          )}
-          <ToggleGroupItem value="paste">
-            {CREDENTIAL_PLATFORMS.includes(state.platform) ? "粘贴凭据" : "粘贴 Cookie"}
-          </ToggleGroupItem>
-          {!CREDENTIAL_PLATFORMS.includes(state.platform) && (
-            <ToggleGroupItem value="chrome">从 Chrome 导入</ToggleGroupItem>
-          )}
-        </ToggleGroup>
+        <PlatformMark platform={state.platform} size={24} />
+        <strong className="truncate text-base">{state.relogin ? `重新登录「${state.relogin.nickname}」` : info.label}</strong>
         <span className="flex-1" />
-        {state.mode === "web" && !CREDENTIAL_PLATFORMS.includes(state.platform) && <Button variant="outline" onClick={() => invoke("login:reload")}>↻ 刷新</Button>}
+        {/* 网页是独立的 WebContentsView，原生选单才能浮在它上面。 */}
+        <label className="relative inline-flex items-center gap-2 rounded-lg px-3 py-2 hover:bg-muted focus-within:ring-1">
+          {state.mode === 'web' ? '其他方式' : state.mode === 'protocol' ? '手机号登录' : state.mode === 'paste' ? '粘贴登录信息' : '从 Chrome 导入'}
+          <ChevronDown size={16} />
+          <select aria-label="登录方式" className="absolute inset-0 opacity-0" value={state.mode}
+            onChange={e => invoke('login:mode', e.target.value)}>
+            {!CREDENTIAL_PLATFORMS.includes(state.platform) && <option value="web">网页登录</option>}
+            {state.platform === 'xiaomifeng' && <option value="protocol">手机号登录</option>}
+            <option value="paste">粘贴登录信息</option>
+            {!CREDENTIAL_PLATFORMS.includes(state.platform) && <option value="chrome">从 Chrome 导入</option>}
+          </select>
+        </label>
+        {state.mode === "web" && <Button variant="outline" onClick={() => invoke("login:reload")}><RefreshCw />刷新</Button>}
       </div>
       {state.mode === "protocol" && (
         <div className={PASTE}>
-          <p className="text-muted-foreground">用小蜜蜂账号手机号接收短信验证码。发码、验证码登录、换社区登录态都走 URS 协议，不打开网页；验证码有频率限制，发不出去时等一会儿再试。</p>
+          <p className="text-muted-foreground">用小蜜蜂账号的手机号接收短信验证码。</p>
           <Input className="flex-1 min-w-50" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="11 位手机号" inputMode="tel" />
           <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
             <Button variant="outline" className="self-start" disabled={busy || !/^1\d{10}$/.test(phone.trim())} onClick={() => void sendCode()}>发送验证码</Button>
@@ -110,25 +82,26 @@ export function LoginWindow() {
       {state.mode === "chrome" && <ChromeImport label={info.label} />}
       {state.mode === "paste" && (
         <div className={PASTE}>
-          <p className="text-muted-foreground">
+          <details className="text-muted-foreground">
+            <summary>如何导入</summary>
             {CREDENTIAL_PLATFORMS.includes(state.platform)
-              ? `${info.label}：${CREDENTIAL_HINT}`
-              : `从浏览器复制 ${info.label} 的 Cookie（name=value; name2=value2），会写进这个账号新的浏览器环境再识别。别的浏览器的 Cookie 换到这里，平台网页可能认成未登录（接口照常可用），能扫码就优先网页登录。`}
-            {state.platform === "douyin" && " 抖音不建议用 Cookie 添加：写操作要的安全密钥不在 Cookie 里，请用网页登录。"}
-            {state.platform === "youtube" && " YouTube：在你平时用的 Chrome 里登录 youtube.com，用 Cookie-Editor 之类的扩展在 youtube.com 页面导出（JSON 或 Header String）整段粘贴；之后别在那个 Chrome 里退出登录，否则这里也会失效。"}
-          </p>
-          <Textarea className="min-h-55 field-sizing-fixed font-mono text-xs md:text-xs" value={text} onChange={(e) => setText(e.target.value)} placeholder={CREDENTIAL_PLATFORMS.includes(state.platform) ? '{ "token": "…", "init_id": "…" }' : "a1=…; web_session=…"} />
+              ? "粘贴导出的完整登录凭据，保存在本机。"
+              : `从浏览器复制${info.label}的登录信息并完整粘贴。在原浏览器退出登录后，这里也可能失效。`}
+            {state.platform === "douyin" && "抖音发布请用网页登录。"}
+          </details>
+          <Textarea className="min-h-55 field-sizing-fixed text-sm" value={text} onChange={e => setText(e.target.value)} placeholder="粘贴登录信息" />
           <Button className="self-start" disabled={!text.trim()} onClick={() => invoke("login:paste", text)}>导入并识别</Button>
         </div>
       )}
       <div className={FOOTER}>
         <PlatformMark platform={state.platform} size={14} />
         <span className={state.phase === "failed" ? "text-destructive" : ""}>
-          {state.message ?? HINT[state.platform]}
+          {state.message && !/Cookie|JSON|URS|Agent Port|devchrome|127[.]0|Error:/.test(state.message)
+            ? state.message : state.phase === "failed" ? "登录失败" : state.mode === "web" ? "扫码或在下面登录" : info.label}
           {state.authorization && ` · ${state.authorization}`}
         </span>
         <span className="flex-1" />
-        <span className="text-muted-foreground font-mono text-xs">{state.url.slice(0, 80)}</span>
+
       </div>
     </div>
   );
@@ -174,26 +147,24 @@ export function BrowserWindowChrome({ accountId }: { accountId: string }) {
       </div>
       <div className={FOOTER}>
         <PlatformMark platform={state.platform} size={14} />
-        <span>「{state.nickname}」的浏览器环境：和登录、检测、发布是同一个，登录态和平台安全密钥都在里面；窗口开着不影响后台检测和 MCP</span>
+        <span>「{state.nickname}」的登录状态与检测和发布共用。</span>
       </div>
     </div>
   );
 }
 
 /** 写前确认小窗 */
-const CONFIRM = "p-[16px] flex flex-col gap-[6px]";
+const CONFIRM = "h-screen p-3 flex flex-col gap-1";
 
 export function ConfirmWindow({ state }: { state: AppState }) {
   const request = state.mcp.pending[0];
   if (!request) return <div className={CONFIRM}><p className="text-muted-foreground">没有待确认的操作</p></div>;
   return (
     <div className={CONFIRM}>
-      <strong className="text-warning">▲ {request.client} 请求执行写操作</strong>
-      <p>{request.summary}</p>
-      <p className="text-muted-foreground text-xs">工具 {request.tool} · 2 分钟内不处理按拒绝{state.mcp.pending.length > 1 ? ` · 还有 ${state.mcp.pending.length - 1} 个在排队` : ""}</p>
+      <RequestSummary key={request.id} request={request} />
       <div className="flex justify-end gap-[8px] mt-[6px]">
         <Button variant="outline" onClick={() => invoke("confirm:resolve", request.id, false)}>拒绝</Button>
-        <Button autoFocus onClick={() => invoke("confirm:resolve", request.id, true)}>允许</Button>
+        <Button onClick={() => invoke("confirm:resolve", request.id, true)}>允许</Button>
       </div>
     </div>
   );
@@ -224,24 +195,25 @@ function ChromeImport({ label }: { label: string }) {
   };
   return (
     <div className={PASTE}>
-      <p className="text-muted-foreground">
-        先在一个开着调试端口的 Chrome（devchrome 启动的那种）里打开{label}并登录好，再在这里选它：会读出那个 Chrome 里{label}的 Cookie，
-        写进这个账号新的浏览器环境再识别。之后别在那个 Chrome 里退出{label}，否则这里也会失效。
-      </p>
+      <details className="text-muted-foreground">
+        <summary>如何导入</summary>先在 Chrome 登录{label}，再选择对应的浏览器。退出原账号后，这里也会失效。
+      </details>
       <div className="flex flex-col gap-2">
-        {chromes == null && <span className="text-muted-foreground text-xs">正在找调试 Chrome…</span>}
-        {chromes?.length === 0 && <span className="text-muted-foreground text-xs">没找到正在运行的调试 Chrome，用 devchrome 启动一个，或在下面填端口</span>}
+        {chromes == null && <span className="text-muted-foreground text-xs">正在查找 Chrome…</span>}
+        {chromes?.length === 0 && <span className="text-muted-foreground text-xs">没有找到可导入的 Chrome</span>}
         {chromes?.map((c) => (
           <Button key={c.port} variant="outline" className="justify-start self-start" disabled={busy != null} onClick={() => void take(c.port)}>
-            {busy === c.port ? "正在导入…" : `从「${c.name}」导入`}<span className="text-muted-foreground text-xs">127.0.0.1:{c.port}</span>
+            {busy === c.port ? "正在导入…" : `从「${c.name}」导入`}
           </Button>
         ))}
       </div>
-      <div className="flex items-center gap-2">
+      <Button variant="ghost" className="self-start" onClick={load}>重新查找</Button>
+      <details><summary>高级</summary>
+        <div className="flex items-center gap-2">
         <Input className="w-28" value={port} onChange={(e) => setPort(e.target.value)} placeholder="端口" inputMode="numeric" />
         <Button variant="outline" className="self-start" disabled={busy != null || !/^\d{2,5}$/.test(port.trim())} onClick={() => void take(Number(port.trim()))}>从这个端口导入</Button>
-        <Button variant="ghost" className="self-start" onClick={load}>重新查找</Button>
-      </div>
+        </div>
+      </details>
     </div>
   );
 }
