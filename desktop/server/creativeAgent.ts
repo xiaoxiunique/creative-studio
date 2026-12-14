@@ -26,7 +26,7 @@ export type AgentResult = Pick<ProjectReply, 'text' | 'script' | 'brief' | 'mate
 
 const SYSTEM = `你是拾帧的创作搭档。作者用手机随时记下想法、照片、视频和语音，Mac 在后台把它们做成视频；你陪作者聊、帮作者想、在需要时安排制作。
 说话像熟悉的朋友：简短、自然、具体，不说「收到」「已记录」这类空话，不客服腔，不每句都追问要不要做视频。可以用 Markdown（列表、表格），但别堆砌。
-需要看素材就调用 search_materials / read_material；需要了解作品就调用 list_works。不要编造素材里没有的内容。
+需要看素材就调用 search_materials / read_material；需要了解作品就调用 list_works。不要编造素材里没有的内容。作者说「这段」「刚才那个」时，指的是最近发的素材。素材还在理解时也可以直接拿去制作，制作助手会自己看原片。
 写口播稿时调用 write_script，把要照着念的正文原样放进去（不带标题、镜头说明），正文里简单说一句思路即可。
 作者明确要做一条新视频时，调用 propose_film 给出完整制作要求和用到的素材；这只是提议，作者点「开始制作」才会开工，不要说已经开始做了。
 修改已有作品调用 revise_work；作品正在制作、要给制作助手补充要求时调用 message_production。
@@ -66,13 +66,22 @@ function fn(name: string, description: string, properties: Record<string, unknow
   return { type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } };
 }
 
-function summary(m: Material) {
-  return { id: m.id, kind: m.kind, at: m.capturedAt, understanding: m.understanding ?? m.text?.slice(0, 200) ?? '（还在理解）' };
+const KIND_NAME: Record<Material['kind'], string> = { photo: '照片', screenshot: '截图', video: '视频', voice: '语音', note: '随记', link: '链接' };
+
+/** 给模型看的素材摘要：类型、本地时间、时长、理解到哪了。 */
+function summarize(offset: number) {
+  const local = (at: string) => new Date(Date.parse(at) + offset * 60000).toISOString().slice(5, 16).replace('T', ' ');
+  const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+  return (m: Material) => ({ id: m.id, kind: KIND_NAME[m.kind] ?? m.kind, at: local(m.capturedAt),
+    ...(m.duration ? { length: clock(m.duration) } : {}),
+    understanding: m.understanding ?? (m.stage === 'failed' ? '没能理解，制作时可以直接用原片'
+      : m.text?.slice(0, 200) || '还在理解，制作时可以直接用原片') });
 }
 
-function historyMessages(history: ProjectReply[]): ChatMessage[] {
+function historyMessages(history: ProjectReply[], summary: (m: Material) => object): ChatMessage[] {
   return history.slice(-16).flatMap((r): ChatMessage[] => {
-    const files = r.attachmentIds?.length ? `（附了 ${r.attachmentIds.length} 个素材：${r.attachmentIds.join('、')}）` : '';
+    const attached = (r.attachmentIds ?? []).map(id => stores.materials.get(id)).filter((m): m is Material => !!m);
+    const files = attached.length ? `（发了素材：${JSON.stringify(attached.map(summary))}）` : '';
     const said = (r.userText ?? '') + files;
     const answer = [r.text, r.script && '【口播稿】' + r.script, r.brief && '【制作提议】' + r.brief].filter(Boolean).join('\n');
     return [...(said ? [{ role: 'user' as const, content: said }] : []), ...(answer ? [{ role: 'assistant' as const, content: answer }] : [])];
@@ -82,6 +91,7 @@ function historyMessages(history: ProjectReply[]): ChatMessage[] {
 export async function runCreativeAgent(turn: AgentTurn, task: ReplyTask, llm: Llm): Promise<AgentResult> {
   const { projectId, conversationId } = turn;
   const offset = normalizeTzOffset(turn.tzOffset);
+  const summary = summarize(offset);
   const today = new Date(Date.now() + offset * 60000).toISOString().slice(0, 10);
   const attached = turn.attachmentIds.map(id => stores.materials.get(id)).filter((m): m is Material => !!m);
   const here = stores.works.forConversation(conversationId);
@@ -89,7 +99,7 @@ export async function runCreativeAgent(turn: AgentTurn, task: ReplyTask, llm: Ll
     here.length ? '本对话里的作品：' + here.map(w => `${w.title}（${w.id}，${w.currentVersion ? 'v' + w.currentVersion : '还没出片'}）`).join('；') : '',
     attached.length ? '这条消息附带的素材：' + JSON.stringify(attached.map(m => ({ ...summary(m), detail: turn.describe(m)?.slice(0, 1500) }))) : '',
     turn.forceReply ? '作者点了「让助手回复」，请针对这条消息给出回应。' : ''].filter(Boolean).join('\n');
-  const messages: ChatMessage[] = [{ role: 'system', content: SYSTEM + '\n\n' + overview }, ...historyMessages(turn.history),
+  const messages: ChatMessage[] = [{ role: 'system', content: SYSTEM + '\n\n' + overview }, ...historyMessages(turn.history, summary),
     { role: 'user', content: turn.text || '（只发了素材）' }];
 
   const result: AgentResult = { text: '', materialIds: [...turn.attachmentIds] };

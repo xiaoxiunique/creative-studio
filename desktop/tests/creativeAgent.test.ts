@@ -75,3 +75,18 @@ test('search_materials hands the model what each material is about', async () =>
   expect(result.content).toContain(noteId);
   expect(result.content).toContain('一段关于傍晚海边的随记');
 });
+
+test('earlier attachments are described by kind, length, local time and understanding status', async () => {
+  const { t } = task();
+  const { material } = saveMaterialText({ kind: 'note', text: '', projectId, capturedAt: '2026-12-14T16:16:00.000Z', clientId: 'v1' });
+  stores.materials.put({ ...material, kind: 'video', duration: 65, stage: 'working', understanding: undefined, text: undefined });
+  const history = [{ id: 'r1', projectId, conversationId: projectId, userText: '', attachmentIds: [material.id], materialIds: [material.id],
+    text: '', createdAt: '2026-12-14T16:16:00.000Z', status: 'done' as const }];
+  const { llm, seen } = scripted([{ text: ['好'] }]);
+  await runCreativeAgent({ ...turn('请把这段口播剪成视频'), history, tzOffset: 480 }, t, llm);
+  const all = seen[0].map(m => m.content).join('\n');
+  expect(all).toContain('视频');
+  expect(all).toContain('1:05');
+  expect(all).toContain('还在理解');
+  expect(all).toContain('12-15 00:16');
+});
