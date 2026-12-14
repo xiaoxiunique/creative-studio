@@ -43,8 +43,8 @@ struct AmuxClient: Sendable {
 
     /// Verifies the Mac service and returns the number of creation projects.
     func checkCreationService() async throws -> Int {
-        let state = try await CreationClient(baseURL: baseURL, token: token).projects()
-        return state.projects.count
+        let projects = try await CreationClient(baseURL: baseURL, token: token).projects()
+        return projects.count
     }
 
     /// What agents pushed to the Mac's Peek.

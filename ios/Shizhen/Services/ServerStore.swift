@@ -11,7 +11,7 @@ final class ServerStore {
     var routeRevision = 0
 
     let settings: AppSettings
-    let connectionRouter = ServerConnectionRouter()
+    let connectionRouter: ServerConnectionRouter
 
     @ObservationIgnored private var isRunning = false
     @ObservationIgnored private var activeServerIdentity = ""
@@ -19,8 +19,13 @@ final class ServerStore {
     @ObservationIgnored private var networkMonitor: NWPathMonitor?
     @ObservationIgnored private var lastNetworkStatus: NWPath.Status?
 
-    init(settings: AppSettings) {
+    var connectionIdentity: String {
+        settings.activeServerIdentity
+    }
+
+    init(settings: AppSettings, connectionRouter: ServerConnectionRouter = ServerConnectionRouter()) {
         self.settings = settings
+        self.connectionRouter = connectionRouter
         connectionRouter.onRouteChange = { [weak self] _ in
             self?.routeRevision &+= 1
         }
