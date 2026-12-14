@@ -918,6 +918,8 @@ private struct PromptRequest: Identifiable {
 
 struct AssistantBubble<Content: View>: View {
   let title: String
+  /// 还没写出字时不画气泡，只留助手名字和思考动效。
+  var bare = false
   @ViewBuilder var content: () -> Content
 
   var body: some View {
@@ -925,10 +927,14 @@ struct AssistantBubble<Content: View>: View {
       AssistantAvatar()
       VStack(alignment: .leading, spacing: 5) {
         Text(title).font(.caption2.weight(.medium)).foregroundStyle(.secondary).padding(.leading, 2)
-        content()
-          .padding(.horizontal, 14).padding(.vertical, 12)
-          .background(Color.card, in: RoundedRectangle(cornerRadius: 16))
-          .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.hairline))
+        if bare {
+          content().padding(.leading, 2).padding(.top, 2)
+        } else {
+          content()
+            .padding(.horizontal, 14).padding(.vertical, 12)
+            .background(Color.card, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.hairline))
+        }
       }
     }
     .padding(.trailing, 12)
@@ -938,11 +944,40 @@ struct AssistantBubble<Content: View>: View {
 
 private struct ReplyActivity: View {
   var activity: String?
+  /// 已经有文字时只留一行很淡的小字。
+  var compact = false
   var body: some View {
     HStack(spacing: 8) {
-      ProgressView().controlSize(.small)
+      ThinkingDots()
       Text(activity ?? "正在想…")
-    }.font(.subheadline).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+        .id(activity ?? "")
+        .transition(.opacity)
+    }
+    .font(compact ? .caption : .subheadline)
+    .foregroundStyle(compact ? .tertiary : .secondary)
+    .animation(.easeInOut(duration: 0.25), value: activity)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .accessibilityElement(children: .combine)
+  }
+}
+
+/// 三个小点依次起伏，代替系统转圈。
+private struct ThinkingDots: View {
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  var body: some View {
+    TimelineView(.animation(paused: reduceMotion)) { context in
+      let t = context.date.timeIntervalSinceReferenceDate
+      HStack(spacing: 4) {
+        ForEach(0..<3) { i in
+          let wave = reduceMotion ? 0.5 : (sin(t * 5 - Double(i) * 0.9) + 1) / 2
+          Circle().frame(width: 6, height: 6)
+            .opacity(0.25 + 0.75 * wave)
+            .offset(y: reduceMotion ? 0 : -2.5 * wave)
+        }
+      }.foregroundStyle(Color.ink)
+    }
+    .frame(height: 12)
+    .accessibilityHidden(true)
   }
 }
 
@@ -957,9 +992,15 @@ private struct AssistantReplyRow: View {
     return false
   }
 
+  /// 还没写出一个字：只显示思考动效，不画空气泡。
+  private var thinking: Bool {
+    reply.pending && AssistantText.render(reply.text, streaming: true).characters.isEmpty
+      && (reply.script ?? "").isEmpty
+  }
+
   var body: some View {
-    AssistantBubble(title: "拾帧助手") {
-      VStack(alignment: .leading, spacing: 16) {
+    AssistantBubble(title: "拾帧助手", bare: thinking) {
+      VStack(alignment: .leading, spacing: thinking ? 0 : 16) {
         if !reply.text.isEmpty {
           let rendered = AssistantText.render(reply.text, streaming: reply.pending || reply.interrupted)
           if !rendered.characters.isEmpty {
@@ -967,7 +1008,7 @@ private struct AssistantReplyRow: View {
               .font(.callout).lineSpacing(4)
           }
         }
-        if reply.pending { ReplyActivity(activity: reply.activity) }
+        if reply.pending { ReplyActivity(activity: reply.activity, compact: !thinking) }
         if reply.interrupted {
           VStack(alignment: .leading, spacing: 4) {
             Text(reply.status == "stopped" ? "已停止" : reply.error ?? "回复失败")
