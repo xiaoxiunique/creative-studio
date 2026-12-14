@@ -7,6 +7,7 @@ import { importFromShushu, listImportable } from "./accounts/import";
 import { browserCommand, browserStateOf, closeAccountBrowser, listBrowserWindows, openAccountBrowser, setBrowserWindowsListener } from "./accountBrowser";
 import { listLeases, prepareQuit, releasePage, setLeaseVisible, setPagesListener, showWorker, workerInfos } from "./browser/pages";
 import { registerAmuxIpc } from "./amux";
+import { startBackend, stopBackend } from "./backend";
 import { listDebugChromes } from "./chromeImport";
 import { registerClipboard } from "./clipboard";
 import { accessibilityTrusted, hasUnlockPassword, lockScreen, saveUnlockPassword, unlockScreen } from "./shell/screen-unlock";
@@ -261,12 +262,14 @@ app.on("window-all-closed", () => {
 });
 app.on("before-quit", () => {
   quitting = true;
+  stopBackend();
   prepareQuit();
 });
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   // 界面元素对辅助功能可见（VoiceOver、Open Computer Use 测试）
   app.setAccessibilitySupportEnabled(true);
+  await startBackend();
   registerIpc();
   store.on("changed", broadcast);
   mcp.onChange(broadcast);

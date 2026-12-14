@@ -100,7 +100,7 @@ private struct ServerSettingsView: View {
                 }
 
                 LabeledContent("URL") {
-                    TextField("http://100.x.x.x:8787", text: $settings.serverURL)
+                    TextField("http://100.x.x.x:8821", text: $settings.serverURL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)

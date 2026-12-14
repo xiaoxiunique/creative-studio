@@ -13,7 +13,7 @@ import { cronInvoke } from "./cron";
 
 const STATE = join(homedir(), ".local/state");
 const BXS_REPLIES = join(homedir(), "projects/devs/opensource/video/operations/bxs-wx/replies");
-const CREATION = join(homedir(), ".config/amux/creation");
+const CREATION = join(process.env.SHIZHEN_CONFIG_DIR || join(homedir(), ".config/shizhen"), "creation");
 
 async function readJson(path: string, problems: string[]): Promise<unknown> {
   try {
@@ -43,7 +43,7 @@ async function replyFiles(now: Date): Promise<{ day: string; candidates: number 
   return files.filter((file): file is { day: string; candidates: number } => file !== null);
 }
 
-/** amux 创作项目的发布记录（~/.config/amux/creation/*.json）；500 多个文件，1 分钟内复用 */
+/** 拾帧服务端创作项目的发布记录（~/.config/shizhen/creation/*.json）；1 分钟内复用 */
 let creationCache: { at: number; projects: { name: string; publications: unknown }[] } | null = null;
 async function creationProjects(problems: string[]): Promise<{ name: string; publications: unknown }[]> {
   if (creationCache && Date.now() - creationCache.at < 60_000) return creationCache.projects;
@@ -51,7 +51,7 @@ async function creationProjects(problems: string[]): Promise<{ name: string; pub
   try {
     names = (await readdir(CREATION)).filter((name) => name.endsWith(".json"));
   } catch {
-    problems.push("读不了 amux 的创作项目（~/.config/amux/creation）");
+    problems.push("读不了拾帧服务端的创作项目（~/.config/shizhen/creation）");
     return [];
   }
   const projects = await Promise.all(names.map(async (file): Promise<{ name: string; publications: unknown } | null> => {

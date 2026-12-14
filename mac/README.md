@@ -1,6 +1,6 @@
 # 拾帧 Mac 桌面版
 
-拾帧的 Mac 客户端：多平台账号登录态管理与 MCP、AI 创作、运营计划，内嵌真 Chromium（Electron）。创作和运营连本机的 `amux serve`（默认 `http://127.0.0.1:8787`）。
+拾帧的 Mac 客户端：多平台账号登录态管理与 MCP、AI 创作、运营计划，内嵌真 Chromium（Electron）。创作和运营连 App 自带的拾帧后端 `resources/bin/shizhen-server`（默认 `http://127.0.0.1:8821`，配置在 `~/.config/shizhen`）。
 
 当前平台：小红书、抖音、视频号、网易小蜜蜂、最右、Threads、微博、今日头条、微信公众号、快手、哔哩哔哩、YouTube。
 
@@ -11,7 +11,7 @@
 ```bash
 bun install
 node node_modules/electron/install.js   # bun 不跑 electron 的 postinstall，第一次要手动下载 Electron
-bun run build:native                    # 编译微信登录用的微信授权自动确认助手（可选）
+bun run build:native                    # 编译 Swift 助手并构建拾帧后端到 resources/bin（可选）
 bun run dev                             # 开发（热更新）
 bun run build && bun run start          # 构建后运行
 bun run typecheck && bun test
@@ -30,8 +30,8 @@ bun run typecheck && bun test
 
 ## 创作和运营
 
-- 创作 / 运营模式要本机（或能访问到的机器）跑着 `amux serve`，默认连 `http://127.0.0.1:8787`，地址和令牌在「设置 → amux」里改，「测试连接」能确认连没连上；改了立刻按新地址重连。断线后也会自动重连。账号模式不依赖 amux。
-- 运营的选题下拉里另有一组 **日常任务**（`src/shared/routines.ts`、`src/main/routines.ts`、`src/renderer/src/ops/RoutineView.tsx`）：全占科技公众号、搬小书（公众号 + 微博）、全占说补发快手。只读：CronBox 本机服务（`script_path` 是相对 `base_dir` 的，失败记成 `failure`）、`~/.local/state/pocket-wx/{queue.json,stats.jsonl}`、`~/.local/state/bxs-wx/{queue.json,weibo-replies.json}` 和项目里的 `replies/*.md`、`~/.config/amux/creation/*.json`。
+- 创作 / 运营模式默认连 App 启动时拉起的本机后端 `resources/bin/shizhen-server`（端口 `8821`，配置目录 `~/.config/shizhen`，令牌 `~/.config/shizhen/token`；端口已有服务就不重复拉起，App 退出时一并停掉）。地址和令牌在「设置 → 拾帧后端」里改，「测试连接」能确认连没连上；改了立刻按新地址重连。断线后也会自动重连。账号模式不依赖后端。
+- 运营的选题下拉里另有一组 **日常任务**（`src/shared/routines.ts`、`src/main/routines.ts`、`src/renderer/src/ops/RoutineView.tsx`）：全占科技公众号、搬小书（公众号 + 微博）、全占说补发快手。只读：CronBox 本机服务（`script_path` 是相对 `base_dir` 的，失败记成 `failure`）、`~/.local/state/pocket-wx/{queue.json,stats.jsonl}`、`~/.local/state/bxs-wx/{queue.json,weibo-replies.json}` 和项目里的 `replies/*.md`、`~/.config/shizhen/creation/*.json`。
 
 ## 结构
 
@@ -44,7 +44,8 @@ src/main/
   platforms/       小红书、抖音、视频号、微博、头条、公众号、Threads、快手、B站、YouTube、小蜜蜂、最右
   login.ts         登录窗口（网页登录 / 粘贴 Cookie / 粘贴协议凭据，能用微信登录的平台启动微信授权助手）
   mcp/             JSON-RPC 服务、工具、写前确认
-  amux.ts          amux 的 HTTP / 上传转发（`amux:*` IPC），地址和令牌取自设置
+  backend.ts       拉起 / 停掉 resources/bin/shizhen-server，读配置目录里的令牌
+  amux.ts          后端的 HTTP / 上传转发（`amux:*` IPC），地址和令牌取自设置
   routines.ts      运营日常任务（只读 CronBox 和项目文件）
 src/renderer/      React 界面：主窗口、登录 / 平台页工具栏、确认小窗
   src/workbench/   模式栏（账号 / 创作 / 运营）、amux 地址设置的纯函数

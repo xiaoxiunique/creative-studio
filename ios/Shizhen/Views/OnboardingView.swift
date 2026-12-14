@@ -63,7 +63,7 @@ struct OnboardingView: View {
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(.secondary)
 
-                    TextField("http://100.x.x.x:8787", text: settings.serverURL)
+                    TextField("http://100.x.x.x:8821", text: settings.serverURL)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()

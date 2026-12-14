@@ -44,7 +44,7 @@ struct ServerProfile: Codable, Identifiable, Equatable {
 @Observable
 final class AppSettings {
     #if targetEnvironment(simulator)
-    private static let defaultServerURL = "http://127.0.0.1:8787"
+    private static let defaultServerURL = "http://127.0.0.1:8821"
     #else
     private static let defaultServerURL = ""
     #endif

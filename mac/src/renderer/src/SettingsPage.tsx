@@ -94,9 +94,9 @@ export function SettingsPage({ state }: { state: AppState }) {
         <p className="text-fg-muted text-[12px]">Playwright / Puppeteer / CDP 从 http://127.0.0.1:{settings.cdpPort} 连；只监听本机，没有密码，本机任何程序都能以已登录的账号操作页面。改端口重启 App 后生效。</p>
       </section>
       <section className={FORM}>
-        <h3>amux</h3>
+        <h3>拾帧后端</h3>
         <label className={ROW}>地址
-          <span><Input className="w-70" value={amuxUrl} placeholder="http://127.0.0.1:8787" onChange={(e) => { setAmuxUrl(e.target.value); setAmuxTest(null); }} onKeyDown={(e) => e.key === "Enter" && void applyAmux()} /></span>
+          <span><Input className="w-70" value={amuxUrl} placeholder="http://127.0.0.1:8821" onChange={(e) => { setAmuxUrl(e.target.value); setAmuxTest(null); }} onKeyDown={(e) => e.key === "Enter" && void applyAmux()} /></span>
         </label>
         <label className={ROW}>令牌
           <span><Input className="w-70" type="password" value={amuxToken} placeholder="没开令牌就留空" onChange={(e) => { setAmuxToken(e.target.value); setAmuxTest(null); }} onKeyDown={(e) => e.key === "Enter" && void applyAmux()} /></span>
@@ -107,7 +107,7 @@ export function SettingsPage({ state }: { state: AppState }) {
           <span className="flex gap-1.5"><Button variant="outline" disabled={!parsedAmuxUrl || amuxTest === "testing"} onClick={() => void testAmux()}>测试连接</Button>
             <Button variant="outline" disabled={!parsedAmuxUrl || !amuxDirty} onClick={() => void applyAmux()}>应用</Button></span>
         </div>
-        <p className="text-fg-muted text-[12px]">创作和运营模式都连这台 amux（<span className="font-mono text-[12px]">amux serve</span>，默认 http://127.0.0.1:8787）。应用后立刻按新地址重连。</p>
+        <p className="text-fg-muted text-[12px]">创作和运营模式默认连本机拾帧后端（<span className="font-mono text-[12px]">resources/bin/shizhen-server</span>，默认 http://127.0.0.1:8821）；令牌留空时自动读 ~/.config/shizhen/token。应用后立刻按新地址重连。</p>
       </section>
       <section className={FORM}>
         <h3>数据</h3>

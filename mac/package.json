@@ -11,7 +11,7 @@
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "bun test",
-    "build:native": "mkdir -p resources/bin && swiftc -O -target arm64-apple-macos14.0 native/wechat-auth-clicker.swift -o resources/bin/wechat-auth-clicker && swiftc -O -target arm64-apple-macos14.0 native/screen-unlock.swift -o resources/bin/screen-unlock",
+    "build:native": "mkdir -p resources/bin && swiftc -O -target arm64-apple-macos14.0 native/wechat-auth-clicker.swift -o resources/bin/wechat-auth-clicker && swiftc -O -target arm64-apple-macos14.0 native/screen-unlock.swift -o resources/bin/screen-unlock && cargo build --release --manifest-path ../server/Cargo.toml && cp ../server/target/release/shizhen-server resources/bin/shizhen-server",
     "dist": "electron-vite build && electron-builder"
   },
   "dependencies": {
