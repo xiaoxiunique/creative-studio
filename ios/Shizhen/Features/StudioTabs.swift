@@ -308,5 +308,7 @@ struct Header: View {
       .background(Color.card, in: Capsule())
       .overlay(Capsule().stroke(Color.hairline))
     }.padding(.horizontal, 16).padding(.vertical, 10)
+      // 顶栏两边是固定 44pt 的按钮；字号放到最大时把标题收一档，按钮不至于和标题叠在一起。
+      .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
   }
 }

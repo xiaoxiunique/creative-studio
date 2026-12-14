@@ -274,7 +274,7 @@ private struct ProjectChatRequest: Encodable, Sendable {
       if let work = chat?.workId {
         turns = try await api.get("/api/works/\(work)/conversation")
       } else if let chat {
-        chatReplies = try await api.get("/api/projects/\(id)/replies", query: [URLQueryItem(name: "conversationId", value: chat.id)])
+        chatReplies = try await loadReplies(chat, project: id, api: api)
       }
       guard revision == serial, state != .unauthorized, !Task.isCancelled else { return }
       // 事件很密时，相同数据重复赋值会让整个界面重算一遍。
@@ -318,6 +318,19 @@ private struct ProjectChatRequest: Encodable, Sendable {
         ComposerFiles.discard(files)
         await drain()
       } catch { report(error) }
+    }
+  }
+
+  /// 新版 Mac 的对话接口同时带回附件尺寸，图片视频在下载前就能按原比例占位。
+  private func loadReplies(_ chat: ConversationSummary, project: String, api: APIClient) async throws -> [ProjectReply] {
+    struct Payload: Decodable { let projectId: String; let replies: [ProjectReply] }
+    do {
+      let payload: Payload = try await api.get("/api/conversations/\(chat.id)/replies")
+      return payload.replies
+    } catch StudioError.rejected {
+      // 老版本 Mac 只有项目级接口，不带附件尺寸。
+      return try await api.get("/api/projects/\(project)/replies",
+        query: [URLQueryItem(name: "conversationId", value: chat.id)])
     }
   }
 
@@ -420,12 +433,12 @@ private struct ProjectChatRequest: Encodable, Sendable {
     guard online, let api, !queue.items.isEmpty else { return }
     do {
       let scope = Set(projects.map(\.id))
-      try await queue.prepare(projects: scope) { child in
+      try await queue.prepare(projects: scope) { child, report in
         guard self.api == api, self.online else { throw CancellationError() }
-        return try await api.send(child, directory: queue.directory)
+        return try await api.send(child, directory: queue.directory, onProgress: report)
       }
       guard queue.sending == nil else { return }
-      try await queue.drain(projects: scope, preparedOnly: true) { item in
+      try await queue.drain(projects: scope, preparedOnly: true) { item, report in
         guard self.api == api, self.online else { throw CancellationError() }
         if let ids = item.uploadedIds {
           if let job = item.jobId {
@@ -454,7 +467,7 @@ private struct ProjectChatRequest: Encodable, Sendable {
           }
           return
         }
-        if let saved = try await api.send(item, directory: queue.directory),
+        if let saved = try await api.send(item, directory: queue.directory, onProgress: report),
           self.api == api, !self.materials.contains(where: { $0.id == saved.id }) {
           self.materials.insert(saved, at: 0)
         }

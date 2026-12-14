@@ -176,9 +176,20 @@ struct ConversationSummary: Codable, Identifiable, Equatable, Sendable {
   let workId: String?
 }
 
+/// 附件原始尺寸：Mac 端在回复里一起给出，图片和视频在下载前就能按原比例占好位置。
+struct MediaSize: Codable, Hashable, Sendable {
+  let width, height: Int
+  let duration: Double?
+  var aspect: CGFloat? {
+    guard width > 0, height > 0 else { return nil }
+    return CGFloat(width) / CGFloat(height)
+  }
+}
+
 struct ProjectReply: Codable, Identifiable, Hashable, Sendable {
   var conversationId: String?
   var attachmentIds: [String]?
+  var media: [String: MediaSize]? = nil
   var isSilent: Bool { text.isEmpty && brief == nil && workId == nil && script == nil }
   var userText, batchId, workId, jobId, brief, script, proposalId: String?
   let id, projectId, text, createdAt: String

@@ -101,6 +101,9 @@ struct Conversation: View {
   var openWorks: () -> Void = {}
   @State private var detail: Material?
   @State private var selection: FilmSelection?
+  @State private var viewer: ViewerRequest?
+  @State private var frames: [String: CGRect] = [:]
+  @State private var scroll = ChatScrollState()
   private func attach(_ take: Take) {
     var list = studio.attachments[studio.conversationID] ?? []
     ComposerFiles.append(take, to: &list)
@@ -145,12 +148,44 @@ struct Conversation: View {
     }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6).padding(.vertical, 18)
   }
 
+  private var sizes: [String: MediaSize] {
+    studio.projectReplies.reduce(into: [String: MediaSize]()) { map, reply in
+      for (id, size) in reply.media ?? [:] { map[id] = size }
+    }
+  }
+
+  /// 附件在 Mac 上的原比例：优先用回复里带回来的尺寸，其次是之前看过一次记下的。
+  private func aspect(_ id: String?, sizes: [String: MediaSize]) -> CGFloat? {
+    guard let id else { return nil }
+    return sizes[id]?.aspect ?? MediaFacts.shared.aspect("/api/materials/" + id + "/file")
+  }
+
+  private func media(_ item: Material, sizes: [String: MediaSize]) -> ViewerMedia {
+    ViewerMedia(id: item.id, kind: item.kind, path: "/api/materials/" + item.id + "/file",
+      duration: item.duration ?? sizes[item.id]?.duration, aspect: aspect(item.id, sizes: sizes))
+  }
+
+  private func openViewer(_ items: [ViewerMedia], at index: Int) {
+    guard items.indices.contains(index) else { return }
+    viewer = ViewerRequest(items: items, index: index, origin: frames[items[index].id] ?? .zero)
+  }
+
+  private func copy(_ text: String) { UIPasteboard.general.string = text }
+
+  private func retry(_ item: Upload, child: Upload? = nil) {
+    do {
+      try studio.queue.retry(item, child: child)
+      Task { await studio.drain() }
+    } catch { studio.report(error) }
+  }
+
   var body: some View {
     let entries = ConversationEntry.timeline(
       media: [],
       uploads: studio.chatUploads,
       works: [],
       replies: studio.projectReplies)
+    let sizes = self.sizes
     VStack(spacing: 0) {
       ScrollViewReader { reader in
         ScrollView {
@@ -171,16 +206,19 @@ struct Conversation: View {
                     let attached = (reply.attachmentIds ?? reply.materialIds ?? []).compactMap { id in studio.media.first { $0.id == id } }
                       .filter { !($0.kind == .voice && said) }
                     if attached.count > 1 && attached.allSatisfy({ [.photo, .screenshot, .video].contains($0.kind) }) {
-                      bundleMessage(entry, items: attached, note: nil, quiet: reply.isSilent)
+                      bundleMessage(entry, items: attached, note: nil, quiet: reply.isSilent, sizes: sizes)
                     } else {
                       ForEach(attached) { item in
-                        message(entry, kind: item.kind, text: item.text, item: item, quiet: reply.isSilent)
+                        message(entry, kind: item.kind, text: item.text, item: item, quiet: reply.isSilent, sizes: sizes)
                       }
                     }
                   }
                   if let text = reply.userText, !text.isEmpty {
                     Text(text).padding(13).background(Color.wash, in: RoundedRectangle(cornerRadius: 16))
                       .padding(.leading, 48).frame(maxWidth: .infinity, alignment: .trailing)
+                      .contextMenu {
+                        Button { copy(text) } label: { Label("复制", systemImage: "doc.on.doc") }
+                      }
                   }
                   if reply.isSilent {
                     Image(systemName: "checkmark").font(.caption).foregroundStyle(.secondary)
@@ -200,17 +238,17 @@ struct Conversation: View {
                     AssistantReplyRow(reply: reply) { text in prompting = PromptRequest(text: text) }
                   }
                 case .bundle(let items, let note):
-                  bundleMessage(entry, items: items, note: note)
+                  bundleMessage(entry, items: items, note: note, sizes: sizes)
                 case .pending(let upload):
                   let visual = [MaterialKind.photo, .screenshot, .video]
                   if let children = upload.attachments, !children.isEmpty,
                     children.allSatisfy({ visual.contains($0.kind) }) {
                     pendingMessage(upload: upload, children: children)
                   } else {
-                    message(entry, kind: upload.kind, text: upload.text, upload: upload)
+                    message(entry, kind: upload.kind, text: upload.text, upload: upload, sizes: sizes)
                   }
                 case .material(let item):
-                  message(entry, kind: item.kind, text: item.text, item: item)
+                  message(entry, kind: item.kind, text: item.text, item: item, sizes: sizes)
                 }
               }.fixedSize(horizontal: false, vertical: true)
             }
@@ -250,20 +288,34 @@ struct Conversation: View {
             .gesture(WorksSwipe(open: openWorks))
         }
         .defaultScrollAnchor(.bottom, for: .initialOffset)
-        .defaultScrollAnchor(.bottom, for: .sizeChanges)
         .scrollDismissesKeyboard(.interactively)
+        .chatScrollTracking(scroll)
         .onTapGesture { typing = false }
-        .onChange(of: entries.last?.id, initial: true) { _, _ in
-          reader.scrollTo("latest", anchor: .bottom)
+        .onChange(of: entries.last?.id, initial: true) { old, _ in
+          // 正在往上翻时不拽人；在底部（或第一次载入）才跟着新消息走。
+          guard old == nil || scroll.atBottom else { return }
+          withAnimation(.snappy(duration: 0.24)) { reader.scrollTo("latest", anchor: .bottom) }
         }
         .onChange(of: typing) { _, focused in
-          if focused { reader.scrollTo("latest", anchor: .bottom) }
+          guard focused else { return }
+          scroll.arriving()
+          withAnimation(.snappy(duration: 0.24)) { reader.scrollTo("latest", anchor: .bottom) }
         }
         // Focus changes before the keyboard has reduced the visible message area.
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { old, new in
-          if typing && new < old { reader.scrollTo("latest", anchor: .bottom) }
+          if typing && new < old {
+            scroll.arriving()
+            reader.scrollTo("latest", anchor: .bottom)
+          }
         }
         .refreshable { await studio.refresh(); await studio.drain() }
+        .overlay(alignment: .bottomTrailing) {
+          ScrollToLatestButton(show: scroll.scrolledUp) {
+            scroll.arriving()
+            withAnimation(.snappy(duration: 0.3)) { reader.scrollTo("latest", anchor: .bottom) }
+          }
+          .animation(.snappy(duration: 0.22), value: scroll.scrolledUp)
+        }
       }
       MessageComposer(project: project, conversationID: studio.conversationID, typing: $typing, suggestedDraft: $suggestedPrompt, openWorks: openWorks)
     }
@@ -271,6 +323,7 @@ struct Conversation: View {
     .background(Color.canvas)
     // Leaving the chat (opening a work, swiping to works) must not bring the keyboard back on return.
     .onDisappear { typing = false }
+    .mediaViewer($viewer)
     .sheet(item: $selection) { FilmDraft(project: project, ids: $0.ids) }
     .sheet(item: $detail) { MaterialDetail(item: $0) }
     .fullScreenCover(item: $prompting) { request in
@@ -286,22 +339,38 @@ struct Conversation: View {
     t.width < -96 && abs(t.height) < abs(t.width) / 3
   }
 
-  private func bundleMessage(_ entry: ConversationEntry, items: [Material], note: Material?, quiet: Bool = false) -> some View {
+  private func bundleMessage(_ entry: ConversationEntry, items: [Material], note: Material?,
+    quiet: Bool = false, sizes: [String: MediaSize]) -> some View {
     let columns = items.count == 1 ? 1 : (items.count == 2 || items.count == 4 ? 2 : 3)
     let tileSize: CGFloat = columns == 1 ? 186 : (columns == 2 ? 112 : 76)
     let allIds = items.map(\.id) + (note.map { [$0.id] } ?? [])
+    let viewers = items.map { media($0, sizes: sizes) }
+    let single = MediaLayout.single(aspect: viewers.first?.aspect, width: tileSize)
     return VStack(alignment: .trailing, spacing: 6) {
       LazyVGrid(
         columns: Array(repeating: GridItem(.fixed(tileSize), spacing: 5), count: columns),
         alignment: .trailing,
         spacing: 5
       ) {
-        ForEach(items) { item in
-          Button { detail = item } label: {
+        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+          let box = columns == 1 ? single : CGSize(width: tileSize, height: tileSize)
+          Button { openViewer(viewers, at: index) } label: {
             MessagePreview(kind: item.kind, path: "/api/materials/" + item.id + "/file")
-              .frame(width: tileSize, height: tileSize)
+              .frame(width: box.width, height: box.height)
+              .overlay(alignment: .bottomTrailing) {
+                if item.kind == .video {
+                  VideoDurationLabel(media: ViewerMedia(id: item.id, kind: .video,
+                    path: "/api/materials/" + item.id + "/file",
+                    duration: item.duration ?? sizes[item.id]?.duration,
+                    aspect: aspect(item.id, sizes: sizes))).padding(6)
+                }
+              }
               .clipShape(RoundedRectangle(cornerRadius: 13))
+              .contentShape(RoundedRectangle(cornerRadius: 13))
           }.buttonStyle(.plain)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frames[item.id] = $0 }
+            .accessibilityLabel(item.attachmentName)
+            .accessibilityHint("点开全屏查看")
         }
       }
       if let text = note?.text {
@@ -310,6 +379,9 @@ struct Conversation: View {
             .padding(.horizontal, 15).padding(.vertical, 11)
             .background(Color.wash, in: RoundedRectangle(cornerRadius: 16))
         }.buttonStyle(.plain)
+          .contextMenu {
+            Button { copy(text) } label: { Label("复制", systemImage: "doc.on.doc") }
+          }
       }
       if !quiet {
         HStack(spacing: 7) {
@@ -333,25 +405,54 @@ struct Conversation: View {
   }
 
   private func message(_ entry: ConversationEntry, kind: MaterialKind, text: String?,
-    upload: Upload? = nil, item: Material? = nil, quiet: Bool = false) -> some View {
+    upload: Upload? = nil, item: Material? = nil, quiet: Bool = false, sizes: [String: MediaSize]) -> some View {
     let local = upload?.file.map { studio.queue.directory.appending(path: $0) }
     let path = item.map { "/api/materials/" + $0.id + "/file" }
+    let duration = item?.duration ?? item.flatMap { sizes[$0.id]?.duration }
+    let box = MediaLayout.single(aspect: item.flatMap { aspect($0.id, sizes: sizes) }, width: 174)
+    let fraction = upload.flatMap { studio.queue.fraction($0.id) }
     return VStack(alignment: .trailing, spacing: 5) {
       if let upload { QueuedAttachments(upload: upload) }
       Button {
-        detail = item
+        if let item {
+          openViewer([media(item, sizes: sizes)], at: 0)
+        } else if let upload, upload.file != nil, [.photo, .screenshot, .video].contains(kind) {
+          openViewer([ViewerMedia(id: upload.id, kind: kind, local: local)], at: 0)
+        }
       } label: {
         if let text {
           Text(text).lineLimit(8).multilineTextAlignment(.leading).lineSpacing(3)
             .padding(.horizontal, 15).padding(.vertical, 11)
             .background(Color.wash, in: RoundedRectangle(cornerRadius: 16))
+            .contextMenu {
+              Button { copy(text) } label: { Label("复制", systemImage: "doc.on.doc") }
+              if let upload, upload.failure != nil {
+                Button { retry(upload) } label: { Label("重试", systemImage: "arrow.clockwise") }
+              }
+            }
         } else if kind == .voice {
           Label("语音消息", systemImage: "waveform").padding(14).background(Color.card, in: Capsule())
         } else {
           MessagePreview(kind: kind, local: local, path: path)
-            .frame(width: 174, height: 166).clipShape(RoundedRectangle(cornerRadius: 16))
+            .frame(width: box.width, height: box.height)
+            .overlay { if let fraction, fraction < 1 { UploadRing(value: fraction) } }
+            .overlay(alignment: .bottomTrailing) {
+              if kind == .video {
+                VideoDurationLabel(media: ViewerMedia(id: item?.id ?? upload?.id ?? "video", kind: .video,
+                  local: local, path: path, duration: duration)).padding(6)
+              }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .contextMenu {
+              if let upload, upload.failure != nil {
+                Button { retry(upload) } label: { Label("重试", systemImage: "arrow.clockwise") }
+              }
+            }
         }
-      }.buttonStyle(.plain).disabled(item == nil)
+      }.buttonStyle(.plain)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+          if let item { frames[item.id] = $0 } else if let upload { frames[upload.id] = $0 }
+        }
       HStack(spacing: 7) {
         if let upload {
           if upload.failure != nil {
@@ -372,8 +473,7 @@ struct Conversation: View {
   }
 
   /// 排队中的消息先按最终的样子画：附件用本机文件铺成大图，文字在下面。
-  /// 上传素材和等助手回复都要好几秒，先给一排小胶囊、回复到了再换成大图，
-  /// 视频就会在屏幕上跳一下。
+  /// 每张附件有自己的进度环；传失败的标红，点一下只重试那一张。
   private func pendingMessage(upload: Upload, children: [Upload]) -> some View {
     struct Tile: Identifiable {
       let id: String
@@ -383,23 +483,26 @@ struct Conversation: View {
     let tiles: [Tile] = children.compactMap { child in
       child.file.map { Tile(id: child.id, kind: child.kind, url: studio.queue.directory.appending(path: $0)) }
     }
+    let media = tiles.map { tile in
+      ViewerMedia(id: tile.id, kind: tile.kind, local: tile.url,
+        duration: MediaFacts.shared.duration(tile.url.absoluteString),
+        aspect: MediaFacts.shared.aspect(tile.url.absoluteString))
+    }
     let text = upload.text.flatMap { $0.isEmpty ? nil : $0 }
     let columns = tiles.count == 2 || tiles.count == 4 ? 2 : 3
     let side: CGFloat = tiles.count == 1 ? 174 : (columns == 2 ? 112 : 76)
+    let single = MediaLayout.single(aspect: media.first?.aspect, width: side)
     return VStack(alignment: .trailing, spacing: 6) {
       if tiles.count == 1 {
-        MessagePreview(kind: tiles[0].kind, local: tiles[0].url)
-          .frame(width: side, height: 166).clipShape(RoundedRectangle(cornerRadius: 16))
+        tile(0, box: single, upload: upload, media: media)
       } else if tiles.count > 1 {
         // 和回复行的排法一致：2 张和 4 张两列，其余三列。
         LazyVGrid(
           columns: Array(repeating: GridItem(.fixed(side), spacing: 5), count: columns),
           alignment: .trailing, spacing: 5
         ) {
-          ForEach(tiles) { tile in
-            MessagePreview(kind: tile.kind, local: tile.url)
-              .frame(width: side, height: side)
-              .clipShape(RoundedRectangle(cornerRadius: 13))
+          ForEach(Array(tiles.enumerated()), id: \.element.id) { index, _ in
+            tile(index, box: CGSize(width: side, height: side), upload: upload, media: media)
           }
         }
       }
@@ -407,6 +510,12 @@ struct Conversation: View {
         Text(text).lineLimit(8).multilineTextAlignment(.leading).lineSpacing(3)
           .padding(.horizontal, 15).padding(.vertical, 11)
           .background(Color.wash, in: RoundedRectangle(cornerRadius: 16))
+          .contextMenu {
+            Button { copy(text) } label: { Label("复制", systemImage: "doc.on.doc") }
+            if upload.failure != nil {
+              Button { retry(upload) } label: { Label("重试", systemImage: "arrow.clockwise") }
+            }
+          }
       }
       if upload.failure != nil {
         FailedUpload(item: upload)
@@ -414,6 +523,49 @@ struct Conversation: View {
         Text(studio.queue.status(upload)).font(.caption).foregroundStyle(.secondary)
       }
     }.padding(.leading, 48).frame(maxWidth: .infinity, alignment: .trailing)
+      .contextMenu {
+        if let text, !text.isEmpty {
+          Button { copy(text) } label: { Label("复制", systemImage: "doc.on.doc") }
+        }
+        if upload.failure != nil {
+          Button { retry(upload) } label: { Label("重试", systemImage: "arrow.clockwise") }
+        }
+      }
+  }
+
+  private func tile(_ index: Int, box: CGSize, upload: Upload, media: [ViewerMedia]) -> some View {
+    let child = upload.attachments?.first { $0.id == media[index].id }
+    let failed = child?.failure != nil
+    let progress = child.flatMap { studio.queue.fraction($0.id) }
+    return Button {
+      if let child, child.failure != nil {
+        retry(upload, child: child)
+      } else {
+        openViewer(media, at: index)
+      }
+    } label: {
+      MessagePreview(kind: media[index].kind, local: media[index].local)
+        .frame(width: box.width, height: box.height)
+        .overlay { if let progress, progress < 1 { UploadRing(value: progress) } }
+        .overlay(alignment: .bottomTrailing) {
+          if media[index].kind == .video {
+            VideoDurationLabel(media: media[index]).padding(4)
+          }
+        }
+        .overlay {
+          if failed {
+            RoundedRectangle(cornerRadius: 16).stroke(Color.red, lineWidth: 2)
+            Image(systemName: "exclamationmark.circle.fill")
+              .font(.system(size: 20, weight: .bold)).foregroundStyle(.white, .red)
+          }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .contentShape(RoundedRectangle(cornerRadius: 16))
+    }
+    .buttonStyle(.plain)
+    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frames[media[index].id] = $0 }
+    .accessibilityLabel(failed ? "上传失败，点一下重试" : "附件")
+    .accessibilityHint(failed ? "只重试这一份" : "点开全屏查看")
   }
 }
 
@@ -561,6 +713,11 @@ private struct AssistantReplyRow: View {
         }
       }
     }
+    .contextMenu {
+      if !reply.text.isEmpty {
+        Button { UIPasteboard.general.string = reply.text } label: { Label("复制", systemImage: "doc.on.doc") }
+      }
+    }
   }
 }
 
@@ -693,6 +850,9 @@ struct MessagePreview: View {
     }.task(id: path ?? local?.absoluteString) {
       if let frame = await Self.thumbnail(api: studio.api, kind: kind, local: local, path: path) {
         image = UIImage(cgImage: frame)
+        // 见过一次原比例就记下来：下次先按它占好位置，加载完不再跳。
+        MediaFacts.shared.remember(aspect: CGFloat(frame.width) / CGFloat(max(frame.height, 1)),
+          for: path ?? local?.absoluteString)
       }
     }
   }

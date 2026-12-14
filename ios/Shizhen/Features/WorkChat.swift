@@ -203,6 +203,7 @@ struct WorkChat: View {
   let openWorks: () -> Void
   @FocusState private var typing: Bool
   @State private var detail: Material?
+  @State private var scroll = ChatScrollState()
   private var job: Job? { studio.job(work.id) }
   private var brief: String { studio.workChat?.brief ?? work.script }
 
@@ -258,13 +259,30 @@ struct WorkChat: View {
           }.padding(16).contentShape(Rectangle()).gesture(WorksSwipe(open: openWorks))
         }
         .defaultScrollAnchor(.bottom, for: .initialOffset)
-        .defaultScrollAnchor(.bottom, for: .sizeChanges)
         .scrollDismissesKeyboard(.interactively)
+        .chatScrollTracking(scroll)
         .onTapGesture { typing = false }
-        .onChange(of: events.last?.id, initial: true) { reader.scrollTo("latest", anchor: .bottom) }
-        .onChange(of: job?.label) { reader.scrollTo("latest", anchor: .bottom) }
-        .onChange(of: typing) { if typing { reader.scrollTo("latest", anchor: .bottom) } }
+        .onChange(of: events.last?.id, initial: true) { old, _ in
+          guard old == nil || scroll.atBottom else { return }
+          withAnimation(.snappy(duration: 0.24)) { reader.scrollTo("latest", anchor: .bottom) }
+        }
+        .onChange(of: job?.label) {
+          guard scroll.atBottom else { return }
+          withAnimation(.snappy(duration: 0.24)) { reader.scrollTo("latest", anchor: .bottom) }
+        }
+        .onChange(of: typing) {
+          guard typing else { return }
+          scroll.arriving()
+          withAnimation(.snappy(duration: 0.24)) { reader.scrollTo("latest", anchor: .bottom) }
+        }
         .refreshable { await studio.refresh(); await studio.drain() }
+        .overlay(alignment: .bottomTrailing) {
+          ScrollToLatestButton(show: scroll.scrolledUp) {
+            scroll.arriving()
+            withAnimation(.snappy(duration: 0.3)) { reader.scrollTo("latest", anchor: .bottom) }
+          }
+          .animation(.snappy(duration: 0.22), value: scroll.scrolledUp)
+        }
       }
       MessageComposer(project: work.projectId, conversationID: work.id, typing: $typing,
         suggestedDraft: .constant(""), openWorks: openWorks)
@@ -278,6 +296,16 @@ struct WorkChat: View {
       Text(text).multilineTextAlignment(.leading)
     }.padding(13).background(Color.wash, in: RoundedRectangle(cornerRadius: 16))
       .padding(.leading, 44).frame(maxWidth: .infinity, alignment: .trailing)
+      .contextMenu {
+        Button { UIPasteboard.general.string = text } label: { Label("复制", systemImage: "doc.on.doc") }
+      }
+  }
+
+  private func assistant(_ text: String) -> some View {
+    AssistantBubble(title: "制作助手") { AssistantText(text) }
+      .contextMenu {
+        Button { UIPasteboard.general.string = text } label: { Label("复制", systemImage: "doc.on.doc") }
+      }
   }
 
   @ViewBuilder private func sources(_ ids: [String]?, brief: String = "") -> some View {
@@ -293,7 +321,7 @@ struct WorkChat: View {
 
   @ViewBuilder private func dialogue(_ turn: WorkConversation.Turn) -> some View {
     if let question = turn.question, !question.isEmpty {
-      AssistantBubble(title: "制作助手") { AssistantText(question) }
+      assistant(question)
     }
     if turn.seq != studio.workChat?.turns.first?.seq || turn.message != brief {
       if !turn.message.isEmpty {
@@ -309,7 +337,7 @@ struct WorkChat: View {
       }
     }
     if !turn.reply.isEmpty {
-      AssistantBubble(title: "制作助手") { AssistantText(turn.reply) }
+      assistant(turn.reply)
     }
   }
 
