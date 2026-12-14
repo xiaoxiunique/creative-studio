@@ -183,3 +183,9 @@ test('一个对话失败不阻塞其它对话，也不泄露 CLI 日志；下一
   expect(failed.error).not.toContain('private');
   expect((await completedReply(second)).status).toBe('done');
 });
+
+test('reply streams even when the model writes other fields first', () => {
+  expect(partialReply('{"action":"reply","reply":"海边的清')).toBe('海边的清');
+  expect(partialReply('```json\n{\n  "action": "reply",\n  "reply": "早')).toBe('早');
+  expect(partialReply('{"action":"reply","brief":"写 \\"reply\\": 的说明","reply":"对')).toBe('对');
+});

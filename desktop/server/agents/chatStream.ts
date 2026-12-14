@@ -1,10 +1,38 @@
 // 只解码第一个字段；最后半个转义、代理对，以及后面的脚本/制作参数都不外发。
+// 找到顶层对象里 "reply" 的值从哪开始：模型不一定把它写在第一个字段。
+function replyStart(source: string) {
+  const open = /^\s*(?:`{3}(?:json)?\s*)?\{/.exec(source);
+  if (!open) return -1;
+  let depth = 1, key = '', inString = false, escaped = false, start = 0;
+  for (let i = open[0].length; i < source.length; i++) {
+    const c = source[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (c === '\\') escaped = true;
+      else if (c === '"') {
+        inString = false;
+        if (depth === 1 && key === '') key = source.slice(start, i);
+        else if (depth === 1) key = '';
+      }
+      continue;
+    }
+    if (c === '"') {
+      if (depth === 1 && key === 'reply' && /:\s*$/.test(source.slice(0, i))) return i + 1;
+      inString = true; start = i + 1;
+    } else if (c === '{' || c === '[') depth++;
+    else if (c === '}' || c === ']') depth--;
+    else if (c === ',' && depth === 1) key = '';
+  }
+  return -1;
+}
+
 function readReply(source: string) {
-  const match = /^\s*(?:`{3}(?:json)?\s*)?\{\s*"reply"\s*:\s*"((?:[^"\\]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))*)/.exec(source);
-  if (!match) return;
+  const at = replyStart(source);
+  if (at < 0) return;
+  const match = /^((?:[^"\\]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))*)/.exec(source.slice(at))!;
   try {
     const text: string = JSON.parse('"' + match[1] + '"');
-    return { text: text.replace(/[\uD800-\uDBFF]$/, ''), complete: source[match[0].length] === '"' };
+    return { text: text.replace(/[\uD800-\uDBFF]$/, ''), complete: source[at + match[0].length] === '"' };
   } catch { return; }
 }
 
