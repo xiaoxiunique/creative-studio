@@ -15,12 +15,12 @@ const KIND_NAME: Record<MaterialKind, string> = { photo: '照片', screenshot: '
 const isImage = (m: Material) => !!m.file && /\.(png|jpe?g|webp|gif|heic)$/i.test(m.file);
 const isVideo = (m: Material) => !!m.file && /\.(mp4|mov|m4v)$/i.test(m.file);
 
-export function MaterialPreview({ m, big }: { m: Material; big?: boolean }) {
+export function MaterialPreview({ m, big, lazy }: { m: Material; big?: boolean; lazy?: boolean }) {
   if (big && m.kind === 'voice' && m.file)
     return <audio controls preload="metadata" style={{ maxWidth: '100%' }} src={fileUrl('/api/materials/' + m.id + '/file')} />;
   if (big && m.kind === 'note' && m.file)
     return <a href={fileUrl('/api/materials/' + m.id + '/file')} download={m.filename}>下载文档 · {m.filename}</a>;
-  if (isImage(m)) return <img className="pvimg" src={fileUrl(`/api/materials/${m.id}/file`)} alt="" style={big ? { aspectRatio: 'auto' } : undefined} />;
+  if (isImage(m)) return <img className="pvimg" src={fileUrl(`/api/materials/${m.id}/file`)} alt="" loading={lazy ? 'lazy' : undefined} style={big ? { aspectRatio: 'auto' } : undefined} />;
   if (isVideo(m)) return <video className="pvimg" src={fileUrl(`/api/materials/${m.id}/file`)} muted preload="metadata" controls={big} />;
   return <div className="note-tx">{m.text ?? attachmentName(m)}</div>;
 }

@@ -67,10 +67,11 @@ test('no countdown; retry submits the brief and only newly selected materials in
   await act(async () => { jest.advanceTimersByTime(6000); });
   expect(sent).toBeUndefined();
   await click('＋ 添加素材');
-  const choices = [...document.querySelectorAll<HTMLButtonElement>('.film-picker [aria-pressed]')];
+  const choices = [...document.querySelectorAll<HTMLButtonElement>('.mp-card [data-mp-cell]')];
   expect(choices).toHaveLength(2);
   await act(async () => choices[1].click());
   await act(async () => choices[0].click());
+  await click('添加');
   await click('发送');
   expect(sent).toEqual({ message: '看这里。', materialIds: ['c', 'a'] });
 });
@@ -189,7 +190,8 @@ test('silent receipt shows only attachments; drafts and failed batches stay with
   const prompt = '从最近的素材里挑个选题';
   await click(prompt);
   await click('＋ 添加素材');
-  await act(async () => document.querySelector<HTMLButtonElement>('.film-picker [aria-pressed]')!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>('.mp-card [data-mp-cell]')!.click());
+  await click('添加');
   await openChat('b');
   expect(document.querySelector('textarea')!.value).toBe('');
   await openChat('a');
@@ -296,10 +298,13 @@ test('a running job accepts material-only interjections in selection order', asy
   expect(document.querySelector<HTMLInputElement>('.live-files input')?.multiple).toBe(true);
   await click('＋ 添加素材');
   for (const label of ['voice','video','photo','note']) await click(label);
+  await click('添加');
   await click('发送');
   expect(sent).toEqual({message:'',materialIds:['2','1','0','3']});
   expect(document.body.textContent).toContain('未交付的样片会丢弃');
+  await click('＋ 添加素材');
   await click('voice');
+  await click('添加');
   await click('打断并发送');
   expect(sent).toEqual({message:'',materialIds:['2'],interrupt:true});
 });
@@ -359,7 +364,8 @@ test('closed mailbox hides interrupt and offers unsent attachments as a next-rou
   const render = async () => act(async () => root.render(<Ctx.Provider value={{...data} as never}><WorkView id="w" /></Ctx.Provider>));
   await render();
   await click('＋ 添加素材');
-  await act(async () => document.querySelector<HTMLButtonElement>('.live-files [aria-pressed]')!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>('.mp-card [data-mp-cell]')!.click());
+  await click('添加');
   data.jobs.job.canInterject=false;
   await render();
   expect(document.body.textContent).not.toContain('打断并发送');
