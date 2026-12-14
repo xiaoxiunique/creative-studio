@@ -4,7 +4,7 @@ import WebKit
 /// Peek's history from the Mac: what agents pushed, by project. Read-only.
 /// A page pushed onto the screen's own navigation stack.
 struct PeekHistoryView: View {
-    @Environment(MonitorStore.self) private var store
+    @Environment(ServerStore.self) private var store
 
     @State private var library: PeekLibrary?
     @State private var error: String?
@@ -106,7 +106,7 @@ private struct PeekRow: View {
 /// One pushed document, rendered as on the Mac; versions and files to switch.
 struct PeekDocumentView: View {
     let item: PeekItem
-    @Environment(MonitorStore.self) private var store
+    @Environment(ServerStore.self) private var store
 
     @State private var version: Int
     @State private var file = 0
@@ -182,7 +182,7 @@ struct PeekDocumentView: View {
 /// A web view whose `amuxpeek://` requests are fetched from amux with the token.
 struct PeekWebView: UIViewRepresentable {
     let url: URL
-    let client: AgentMonitorClient
+    let client: AmuxClient
 
     func makeCoordinator() -> PeekSchemeHandler { PeekSchemeHandler(client: client) }
 
@@ -207,11 +207,11 @@ struct PeekWebView: UIViewRepresentable {
 }
 
 final class PeekSchemeHandler: NSObject, WKURLSchemeHandler {
-    var client: AgentMonitorClient
+    var client: AmuxClient
     var loaded: URL?
     private var running: [ObjectIdentifier: Task<Void, Never>] = [:]
 
-    init(client: AgentMonitorClient) {
+    init(client: AmuxClient) {
         self.client = client
     }
 

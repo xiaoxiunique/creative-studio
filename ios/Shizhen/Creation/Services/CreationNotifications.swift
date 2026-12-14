@@ -7,8 +7,7 @@ import UserNotifications
 final class CreationNotifications: NSObject, UNUserNotificationCenterDelegate {
     static let shared = CreationNotifications()
 
-    weak var settings: AppSettings?
-    weak var monitor: MonitorStore?
+    weak var server: ServerStore?
     weak var creation: CreationStore?
 
     /// An SMS code the Mac waits for (amux's `/api/sms/requests`).
@@ -29,12 +28,6 @@ final class CreationNotifications: NSObject, UNUserNotificationCenterDelegate {
         return URL(string: text)
     }
 
-    /// A terminal session pane from amux's APNs notification.
-    nonisolated static func paneId(from userInfo: [AnyHashable: Any]) -> String? {
-        guard let id = userInfo["paneId"] as? String, !id.isEmpty else { return nil }
-        return id
-    }
-
     /// No banner for the project already on screen; the chat shows it.
     nonisolated static func shouldPresent(project: String?, viewing: String?) -> Bool {
         guard let project else { return true }
@@ -45,9 +38,8 @@ final class CreationNotifications: NSObject, UNUserNotificationCenterDelegate {
         token.map { String(format: "%02x", $0) }.joined()
     }
 
-    func attach(settings: AppSettings, monitor: MonitorStore, creation: CreationStore) {
-        self.settings = settings
-        self.monitor = monitor
+    func attach(server: ServerStore, creation: CreationStore) {
+        self.server = server
         self.creation = creation
         UNUserNotificationCenter.current().delegate = self
         // Already allowed earlier: refresh the token with this Mac.
@@ -69,9 +61,9 @@ final class CreationNotifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func didRegister(deviceToken: Data) {
-        guard let monitor else { return }
+        guard let server else { return }
         let token = Self.hex(deviceToken)
-        Task { await monitor.registerPushAll(deviceToken: token) }
+        Task { await server.registerPushAll(deviceToken: token) }
     }
 
     // The completion-handler forms, called back on the main thread: with the
@@ -97,7 +89,6 @@ final class CreationNotifications: NSObject, UNUserNotificationCenterDelegate {
         let userInfo = response.notification.request.content.userInfo
         let project = Self.project(from: userInfo)
         let sms = Self.smsRequest(from: userInfo)
-        let paneId = Self.paneId(from: userInfo)
         let link = Self.openURL(from: userInfo)
         DispatchQueue.main.async {
             if let link {
@@ -108,13 +99,7 @@ final class CreationNotifications: NSObject, UNUserNotificationCenterDelegate {
             }
             if let project {
                 MainActor.assumeIsolated {
-                    self.settings?.appMode = .creation
                     self.creation?.pendingOpen = project
-                }
-            } else if let paneId {
-                MainActor.assumeIsolated {
-                    self.settings?.appMode = .coding
-                    SessionOpenRequest.shared.paneId = paneId
                 }
             }
             completionHandler()

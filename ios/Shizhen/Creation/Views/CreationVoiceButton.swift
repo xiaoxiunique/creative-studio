@@ -5,7 +5,7 @@ import SwiftUI
 /// tapped. Starting and stopping buzz; while it listens a ring pulses out.
 struct CreationVoiceButton: View {
     @Environment(AppSettings.self) private var settings
-    @Environment(MonitorStore.self) private var store
+    @Environment(ServerStore.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var listenSignal = 0
     let onText: (String) -> Void

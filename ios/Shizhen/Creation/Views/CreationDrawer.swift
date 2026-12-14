@@ -1,11 +1,9 @@
 import SwiftUI
 
-/// Creation mode's iPad sidebar beside an open page, like coding's session
-/// tree: the project list, home, and one tap back to coding.
+/// iPad sidebar beside an open page: the project list and home button.
 struct CreationDrawer: View {
     @Binding var path: [CreationRoute]
     let onClose: () -> Void
-    let onSwitch: () -> Void
 
     @Environment(CreationStore.self) private var creation
 
@@ -21,9 +19,9 @@ struct CreationDrawer: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Text("创作")
+                Text("项目")
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(AppMode.creation.tint)
+                    .foregroundStyle(DrawerStyle.accent)
                 Text("\(creation.state.projects.count)")
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.secondary)
@@ -35,7 +33,7 @@ struct CreationDrawer: View {
                     Image(systemName: "house")
                         .font(.system(size: 15, weight: .semibold))
                 }
-                .tint(AppMode.creation.tint)
+                .tint(DrawerStyle.accent)
                 .accessibilityLabel("回到项目列表")
             }
             .padding(.leading, 14)
@@ -63,7 +61,7 @@ struct CreationDrawer: View {
                             .padding(.horizontal, 12)
                             .padding(.vertical, 9)
                             .background(
-                                project.name == current ? AppMode.creation.tint.opacity(0.12) : Color.clear,
+                                project.name == current ? DrawerStyle.accent.opacity(0.12) : Color.clear,
                                 in: RoundedRectangle(cornerRadius: 8, style: .continuous)
                             )
                             .contentShape(Rectangle())
@@ -73,8 +71,6 @@ struct CreationDrawer: View {
                 }
                 .padding(6)
             }
-            Divider()
-            DrawerModeSwitchButton(target: .coding, action: onSwitch)
         }
     }
 }

@@ -1,13 +1,12 @@
 import SwiftUI
 
-/// Creation mode's root: its own navigation stack, always dark like coding.
+/// 拾帧根视图：直接进入「项目 / 运营」，账号和设置从顶栏进入。
 struct CreationRootView: View {
     @Environment(AppSettings.self) private var settings
-    @Environment(MonitorStore.self) private var store
+    @Environment(ServerStore.self) private var store
     @Environment(CreationStore.self) private var creation
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @State private var isSwitching = false
     @State private var showingSettings = false
     @State private var showingNewProject = false
     /// The home shows the projects or the 运营 plans.
@@ -20,17 +19,13 @@ struct CreationRootView: View {
 
     var body: some View {
         @Bindable var creation = creation
-        // iPad: an open page keeps the project list beside it, as coding's
-        // session tree. The phone has no side list: swiping right goes back.
         HStack(spacing: 0) {
             if showsSidebar, !creation.path.isEmpty {
-                CreationDrawer(path: $creation.path, onClose: {}) {
-                    settings.appMode = .coding
-                }
-                .avoidsWindowControls()
-                .frame(width: 280)
-                .background(DrawerStyle.background.ignoresSafeArea())
-                .environment(\.colorScheme, .dark)
+                CreationDrawer(path: $creation.path, onClose: {})
+                    .avoidsWindowControls()
+                    .frame(width: 280)
+                    .background(DrawerStyle.background.ignoresSafeArea())
+                    .environment(\.colorScheme, .dark)
                 Divider().ignoresSafeArea()
             }
             stack
@@ -45,9 +40,8 @@ struct CreationRootView: View {
             creation.pendingOpenMaterials = nil
             creation.path.append(.materials(name))
         }
-        .modeSwitcherBlur(isPresented: $isSwitching)
         .preferredColorScheme(.dark)
-        .task { startCreation() }
+        .task(id: "\(settings.activeServerIdentity)#\(store.routeRevision)") { startCreation() }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active: startCreation()
@@ -62,18 +56,11 @@ struct CreationRootView: View {
         @Bindable var creation = creation
         return NavigationStack(path: $creation.path) {
             VStack(spacing: 0) {
-                HomeTopBar(
-                    mode: .creation,
-                    subtitle: store.homeSubtitle(settings: settings),
-                    summary: summary,
-                    isSwitching: $isSwitching,
-                    onCreate: { showingNewProject = true },
-                    onOpenSettings: { showingSettings = true }
-                )
-                .padding(.horizontal, 18)
-                .padding(.top, 10)
-                .padding(.bottom, 12)
-                .avoidsWindowControls()
+                topBar
+                    .padding(.horizontal, 18)
+                    .padding(.top, 10)
+                    .padding(.bottom, 12)
+                    .avoidsWindowControls()
 
                 Picker("", selection: $showsOps) {
                     Text("项目").tag(false)
@@ -125,13 +112,46 @@ struct CreationRootView: View {
         }
     }
 
-    /// Same Mac, same route and token as coding mode.
+    private var topBar: some View {
+        HStack(spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("拾帧")
+                    .font(.system(size: 24, weight: .bold))
+                    .foregroundStyle(.primary)
+                Text(store.homeSubtitle(settings: settings))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            topBarButton("plus", label: "新建项目", id: "home-new-project") {
+                showingNewProject = true
+            }
+            topBarButton("person.2", label: "账号", id: "home-accounts") {
+                creation.path.append(.accounts)
+            }
+            topBarButton("gearshape", label: "设置", id: "home-settings") {
+                showingSettings = true
+            }
+        }
+    }
+
+    private func topBarButton(_ symbol: String, label: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 40, height: 40)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(id)
+    }
+
     private func startCreation() {
         guard let baseURL = store.makeClient()?.baseURL else { return }
         creation.start(baseURL: baseURL, token: settings.accessToken)
-    }
-
-    private func summary(_ mode: AppMode) -> String {
-        mode == .coding ? store.codingSummary() : creation.summary
     }
 }

@@ -165,7 +165,6 @@ struct QuoteChipBar: View {
     var onPeek: () -> Void = {}
 
     @State private var expanded = false
-    @Environment(AppSettings.self) private var settings
 
     private var currentVersion: String { model.pickerVersion ?? versions.first?.version ?? "" }
 
@@ -182,15 +181,6 @@ struct QuoteChipBar: View {
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    // Straight back to coding, like the film key there.
-                    Button {
-                        Haptics.tapped()
-                        settings.appMode = .coding
-                    } label: {
-                        CreationChip(title: AppMode.coding.title, symbol: AppMode.coding.symbol)
-                    }
-                    .accessibilityLabel("切换到编码")
-                    .accessibilityIdentifier("switch-to-coding")
                     Button(action: onPeek) { CreationChip(title: "预览", symbol: "doc.richtext") }
                         .accessibilityLabel("预览")
                         .accessibilityIdentifier("peek-open")
