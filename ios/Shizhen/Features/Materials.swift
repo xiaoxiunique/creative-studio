@@ -508,12 +508,89 @@ struct RemoteImage: View {
       } else {
         Color.primary.opacity(0.05).overlay { Image(systemName: "photo").foregroundStyle(.secondary) }
       }
-    }.task(id: path) {
+    }.task(id: "\(path)|\(studio.api?.pairing.base.absoluteString ?? "")|\(studio.online)") {
       let key = path as NSString
       if let cached = RemoteImageCache.shared.object(forKey: key) { image = cached; return }
       guard let data = try? await studio.api?.image(path), let decoded = UIImage(data: data) else { return }
       RemoteImageCache.shared.setObject(decoded, forKey: key)
       image = decoded
     }
+  }
+}
+
+/// 统一的作品封面/预览缩略图：未生成或加载失败时显示柔和渐变胶片占位，不露纯色块或破图。
+struct WorkCover: View {
+  @Environment(Studio.self) private var studio
+  var path: String?
+  var fit = false
+  var duration: Double? = nil
+  var playable = false
+  var failed = false
+  var width: CGFloat = 56
+  var height: CGFloat = 72
+  var cornerRadius: CGFloat = 11
+  @State private var image: UIImage?
+
+  var body: some View {
+    ZStack {
+      placeholder
+      if let image {
+        Image(uiImage: image)
+          .resizable()
+          .aspectRatio(contentMode: fit ? .fit : .fill)
+          .frame(width: width, height: height)
+          .clipped()
+      }
+      if playable && image != nil {
+        Image(systemName: "play.fill")
+          .font(.system(size: 11, weight: .bold))
+          .foregroundStyle(.white)
+          .padding(7)
+          .background(.black.opacity(0.42), in: Circle())
+          .accessibilityHidden(true)
+      }
+    }
+    .frame(width: width, height: height)
+    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+    .overlay(
+      RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        .stroke(failed && image == nil ? Color.red.opacity(0.28) : Color.hairline, lineWidth: 1)
+    )
+    .overlay(alignment: .bottomTrailing) {
+      if let duration, duration > 0 {
+        Text(clock(duration))
+          .font(.caption2.monospacedDigit().bold())
+          .foregroundStyle(.white)
+          .padding(.horizontal, 5).padding(.vertical, 2)
+          .background(.black.opacity(0.58), in: Capsule())
+          .padding(4)
+          .dynamicTypeSize(...DynamicTypeSize.large)
+      }
+    }
+    .task(id: "\(path ?? "")|\(studio.api?.pairing.base.absoluteString ?? "")|\(studio.online)") {
+      guard let path else { image = nil; return }
+      let key = path as NSString
+      if let cached = RemoteImageCache.shared.object(forKey: key) { image = cached; return }
+      image = nil
+      guard let data = try? await studio.api?.image(path), let decoded = UIImage(data: data) else { return }
+      RemoteImageCache.shared.setObject(decoded, forKey: key)
+      image = decoded
+    }
+  }
+
+  private var placeholder: some View {
+    ZStack {
+      LinearGradient(
+        colors: failed
+          ? [Color.red.opacity(0.08), Color.red.opacity(0.16)]
+          : [Color.wash, Color.primary.opacity(0.09)],
+        startPoint: .topLeading,
+        endPoint: .bottomTrailing
+      )
+      Image(systemName: failed ? "exclamationmark.triangle.fill" : "film")
+        .font(.system(size: min(width, height) * 0.34, weight: .medium))
+        .foregroundStyle(failed ? Color.red : Color.secondary.opacity(0.85))
+    }
+    .accessibilityHidden(true)
   }
 }

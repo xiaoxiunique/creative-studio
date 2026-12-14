@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 左侧抽屉里的对话列表：只有对话，按最近活动排；有作品的对话行带缩略图和状态。
+/// 左侧抽屉里的对话列表：所有行统一文字结构和高度，有作品只在行尾附小缩略图，仅需行动时显示简短人话状态。
 struct ConversationDrawer: View {
   static let width: CGFloat = 304
   @Environment(Studio.self) private var studio
@@ -26,7 +26,7 @@ struct ConversationDrawer: View {
           }
           VStack(alignment: .leading, spacing: 1) {
             Text(studio.current?.name ?? "选择项目").font(.headline).lineLimit(1)
-            Text(studio.current?.inspiration != nil ? "路人模式" : "切换项目或模式")
+            Text(studio.current?.inspiration != nil ? "切换项目" : "切换项目或模式")
               .font(.caption).foregroundStyle(.secondary)
           }
           Spacer(minLength: 4)
@@ -45,7 +45,7 @@ struct ConversationDrawer: View {
         Label("新对话", systemImage: "square.and.pencil")
           .font(.subheadline.weight(.medium))
           .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-          .padding(.horizontal, 10).contentShape(Rectangle())
+          .padding(.horizontal, 12).contentShape(Rectangle())
       }
       .buttonStyle(.plain).disabled(!studio.online)
       .padding(.horizontal, 10)
@@ -54,15 +54,9 @@ struct ConversationDrawer: View {
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 2) {
           ForEach(studio.conversations) { chat in
-            row(chat) {
-              if let work = studio.films.first(where: { $0.id == chat.workId }) {
-                FilmSummary(work: work, title: chat.title)
-              } else {
-                Text(chat.title).font(.subheadline).lineLimit(2).multilineTextAlignment(.leading)
-              }
-            }
+            row(chat)
           }
-        }.padding(.horizontal, 10).padding(.bottom, 24)
+        }.padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 24)
       }
       Divider().padding(.horizontal, 20)
       Button {
@@ -107,23 +101,68 @@ struct ConversationDrawer: View {
     studio.films.contains { $0.id == chat.id }
   }
 
-  private func row(_ chat: ConversationSummary, @ViewBuilder label: () -> some View) -> some View {
+  private func row(_ chat: ConversationSummary) -> some View {
     let current = studio.conversationID == chat.id
+    let work = chat.workId.flatMap { id in studio.films.first { $0.id == id } }
+    let title = Studio.displayConversationTitle(chat.title, work: work)
+    let status = work.flatMap { studio.listActionStatus(for: $0) }
+    let job = work.flatMap { studio.job($0.id) }
+    let active = job?.active == true
+    let coverPath: String? = work.flatMap { item in
+      if active, let preview = job?.previewPath { return preview }
+      return item.currentVersion.map { item.path("versions/\($0)/cover") }
+    }
     return Button {
       studio.openConversation(chat.id)
       close()
     } label: {
-      HStack(spacing: 12) {
-        label()
-        Spacer(minLength: 0)
+      HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 2) {
+          Text(title)
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(Color.ink)
+            .lineLimit(1)
+          if let status {
+            HStack(spacing: 5) {
+              if status.tone == .waiting || status.tone == .active {
+                Circle()
+                  .fill(status.tone == .waiting ? Color.ink : Color.secondary)
+                  .frame(width: 5, height: 5)
+              }
+              Text(status.text)
+                .font(.caption2)
+                .foregroundStyle(
+                  status.tone == .failed ? Color.red
+                    : status.tone == .waiting ? Color.ink
+                    : Color.secondary
+                )
+                .lineLimit(1)
+            }
+          }
+        }
+        Spacer(minLength: 4)
+        if let work {
+          WorkCover(
+            path: coverPath,
+            fit: active && job?.previewPath != nil,
+            failed: status?.tone == .failed && work.currentVersion == nil,
+            width: 28,
+            height: 28,
+            cornerRadius: 6
+          )
+        }
       }
-      .padding(.horizontal, 10).frame(minHeight: 48).contentShape(Rectangle())
-      .background(current ? Color.wash : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }.buttonStyle(.plain)
-      .accessibilityAddTraits(current ? .isSelected : [])
-      .contextMenu {
-        Button(role: .destructive) { deleting = chat } label: { Label("删除", systemImage: "trash") }
-      }
+      .padding(.horizontal, 12)
+      .padding(.vertical, 6)
+      .frame(minHeight: 48)
+      .contentShape(Rectangle())
+      .background(current ? Color.wash : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+    .buttonStyle(.plain)
+    .accessibilityAddTraits(current ? .isSelected : [])
+    .contextMenu {
+      Button(role: .destructive) { deleting = chat } label: { Label("删除", systemImage: "trash") }
+    }
   }
 }
 
@@ -148,7 +187,7 @@ struct ConversationDrawer: View {
           }
           .font(.subheadline).foregroundStyle(.red)
           .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-          .padding(.horizontal, 10).contentShape(Rectangle())
+          .padding(.horizontal, 12).contentShape(Rectangle())
         }
         .buttonStyle(.plain).disabled(!studio.online || resetting)
         .padding(.horizontal, 10).padding(.vertical, 4)
@@ -169,30 +208,3 @@ struct ConversationDrawer: View {
     }
   }
 #endif
-
-private struct FilmSummary: View {
-  @Environment(Studio.self) private var studio
-  let work: Work
-  /// 对话标题优先；作品标题只在没有对话标题时兜底。
-  var title: String? = nil
-  var inChat = false
-
-  var body: some View {
-    if let n = work.currentVersion {
-      RemoteImage(path: work.path("versions/\(n)/cover")).frame(width: 43, height: 54)
-        .clipShape(RoundedRectangle(cornerRadius: 9))
-    } else {
-      Image(systemName: "film").frame(width: 43, height: 54).background(Color.wash, in: RoundedRectangle(cornerRadius: 9))
-    }
-    VStack(alignment: .leading, spacing: 4) {
-      Text(title ?? work.title)
-        .font(.subheadline.bold()).lineLimit(1)
-      let status = studio.status(work)
-      let prefix = work.currentVersion.map { status.hasPrefix("v\($0)") ? "" : "v\($0) · " } ?? ""
-      let job = studio.job(work.id)
-      if !inChat || job == nil || job?.status == "done" {
-        Text(prefix + status).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-      }
-    }
-  }
-}

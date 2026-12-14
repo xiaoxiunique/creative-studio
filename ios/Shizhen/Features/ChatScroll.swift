@@ -10,6 +10,24 @@ import SwiftUI
     scrolledUp = remaining > viewport + 24
   }
 
+  /// 新消息或版本卡撑高内容时（未主动向上滑动），保持原本贴底状态以便自动跟随。
+  func update(
+    remaining: CGFloat,
+    viewport: CGFloat,
+    contentHeight: CGFloat,
+    previousContentHeight: CGFloat,
+    offsetY: CGFloat,
+    previousOffsetY: CGFloat
+  ) {
+    let grew = contentHeight > previousContentHeight + 1
+    let userScrolledUp = offsetY < previousOffsetY - 4
+    if grew && atBottom && !userScrolledUp {
+      scrolledUp = false
+      return
+    }
+    update(remaining: remaining, viewport: viewport)
+  }
+
   /// 自己点了「回到最新」或开始输入时，先按在底部算。
   func arriving() {
     atBottom = true
@@ -20,6 +38,8 @@ import SwiftUI
 private struct ScrollMetrics: Equatable {
   let remaining: CGFloat
   let viewport: CGFloat
+  let contentHeight: CGFloat
+  let offsetY: CGFloat
 }
 
 extension View {
@@ -27,9 +47,17 @@ extension View {
     onScrollGeometryChange(for: ScrollMetrics.self) { geometry in
       ScrollMetrics(
         remaining: max(0, geometry.contentSize.height - geometry.visibleRect.maxY),
-        viewport: geometry.containerSize.height)
-    } action: { _, metrics in
-      state.update(remaining: metrics.remaining, viewport: metrics.viewport)
+        viewport: geometry.containerSize.height,
+        contentHeight: geometry.contentSize.height,
+        offsetY: geometry.contentOffset.y)
+    } action: { old, metrics in
+      state.update(
+        remaining: metrics.remaining,
+        viewport: metrics.viewport,
+        contentHeight: metrics.contentHeight,
+        previousContentHeight: old.contentHeight,
+        offsetY: metrics.offsetY,
+        previousOffsetY: old.offsetY)
     }
   }
 }

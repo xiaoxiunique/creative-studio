@@ -126,10 +126,24 @@ private struct ProjectChatRequest: Encodable, Sendable {
   var returnToChat = 0
   var loadingChat: Bool {
     let id = conversationID
-    guard !id.isEmpty, chatWork == nil else { return false }
+    guard !id.isEmpty else { return false }
     if cache.hasReplies(for: id) { return false }
     if !projectReplies.isEmpty || !chatUploads.isEmpty { return false }
     return api != nil && state != .offline
+  }
+
+  /// 本对话里有作品正在等用户回答制作提问；一旦本地开始发送回答，提示立刻收起。
+  var awaitingQuestion: (work: Work, job: Job, question: String)? {
+    guard !chatUploads.contains(where: { $0.failure == nil && $0.rejected != true }) else { return nil }
+    for work in conversationWorks {
+      guard let task = job(work.id), task.active else { continue }
+      if let line = task.log.last(where: { $0.hasPrefix("等你回复：") || $0.hasPrefix("你：") }),
+        line.hasPrefix("等你回复：") {
+        let text = String(line.dropFirst("等你回复：".count)).trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.isEmpty { return (work, task, text) }
+      }
+    }
+    return nil
   }
 
   init(cache: ChatCache? = nil, api: APIClient? = Pairing.load().map(APIClient.init)) {
@@ -761,6 +775,57 @@ private struct ProjectChatRequest: Encodable, Sendable {
   var films: [Work] { works.filter { $0.projectId == projectId } }
   var ideas: [Topic] { topics.filter { $0.status == "new" && $0.projectId == projectId } }
   func job(_ id: String) -> Job? { jobs.first { $0.workId == id } }
+  struct ListActionStatus: Equatable, Sendable {
+    enum Tone: Equatable, Sendable { case waiting, active, failed, normal }
+    let text: String
+    let tone: Tone
+  }
+
+  /// 对话标题是自动生成的数量标题（如「1 段语音」「6 张照片」）且已有作品时，用作品标题。
+  nonisolated static func displayConversationTitle(_ title: String, work: Work?) -> String {
+    let clean = title.trimmingCharacters(in: .whitespacesAndNewlines)
+    if let workTitle = work?.title, !workTitle.isEmpty {
+      if clean.isEmpty || clean == "新对话" || isAutoCountTitle(clean) { return workTitle }
+    }
+    return clean.isEmpty ? (work?.title ?? "新对话") : clean
+  }
+
+  private nonisolated static func isAutoCountTitle(_ text: String) -> Bool {
+    let parts = text.split(separator: "、", omittingEmptySubsequences: false)
+    guard !parts.isEmpty else { return false }
+    let units = ["张照片", "张截图", "个视频", "段语音"]
+    return parts.allSatisfy { part in
+      let trimmed = part.trimmingCharacters(in: .whitespaces)
+      guard let unit = units.first(where: { trimmed.hasSuffix($0) }) else { return false }
+      let countPart = trimmed.dropLast(unit.count).trimmingCharacters(in: .whitespaces)
+      return !countPart.isEmpty && countPart.allSatisfy(\.isNumber)
+    }
+  }
+
+  /// 抽屉/侧栏行副标题：只在需要用户行动或正在制作时出现，用简短人话，不堆叠内部版本号和草稿术语。
+  func listActionStatus(for work: Work) -> ListActionStatus? {
+    if let task = job(work.id) {
+      if task.active {
+        if let line = task.log.last(where: { $0.hasPrefix("等你回复：") || $0.hasPrefix("你：") }),
+          line.hasPrefix("等你回复：") {
+          return ListActionStatus(text: "等你回复", tone: .waiting)
+        }
+        return ListActionStatus(text: "制作中", tone: .active)
+      }
+      if task.outcome != nil {
+        return ListActionStatus(text: "制作失败", tone: .failed)
+      }
+    }
+    guard let n = work.currentVersion, let version = work.current else { return nil }
+    if let motion = version.motion {
+      if !motion.passed { return ListActionStatus(text: "待修正", tone: .normal) }
+      if motion.draft { return nil }
+    }
+    let published = (work.publications ?? []).contains { $0.versionN == n && $0.status == "success" }
+    if published { return nil }
+    return ListActionStatus(text: "待审片", tone: .normal)
+  }
+
   func status(_ work: Work) -> String {
     if let upload = queue.items.first(where: { $0.workId == work.id && $0.projectId == work.projectId && $0.nextDraft != true }) {
       return (upload.jobId == nil ? "视频 · " : "插话 · ") + queue.status(upload)
@@ -768,6 +833,10 @@ private struct ProjectChatRequest: Encodable, Sendable {
     if !online { return "状态未知 · 电脑未连接" }
     if let task = job(work.id) {
       if task.active {
+        if let line = task.log.last(where: { $0.hasPrefix("等你回复：") || $0.hasPrefix("你：") }),
+          line.hasPrefix("等你回复：") {
+          return "等你回复"
+        }
         return task.status == "queued" ? "排队中" : "制作中" + (task.stage.map { " · " + $0.label } ?? "")
       }
       if let outcome = task.outcome {
@@ -785,7 +854,7 @@ private struct ProjectChatRequest: Encodable, Sendable {
         "kuaishou": "快手", "weibo": "微博", "bilibili": "哔哩哔哩"][$0.platform] ?? $0.platform }
       return "v\(n) · 已发布 " + names.joined(separator: "、")
     }
-    return "v\(n) · " + (work.preparedVersion == n ? "发布包已就绪" : "等你看片")
+    return "v\(n) · " + (work.preparedVersion == n ? "发布包已就绪" : "待审片")
   }
 }
 

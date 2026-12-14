@@ -30,7 +30,7 @@ export function connectStudio(root: string, id: string, log: (line: string) => v
     const stat = lstatSync(path, { throwIfNoEntry: false });
     return stat?.isFile() && stat.size < 1024 * 1024 ? readFileSync(path, 'utf8') : '';
   };
-  let processed = 0, question = '', last = '';
+  let processed = 0, question = '', questionAt = '', last = '';
   const report = (text: string) => {
     if (text && last !== text) log(last = text.slice(0, 1600));
   };
@@ -42,6 +42,7 @@ export function connectStudio(root: string, id: string, log: (line: string) => v
         const event = JSON.parse(line);
         if (typeof event.question === 'string') {
           question = event.question.slice(0, 1500);
+          questionAt = new Date().toISOString();
           report('等你回复：' + question);
         } else if (typeof event.text === 'string') {
           report(event.text);
@@ -80,8 +81,9 @@ export function connectStudio(root: string, id: string, log: (line: string) => v
     };
     if (materialIds.length) attach(materialIds, deliver);
     else deliver([]);
-    turns.push({ message, materialIds, reply: '', question });
+    turns.push({ createdAt: questionAt || new Date().toISOString(), message, materialIds, reply: '', question });
     question = '';
+    questionAt = '';
     if (batchId) batches.add(batchId);
     report('你：' + message);
     if (interrupt) round.abort();

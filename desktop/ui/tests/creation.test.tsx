@@ -416,3 +416,89 @@ test('stream snapshots resist stale acknowledgements, stop and retry preserve th
   await click('重试');
   expect(requests[1]).toMatchObject(['/api/projects/p/chat', { conversationId: 'a', materialIds: ['a'], text: '开场？' }]);
 });
+
+test('chat timestamps only show across 5+ min gaps, groups version notes with cards, hides forward ack and shows waiting bar', async () => {
+  const t0 = '2026-12-14T10:00:00.000Z';
+  const t1 = '2026-12-14T10:01:00.000Z';
+  const t2 = '2026-12-14T10:02:00.000Z';
+  const tLate = '2026-12-14T10:08:00.000Z';
+  const seg = { id: 's', src: { start: 0, end: 6 }, caption: '海面', overlays: [], by: { agent: 'codex' } };
+  const film = {
+    ...work, id: 'w', conversationId: 'p', title: '海边的午后', currentVersion: 2,
+    versions: [
+      { n: 1, parent: null, createdAt: t1, by: { agent: 'codex' }, note: '', changedSegmentIds: [], edit: { segments: [seg] } },
+      { n: 2, parent: 1, createdAt: tLate, by: { agent: 'codex' }, note: '开头短一点', changedSegmentIds: ['s'], edit: { segments: [seg] } },
+    ],
+  };
+  const waitingJob = {
+    id: 'j1', kind: 'produce', videoAction: 'film', workId: 'w', projectId: 'p', status: 'running',
+    canInterject: true, createdAt: tLate, stage: { label: '配画面', step: 2, total: 5 },
+    log: ['等你回复：开头要保留海浪的声音吗？'],
+  };
+  const data = {
+    ...studio, works: [film], jobs: { j1: waitingJob }, route: { view: 'chat', id: 'p' },
+    conversations: { data: [{ id: 'p', title: '海边', workId: 'w' }] },
+    chat: {
+      data: {
+        projectId: 'p',
+        replies: [
+          { id: 'r1', userText: '做一条短片', text: '我按这个想法做。', createdAt: t0 },
+          { id: 'start', entry: 'receipt', proposalId: 'r1', workId: 'w', text: '已开始制作', createdAt: t0 },
+          { id: 'ack', userText: '保留海浪声', text: '收到，已转给制作助手。', workId: 'w', jobId: 'j0', createdAt: t1 },
+          { id: 'r2', userText: '开头短一点', text: '好，我把开头压短。', workId: 'w', createdAt: t2 },
+          { id: 'turn2', entry: 'turn', workId: 'w', versionN: 2, text: '开头压到 3 秒，直接进海面。', createdAt: tLate },
+          { id: 'ver2', entry: 'version', workId: 'w', versionN: 2, text: '', createdAt: tLate },
+        ],
+      },
+      update: () => {},
+    },
+  };
+  await act(async () => root.render(<Ctx.Provider value={data as never}><Chat /></Ctx.Provider>));
+  // 5 分钟内只出现首条时间，跨 5 分钟的 tLate 才出现第二个时间戳。
+  expect(document.querySelectorAll('.chat-stream time')).toHaveLength(2);
+  // 隐藏机械转发回执，只保留用户回答气泡。
+  expect(document.body.textContent).toContain('保留海浪声');
+  expect(document.body.textContent).not.toContain('收到，已转给制作助手');
+  // 版本说明与 v2 版本卡同在一个作品归属组内，且说明在版本卡之前。
+  const group = document.querySelector('#version-w-2')?.closest('.work-thread-group');
+  expect(group).not.toBeNull();
+  expect(group?.textContent).toContain('海边的午后 · v2');
+  expect(group?.textContent).toContain('开头压到 3 秒，直接进海面。');
+  // 正在等回答时输入框上方显示清晰提示条，且改版中只在末尾有一张活跃进度卡。
+  expect(document.querySelector('.chat-waiting-bar')?.textContent).toContain('制作助手在等你回答');
+  expect(document.querySelector('.chat-waiting-bar')?.textContent).toContain('开头要保留海浪的声音吗？');
+  expect(document.querySelectorAll('.work-card.is-live')).toHaveLength(1);
+  // 回答后日志切为「你：…」：提示条消失，成片卡具备审片与发布包入口。
+  const doneData = { ...data, jobs: { j1: { ...waitingJob, status: 'done', log: ['你：保留'] } } };
+  await act(async () => root.render(<Ctx.Provider value={doneData as never}><Chat /></Ctx.Provider>));
+  expect(document.querySelector('.chat-waiting-bar')).toBeNull();
+  const cardButtons = [...document.querySelectorAll('#work-w .work-card-actions button')].map(b => b.textContent);
+  expect(cardButtons).toEqual(['审片', '发布包']);
+});
+
+test('sidebar list replaces auto count titles with work titles and keeps human-only action statuses', async () => {
+  const { conversationActionStatus, conversationListTitle } = await import('../src/views/chat/timeline');
+  const panda = { id: 'w1', projectId: 'p', title: '我们是熊猫血家庭', script: '', currentVersion: 1, versions: [], comments: [], createdAt: '' } as any;
+  expect(conversationListTitle('1 段语音', panda)).toBe('我们是熊猫血家庭');
+  expect(conversationListTitle('6 张照片', undefined)).toBe('6 张照片');
+  expect(conversationListTitle('生辰八字，哪来的八个字？', panda)).toBe('生辰八字，哪来的八个字？');
+
+  const seg = { id: 's', src: { start: 0, end: 3 }, caption: '', overlays: [], by: { agent: 'codex' } };
+  const draftWork = {
+    ...panda, currentVersion: 3,
+    versions: [{ n: 3, parent: 2, createdAt: '', by: { agent: 'codex' }, note: '', changedSegmentIds: [], video: null, edit: { segments: [seg] },
+      motion: { draft: true, passed: true, source: '', voice: '', direction: '', images: [], visuals: [], report: [] } }],
+  };
+  const readyWork = {
+    ...panda, currentVersion: 1,
+    versions: [{ n: 1, parent: null, createdAt: '', by: { agent: 'codex' }, note: '', changedSegmentIds: [], video: null, edit: { segments: [seg] } }],
+  };
+  const publishedWork = {
+    ...readyWork, publications: [{ id: 'pub1', workId: 'w1', accountId: 'a', platform: 'douyin', status: 'success', title: '', versionN: 1, createdAt: '', updatedAt: '' }],
+  };
+  expect(conversationActionStatus(draftWork)).toBeUndefined();
+  expect(conversationActionStatus(publishedWork)).toBeUndefined();
+  expect(conversationActionStatus(readyWork)).toEqual({ text: '待审片', tone: 'normal' });
+  expect(conversationActionStatus(readyWork, { id: 'j', kind: 'produce', status: 'running', log: [], createdAt: '' } as any)).toEqual({ text: '制作中', tone: 'active' });
+  expect(conversationActionStatus(readyWork, { id: 'j', kind: 'produce', status: 'failed', log: [], createdAt: '' } as any)).toEqual({ text: '制作失败', tone: 'failed' });
+});

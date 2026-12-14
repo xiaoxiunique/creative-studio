@@ -1,13 +1,14 @@
 import { SquarePen } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { ConversationSummary } from '../../../server/types';
-import { api, fileUrl } from '../api';
+import { api } from '../api';
 import { Button } from '../components/ui/button';
 import { VideoActivity } from './VideoActivity';
 import { go, jobFor, useStudio } from '../store';
-import { workStatus } from '../work/workStatus';
+import { clearConversationCache } from '../useConversationData';
+import { conversationActionStatus, conversationListTitle, workCoverSrc } from '../views/chat/timeline';
+import { WorkThumb } from '../views/chat/WorkCard';
 import { ProjectSwitcher } from './ProjectSwitcher';
-import { CoverThumb } from '../work/CoverThumb';
 
 const Item = ({ v, view, icon, label, ct, hash }: { v: string; view: string; icon: string; label: string; ct?: number | string; hash: string }) =>
     <button className={v === view || (view === 'works' && v === 'work') ? 'on' : ''} onClick={() => go(hash)}>
@@ -47,6 +48,7 @@ export function Sidebar({ onCreate }: { onCreate(): void }) {
       {window.shizhen?.debug && <button className="debug-reset" onClick={async () => {
         if (!window.confirm('清空所有项目、素材、作品和对话？已登录的平台账号保留，旧数据会备份到 backups 目录。')) return;
         await api.post('/api/debug/reset');
+        clearConversationCache();
         location.hash = '#/home';
         location.reload();
       }}>清空所有数据<span>调试</span></button>}
@@ -92,19 +94,26 @@ function Conversations({ projectId }: { projectId: string }) {
         const work = conversation.workId ? byId.get(conversation.workId) : undefined;
         const job = work && jobFor(jobs, work.id);
         const version = work?.versions.find(item => item.n === work.currentVersion);
-        return <button key={conversation.id} title={conversation.title}
+        const active = job?.status === 'running' || job?.status === 'queued';
+        const status = conversationActionStatus(work, job);
+        const failed = status?.tone === 'failed';
+        const label = conversationListTitle(conversation.title, work);
+        return <button key={conversation.id} title={label}
           aria-current={route.view === 'chat' && route.id === conversation.id ? 'page' : undefined}
           onClick={() => go('#/chat/' + conversation.id)}>
-          {work && (version?.video || job?.preview) && <span className="recent-cover">
-            {version?.video && !job?.preview ? <CoverThumb work={work} version={version} />
-              : job?.preview && <img src={fileUrl('/api/jobs/' + job.id + '/preview?p=' + encodeURIComponent(job.preview))} alt="" />}
-          </span>}
           <span className="recent-title">
-            <span>{conversation.title}</span>
-            {work && <small>{job && job.status !== 'done' ? workStatus(work, job)
-              : version ? 'v' + version.n + (work.preparedVersion === version.n ? ' · 发布包就绪' : ' · 待审片')
-              : '创作中'}</small>}
+            <span>{label}</span>
+            {status && <small className={status.tone === 'waiting' ? 'is-waiting' : failed ? 'is-failed' : undefined}>
+              {(status.tone === 'waiting' || status.tone === 'active') && <i className={`wait-dot${status.tone === 'active' ? ' is-active' : ''}`} aria-hidden="true" />}
+              {status.text}
+            </small>}
           </span>
+          {work && <WorkThumb
+            src={workCoverSrc(work, version, job)}
+            size="sidebar"
+            active={active}
+            failed={failed && !version}
+          />}
         </button>;
       })}
     </div>

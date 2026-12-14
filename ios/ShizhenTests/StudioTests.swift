@@ -682,3 +682,116 @@ import Testing
   #expect(clock(65) == "1:05")
   #expect(clock(32827) == "9:07:07")
 }
+
+@Test func displayItemsGroupsVersionNotesHidesForwardAckAndKeepsSingleProgressCard() throws {
+  let work = try JSONDecoder().decode(Work.self, from: Data("""
+    {"id":"w","projectId":"p","conversationId":"p","title":"海边的午后","script":"拍海","currentVersion":1,
+     "versions":[{"n":1,"parent":null,"by":{"agent":"codex"},"note":"","createdAt":"2026-12-14T10:00:00Z",
+       "changedSegmentIds":[],"edit":{"segments":[{"id":"s1","src":{"start":0,"end":6},"caption":"","overlays":[],"by":{"agent":"codex"}}]}}],
+     "comments":[]}
+    """.utf8))
+  let running = try JSONDecoder().decode(Job.self, from: Data("""
+    {"id":"j1","kind":"produce","status":"running","workId":"w","projectId":"p","canInterject":true,"log":["等你回复：要海浪声吗？"]}
+    """.utf8))
+  let receipt = try JSONDecoder().decode(ProjectReply.self, from: Data(
+    #"{"id":"start","projectId":"p","workId":"w","entry":"receipt","text":"已开始制作","createdAt":"2026-12-14T10:00:00Z"}"#.utf8))
+  let ack = try JSONDecoder().decode(ProjectReply.self, from: Data(
+    #"{"id":"ack","projectId":"p","workId":"w","jobId":"j0","userText":"保留原声","text":"收到，已转给制作助手。","createdAt":"2026-12-14T10:01:00Z"}"#.utf8))
+  let note = try JSONDecoder().decode(ProjectReply.self, from: Data(
+    #"{"id":"turn:w:2","projectId":"p","workId":"w","entry":"turn","versionN":2,"text":"开头压到 3 秒。","createdAt":"2026-12-14T10:02:00Z"}"#.utf8))
+  let version = try JSONDecoder().decode(ProjectReply.self, from: Data(
+    #"{"id":"version:w:2","projectId":"p","workId":"w","entry":"version","versionN":2,"text":"","createdAt":"2026-12-14T10:02:00Z"}"#.utf8))
+
+  #expect(ConversationEntry.isForwardAck(ack))
+  #expect(!ConversationEntry.isForwardAck(note))
+
+  let entries = ConversationEntry.timeline(media: [], uploads: [], replies: [receipt, ack, note, version])
+  let items = ConversationEntry.displayItems(entries: entries, works: [work], jobs: [running])
+  // 上方原作品卡切为静态成片态，末尾仅追加一张活跃进度卡；v2 说明与版本卡合并成一组。
+  #expect(items.count == 4)
+  if case .work(_, let workId, let mode) = items[0] {
+    #expect(workId == "w" && mode == .staticCard)
+  } else {
+    Issue.record("首项应为静态作品卡")
+  }
+  if case .versionGroup(_, let workId, let versionN, let noteReply, _) = items[2] {
+    #expect(workId == "w" && versionN == 2 && noteReply?.text == "开头压到 3 秒。")
+  } else {
+    Issue.record("修改说明和版本卡应成组")
+  }
+  if case .activeProgress(let workId) = items[3] {
+    #expect(workId == "w")
+  } else {
+    Issue.record("改版中应在末尾保留唯一一张进度卡")
+  }
+}
+
+@Test @MainActor func awaitingQuestionAppearsWhileWaitingAndClearsWhenAnswered() throws {
+  let cache = ChatCache(fileURL: URL.temporaryDirectory.appending(path: UUID().uuidString + ".json"))
+  let studio = Studio(cache: cache, api: nil)
+  let pid = "p_" + UUID().uuidString
+  studio.state = .online
+  studio.choose(pid)
+  studio.openConversation(pid)
+  let work = try JSONDecoder().decode(Work.self, from: Data("""
+    {"id":"w","projectId":"\(pid)","conversationId":"\(pid)","title":"海边的午后","script":"拍海","currentVersion":null,"versions":[],"comments":[]}
+    """.utf8))
+  studio.works = [work]
+  studio.jobs = [try JSONDecoder().decode(Job.self, from: Data("""
+    {"id":"j1","kind":"produce","status":"running","workId":"w","projectId":"\(pid)","canInterject":true,"log":["等你回复：要海浪声吗？"]}
+    """.utf8))]
+  #expect(studio.awaitingQuestion?.question == "要海浪声吗？")
+  #expect(studio.status(work) == "等你回复")
+
+  studio.jobs = [try JSONDecoder().decode(Job.self, from: Data("""
+    {"id":"j1","kind":"produce","status":"running","workId":"w","projectId":"\(pid)","canInterject":true,"log":["你：要的"]}
+    """.utf8))]
+  #expect(studio.awaitingQuestion == nil)
+}
+
+@Test @MainActor func chatScrollKeepsAtBottomWhenNewContentArrivesWithoutScrollingUp() {
+  let scroll = ChatScrollState()
+  #expect(scroll.atBottom)
+  // 新消息到来把内容撑高 300pt，用户未向上滑动：仍应视为贴底以触发自动跟随。
+  scroll.update(remaining: 300, viewport: 600, contentHeight: 900, previousContentHeight: 600, offsetY: 0, previousOffsetY: 0)
+  #expect(scroll.atBottom)
+  // 用户主动往上滑时，取消贴底跟随。
+  scroll.update(remaining: 300, viewport: 600, contentHeight: 900, previousContentHeight: 900, offsetY: -120, previousOffsetY: 0)
+  #expect(!scroll.atBottom)
+}
+
+@Test @MainActor func drawerTitlesReplaceAutoCountAndStatusesStayQuietHumanLanguage() throws {
+  let cache = ChatCache(fileURL: URL.temporaryDirectory.appending(path: UUID().uuidString + ".json"))
+  let studio = Studio(cache: cache, api: nil)
+  let pid = "p_" + UUID().uuidString
+  studio.choose(pid)
+  let draftWork = try JSONDecoder().decode(Work.self, from: Data("""
+    {"id":"w_draft","projectId":"\(pid)","conversationId":"c1","title":"我们是熊猫血家庭","script":"","currentVersion":3,
+     "versions":[{"n":3,"parent":2,"by":{"agent":"codex"},"note":"","createdAt":"","changedSegmentIds":[],
+       "motion":{"draft":true,"passed":true,"voice":"","direction":"","images":[],"visuals":[],"report":[]},
+       "edit":{"segments":[{"id":"s1","src":{"start":0,"end":3},"caption":"","overlays":[],"by":{"agent":"codex"}}]}}],
+     "comments":[]}
+    """.utf8))
+  let readyWork = try JSONDecoder().decode(Work.self, from: Data("""
+    {"id":"w_ready","projectId":"\(pid)","conversationId":"c2","title":"海边的午后","script":"","currentVersion":1,
+     "versions":[{"n":1,"parent":null,"by":{"agent":"codex"},"note":"","createdAt":"","changedSegmentIds":[],
+       "edit":{"segments":[{"id":"s1","src":{"start":0,"end":3},"caption":"","overlays":[],"by":{"agent":"codex"}}]}}],
+     "comments":[]}
+    """.utf8))
+  #expect(Studio.displayConversationTitle("1 段语音", work: draftWork) == "我们是熊猫血家庭")
+  #expect(Studio.displayConversationTitle("6 张照片", work: nil) == "6 张照片")
+  #expect(Studio.displayConversationTitle("生辰八字，哪来的八个字？", work: draftWork) == "生辰八字，哪来的八个字？")
+  // 历史草稿不需要行动，副标题为空，不堆叠「v3 · 草稿 v3 · 历史版本」。
+  #expect(studio.listActionStatus(for: draftWork) == nil)
+  #expect(studio.listActionStatus(for: readyWork) == Studio.ListActionStatus(text: "待审片", tone: .normal))
+
+  studio.jobs = [try JSONDecoder().decode(Job.self, from: Data("""
+    {"id":"j1","kind":"produce","status":"running","workId":"w_ready","projectId":"\(pid)","log":[]}
+    """.utf8))]
+  #expect(studio.listActionStatus(for: readyWork) == Studio.ListActionStatus(text: "制作中", tone: .active))
+
+  studio.jobs = [try JSONDecoder().decode(Job.self, from: Data("""
+    {"id":"j1","kind":"produce","status":"failed","error":"出错","workId":"w_ready","projectId":"\(pid)","log":[]}
+    """.utf8))]
+  #expect(studio.listActionStatus(for: readyWork) == Studio.ListActionStatus(text: "制作失败", tone: .failed))
+}

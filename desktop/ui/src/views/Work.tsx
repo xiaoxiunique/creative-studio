@@ -40,12 +40,30 @@ export function WorkView({ id, t }: { id: string; t?: number }) {
   const retry = () => run('重新制作…', () => api.post(path + '/retry', {}), 'chat');
   const version = work?.versions.find(v => v.n === selected) ?? work?.versions.find(v => v.n === work.currentVersion);
   const opened = useRef(false);
-  // 从作品卡的「发布包」进来时直接打开已备好的包。
+  // 从作品卡的「发布包」进来时直接打开（未准备则先整理再打开，与手机端一致）。
   useEffect(() => {
-    if (!s.route.publish || opened.current || !work || !version || work.preparedVersion !== version.n) return;
+    if (!s.route.publish || opened.current || !work || !version || running) return;
+    if (version.motion?.draft || version.motion?.passed === false) return;
     opened.current = true;
-    api.get<Package>(path + '/publish').then(setPack).catch(e => s.toast((e as Error).message));
-  }, [s.route.publish, work, version, path, s]);
+    (async () => {
+      setPending({ label: '整理视频和文案…', action: 'publish' });
+      try {
+        if (work.preparedVersion !== version.n) {
+          const created = await api.post<Job>(path + '/publish', { versionN: version.n });
+          setPending({ label: '整理视频和文案…', action: 'publish', jobId: created.id });
+          await waitJob(created.id);
+          await s.refresh();
+        }
+        const pkg = await api.get<Package>(path + '/publish');
+        if (pkg.videoUrl !== path + '/versions/' + version.n + '/video') throw new Error('版本已变化，请刷新后重试');
+        setPack(pkg);
+      } catch (e) {
+        if (!(e instanceof JobCancelled)) s.toast((e as Error).message);
+      } finally {
+        setPending(undefined);
+      }
+    })();
+  }, [s.route.publish, work, version, running, path, s]);
   if (!work || !project) return <div className="page">没有找到作品。<button onClick={() => go('#/works')}>返回作品列表</button></div>;
   const run = async (label: string, task: () => Promise<unknown>, action?: string) => {
     if (busy) return;
@@ -144,7 +162,7 @@ function Editor({ work, version, production, time, busy, status, select, restore
   return <>
     <div className="stage">
       <div className="w-head">
-        <button className="pp2" onClick={() => go('#/works')}>‹ 作品</button><h2>{editing ?
+        <button className="pp2" onClick={() => go('#/chat/' + (work.conversationId ?? work.id) + '?focus=' + work.id)}>‹ 返回对话</button><h2>{editing ?
           <form onSubmit={async e => {
             e.preventDefault();
             try { await api.patch('/api/works/' + work.id, { title }); await refresh(); rename(false); }

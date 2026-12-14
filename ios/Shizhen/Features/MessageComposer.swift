@@ -41,10 +41,9 @@ struct MessageComposer: View {
     let files = Binding(get: { studio.attachments[conversationID] ?? [] }, set: { studio.attachments[conversationID] = $0 })
     let ids = studio.references[conversationID] ?? []
     let pending = studio.projectReplies.first(where: { $0.pending })
-    // 这条对话里的作品正在制作：提问等回答，或插话给正在工作的制作助手。
-    let job = studio.conversationWorks.compactMap { studio.job($0.id) }.first { $0.active }
-    // 服务端把提问归成阶段「等你回复」，log 里才是带冒号的原文。
-    let waiting = job?.log.last?.hasPrefix("等你回复：") == true
+    let awaiting = studio.awaitingQuestion
+    let job = awaiting?.job ?? studio.conversationWorks.compactMap { studio.job($0.id) }.first { $0.active }
+    let waiting = awaiting != nil
     let canInterrupt = job?.canInterject == true && studio.online && !waiting
     let standalone = studio.chatWork != nil
     if !ids.isEmpty {
@@ -53,11 +52,13 @@ struct MessageComposer: View {
       }.font(.footnote).padding(6)
     }
     ComposerInput(text: $draft, files: files, openWorks: openWorks, focus: typing,
-      placeholder: standalone ? "回复制作助手或提出修改…"
-        : job?.active == true ? "回复制作助手…" : "写下想法或粘贴链接…",
+      placeholder: waiting ? "回答制作助手的问题…"
+        : standalone ? "继续聊或提出修改…"
+        : job?.active == true ? "发补充要求…" : "写下想法或粘贴链接…",
       sendLabel: studio.online ? "发送" : "保存到待发", selectedCount: ids.count,
       canSubmit: job?.active != true || job?.canInterject == true,
-      statusNotice: Self.blockedNotice(for: job),
+      waitingQuestion: awaiting?.question,
+      statusNotice: waiting ? nil : Self.blockedNotice(for: job),
       interrupt: canInterrupt ? { submit(interrupt: true) } : nil,
       stop: pending.map { reply in { Task { await studio.stopReply(reply) } } }
     ) { submit() }
@@ -108,6 +109,7 @@ struct ComposerInput: View {
   var selectedCount = 0
   var requiresText = false
   var canSubmit = true
+  var waitingQuestion: String? = nil
   var statusNotice: String? = nil
   var sending = false
   var cameraPresented: Binding<Bool>?
@@ -172,6 +174,35 @@ struct ComposerInput: View {
         }
         .font(.caption).foregroundStyle(.secondary)
         .padding(.horizontal, 4)
+      }
+      if let waitingQuestion {
+        Button { typing.wrappedValue = true } label: {
+          HStack(alignment: .top, spacing: 8) {
+            Circle()
+              .fill(Color.ink)
+              .frame(width: 7, height: 7)
+              .padding(.top, 5)
+              .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+              Text("制作助手在等你回答")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Color.ink)
+              Text(waitingQuestion)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+            }
+            Spacer(minLength: 0)
+          }
+          .padding(.horizontal, 12).padding(.vertical, 8)
+          .background(Color.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+          .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+              .stroke(Color.ink.opacity(0.22), lineWidth: 1)
+          )
+        }
+        .buttonStyle(.plain)
       }
       if let openWorks {
         quickActionsBar(openWorks).disabled(voice.recording)

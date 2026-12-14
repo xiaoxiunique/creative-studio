@@ -7,6 +7,8 @@ import { AssistantText } from '../../work/AssistantText';
 import { ChatFiles } from './ChatFiles';
 import type { Attachment } from './useChatDraft';
 
+import { isForwardAck } from './timeline';
+
 const Answer = memo(AssistantText);
 
 export function CopyText({ text }: { text: string }) {
@@ -18,19 +20,20 @@ export function CopyText({ text }: { text: string }) {
   }}>{copied ? <Check size={13} /> : <Copy size={13} />}复制</button>;
 }
 
-export function Message({ reply, files, start, started, busy, pending, failed, retry }: {
-  reply: ChatReply; files: Attachment[]; start?(): void; started?: boolean;
+export function Message({ reply, files, showTime = false, start, started, busy, pending, failed, retry }: {
+  reply: ChatReply; files: Attachment[]; showTime?: boolean; start?(): void; started?: boolean;
   busy?: boolean; pending?: boolean; failed?: boolean; retry?(): void;
 }) {
   const { userText, text, brief, createdAt } = reply;
   const generating = reply.status === 'pending';
   const interrupted = reply.status === 'stopped' || reply.status === 'failed';
+  const answer = isForwardAck(reply) ? '' : text;
   return <article>
-    {createdAt && <time dateTime={createdAt}>{when(createdAt)}</time>}
+    {showTime && createdAt && <time dateTime={createdAt}>{when(createdAt)}</time>}
     <ChatFiles files={files} media={reply.media} inMessage={!pending && !failed} />
     {userText && <div className="chat-mine"><CopyText text={userText} />{userText}</div>}
-    {text && <div className="chat-answer">{generating || interrupted
-      ? <div className="chat-partial">{text}</div> : <Answer text={text} />}<CopyText text={text} /></div>}
+    {answer && <div className="chat-answer">{generating || interrupted
+      ? <div className="chat-partial">{answer}</div> : <Answer text={answer} />}<CopyText text={answer} /></div>}
     {brief && !started && !reply.workId && <div className="chat-proposal">
       <Film size={18} />
       <span>{brief}</span>

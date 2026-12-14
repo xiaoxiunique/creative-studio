@@ -5,7 +5,7 @@
 .chat-history .chat-latest { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); box-shadow: 0 3px 14px #0002; border-radius: 20px; }
 .chat-log { height: 100%; overflow-y: auto; scrollbar-width: thin; }
 .chat-stream, .chat-compose { width: min(760px, 100% - 64px); margin-inline: auto; }
-.chat-stream { padding: 26px 0; min-height: 100%; display: flex; flex-direction: column; gap: 30px; }
+.chat-stream { padding: 26px 0; min-height: 100%; display: flex; flex-direction: column; gap: 22px; }
 .chat article { display: flex; flex-direction: column; align-items: start; gap: 12px; font-size: 15px; line-height: 1.7; overflow-wrap: anywhere; }
 .chat time { align-self: center; font-size: 12px; color: var(--ink2); font-variant-numeric: tabular-nums; }
 .chat-mine { align-self: end; max-width: 82%; background: var(--secondary); padding: 10px 16px; border-radius: 17px 17px 4px 17px; white-space: pre-wrap; }
@@ -99,23 +99,34 @@ button.file-name:hover { text-decoration: underline; }
   .chat-activity::before { animation: chat-breathe 1s ease-in-out infinite alternate; }
 }
 @keyframes chat-breathe { to { opacity: .32; transform: scale(.75); } }
-.work-card, .version-card { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
-.work-card-thumb, .version-card-thumb { flex: none; width: 58px; height: 74px; border-radius: 9px; overflow: hidden; background: color-mix(in srgb, var(--ink) 7%, transparent); display: grid; place-items: center; color: var(--ink2); position: relative; }
-.work-card-thumb :is(img,video), .version-card-thumb :is(img,video) { width: 100%; height: 100%; object-fit: cover; display: block; }
-.work-card-play { position: absolute; inset: 0; display: grid; place-items: center; background: #0006; color: #fff; }
+.work-thread-group { width: 100%; display: flex; flex-direction: column; align-items: start; gap: 10px; padding: 2px 0 2px 14px; border-left: 2px solid color-mix(in srgb, var(--ink) 16%, transparent); }
+.work-thread-label { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; color: var(--ink2); line-height: 1.3; }
+.work-thread-label svg { flex: none; opacity: .8; }
+.chat-waiting-bar { width: 100%; display: flex; align-items: center; gap: 8px; padding: 9px 14px; margin-bottom: 8px; border-radius: 12px; background: color-mix(in srgb, var(--ink) 6%, var(--card)); border: 1px solid color-mix(in srgb, var(--ink) 16%, var(--line)); text-align: left; font-size: 13px; color: var(--ink); transition: border-color .15s, background .15s; }
+.chat-waiting-bar:hover { border-color: color-mix(in srgb, var(--ink) 32%, var(--line)); background: color-mix(in srgb, var(--ink) 9%, var(--card)); }
+.chat-waiting-bar b { flex: none; font-weight: 600; }
+.chat-waiting-bar span:last-child { flex: 1; min-width: 0; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-waiting-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink); flex: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .chat-waiting-dot { animation: chat-breathe 1.1s ease-in-out infinite alternate; }
+}
+.work-card, .version-card { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.work-card.is-waiting { border-color: color-mix(in srgb, var(--ink) 28%, var(--line)); }
 .work-card-main, .version-card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; text-align: left; }
-.work-card-main b, .version-card-main b { font-size: 14.5px; overflow-wrap: anywhere; }
-.work-card-main p, .version-card-main p { font-size: 13px; color: var(--ink2); }
+.work-card-head { display: flex; align-items: baseline; gap: 8px; }
+.work-card-main b, .version-card-main b { font-size: 14.5px; font-weight: 600; overflow-wrap: anywhere; line-height: 1.35; }
+.work-card-main p, .version-card-main p { font-size: 13px; color: var(--ink2); line-height: 1.45; }
 .work-card-main p.bad { color: var(--destructive); }
+.work-card-main p.waiting { color: var(--ink); font-weight: 500; }
 .work-card-main small, .version-card-main small { font-size: 12px; color: var(--ink2); font-variant-numeric: tabular-nums; }
-.work-card .film-steps { margin: 2px 0; }
+.work-card .film-steps { display: flex; gap: 4px; margin: 2px 0; }
 .work-card .film-steps i { height: 3px; flex: 1; border-radius: 2px; background: var(--line); }
 .work-card .film-steps i.done { background: var(--ink3); }
 .work-card .film-steps i.active { background: var(--ink); }
-.work-card-question { padding: 7px 10px; border-radius: 9px; background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
-.work-card-actions { flex: none; display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.work-card-question { padding: 8px 11px; margin-top: 2px; border-radius: 10px; background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); font-size: 13.5px; line-height: 1.5; }
+.work-card-actions { flex: none; display: flex; flex-direction: row; gap: 6px; align-items: center; }
 .work-card-actions button { gap: 5px; white-space: nowrap; }
 @media (max-width: 620px) {
   .work-card, .version-card { flex-wrap: wrap; }
-  .work-card-actions { flex-direction: row; width: 100%; justify-content: flex-end; }
+  .work-card-actions { width: 100%; justify-content: flex-end; }
 }

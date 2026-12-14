@@ -278,8 +278,10 @@ struct Header: View {
           .contentShape(Rectangle())
       }.accessibilityLabel("对话列表、项目和设置")
       VStack(alignment: .leading, spacing: 2) {
-        Text(studio.activeConversation?.title
-          ?? (studio.conversationID != studio.projectId ? "新对话" : nil) ?? studio.current?.name ?? "拾帧")
+        let primaryWork = studio.activeConversation?.workId.flatMap { id in studio.films.first { $0.id == id } }
+        let heading = studio.activeConversation.map { Studio.displayConversationTitle($0.title, work: primaryWork) }
+          ?? (studio.conversationID != studio.projectId ? "新对话" : nil) ?? studio.current?.name ?? "拾帧"
+        Text(heading)
           .font(.headline).lineLimit(1)
         if let p = studio.current {
           Text(p.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)

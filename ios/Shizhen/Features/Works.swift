@@ -53,17 +53,18 @@ struct WorkRow: View {
     let job = studio.job(work.id)
     Button(action: open) {
       HStack(spacing: 13) {
-        if job?.status == "running", let path = job?.previewPath {
-          RemoteImage(fit: true, path: path)
-            .frame(width: 56, height: 74).clipShape(RoundedRectangle(cornerRadius: 10))
-        } else if let v = work.currentVersion {
-          RemoteImage(path: work.path("versions/\(v)/cover"))
-            .frame(width: 56, height: 74).clipShape(RoundedRectangle(cornerRadius: 10))
-        } else {
-          Image(systemName: work.current == nil ? "text.quote" : "play.fill")
-            .font(.title3).foregroundStyle(Color.ink).frame(width: 56, height: 70).background(
-              Color.wash, in: RoundedRectangle(cornerRadius: 12))
-        }
+        let preview = job?.status == "running" ? job?.previewPath : nil
+        let coverPath = preview ?? work.currentVersion.map { work.path("versions/\($0)/cover") }
+        WorkCover(
+          path: coverPath,
+          fit: preview != nil,
+          duration: preview == nil ? work.current?.edit.duration : nil,
+          playable: preview == nil && work.currentVersion != nil,
+          failed: job?.outcome != nil && work.currentVersion == nil,
+          width: 56,
+          height: 74,
+          cornerRadius: 10
+        )
         VStack(alignment: .leading, spacing: 6) {
           Text(work.title).font(.headline).lineLimit(2)
           Text(studio.status(work)).font(.subheadline)

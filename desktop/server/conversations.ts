@@ -95,7 +95,7 @@ function materialsName(ids: string[] = [], projectId: string) {
 }
 
 function shortTitle(text: string) {
-  return [...text.trim().replace(/\s+/g, ' ')].slice(0, 22).join('');
+  return [...text.trim().replace(/\s+/g, ' ')].slice(0, 22).join('').replace(/[，,、：:；;]+$/, '').trim();
 }
 
 /** 作品最近一次动静：开工、成片、批注、制作提问和最后一张任务回执。 */
@@ -127,11 +127,15 @@ export function listConversations(projectId: string, films: Work[] = stores.work
   const threads: ConversationSummary[] = ideas.filter(i => i.first).map(({ id, created, first, last }) => {
     const r: ProjectReply | null = first && JSON.parse(first);
     const works = owned.get(id) ?? [];
-    const title = r ? shortTitle(r.userText || materialsName(r.materialIds, projectId) || r.brief || r.text) : '';
     const updatedAt = works.reduce((max, w) => (activity.get(w.id) ?? '') > max ? activity.get(w.id)! : max, last || created);
     const recent = works.reduce<Work | undefined>((pick, w) =>
       !pick || (activity.get(w.id) ?? '') > (activity.get(pick.id) ?? '') ? w : pick, undefined);
-    return { id, title: title || '新对话', updatedAt, workId: recent?.id };
+    // 作者没有写字时会自动生成「1 段语音」「6 张照片」等数量标题；已有作品时优先用作品标题。
+    const userTitle = r?.userText ? shortTitle(r.userText) : '';
+    const mediaTitle = r ? shortTitle(materialsName(r.materialIds, projectId)) : '';
+    const fallbackTitle = r ? shortTitle(r.brief || r.text) : '';
+    const title = userTitle || recent?.title || mediaTitle || fallbackTitle || '新对话';
+    return { id, title, updatedAt, workId: recent?.id };
   });
   // 没有来源对话的作品自己就是一条对话，标题用作品标题。
   for (const w of films) {
@@ -170,28 +174,49 @@ export function conversationReplies(projectId: string, conversationId: string, r
   for (const w of works) {
     if (!opened.has(w.id)) entries.push({ sort: w.createdAt, rank: 1, reply: {
       id: 'work:' + w.id, projectId, conversationId, workId: w.id, entry: 'work', text: '', createdAt: w.createdAt } });
-    const startedHere = replies.some(r => !!r.proposalId && r.workId === w.id);
+    const receipt = replies.find(r => !!r.proposalId && r.workId === w.id);
+    const startedHere = !!receipt;
+    const versions = new Map(w.versions.map(v => [v.n, v]));
     for (const [i, turn] of stores.works.conversation(w.id).entries()) {
       const createdAt = turn.createdAt ?? w.createdAt;
-      const duplicate = !!turn.message && said.some(s => s.text === turn.message && Math.abs(s.at - time(createdAt)) < 600000);
+      const matched = turn.message ? said.find(s => s.text === turn.message && Math.abs(s.at - time(createdAt)) < 600000) : undefined;
       // 开工要求或修改要求已经由对话里的消息显示时，这一轮只留助手的问答。
-      // 有对应任务的，结束语放到本轮结束时，免得「做好了」抢在进度卡前面。
-      const hidden = duplicate || (i === 0 && startedHere);
+      // 提问排在对应回答之前；版本说明紧跟版本卡成组，不拆散在版本卡前后。
+      const hidden = !!matched || (i === 0 && startedHere);
       if (hidden) {
         const answer = turn.reply.trim();
         const show = answer && answer !== '收到，开始做。';
         if (!show && !turn.question) continue;
-        const job = jobs.find(j => j.workId === w.id && j.createdAt === createdAt);
-        const at = show ? job?.finishedAt ?? createdAt : createdAt;
-        entries.push({ sort: at, rank: 1, reply: {
+        const delivered = turn.versionN != null ? versions.get(turn.versionN) : undefined;
+        let at = createdAt;
+        let rank = 1;
+        if (show) {
+          if (delivered && delivered.parent != null) {
+            at = delivered.createdAt;
+          } else {
+            const job = jobs.find(j => j.workId === w.id && j.createdAt === createdAt);
+            at = job?.finishedAt ?? createdAt;
+          }
+        } else if (turn.question && matched) {
+          const floor = receipt ? Math.max(time(w.createdAt), time(receipt.createdAt)) : time(w.createdAt);
+          if (time(at) >= matched.at) {
+            at = new Date(Math.max(floor, matched.at - 1)).toISOString();
+          }
+          rank = matched.at <= floor ? 1 : -1;
+        }
+        entries.push({ sort: at, rank, reply: {
           id: `turn:${w.id}:${turn.seq}:${show ? 'done' : 'ask'}`, projectId, conversationId, workId: w.id, entry: 'turn',
-          question: turn.question, text: show ? answer : '', materialIds: turn.materialIds, seq: turn.seq, createdAt: at } });
+          question: turn.question, text: show ? answer : '', materialIds: turn.materialIds,
+          versionN: turn.versionN, seq: turn.seq, createdAt: at } });
         continue;
       }
-      entries.push({ sort: createdAt, rank: 1, reply: {
+      const delivered = turn.versionN != null ? versions.get(turn.versionN) : undefined;
+      const at = !turn.message && !turn.question && turn.reply.trim() && delivered && delivered.parent != null
+        ? delivered.createdAt : createdAt;
+      entries.push({ sort: at, rank: 1, reply: {
         id: `turn:${w.id}:${turn.seq}`, projectId, conversationId, workId: w.id, entry: 'turn',
         question: turn.question, userText: turn.message, text: turn.reply,
-        materialIds: turn.materialIds, seq: turn.seq, createdAt } });
+        materialIds: turn.materialIds, versionN: turn.versionN, seq: turn.seq, createdAt: at } });
     }
     for (const v of w.versions) {
       if (v.parent == null) continue;

@@ -1,4 +1,4 @@
-import { ArrowUp, ArrowUpLeft, Paperclip, Sparkles, Square } from 'lucide-react';
+import { ArrowUp, ArrowUpLeft, Clapperboard, Paperclip, Sparkles, Square } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { Job, Material, ProjectReply } from '../../../server/types';
 import { api, newClientId } from '../api';
@@ -13,6 +13,7 @@ import { ChatFiles } from './chat/ChatFiles';
 import { ChatLog } from './chat/ChatLog';
 import { CopyText, Message } from './chat/Message';
 import { VersionCard, WorkCard } from './chat/WorkCard';
+import { buildChatItems, conversationListTitle, waitingForAnswer } from './chat/timeline';
 import { useChatDraft } from './chat/useChatDraft';
 import './chat.css';
 
@@ -35,14 +36,48 @@ function Welcome({ hasMedia, suggest }: { hasMedia: boolean; suggest(text: strin
   </div>;
 }
 
-/** 制作助手在作品里的轮次：提问、作者的补充、助手的回话都留在同一个时间线上。 */
-function Turn({ reply }: { reply: ChatReply }) {
+/** 围绕作品的制作轮次：归属到作品卡片下，统一为同一位助手推进这部作品。 */
+function WorkTurnGroup({ reply, workTitle, showTime }: { reply: ChatReply; workTitle?: string; showTime: boolean }) {
   const { question, userText, text, createdAt } = reply;
+  const hasAssistant = !!(question || text);
   return <article>
-    {createdAt && <time dateTime={createdAt}>{when(createdAt)}</time>}
+    {showTime && createdAt && <time dateTime={createdAt}>{when(createdAt)}</time>}
     {userText && <div className="chat-mine"><CopyText text={userText} />{userText}</div>}
-    {question && <div className="chat-answer"><AssistantText text={question} /><CopyText text={question} /></div>}
-    {text && <div className="chat-answer"><AssistantText text={text} /><CopyText text={text} /></div>}
+    {hasAssistant && <div className="work-thread-group">
+      {workTitle && <div className="work-thread-label"><Clapperboard size={13} /><span>{workTitle}</span></div>}
+      {question && <div className="chat-answer"><AssistantText text={question} /><CopyText text={question} /></div>}
+      {text && <div className="chat-answer"><AssistantText text={text} /><CopyText text={text} /></div>}
+    </div>}
+  </article>;
+}
+
+/** 版本交付组：把同一次修改的说明与版本卡成组，归属到对应作品下。 */
+function VersionDeliveryGroup({
+  workId,
+  workTitle,
+  versionN,
+  noteReply,
+  versionReply,
+  showTime,
+}: {
+  workId: string;
+  workTitle?: string;
+  versionN: number;
+  noteReply?: ChatReply;
+  versionReply: ChatReply;
+  showTime: boolean;
+}) {
+  const stamp = noteReply?.createdAt || versionReply.createdAt;
+  const summary = noteReply?.text?.trim();
+  const label = workTitle ? `${workTitle} · v${versionN}` : `v${versionN}`;
+  return <article>
+    {showTime && stamp && <time dateTime={stamp}>{when(stamp)}</time>}
+    {noteReply?.userText && <div className="chat-mine"><CopyText text={noteReply.userText} />{noteReply.userText}</div>}
+    <div className="work-thread-group">
+      <div className="work-thread-label"><Clapperboard size={13} /><span>{label}</span></div>
+      {summary && <div className="chat-answer"><AssistantText text={summary} /><CopyText text={summary} /></div>}
+      <VersionCard workId={workId} n={versionN} />
+    </div>
   </article>;
 }
 
@@ -62,8 +97,11 @@ export function Chat() {
 function Thread({ id, focus, projectId, replies, composer }: ThreadData & {
   id: string; focus?: string; composer: ReturnType<typeof useChatDraft>;
 }) {
-  const { materials, conversations, chat, refresh } = useStudio();
-  const title = conversations.data?.find(c => c.id === id)?.title ?? '新对话';
+  const { materials, conversations, works = [], jobs = {}, chat, refresh } = useStudio();
+  const conversation = conversations.data?.find(c => c.id === id);
+  const workById = new Map(works.map(w => [w.id, w]));
+  const primaryWork = conversation?.workId ? workById.get(conversation.workId) : undefined;
+  const title = conversationListTitle(conversation?.title ?? '', primaryWork);
   const items = new Map(materials.filter(m => m.projectId === projectId).map(m => [m.id, m]));
   const receipts = new Set(replies.filter(r => r.proposalId && r.workId).map(r => r.proposalId));
   const input = useRef<HTMLTextAreaElement>(null);
@@ -74,6 +112,8 @@ function Thread({ id, focus, projectId, replies, composer }: ThreadData & {
   const pending = replies.find(r => r.status === 'pending');
   const local = outgoing.filter(o => !replies.some(r => r.batchId === o.batchId));
   const path = '/api/projects/' + projectId;
+  const timelineItems = buildChatItems(id, replies, works, jobs);
+  const waiting = waitingForAnswer(id, works, jobs, local.length > 0);
   useEffect(() => {
     const paste = (e: ClipboardEvent) => {
       const images = Array.from(e.clipboardData?.files ?? []).filter(f => f.type.startsWith('image/'));
@@ -90,7 +130,7 @@ function Thread({ id, focus, projectId, replies, composer }: ThreadData & {
       conversationId: id, text: message, materialIds, batchId, tzOffset: -new Date().getTimezoneOffset(),
     });
     chat.update(data => upsertReply(data, reply));
-    if (materialIds.some(key => !items.has(key))) void refresh();
+    if (reply.jobId || materialIds.some(key => !items.has(key))) void refresh();
   };
   const send = () => composer.send(projectId, post);
   const stop = async (reply: ChatReply) => {
@@ -122,20 +162,31 @@ function Thread({ id, focus, projectId, replies, composer }: ThreadData & {
     }}>
     <h1>{title}</h1>
     <ChatLog focus={focus}>
-      {!replies.length && !local.length && <Welcome hasMedia={!!items.size} suggest={prompt => {
+      {!timelineItems.length && !local.length && <Welcome hasMedia={!!items.size} suggest={prompt => {
         edit({ text: [text, prompt].filter(Boolean).join('\n') });
         input.current?.focus();
       }} />}
-      {replies.map(r => {
-        if (r.entry === 'turn') return <Turn key={r.id} reply={r} />;
-        if (r.entry === 'version' && r.workId && r.versionN != null)
-          return <VersionCard key={r.id} workId={r.workId} n={r.versionN} />;
-        if ((r.entry === 'receipt' || r.entry === 'work') && r.workId)
-          return <WorkCard key={r.id} workId={r.workId} />;
-        // 开工回执把提议原地换成作品卡：保留助手说过的话，只收起「开始制作」。
+      {timelineItems.map(item => {
+        if (item.kind === 'turn') {
+          return <WorkTurnGroup key={item.key} reply={item.reply} workTitle={workById.get(item.workId)?.title} showTime={item.showTime} />;
+        }
+        if (item.kind === 'versionGroup') {
+          return <VersionDeliveryGroup key={item.key} workId={item.workId} workTitle={workById.get(item.workId)?.title}
+            versionN={item.versionN} noteReply={item.noteReply} versionReply={item.versionReply} showTime={item.showTime} />;
+        }
+        if (item.kind === 'work') {
+          return <article key={item.key}>
+            {item.showTime && item.reply.createdAt && <time dateTime={item.reply.createdAt}>{when(item.reply.createdAt)}</time>}
+            <WorkCard workId={item.workId} mode={item.progressMode} />
+          </article>;
+        }
+        if (item.kind === 'activeProgress') {
+          return <article key={item.key}><WorkCard workId={item.workId} mode="progress" /></article>;
+        }
+        const r = item.reply;
         const attached = messageFiles(r, items);
-        return <Message key={r.batchId ?? r.id} reply={r} files={attached} started={receipts.has(r.id)}
-          start={() => start(r)} busy={!!busy}
+        return <Message key={item.key} reply={r} files={attached} showTime={item.showTime}
+          started={receipts.has(r.id)} start={() => start(r)} busy={!!busy}
           retry={() => composer.send(projectId, post, {
             batchId: newClientId(), text: r.userText ?? '', files: attached, attachmentIds: r.attachmentIds,
           })} />;
@@ -146,11 +197,16 @@ function Thread({ id, focus, projectId, replies, composer }: ThreadData & {
     </ChatLog>
     <div className="chat-compose">
       {error && <p role="alert">{error}</p>}
+      {waiting && <button type="button" className="chat-waiting-bar" onClick={() => input.current?.focus()}>
+        <span className="chat-waiting-dot" aria-hidden="true" />
+        <b>制作助手在等你回答</b>
+        <span>{waiting.question}</span>
+      </button>}
       <fieldset disabled={!!busy} className="composer">
         <ChatFiles files={files} remove={item => edit({ files: files.filter(f => f !== item) })}
           retry={item => retry(projectId, item)} />
         <Textarea id="chat-input" disabled={!!busy} ref={input} autoFocus={!replies.length} aria-label="继续项目对话"
-          placeholder={replies.length ? '继续聊，或告诉我接下来怎么做…' : '写下想法或粘贴链接…'} value={text}
+          placeholder={waiting ? '回答制作助手的问题…' : replies.length ? '继续聊，或告诉我接下来怎么做…' : '写下想法或粘贴链接…'} value={text}
           onChange={e => edit({ text: e.target.value })} onKeyDown={e => {
             if (e.metaKey && e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); }
           }} />
