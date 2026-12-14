@@ -1,5 +1,6 @@
 // 拾帧自己的创作助手：模型直接写给作者看的正文，要办事时调用下面几个工具。
 // 循环跑在服务端里，直连 OpenAI 兼容接口（DeepSeek 等），正文和工具进度逐段推给两端。
+import { gitLog, listDir, readFile, searchText } from './localFiles';
 import { dayKey, normalizeTzOffset, organizeMaterialGroups } from './materialGroups';
 import { continueFilm } from './production/agentFilm';
 import { canInterject, interject } from './production/live';
@@ -29,7 +30,8 @@ const SYSTEM = `你是拾帧的创作搭档。作者用手机随时记下想法�
 写口播稿时调用 write_script，把要照着念的正文原样放进去（不带标题、镜头说明），正文里简单说一句思路即可。
 作者明确要做一条新视频时，调用 propose_film 给出完整制作要求和用到的素材；这只是提议，作者点「开始制作」才会开工，不要说已经开始做了。
 修改已有作品调用 revise_work；作品正在制作、要给制作助手补充要求时调用 message_production。
-作者让你整理素材时调用 organize_materials。不要提内部 id、文件名、路径或命令。`;
+作者让你整理素材时调用 organize_materials。
+作者提到本机的目录或文件（比如项目文件夹、文稿）时，用 list_dir / read_file / search_files / git_log 自己去看，看完再回答；这些工具只读不改。除了作者给的本机路径，不要提内部 id、文件名或命令。`;
 
 const TOOLS = [
   fn('search_materials', '按关键词、日期或类型查找本项目素材，返回每条素材的理解摘要。', {
@@ -46,11 +48,19 @@ const TOOLS = [
   fn('message_production', '给正在制作这件作品的助手补充要求或回答它的问题。', {
     workId: { type: 'string' }, text: { type: 'string' } }, ['workId', 'text']),
   fn('organize_materials', '重新按日期和类别整理本项目素材。', {}),
+  fn('list_dir', '列出作者本机某个目录的文件结构（跳过依赖和构建产物）。路径可用 ~。', {
+    path: { type: 'string' }, depth: { type: 'number', description: '层数，默认 2' } }, ['path']),
+  fn('read_file', '读作者本机的一个文本文件，一次最多 2 万字；remaining 大于 0 时用 offset 接着读。', {
+    path: { type: 'string' }, offset: { type: 'number' } }, ['path']),
+  fn('search_files', '在作者本机的目录里按关键词全文搜索，返回文件和行号。', {
+    query: { type: 'string' }, path: { type: 'string' } }, ['query', 'path']),
+  fn('git_log', '看作者本机某个 git 仓库最近的提交：日期、标题、改了哪些文件。', {
+    path: { type: 'string' }, count: { type: 'number', description: '条数，默认 30' } }, ['path']),
 ];
 
 const ACTIVITY: Record<string, string> = { search_materials: '在找素材', read_material: '在看素材', list_works: '在看作品',
   write_script: '在写口播稿', propose_film: '在整理制作提议', revise_work: '在安排修改', message_production: '在转告制作助手',
-  organize_materials: '在整理素材' };
+  organize_materials: '在整理素材', list_dir: '在看目录', read_file: '在读文件', search_files: '在搜文件', git_log: '在看提交记录' };
 
 function fn(name: string, description: string, properties: Record<string, unknown>, required: string[] = []) {
   return { type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } };
@@ -134,6 +144,10 @@ export async function runCreativeAgent(turn: AgentTurn, task: ReplyTask, llm: Ll
       result.workId = workId; result.jobId = job.id;
       return { ok: '已转告制作助手' };
     },
+    list_dir: ({ path, depth }) => listDir(path, typeof depth === 'number' ? Math.max(1, depth) : 2),
+    read_file: ({ path, offset }) => readFile(path, typeof offset === 'number' ? offset : 0),
+    search_files: ({ query, path }) => searchText(query, path),
+    git_log: ({ path, count }) => gitLog(path, typeof count === 'number' ? count : 30),
     async organize_materials() {
       await organizeMaterialGroups({ projectId, tzOffset: turn.tzOffset, force: true, signal: task.signal });
       return { ok: '素材已重新整理' };
