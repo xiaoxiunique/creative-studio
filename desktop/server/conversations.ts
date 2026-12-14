@@ -4,10 +4,18 @@ import { creativeSpace } from './freeplay';
 import { HttpError } from './http/router';
 import { newId } from './ids';
 import { stores } from './store';
-import type { ConversationSummary, ProjectReply, Work } from './types';
+import type { ConversationSummary, Material, ProjectReply, Work } from './types';
 
 // The original idea uses the project ID (including freeplay). A work is its own
 // conversation: moving or deleting it never requires copying or syncing turns.
+export function ideaProjectId(id: string) {
+  const row = database().query<{ project_id: string }, [string]>(
+    'SELECT project_id FROM idea_conversations WHERE id=?').get(id);
+  const projectId = row?.project_id ?? id;
+  if (!creativeSpace(projectId)) throw new HttpError(404, '未找到本项目的想法对话');
+  return projectId;
+}
+
 export function requireIdea(projectId: string, id = projectId) {
   if (id !== projectId && (typeof id !== 'string' || !database()
     .query('SELECT 1 FROM idea_conversations WHERE project_id=? AND id=?').get(projectId, id)))
@@ -43,6 +51,9 @@ export function withUnderstanding(r: ProjectReply): ProjectReply {
     ? { ...r, userText: m.understanding } : r;
 }
 
+// 照片、视频、语音的文件名是手机随机生成的，不能当标题；文档保留原名。
+const mediaName = (m: Material) => ['photo', 'screenshot', 'video', 'voice'].includes(m.kind) ? '' : m.filename;
+
 function shortTitle(text: string) {
   return [...text.trim().replace(/\s+/g, ' ')].slice(0, 22).join('');
 }
@@ -62,7 +73,7 @@ export function listConversations(projectId: string, films: Work[] = stores.work
   const threads: ConversationSummary[] = ideas.filter(i => i.first).map(({ id, created, first, last }) => {
     const r: ProjectReply | null = first && JSON.parse(first);
     const m = r?.materialIds?.[0] && stores.materials.get(r.materialIds[0]);
-    const title = r ? shortTitle(withUnderstanding(r).userText || (m && m.projectId === projectId && (m.filename || m.understanding || m.text)) || r.brief || r.text) : '';
+    const title = r ? shortTitle(withUnderstanding(r).userText || (m && m.projectId === projectId && (mediaName(m) || m.understanding || m.text)) || r.brief || r.text) : '';
     return { id, title: title || '新对话', updatedAt: last || created };
   });
   for (const w of films) {

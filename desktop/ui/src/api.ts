@@ -17,13 +17,33 @@ async function call<T>(method: string, path: string, body?: unknown, form?: Form
 
 export class ApiError extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
 
+// fetch does not report upload progress. Keep the same auth and error contract.
+function uploadWithProgress<T>(path: string, form: FormData, progress: (percent: number) => void) {
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', path);
+    xhr.setRequestHeader('Authorization', 'Bearer ' + token());
+    xhr.responseType = 'json';
+    xhr.upload.onprogress = e => {
+      if (e.lengthComputable && e.total) progress(Math.round(100 * e.loaded / e.total));
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300 && xhr.response) resolve(xhr.response);
+      else reject(new ApiError(xhr.status, xhr.response?.error || xhr.statusText || 'HTTP ' + xhr.status));
+    };
+    xhr.onerror = () => reject(new Error('网络连接失败'));
+    xhr.send(form);
+  });
+}
+
 export const api = {
   get: <T>(p: string) => call<T>('GET', p),
   post: <T>(p: string, b: unknown = {}) => call<T>('POST', p, b),
   preview: (p: string, b: object, signal: AbortSignal) => call<Blob>('POST', p, b, undefined, signal),
   patch: <T>(p: string, b: unknown) => call<T>('PATCH', p, b),
   delete: <T>(p: string) => call<T>('DELETE', p),
-  upload: <T>(p: string, form: FormData) => call<T>('POST', p, undefined, form),
+  upload: <T>(p: string, form: FormData, progress?: (percent: number) => void) =>
+    progress ? uploadWithProgress<T>(p, form, progress) : call<T>('POST', p, undefined, form),
 };
 
 /** URL usable in <img>/<video> (they cannot send headers) */

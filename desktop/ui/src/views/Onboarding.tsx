@@ -62,7 +62,7 @@ export function Onboarding({ onCreate }: { onCreate(): void }) {
       <h1>拾帧</h1><p className="lead">你想让谁看到什么？<br />从一句话开始，搭好你的第一个创作项目。</p>
       <AgentGuide agents={agents} />
       <div className="foot"><Button onClick={() => setStep(2)}>一句话开始</Button><Button variant="outline" onClick={onCreate}>从模板开始</Button>
-        {s.freeplay && <Button variant="outline" onClick={() => { s.setCurrent(s.freeplay!.id); go('#/ws'); }}>✦ 路人模式</Button>}</div>
+        {s.freeplay && <Button variant="outline" onClick={() => s.switchProject(s.freeplay!.id)}>✦ 路人模式</Button>}</div>
     </div>}
 
     {step === 2 && <div className="ob">

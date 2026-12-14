@@ -1,0 +1,154 @@
+import { ArrowUp, ArrowUpLeft, Paperclip, Sparkles } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import type { Job, Material, ProjectReply } from '../../../server/types';
+import { api } from '../api';
+import { Button } from '../components/ui/button';
+import { Textarea } from '../components/ui/textarea';
+import { go, useStudio } from '../store';
+import { upsertReply, type ChatReply, type ThreadData } from '../useConversationData';
+import { MaterialPicker } from '../work/MaterialPicker';
+import { ChatFiles } from './chat/ChatFiles';
+import { ChatLog } from './chat/ChatLog';
+import { Message } from './chat/Message';
+import { useChatDraft } from './chat/useChatDraft';
+import './chat.css';
+
+function messageFiles(reply: ChatReply, materials: Map<string, Material>) {
+  return (reply.attachmentIds ?? (reply.proposalId ? [] : reply.materialIds ?? [])).flatMap(key => {
+    const material = materials.get(key);
+    return material ? [{ key, material }] : [];
+  });
+}
+
+function Welcome({ hasMedia, suggest }: { hasMedia: boolean; suggest(text: string): void }) {
+  const prompts = hasMedia ? ['帮我把最近的素材做成 15 秒短片', '从最近的素材里挑个选题']
+    : ['我想记录今天，先拍些什么？', '帮我把一个想法写成口播稿'];
+  return <div className="chat-welcome">
+    <span><Sparkles size={16} />拾帧助手</span>
+    <h2>{hasMedia ? '想用素材讲个什么故事？' : '今天想记录什么？'}</h2>
+    {prompts.map(text => <Button key={text} variant="outline" onClick={() => suggest(text)}>
+      {text}<ArrowUpLeft />
+    </Button>)}
+  </div>;
+}
+
+export function Chat() {
+  const { route, chat } = useStudio();
+  const id = route.view === 'chat' ? route.id : undefined;
+  const composer = useChatDraft(id ?? '');
+  if (!id) return null;
+  return <section className="view on chat">
+    {chat.error && <p role="alert">{chat.error.message}<Button variant="link" onClick={chat.retry}>重试</Button></p>}
+    {chat.data ? <Thread key={id} id={id} {...chat.data} composer={composer} />
+      : !chat.error && <p role="status">加载中…</p>}
+  </section>;
+}
+
+function Thread({ id, projectId, replies, composer }: ThreadData & {
+  id: string; composer: ReturnType<typeof useChatDraft>;
+}) {
+  const { materials, works, conversations, chat, refresh } = useStudio();
+  const title = conversations.data?.find(c => c.id === id)?.title ?? '新对话';
+  const items = new Map(materials.filter(m => m.projectId === projectId).map(m => [m.id, m]));
+  const receipts = new Map(replies.filter(r => r.proposalId).map(r => [r.proposalId, r.workId]));
+  const input = useRef<HTMLTextAreaElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const { draft, edit, update, add, retry, prepare, clear } = composer;
+  const { text, files, busy, error, failed, batchId } = draft;
+  const ids = files.flatMap(f => f.material ? [f.material.id] : []);
+  const pending = busy === 'send';
+  const outgoing: ChatReply | undefined = (pending || failed) && batchId && !replies.some(r => r.batchId === batchId)
+    ? { id: batchId, batchId, projectId, userText: text.trim(), text: '', createdAt: '' } : undefined;
+  const timeline = outgoing ? [...replies, outgoing] : replies;
+  const path = '/api/projects/' + projectId;
+  useEffect(() => {
+    const paste = (e: ClipboardEvent) => {
+      const images = Array.from(e.clipboardData?.files ?? []).filter(f => f.type.startsWith('image/'));
+      if (busy || !images.length || input.current?.closest('[inert]')) return;
+      e.preventDefault();
+      add(projectId, images);
+    };
+    document.addEventListener('paste', paste);
+    return () => document.removeEventListener('paste', paste);
+  }, [add, busy, projectId]);
+
+  const send = async () => {
+    if (busy || (!text.trim() && !files.length)) return;
+    const { batchId, ready } = prepare(projectId);
+    try {
+      const materialIds = await ready;
+      if (materialIds.includes(undefined)) {
+        update({ failed: true });
+        return;
+      }
+      if (materialIds.some(key => key && !items.has(key))) await refresh();
+      const reply = await api.post<ChatReply>(path + '/chat?media', {
+        conversationId: id, text: text.trim(), materialIds, batchId, tzOffset: -new Date().getTimezoneOffset(),
+      });
+      chat.update(data => upsertReply(data, reply));
+      clear();
+      await refresh();
+    } catch (e) { update({ failed: true, error: (e as Error).message }); }
+    finally { update({ busy: undefined }); }
+  };
+  const start = async (proposal: ProjectReply) => {
+    update({ busy: 'start', error: undefined });
+    try {
+      const job = await api.post<Job>(path + '/brief', {
+        conversationId: id, brief: proposal.brief, materialIds: proposal.materialIds ?? [], proposalId: proposal.id,
+      });
+      await refresh();
+      if (job.workId && input.current) go('#/works/' + job.workId);
+    } catch (e) { update({ error: (e as Error).message }); }
+    finally { update({ busy: undefined }); }
+  };
+
+  return <div className="chat-page" onDragOver={e => e.preventDefault()}
+    onDrop={e => {
+      if (!e.dataTransfer.files.length) return;
+      e.preventDefault();
+      if (!busy) add(projectId, Array.from(e.dataTransfer.files));
+    }}>
+    <h1>{title}</h1>
+    <ChatLog>
+      {!replies.length && !outgoing && <Welcome hasMedia={!!items.size} suggest={prompt => {
+        edit({ text: [text, prompt].filter(Boolean).join('\n') });
+        input.current?.focus();
+      }} />}
+      {timeline.map(r => {
+        if (r === outgoing) return <Message key={batchId} reply={r} files={files}
+          pending={pending} failed={failed} retry={send} />;
+        const workId = r.workId ?? receipts.get(r.id);
+        const work = workId ? works.find(w => w.id === workId && w.projectId === projectId) : undefined;
+        return <Message key={r.batchId ?? r.id} reply={r} files={messageFiles(r, items)}
+          work={work} started={!!workId} start={() => start(r)} busy={!!busy} />;
+      })}
+    </ChatLog>
+    <div className="chat-compose">
+      {error && <p role="alert">{error}</p>}
+      <fieldset disabled={!!busy} className="composer">
+        {!pending && <ChatFiles files={files} remove={item => edit({ files: files.filter(f => f !== item) })}
+          retry={item => failed && files.filter(f => f.error).length === 1 ? void send() : retry(projectId, item)} />}
+        <Textarea id="chat-input" disabled={!!busy} ref={input} autoFocus={!replies.length} aria-label="继续项目对话"
+          placeholder={replies.length ? '继续聊，或告诉我接下来怎么做…' : '写下想法或粘贴链接…'} value={pending ? '' : text}
+          onChange={e => edit({ text: e.target.value })} onKeyDown={e => {
+            if (e.metaKey && e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); }
+          }} />
+        <footer>
+          <input ref={picker} type="file" multiple hidden onChange={e => {
+            add(projectId, Array.from(e.target.files ?? [])); e.target.value = '';
+          }} />
+          <Button variant="ghost" size="icon" aria-label="选择文件" onClick={() => picker.current?.click()}><Paperclip /></Button>
+          <MaterialPicker projectId={projectId} ids={ids} change={next => {
+            const kept = files.filter(f => !f.material || next.includes(f.material.id));
+            const added = next.filter(key => !ids.includes(key)).map(key => ({ key, material: items.get(key)! }));
+            edit({ files: [...kept, ...added] });
+          }} />
+          <Button title="⌘ Enter" disabled={!!busy || (!text.trim() && !files.length)} onClick={send}>
+            发送<ArrowUp data-icon="inline-end" />
+          </Button>
+        </footer>
+      </fieldset>
+    </div>
+  </div>;
+}

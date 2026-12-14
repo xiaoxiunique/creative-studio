@@ -14,7 +14,6 @@ import { MaterialPreview, StageBadge } from './Materials';
 import { uploadFiles } from './uploadFiles';
 import { MaterialPicker } from '../work/MaterialPicker';
 import { FilmGrid } from './WorksList';
-import { ProjectThread } from './ProjectThread';
 import './workspace.css';
 
 function Spark({ deck, onPick, disabled }: { deck: Inspiration; onPick(idea: string): void; disabled: boolean }) {
@@ -112,7 +111,6 @@ export function Workspace() {
         <Button title="⌘ Enter" aria-busy={!!pending} disabled={!!pending || (deck && !auto) || !brief.trim()} onClick={start}>{pending || <>开始创作<ArrowUp data-icon="inline-end" /></>}</Button>
       </footer>
     </div>
-    <ProjectThread key={p.id} project={p} />
     {!deck && <AgentGuide agents={agents} />}
     {error && <p role="alert" className="render-status failed">{error}</p>}
     <div className="quick-start">

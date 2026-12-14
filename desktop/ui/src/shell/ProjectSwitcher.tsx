@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { DEST_LABEL, TYPE_BADGE, TYPE_LABEL } from '../meta';
-import { go, useStudio } from '../store';
+import { useStudio } from '../store';
 import type { Project, ProjectType } from '../../../server/types';
 import { ProjectAvatar } from './ProjectAvatar';
 
@@ -18,7 +18,7 @@ export function ProjectSwitcher({ onCreate }: { onCreate(): void }) {
   }, [open]);
   const p = s.current!;
   const groups = (Object.keys(TYPE_LABEL) as ProjectType[]).map((t) => [t, s.projects.filter((x) => x.type === t)] as const).filter(([, l]) => l.length);
-  const pick = (id: string) => { s.setCurrent(id); setOpen(false); go('#/ws'); };
+  const pick = (id: string) => { s.switchProject(id); setOpen(false); };
   return <>
     <button className="psw" title="切换项目" onClick={(e) => { e.stopPropagation(); setOpen(!open); }}>
       {p.inspiration ? <span className="roam-icon">✦</span> : <ProjectAvatar p={p} />}

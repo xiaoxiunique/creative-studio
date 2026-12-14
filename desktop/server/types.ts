@@ -47,6 +47,7 @@ export interface Material {
   stage?: MaterialStage;
   understanding?: string; understandingError?: string; understandingKey?: string;
 }
+export type MediaSize = { width: number; height: number; duration?: number };
 export interface MaterialScanFrame { time: number; text: string; labels: string[] }
 export interface MaterialScan { duration?: number; frames: MaterialScanFrame[] }
 export interface MaterialCategoryGroup {

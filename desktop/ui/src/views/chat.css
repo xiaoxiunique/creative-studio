@@ -1,0 +1,94 @@
+.chat { flex-direction: column; background: var(--background); color: var(--ink); }
+.chat h1 { padding: 18px 28px; font-size: 16px; border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
+.chat-page { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.chat-history { position: relative; flex: 1; min-height: 0; }
+.chat-history .chat-latest { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); box-shadow: 0 3px 14px #0002; border-radius: 20px; }
+.chat-log { height: 100%; overflow-y: auto; scrollbar-width: thin; }
+.chat-stream, .chat-compose { width: min(760px, 100% - 64px); margin-inline: auto; }
+.chat-stream { padding: 26px 0; min-height: 100%; display: flex; flex-direction: column; gap: 30px; }
+.chat article { display: flex; flex-direction: column; align-items: start; gap: 12px; font-size: 15px; line-height: 1.7; overflow-wrap: anywhere; }
+.chat time { align-self: center; font-size: 12px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.chat-mine { align-self: end; max-width: 82%; background: var(--secondary); padding: 10px 16px; border-radius: 17px 17px 4px 17px; white-space: pre-wrap; }
+.chat-answer { max-width: 95%; }
+.chat-answer:has(+ .chat-proposal) { margin-bottom: 12px; }
+.chat-answer, .chat-mine { position: relative; }
+.copy-message { position: absolute; display: flex; align-items: center; gap: 4px; color: var(--ink2); font-size: 12px; white-space: nowrap; opacity: 0; }
+.chat-answer .copy-message { left: 0; top: 100%; padding: 0 5px; z-index: 1; border-radius: 6px; background: var(--background); }
+.chat-mine .copy-message { right: 100%; top: 0; bottom: 0; padding-right: 10px; }
+:is(.chat-answer, .chat-mine):hover .copy-message, .copy-message:focus-visible { opacity: 1; }
+.chat .message-retry { align-self: end; color: var(--destructive); }
+.chat-files { display: flex; gap: 10px; max-width: 100%; }
+.chat article .chat-files { align-items: end; flex-wrap: wrap; justify-content: end; align-self: end; }
+.chat .composer .chat-files { overflow-x: auto; padding: 4px 0 10px; margin-bottom: 6px; scrollbar-width: thin; }
+.chat-file { position: relative; border: 1px solid var(--line); border-radius: 12px; background: var(--card); flex: none; max-width: 100%; font-size: 12px; }
+.chat-file:hover { border-color: var(--ring); }
+.file-open { display: flex; align-items: center; gap: 7px; max-width: 100%; border-radius: 11px; overflow: hidden; }
+.file-preview { display: block; position: relative; background: var(--secondary); max-width: 100%; }
+.file-preview :is(video,img) { width: 100%; height: 100%; object-fit: contain; display: block; position: absolute; inset: 0; }
+.chat-file.posted { width: min-content; }
+.posted .file-open:has(.file-preview) { border-radius: 11px 11px 0 0; width: 100%; }
+.file-name { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ink); }
+button.file-name { width: 100%; text-align: left; padding: 5px 9px; color: var(--ink2); }
+button.file-name:hover { text-decoration: underline; }
+.posted .file-open:not(:has(.file-preview)) { width: max-content; max-width: 280px; padding: 12px; }
+.chat-file .file-open > .material-stage { position: static; flex: none; }
+.chat-play { position: absolute; bottom: 6px; left: 6px; background: #000b; color: white; border-radius: 6px; display: flex; align-items: center; gap: 3px; padding: 2px 5px; font-size: 11px; line-height: 16px; }
+.chat-file:not(.posted) { width: 210px; }
+.chat-file:not(.posted) .file-open { width: 100%; padding: 7px 24px 7px 7px; min-height: 70px; }
+.chat-file:not(.posted) .file-preview { width: 76px; height: 58px; border-radius: 7px; overflow: hidden; flex: none; }
+.chat-file:not(.posted) .file-preview :is(video,img) { object-fit: cover; }
+.chat-file:not(.posted) .file-name { white-space: normal; text-align: left; overflow-wrap: anywhere; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.remove-file { position: absolute; right: 4px; top: 4px; border-radius: 50%; padding: 3px; display: flex; }
+.remove-file:hover { background: var(--accent); }
+.file-progress, .file-error { display: flex; align-items: center; padding: 0 8px 6px; gap: 7px; font-size: 12px; }
+.file-progress progress { flex: 1; min-width: 0; height: 6px; accent-color: var(--ink); }
+.file-progress progress::-webkit-progress-bar { background: var(--secondary); border-radius: 4px; }
+.file-progress progress::-webkit-progress-value { background: var(--ink); border-radius: 4px; }
+.file-error { color: var(--destructive); }
+.file-error span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.file-error button { text-decoration: underline; }
+.media-viewer[data-slot=dialog-content] { width: 100vw; max-width: none; height: 100vh; background: #111; border-radius: 0; color: white; grid-template-rows: auto minmax(0,1fr); padding: 16px 22px 24px; }
+.media-viewer header { display: flex; align-items: center; gap: 20px; padding-right: 48px; }
+.media-viewer h2 { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: auto; }
+.media-viewer header button { flex: none; }
+.media-viewer a { color: inherit; }
+.media-viewer :is(img,video) { object-fit: contain; width: 100%; height: 100%; }
+.media-viewer .full-video { position: absolute; top: 17px; right: 68px; }
+.media-viewer:has(video) header { padding-right: 90px; }
+.media-viewer [data-slot=dialog-close]:hover { color: #111; }
+.chat-proposal { display: flex; gap: 14px; align-items: center; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; width: 100%; font-size: 14px; white-space: pre-wrap; }
+.chat-proposal span { flex: 1; min-width: 0; }
+.chat-compose { padding: 10px 0 24px; max-height: 55%; overflow-y: auto; flex: none; }
+.chat .composer { background: var(--card); border-color: var(--input); padding: 14px 16px 12px; min-width: 0; }
+.chat .composer:focus-within { border-color: var(--ring); }
+.chat .composer textarea { font-size: 15px; min-height: 50px; max-height: 20vh; }
+.chat .composer footer { align-items: end; }
+.chat .composer footer > button:last-child { margin-left: auto; }
+.chat .film-picker { margin: 0; min-width: 0; flex: 1; }
+.chat .film-picker [data-slot=collapsible-content] > div { max-height: 20vh; padding: 3px; }
+.chat .film-picker b { color: var(--primary-foreground); }
+.chat [role=status], .chat [role=alert] { color: var(--ink2); font-size: 14px; }
+.chat [role=alert] { color: var(--destructive); overflow-wrap: anywhere; margin-bottom: 8px; }
+.chat > p { padding: 18px 28px; }
+.chat-welcome { display: flex; flex-direction: column; align-items: start; gap: 10px; margin: auto 0; }
+.chat-welcome span { display: flex; gap: 8px; align-items: center; color: var(--ink2); }
+.chat-welcome h2 { font-size: 28px; margin-bottom: 12px; }
+.chat-welcome button { gap: 16px; }
+@media (prefers-color-scheme: dark) {
+  .window:has(.chat) .titlebar, .chat, .side {
+    --background: #191919; --foreground: #f2f2f2; --card: #242424; --muted: #202020;
+    --primary: #ededed; --primary-foreground: #171717; --muted-foreground: #b6b6b6;
+    --secondary: #333; --accent: #383838; --border: #373737; --input: #474747;
+    --destructive: #ff9a8a; --ink: var(--foreground); --ink2: var(--muted-foreground);
+    --ink3: #a3a3a3; --line: var(--border); --accent-foreground: var(--ink);
+    color: var(--ink); color-scheme: dark;
+  }
+  .window:has(.chat) .titlebar, .side .pmenu, .side .pbadge { background: var(--card); }
+  .window:has(.chat) .ttl, .side .nav button { color: var(--ink); }
+  .side .picon, .side .pmenu .pi .ck, .side .nav button .ct.dot { color: var(--primary-foreground); }
+  .side .stat2 i { background: #76bd91; }
+  .side .pbadge { box-shadow: 0 0 0 1.5px var(--muted); }
+  .side .films button[aria-current], .side .new-chat button.on { background: #414141; }
+  .side .nav button:hover, .side .psw:hover { background: var(--accent); }
+  .side .video-activity:is(.done,.failed) { --wash: var(--card); --edge: var(--border); --tone: var(--ink); }
+}

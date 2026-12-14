@@ -8,6 +8,7 @@ import { Materials } from './views/Materials';
 import { Onboarding } from './views/Onboarding';
 import { Settings } from './views/Settings';
 import { Accounts } from './views/Accounts';
+import { Chat } from './views/Chat';
 import { Workspace } from './views/Workspace';
 import { WorkView } from './views/Work';
 import { WorksList } from './views/WorksList';
@@ -42,12 +43,14 @@ export default function App() {
     <Alert variant="destructive" className="max-w-md">
       <AlertTitle>暂时无法打开创作空间</AlertTitle>
       <AlertDescription>{s.error}。请确认 Mac 上的拾帧服务正在运行。</AlertDescription>
+      {s.route.view === 'chat' && <Button variant="link" onClick={s.refresh}>重试</Button>}
     </Alert>
   </div>;
   else if (!s.current) body = <Onboarding onCreate={create} />;
   else body = <section className="screen on" id="s-app">
     <Sidebar onCreate={create} />
     <div className="main">
+      <Chat />
       {s.route.view === 'home' && (s.current.inspiration || s.projects.length === 1 ? <Workspace key={s.currentId} /> : <Home onCreate={create} />)}
       {s.route.view === 'ws' && <Workspace key={s.currentId} />}
       {s.route.view === 'lib' && <Materials key={s.currentId} />}

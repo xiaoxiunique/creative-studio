@@ -1,4 +1,5 @@
-import { createConversation, listConversations } from '../../conversations';
+import { withChatMedia } from '../../media/chatMedia';
+import { createConversation, ideaProjectId, listConversations } from '../../conversations';
 import { deleteProject } from '../../library';
 import { freeplay, setFreeAgent } from '../../freeplay';
 import { getAgent, preferredAgent } from '../../agents/registry';
@@ -64,10 +65,17 @@ export const projectRoutes = [
   }),
   route('GET', '/api/projects/:id/conversations', (_r, { id }) => json(listConversations(id))),
   route('POST', '/api/projects/:id/conversations', (_r, { id }) => json(createConversation(id))),
-  route('GET', '/api/projects/:id/replies', (_r, { id }, url) =>
-    json(listProjectReplies(id, url.searchParams.get('conversationId') ?? undefined))),
-  route('POST', '/api/projects/:id/chat', async (req, { id }) => {
+  route('GET', '/api/conversations/:id/replies', async (_r, { id }) => {
+    const projectId = ideaProjectId(id);
+    return json({ projectId, replies: await withChatMedia(listProjectReplies(projectId, id)) });
+  }),
+  route('GET', '/api/projects/:id/replies', async (_r, { id }, url) => {
+    const replies = listProjectReplies(id, url.searchParams.get('conversationId') ?? undefined);
+    return json(url.searchParams.has('media') ? await withChatMedia(replies) : replies);
+  }),
+  route('POST', '/api/projects/:id/chat', async (req, { id }, url) => {
     const b = await body<{ conversationId?: string; text?: string; materialIds?: string[]; batchId?: string; tzOffset?: number }>(req);
-    return json(await replyInProjectChat(id, { conversationId: b?.conversationId, text: b?.text, materialIds: b?.materialIds, batchId: b?.batchId, tzOffset: b?.tzOffset }));
+    const reply = await replyInProjectChat(id, { conversationId: b?.conversationId, text: b?.text, materialIds: b?.materialIds, batchId: b?.batchId, tzOffset: b?.tzOffset });
+    return json(url.searchParams.has('media') ? (await withChatMedia([reply]))[0] : reply);
   }),
 ];

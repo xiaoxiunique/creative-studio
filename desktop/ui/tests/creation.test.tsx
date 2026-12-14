@@ -6,7 +6,7 @@ import { api } from '../src/api';
 import { Ctx } from '../src/store';
 let Onboarding: typeof import('../src/views/Onboarding').Onboarding;
 let Splice: typeof import('../src/work/Splice').Splice;
-let ProjectThread: typeof import('../src/views/ProjectThread').ProjectThread;
+let Chat: typeof import('../src/views/Chat').Chat;
 let WorkView: typeof import('../src/views/Work').WorkView;
 
 const work = { id: 'w', projectId: 'p', script: '看这里。', versions: [], materialIds: ['b'] };
@@ -36,7 +36,7 @@ beforeEach(async () => {
   for (const key of browserKeys) Object.defineProperty(globalThis, key, { configurable: true, value: window[key] });
   ({ Onboarding } = await import('../src/views/Onboarding'));
   ({ Splice } = await import('../src/work/Splice'));
-  ({ ProjectThread } = await import('../src/views/ProjectThread'));
+  ({ Chat } = await import('../src/views/Chat'));
   ({ WorkView } = await import('../src/views/Work'));
   Object.assign(window, { SHIZHEN_TOKEN: 'test' });
   jest.useFakeTimers();
@@ -156,24 +156,104 @@ test('review marks all three changed shots and calls out the two outside the sel
   expect(document.querySelector('[role=alert]')?.textContent).toContain('第 1、2 段');
 });
 
+const openChat = (id: string, replies: object[] = []) => {
+  const data = { ...studio, route: { view: 'chat', id }, conversations: { data: [{ id, title: '拍什么？' }] },
+    chat: { data: { projectId: 'p', replies }, update: () => {} } };
+  return act(async () => root.render(<Ctx.Provider value={data as never}><Chat /></Ctx.Provider>));
+};
+
 test('Mac reopens the phone thread with Markdown, material and work links', async () => {
-  spyOn(api, 'get').mockImplementation(async path => {
-    if (path === '/api/projects/p/conversations') return [{ id: 'p', title: '拍什么？' }];
-    expect(path).toBe('/api/projects/p/replies?conversationId=p');
-    return [{ id: 'r', userText: '拍什么？', text: '**清晨**\n\n- 码头\n- 渡船\n\n<img src="x">',
-      workId: 'w', materialIds: ['a'], createdAt: new Date().toISOString() }];
-  });
-  await act(async () => root.render(<Ctx.Provider value={studio as never}>
-    <ProjectThread project={studio.projects[0] as never} />
-  </Ctx.Provider>));
-  await act(async () => document.querySelector<HTMLButtonElement>('.thread-toggle')!.click());
-  const log = document.querySelector('.thread-log')!;
+  await openChat('p', [{ id: 'r', userText: '拍什么？', text: '**清晨**\n\n- 码头\n- 渡船\n\n<img src="x">',
+    workId: 'w', materialIds: ['a'], createdAt: new Date().toISOString() }]);
+  const log = document.querySelector('[role=log]')!;
   expect(log.textContent).toContain('拍什么？');
   expect(log.querySelector('strong')?.textContent).toBe('清晨');
   expect(log.querySelectorAll('li')).toHaveLength(2);
-  expect(log.querySelector('img')).toBeNull();
-  expect(log.textContent).toContain('查看素材');
+  expect(log.querySelector('.assistant-text img')).toBeNull();
+  expect(log.querySelector('.chat-files img')?.getAttribute('src')).toContain('/a/file');
   expect(log.textContent).toContain('打开作品');
+  await click('照片');
+  expect(document.querySelector('[role=dialog] img')?.getAttribute('src')).toContain('/a/file');
+  await click('素材库');
+  expect(location.hash).toBe('#/lib?focus=a');
+  await click('打开作品 →');
+  expect(location.hash).toBe('#/works/w');
+});
+
+test('silent receipt shows only attachments; drafts and failed batches stay with their chat', async () => {
+  await openChat('p', [{ id: 'r', text: '', attachmentIds: ['a'], createdAt: new Date().toISOString() }]);
+  expect(document.querySelector('.chat-files img')).not.toBeNull();
+  expect(document.body.textContent).not.toContain('已收到');
+  expect(document.querySelector('.assistant-text')).toBeNull();
+  await openChat('a');
+  const prompt = '从最近的素材里挑个选题';
+  await click(prompt);
+  await click('＋ 添加素材');
+  await act(async () => document.querySelector<HTMLButtonElement>('.film-picker [aria-pressed]')!.click());
+  await openChat('b');
+  expect(document.querySelector('textarea')!.value).toBe('');
+  await openChat('a');
+  const attempts: unknown[] = [];
+  spyOn(api, 'post').mockImplementation(async (_path, data) => {
+    attempts.push(data);
+    if (attempts.length === 1) throw Error('网络断开');
+    return { id: 'ok' };
+  });
+  await click('发送');
+  expect(document.querySelector('[role=alert]')?.textContent).toBe('网络断开');
+  expect(document.querySelector('textarea')!.value).toBe(prompt);
+  await click('重试');
+  expect(attempts[0]).toMatchObject({ conversationId: 'a', materialIds: ['a'], text: prompt });
+  expect(attempts[1]).toEqual(attempts[0]);
+  expect(document.querySelector('textarea')!.value).toBe('');
+});
+
+test('a partial answer is updated in place without duplicating the turn', async () => {
+  const { upsertReply } = await import('../src/useConversationData');
+  const reply = { id: 'r', projectId: 'p', text: '开场', createdAt: new Date().toISOString() };
+  await openChat('p', [reply]);
+  const article = document.querySelector('article');
+  const data = upsertReply({ projectId: 'p', replies: [reply] }, { ...reply, text: '开场 **保留原声**' });
+  await openChat('p', data.replies);
+  expect(document.querySelectorAll('article')).toHaveLength(1);
+  expect(document.querySelector('article')).toBe(article);
+  expect(article?.querySelector('strong')?.textContent).toBe('保留原声');
+});
+
+test('uploads start together; retry reuses the failed clientId, queued sends preserve order across chats', async () => {
+  const { useChatDraft } = await import('../src/views/chat/useChatDraft');
+  let state!: ReturnType<typeof useChatDraft>;
+  function Probe({ id }: { id: string }) {
+    state = useChatDraft(id);
+    return null;
+  }
+  const mount = (id: string) => act(async () => root.render(<Probe id={id} />));
+  const transfers: { id: string; progress(n: number): void; finish(m: { id: string }): void; fail(e: Error): void }[] = [];
+  spyOn(api, 'upload').mockImplementation((_path, form, progress) => new Promise((finish, fail) => {
+    transfers.push({ id: String(form.get('clientId')), progress: progress!, finish, fail });
+  }));
+  await mount('a');
+  await act(async () => state.add('p', [new File(['a'], '1.png'), new File(['b'], '2.mp4')]));
+  expect(transfers).toHaveLength(2);
+  await act(async () => {
+    transfers[0].progress(42);
+    transfers[1].fail(new Error('断开'));
+  });
+  expect(state.draft.files[0].progress).toBe(42);
+  expect(state.draft.files[1].error).toBe('断开');
+  await act(async () => state.retry('p', state.draft.files[1]));
+  expect(transfers.map(t => t.id)).toEqual([transfers[0].id, transfers[1].id, transfers[1].id]);
+  let sentIds: unknown;
+  await act(async () => { void state.prepare('p').ready.then(ids => { sentIds = ids; }); });
+  expect(state.draft.busy).toBe('send');
+  await mount('b');
+  await act(async () => transfers[2].finish({ id: 'second' }));
+  expect(sentIds).toBeUndefined();
+  await act(async () => transfers[0].finish({ id: 'first' }));
+  expect(sentIds).toEqual(['first', 'second']);
+  expect(state.draft.files).toHaveLength(0);
+  await mount('a');
+  expect(state.draft.files.map(f => f.material?.id)).toEqual(['first', 'second']);
 });
 
 test('shot picker starts on the current cut and submits just the three source versions', async () => {

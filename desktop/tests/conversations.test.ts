@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { setAgentOverride } from '../server/agents/registry';
 import { closeDatabase, database } from '../server/db';
 import { startServer } from '../server/http/app';
-import { saveMaterialText } from '../server/materials';
+import { saveMaterialFile, saveMaterialText } from '../server/materials';
 import { waitForJob } from '../server/production/jobs';
 import { createProject } from '../server/projects';
 import { stores } from '../server/store';
@@ -31,6 +31,46 @@ const list = () => request(base + '/conversations');
 const replies = (id: string) => request(base + '/replies?conversationId=' + id);
 const chat = (conversationId: string, text: string, materialIds: string[] = []) =>
   request(base + '/chat', { conversationId, text, materialIds, batchId: crypto.randomUUID() });
+
+test('对话直达按 ID 找所属项目，包括默认、空对话和路人模式，删除后返回 404', async () => {
+  const path = (id: string) => 'conversations/' + id + '/replies';
+  const space = (await request('spaces')).find((p: { inspiration?: object }) => p.inspiration);
+  expect(await request(path(space.id))).toEqual({ projectId: space.id, replies: [] });
+  const { id } = await create();
+  expect(await list()).toEqual([]);
+  expect(await request(path(id))).toEqual({ projectId, replies: [] });
+  const note = saveMaterialText({ projectId, text: '潮声', kind: 'note', capturedAt: '', clientId: '1' }).material;
+  const reply = await chat(id, '', [note.id]);
+  expect(await request(path(id))).toEqual({ projectId, replies: [reply] });
+  expect(await request(path(projectId))).toEqual({ projectId, replies: [] });
+  expect((await api(path('missing'))).status).toBe(404);
+  const res = await fetch(server.url + '/api/' + base, {
+    method: 'DELETE', headers: { Authorization: 'Bearer ' + server.token },
+  });
+  expect(res.ok).toBe(true);
+  expect((await api(path(id))).status).toBe(404);
+  expect((await api(path(projectId))).status).toBe(404);
+});
+
+test('消息预留横图和竖视频的比例，不改变手机回执和保存的原文', async () => {
+  const file = async (name: string, kind: 'photo' | 'video', source: string) => {
+    const path = join(process.env.SHIZHEN_HOME!, name);
+    const result = Bun.spawnSync(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', source, '-t', '1', path]);
+    expect(result.exitCode).toBe(0);
+    return (await saveMaterialFile({ bytes: readFileSync(path), filename: name, kind,
+      projectId, clientId: name, capturedAt: '' })).material.id;
+  };
+  const photo = await file('image.png', 'photo', 'color=size=64x32:rate=1');
+  const film = await file('video.mp4', 'video', 'color=size=60x90:rate=10');
+  const message = { conversationId: projectId, batchId: 'batch', materialIds: [photo, film] };
+  const phone = await request(base + '/chat', message);
+  expect(phone.media).toBeUndefined();
+  const desktop = await request(base + '/chat?media', message);
+  expect(desktop.media).toEqual({ [photo]: { width: 64, height: 32 }, [film]: { width: 60, height: 90, duration: 1 } });
+  expect((await request('conversations/' + projectId + '/replies')).replies).toEqual([desktop]);
+  expect(await request(base + '/replies?media')).toEqual([desktop]);
+  expect(await replies(projectId)).toEqual([phone]);
+});
 
 test('想法只共享标题和项目素材，不串消息、提议或作品对话', async () => {
   const a = await create();
@@ -267,4 +307,16 @@ test('新对话不堆空会话：已有空对话就复用，列表不显示空�
   const second = await create();
   expect(second.id).not.toBe(first.id);
   expect((await create()).id).toBe(second.id);
+});
+
+test('只发了一段语音的对话，标题不用手机生成的文件名', async () => {
+  const { material } = await saveMaterialFile({
+    bytes: new Uint8Array([1, 2, 3]), filename: 'FBF5264B-214C-4E36-A256-ED56B1350A2A.m4a', kind: 'voice',
+    projectId, capturedAt: new Date().toISOString(), clientId: crypto.randomUUID(),
+  });
+  stores.materials.put({ ...material, understanding: '一段关于熊猫血家庭的录音' });
+  const a = await create();
+  await chat(a.id, '', [material.id]);
+  const title = (await list()).find((c: { id: string }) => c.id === a.id).title;
+  expect(title).toBe('一段关于熊猫血家庭的录音');
 });

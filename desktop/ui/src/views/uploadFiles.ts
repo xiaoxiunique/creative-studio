@@ -1,7 +1,7 @@
 import { api, newClientId } from '../api';
 import type { Material, MaterialKind } from '../../../server/types';
 
-function kindFromFile(f: File): MaterialKind {
+export function kindFromFile(f: File): MaterialKind {
   if (f.type.startsWith('image/')) return 'screenshot';
   if (f.type.startsWith('video/')) return 'video';
   if (f.type.startsWith('audio/')) return 'voice';
@@ -9,14 +9,16 @@ function kindFromFile(f: File): MaterialKind {
   return 'note';
 }
 
-export async function uploadFiles(files: FileList | File[], projectId: string | null) {
+export async function uploadFiles(files: FileList | File[], projectId: string | null,
+  track?: (file: File) => { clientId: string; progress(percent: number): void }) {
   const added: Material[] = [];
   for (const f of Array.from(files)) {
+    const transfer = track?.(f);
     const form = new FormData();
-    form.set('file', f); form.set('kind', kindFromFile(f)); form.set('clientId', newClientId());
+    form.set('file', f); form.set('kind', kindFromFile(f)); form.set('clientId', transfer?.clientId ?? newClientId());
     form.set('capturedAt', new Date(f.lastModified || Date.now()).toISOString());
     if (projectId) form.set('projectId', projectId);
-    added.push(await api.upload<Material>('/api/materials', form));
+    added.push(await api.upload<Material>('/api/materials', form, transfer?.progress));
   }
   return added;
 }

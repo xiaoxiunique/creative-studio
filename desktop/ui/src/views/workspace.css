@@ -73,14 +73,6 @@
   @keyframes spark-in{from{opacity:.25;transform:translateX(-6px)}}
 }
 
-.project-thread { margin: 16px 0; background: white; border-radius: 16px; padding: 0 18px; box-shadow: 0 1px 5px #00000010; }
-.project-thread .thread-toggle { display: flex; width: 100%; align-items: center; gap: 14px; padding: 15px 0; font-size: 13px; }
-.thread-toggle span { flex: 1; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink2); }
-.thread-log { max-height: min(42vh, 420px); overflow-y: auto; padding-right: 6px; }
-.thread-log article { display: grid; gap: 10px; justify-items: start; margin: 10px 0 16px; }
-.thread-log .review-mine { justify-self: end; }
-.thread-log small { color: var(--ink2); }
-.project-thread form { display: flex; gap: 8px; padding: 12px 0 16px; }
 .assistant-text { white-space: normal; line-height: 1.65; overflow-wrap: anywhere; min-width: 0; }
 .assistant-text :is(p, ul, ol, pre) { margin: .35em 0; white-space: pre-wrap; }
 .assistant-text :is(ul, ol) { padding-inline-start: 1.5em; list-style: revert; }

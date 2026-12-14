@@ -166,17 +166,18 @@ img{display:block}
 .pmenu .new:hover{background:var(--soft)}
 .side .bottom .me{padding:6px 8px 8px}
 .subnav{margin-top:6px}
-.films{display:flex;flex-direction:column;gap:2px;overflow:auto;min-height:0}
-.films>div{display:flex;align-items:center;gap:10px;padding:8px;border-radius:10px}
-.films>div:hover{background:rgba(0,0,0,.04)}
-.films>div.on{background:var(--accent)}
+.side .new-chat{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
+.films{flex:1;overflow-y:auto;min-height:0;scrollbar-width:thin}
+.films>button{width:100%;display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:9px;margin:1px 0}
+.films>button:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.films>button[aria-current],.side .new-chat button.on{background:color-mix(in srgb,var(--ink) 10%,transparent)}
+.films>button:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
+.films>p{font-size:12px;color:var(--ink2);padding:6px 10px;overflow-wrap:anywhere}
 .recent-cover{flex:none;position:relative;width:45px;height:60px;border-radius:6px;overflow:hidden;background:#e9e9e9}
 .recent-cover video,.recent-cover img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
-.recent-cover:is(:hover,:focus-visible):after{content:"封面";position:absolute;inset:0;background:#0007;color:white;font-size:12px;display:grid;place-items:center}
 .recent-title{min-width:0;flex:1;text-align:left;font-size:12.5px;line-height:1.5}
 .recent-title span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;font-weight:500}
 .recent-title small{display:block;color:var(--ink2);margin-top:3px;font-size:11px}
-.films .empty{font-size:12px;color:var(--ink3);padding:4px 10px}
 .side .bottom{margin-top:auto;padding-top:10px}
 .side .stat2{font-size:11px;color:var(--ink3);padding:6px 10px 0;line-height:1.6}
 .side .stat2 i{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--ok);margin-right:6px;vertical-align:1px}
