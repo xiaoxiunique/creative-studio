@@ -1,3 +1,4 @@
+import { Empty } from "../components";
 /** 已发 tab：发出去的每一条，各平台发没发成、几点发的、链接；疑似限流的标出来，没发成的能重发 */
 import { Button } from "@/components/ui/button";
 import { platformLabel } from "../creation/rules";
@@ -5,11 +6,15 @@ import { postedItems, retryable, timeOf } from "./board";
 import { Cover, PlatformBadge, useMedia } from "./parts";
 import type { TopicDetail } from "./types";
 
-export function Published({ detail, onOpen }: { detail: TopicDetail; onOpen: (id: string) => void }) {
+export function Published({ detail, onOpen, onSchedule }: { onSchedule: () => void; detail: TopicDetail; onOpen: (id: string) => void }) {
   const items = postedItems(detail.items);
   const media = useMedia(items);
   const limited = new Set(detail.limits.map((l) => `${l.itemId}|${l.platform}`));
-  if (items.length === 0) return <div className="py-[48px] text-center text-sm text-muted-foreground">还没有发出去的</div>;
+  if (items.length === 0) return (
+    <div className="mx-auto mt-20 max-w-sm">
+      <Empty>还没有发布的作品<Button variant="outline" className="flex mx-auto mt-4" onClick={onSchedule}>查看排期</Button></Empty>
+    </div>
+  );
   return (
     <div className="flex flex-col overflow-hidden rounded-xl border">
       {items.map((i) => (

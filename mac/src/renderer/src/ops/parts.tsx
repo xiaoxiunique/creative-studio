@@ -34,9 +34,10 @@ export function PlatformBadge({ platform, children }: { platform: string; childr
 
 /** 封面；还没有就用标题垫着 */
 export function Cover({ item, src, className }: { item: OpsItem; src?: string; className?: string }) {
-  return src
-    ? <img src={src} alt="" className={cn("block object-cover object-top", className)} />
-    : <div className={cn("flex items-center justify-center bg-muted p-[10px] text-center text-xs leading-[1.4] text-muted-foreground", className)}>{item.title || item.topic}</div>;
+  const [failed, setFailed] = useState<string>();
+  return src && failed !== src
+    ? <img src={src} onError={() => setFailed(src)} alt="" className={cn("block object-cover object-top", className)} />
+    : <div className={cn("flex items-center justify-center bg-muted p-[10px] text-center text-xs leading-[1.4] text-muted-foreground", className)}><span className="line-clamp-2">{item.title || item.topic}</span></div>;
 }
 
 export interface ItemMedia { cover?: string; video?: string }

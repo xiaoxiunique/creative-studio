@@ -8,7 +8,7 @@ import * as creation from "../creation/client";
 import type { PublishAccount } from "../creation/types";
 import * as client from "./client";
 import { list } from "./settings";
-import { AccountPicker, Row, Section } from "./TopicSettings";
+import { AccountPicker, ProjectPicker, Row, Section } from "./TopicSettings";
 
 const NAME = /^[a-z0-9-]{1,40}$/;
 const WEEKDAY = "12:00、17:30、20:00、21:45";
@@ -20,22 +20,27 @@ export function NewTopic({ onClose, onCreated, act }: { onClose: () => void; onC
   const [f, setF] = useState({ name: "", product: "", positioning: "", template: "", voice: "", perDay: "4", weekday: WEEKDAY, weekend: WEEKEND, categories: "" });
   useEffect(() => { creation.publishAccounts().then(setAccounts).catch(() => setAccounts([])); }, []);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const product = f.product.trim();
+  const slug = product.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30).replace(/^-|-$/g, '');
+  // 非拉丁文字也能稳定生成短名；手动填写优先。
+  const suffix = Array.from(product).reduce((n, ch) => (Math.imul(n, 31) + ch.codePointAt(0)!) >>> 0, 0);
+  const name = f.name || (product ? `${slug || 'topic'}-${suffix.toString(36)}` : '');
   const missing = [
-    !f.product.trim() && "选题名", !NAME.test(f.name) && "英文短名", !Object.values(chosen).some(Boolean) && "至少一个账号", !f.template.trim() && "照着做的项目",
+    !f.product.trim() && "选题名", f.name && !NAME.test(f.name) && "英文短名", !Object.values(chosen).some(Boolean) && "至少一个账号", !f.template.trim() && "照着做的项目",
   ].filter((x): x is string => !!x);
   const ready = missing.length === 0;
 
   const submit = () =>
     act(async () => {
       await client.createTopic({
-        name: f.name, product: f.product.trim(), positioning: f.positioning.trim(), template: f.template.trim(), voice: f.voice.trim(),
+        name, product, positioning: f.positioning.trim(), template: f.template.trim(), voice: f.voice.trim(),
         perDay: Number(f.perDay) || 4, slots: { weekday: list(f.weekday), weekend: list(f.weekend) }, categories: list(f.categories),
         accounts: Object.entries(chosen).filter(([, id]) => id).map(([platform, accountId]) => ({
           platform, accountId, nickname: accounts.find((a) => a.accountId === accountId)?.nickname ?? "",
         })),
         autoPublish: false,
       });
-      onCreated(f.name);
+      onCreated(name);
     });
 
   const INPUT = "h-[34px] px-[10px] text-sm md:text-sm";
@@ -50,10 +55,13 @@ export function NewTopic({ onClose, onCreated, act }: { onClose: () => void; onC
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-[18px] text-sm">
           <Section title="选题">
             <Row label="选题名"><Input className={INPUT} placeholder="比如 柯南" value={f.product} onChange={set("product")} /></Row>
-            <Row label="英文短名">
-              <Input className={INPUT} placeholder="a-z、0-9、-，比如 conan" value={f.name} onChange={set("name")} />
+            <details>
+              <summary className="text-xs text-muted-foreground mb-2">高级</summary>
+              <Row label="英文短名">
+              <Input className={INPUT} placeholder={name} value={f.name} onChange={set("name")} />
               {f.name && !NAME.test(f.name) && <p className="mt-[4px] text-xs text-destructive">只能用小写字母、数字和 -</p>}
-            </Row>
+              </Row>
+            </details>
             <Row label="定位"><Textarea className="px-[10px] py-[8px] text-sm leading-[1.55] md:text-sm" rows={4} placeholder="讲什么、不讲什么、风格" value={f.positioning} onChange={set("positioning")} /></Row>
             <Row label="类别"><Input className={INPUT} placeholder="用顿号分开，比如 历史大事件、国际局势" value={f.categories} onChange={set("categories")} /></Row>
           </Section>
@@ -61,7 +69,7 @@ export function NewTopic({ onClose, onCreated, act }: { onClose: () => void; onC
             <AccountPicker accounts={accounts} chosen={chosen} onChange={(p, id) => setChosen((c) => ({ ...c, [p]: id }))} />
           </Section>
           <Section title="怎么做">
-            <Row label="照着做"><Input className={INPUT} placeholder="创作里的项目名，比如 p-20261109-1555" value={f.template} onChange={set("template")} /></Row>
+            <ProjectPicker value={f.template} onChange={template => setF(x => ({ ...x, template }))} />
             <Row label="音色"><Input className={INPUT} placeholder="不填用模板的" value={f.voice} onChange={set("voice")} /></Row>
           </Section>
           <Section title="排期">

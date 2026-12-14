@@ -6,6 +6,7 @@ import type { Topic, TopicDetail } from "./types";
 const POLL_MS = 30_000;
 
 export function useOps(active: boolean) {
+  const [loaded, setLoaded] = useState(false);
   const [topics, setTopics] = useState<Topic[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<TopicDetail | null>(null);
@@ -15,6 +16,7 @@ export function useOps(active: boolean) {
     try {
       const list = await client.topics();
       setTopics(list);
+      setLoaded(true);
       const name = selected ?? list[0]?.name ?? null;
       if (name !== selected) setSelected(name);
       setDetail(name ? await client.detail(name) : null);
@@ -45,5 +47,5 @@ export function useOps(active: boolean) {
     [refresh],
   );
 
-  return { topics, selected, select: setSelected, detail, error, refresh, act };
+  return { loaded, topics, selected, select: setSelected, detail, error, refresh, act };
 }

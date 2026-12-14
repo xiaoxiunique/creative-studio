@@ -1,5 +1,9 @@
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Avatar, PlatformMark } from '../components';
+import { Thumb } from '../creation/ProjectList';
+import { OpsLibrary } from './Library';
 /** 选题设置：发到哪些账号、自动发布、定位、照哪个项目做、音色、每天几条、时段、类别、几点排第二天 */
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -14,6 +18,7 @@ import type { Topic } from "./types";
 export function AccountPicker({ accounts, chosen, onChange }: {
   accounts: PublishAccount[]; chosen: Record<string, string>; onChange: (platform: string, accountId: string) => void;
 }) {
+  const { summaries } = useContext(OpsLibrary);
   const platforms = [...new Set([...accounts.map((a) => a.platform), ...Object.keys(chosen)])];
   return (
     <>
@@ -22,14 +27,23 @@ export function AccountPicker({ accounts, chosen, onChange }: {
         const missing = chosen[p] && !mine.some((a) => a.accountId === chosen[p]);
         return (
           <label key={p} className="flex items-center gap-[10px]">
-            <span className="w-[64px] shrink-0 text-sm text-muted-foreground">{platformLabel(p)}</span>
-            <select className="h-[34px] flex-1 rounded-lg border bg-background px-[8px] text-sm" value={chosen[p] ?? ""} onChange={(e) => onChange(p, e.target.value)}>
-              <option value="">不发</option>
-              {missing && <option value={chosen[p]}>{chosen[p]}（拾帧里没找到）</option>}
-              {mine.map((a) => (
-                <option key={a.accountId} value={a.accountId} disabled={!a.selectable}>{a.nickname}{a.selectable ? "" : `（${a.statusLabel}）`}</option>
-              ))}
-            </select>
+            <span className="w-24 shrink-0 flex items-center gap-2 text-sm"><PlatformMark platform={p} />{platformLabel(p)}</span>
+            <Select value={chosen[p] || 'none'} onValueChange={value => onChange(p, value === 'none' ? '' : value)}>
+              <SelectTrigger className="flex-1 min-w-0"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">不发</SelectItem>
+                {missing && <SelectItem value={chosen[p]}>拾帧里没找到这个账号</SelectItem>}
+                {mine.map(a => {
+                  const account = summaries.find(s => s.account.id === a.accountId)?.account;
+                  return (
+                    <SelectItem key={a.accountId} value={a.accountId} disabled={!a.selectable}>
+                      {account ? <Avatar account={account} size={20} /> : <PlatformMark platform={p} />}
+                      {a.nickname}{!a.selectable && `（${a.statusLabel}）`}
+                    </SelectItem>
+                  );
+                })}
+              </SelectContent>
+            </Select>
           </label>
         );
       })}
@@ -58,7 +72,7 @@ export function TopicSettings({ topic, act }: { topic: Topic; act: (f: () => Pro
         <Row label="选题名"><Input className="h-[34px] px-[10px] text-sm md:text-sm" value={f.product} onChange={set("product")} /></Row>
         <Row label="定位"><Textarea className="px-[10px] py-[8px] text-sm leading-[1.55] md:text-sm" rows={6} value={f.positioning} onChange={set("positioning")} placeholder="讲什么、不讲什么、风格" /></Row>
         <Row label="类别"><Input className="h-[34px] px-[10px] text-sm md:text-sm" value={f.categories} onChange={set("categories")} placeholder="用顿号分开" /></Row>
-        <Row label="照着做"><Input className="h-[34px] px-[10px] text-sm md:text-sm" value={f.template} onChange={set("template")} placeholder="项目名，比如 p-20261109-1555" /></Row>
+        <ProjectPicker value={f.template} onChange={template => setF(x => ({ ...x, template }))} />
         <Row label="音色"><Input className="h-[34px] px-[10px] text-sm md:text-sm" value={f.voice} onChange={set("voice")} placeholder="不填用模板的" /></Row>
       </Section>
       <Section title="排期">
@@ -91,5 +105,27 @@ export function Row({ label, children }: { label: string; children: React.ReactN
       <span className="w-[64px] shrink-0 pt-[8px] text-sm text-muted-foreground">{label}</span>
       <div className="min-w-0 flex-1">{children}</div>
     </label>
+  );
+}
+
+export function ProjectPicker({ value, onChange }: { value: string; onChange: (name: string) => void }) {
+  const { projects, config } = useContext(OpsLibrary);
+  return (
+    <Row label="照着做">
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger className="w-full min-w-0"><SelectValue placeholder="选择创作项目" /></SelectTrigger>
+        <SelectContent position="popper" className="max-h-72 max-w-[400px]">
+          {value && !projects.some(p => p.name === value) && <SelectItem value={value}>原项目</SelectItem>}
+          {projects.map(p => (
+            <SelectItem key={p.name} value={p.name} textValue={p.title}>
+              <Thumb className="w-5 h-6 shrink-0 overflow-hidden rounded-sm" name={p.name}
+                url={config && p.latest?.cover ? creation.mediaUrl(config, p.name, p.latest.cover) : undefined} />
+              <span className="truncate max-w-[240px]">{p.title || '未命名项目'}</span>
+            </SelectItem>
+          ))}
+          {!projects.length && <div className="p-2 text-muted-foreground">还没有创作项目</div>}
+        </SelectContent>
+      </Select>
+    </Row>
   );
 }

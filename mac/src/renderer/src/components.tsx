@@ -13,8 +13,8 @@ import { HEALTH_LABEL, isPlatformId, platformInfo, type Account, type Health, ty
 /** 掌中帧：与应用图标相同的单色轮廓。 */
 export function Brand({ size = 36 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 108 90" fill="currentColor" aria-hidden="true">
-      <path d="M53 14 80 5l9 27-27 9zM5 79Q10 46 42 35c4-1 4 4 0 7-14 12-10 19 6 19 17 0 30-15 43-15 14 0 13 7 1 16C60 91 32 71 5 79Z" />
+    <svg width={size} height={size} viewBox="0 0 120 94" fill="currentColor" aria-hidden="true">
+      <path d="M54 12 88 1l10 33-34 11zM1 92Q6 59 32 46L47 39C51 37 52 44 45 50 29 63 36 69 50 70 69 72 89 51 110 52Q125 53 115 64C74 110 40 79 1 92Z" />
     </svg>
   );
 }
@@ -76,7 +76,7 @@ export function Card({ title, subtitle, accessory, children }: { title: string; 
 export function Empty({ children }: { children: ReactNode }) {
   return (
     <UiEmpty className="border border-dashed">
-      <EmptyHeader><EmptyDescription>{children}</EmptyDescription></EmptyHeader>
+      <EmptyHeader><div className="text-muted-foreground mb-2"><Brand size={44} /></div><EmptyDescription>{children}</EmptyDescription></EmptyHeader>
     </UiEmpty>
   );
 }

@@ -1,7 +1,9 @@
+import { ExternalLink } from "lucide-react";
+import { OpsLibrary } from "./Library";
 import { ConfirmAction } from "../components/ConfirmAction";
 /** 点开一条：左边封面和视频，右边为什么选、各平台标题和文案（确认前能改，按平台切换）、做视频的说明；
  * 底下固定一排：重做 / 换个题 / 确认发布 / 保存文案。标题和按钮不动，只有中间滚 */
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -26,6 +28,8 @@ export function ItemDialog({ startRedo, topic, item, media, autoPublish, onClose
   const [more, setMore] = useState<"redo" | "swap" | null>(startRedo && canRedo(item) ? "redo" : null);
   // 别处（运营 AI、手机）改了文案也跟着换
   useEffect(() => setCopy(copyOf()), [item.id, item.status, JSON.stringify(item.copy), topic.accounts.map((a) => a.platform).join()]);
+  const { projects, openProject } = useContext(OpsLibrary);
+  const project = projects.find(p => p.name === item.project);
   const version = versionLine(item);
   const editable = ["planned", "generating", "review", "failed"].includes(item.status);
   const action = nextAction(item, autoPublish);
@@ -56,7 +60,12 @@ export function ItemDialog({ startRedo, topic, item, media, autoPublish, onClose
               ? <video src={media.video} poster={media.cover} controls className="aspect-[3/4] w-full rounded-xl bg-black object-contain" />
               : <Cover item={item} src={media?.cover} className="aspect-[3/4] w-full rounded-xl" />}
             {version && <div className="text-xs text-muted-foreground">{version}</div>}
-            {item.project && <div className="truncate text-xs text-muted-foreground">创作项目 {item.project}</div>}
+            {project && (
+              <button className="flex items-center gap-2 text-xs hover:underline" onClick={() => { onClose(); openProject(project.name); }}>
+                <ExternalLink size={16} /><span className="shrink-0">在创作里打开</span>
+                <span className="truncate text-muted-foreground">{project.title}</span>
+              </button>
+            )}
           </div>
 
           <div className="flex min-w-0 flex-1 flex-col gap-4">
@@ -130,7 +139,7 @@ export function ItemDialog({ startRedo, topic, item, media, autoPublish, onClose
           {action === "confirm" && (
             <>
               <span className="text-xs text-muted-foreground">
-                {bad.length ? `${bad.map(platformLabel).join("、")}的标题字数不对，改好再确认` : `确认后 ${item.postAt.slice(5, 10)} ${timeOf(item.postAt)} 自动发到 ${Object.keys(copy).map(platformLabel).join("、")}`}
+                {bad.length ? `${bad.map(platformLabel).join("、")}的标题字数不对，改好再确认` : `确认后 ${item.postAt.slice(5, 10)} ${timeOf(item.postAt)} 自动发到 ${topic.accounts.map(a => platformLabel(a.platform) + " · " + a.nickname).join("、")}`}
               </span>
               <Button className={BTN} disabled={bad.length > 0} onClick={() => act(async () => { await client.confirm(topic.name, item.id, item.latestVersion ?? "", copy); onClose(); })}>确认发布</Button>
             </>
