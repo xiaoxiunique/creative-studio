@@ -22,7 +22,7 @@ targets:
           - Resources/Shizhen-Debug.entitlements
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.xiaoxiunique.shizhen
+        PRODUCT_BUNDLE_IDENTIFIER: com.xiaoxiunique.shizhen.ios
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
         CODE_SIGN_ENTITLEMENTS: Shizhen/Resources/Shizhen.entitlements
@@ -31,7 +31,8 @@ targets:
         IPHONEOS_DEPLOYMENT_TARGET: "18.0"
       configs:
         Debug:
-          CODE_SIGN_ENTITLEMENTS: Shizhen/Resources/Shizhen-Debug.entitlements
+          # 本机 Xcode 没登开发者账号，通配描述文件不含推送；调试版先不带推送权限。
+          CODE_SIGN_ENTITLEMENTS: ""
     info:
       path: Shizhen/Info.plist
       properties:
@@ -65,7 +66,7 @@ targets:
       - target: Shizhen
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.xiaoxiunique.shizhen.tests
+        PRODUCT_BUNDLE_IDENTIFIER: com.xiaoxiunique.shizhen.ios.tests
         GENERATE_INFOPLIST_FILE: YES
 schemes:
   Shizhen:
