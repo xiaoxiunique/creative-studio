@@ -795,3 +795,24 @@ import Testing
     """.utf8))]
   #expect(studio.listActionStatus(for: readyWork) == Studio.ListActionStatus(text: "制作失败", tone: .failed))
 }
+
+@Test func silentReceiptClearsSilentFlagOnceForcedAnswerStartsAndFinishes() throws {
+  let silent = try JSONDecoder().decode(ProjectReply.self, from: Data(
+    #"{"id":"rep_s1","projectId":"p","text":"","attachmentIds":["m1"],"materialIds":["m1"],"createdAt":"2026-12-14T10:00:00Z","status":"done"}"#.utf8))
+  #expect(silent.isSilent)
+
+  var list = [silent]
+  let pending = try JSONDecoder().decode(ProjectReply.self, from: Data(
+    #"{"id":"rep_s1","projectId":"p","text":"","attachmentIds":["m1"],"materialIds":["m1"],"createdAt":"2026-12-14T10:00:00Z","status":"pending","activity":"正在想…","revision":1}"#.utf8))
+  list.mergeReply(pending)
+  #expect(list.count == 1)
+  #expect(!list[0].isSilent)
+  #expect(list[0].pending)
+
+  let done = try JSONDecoder().decode(ProjectReply.self, from: Data(
+    #"{"id":"rep_s1","projectId":"p","text":"这张光线很适合开场。","attachmentIds":["m1"],"materialIds":["m1"],"createdAt":"2026-12-14T10:00:00Z","status":"done","revision":2}"#.utf8))
+  list.mergeReply(done)
+  #expect(list.count == 1)
+  #expect(!list[0].isSilent)
+  #expect(list[0].text == "这张光线很适合开场。")
+}

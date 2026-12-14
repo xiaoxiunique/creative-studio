@@ -174,22 +174,23 @@ test('v8 旧库升级两次：默认对话、回执、已确认和待确认提�
   }
 });
 
-test('纯素材和陈述安静收下；提问有答复，明确制作才提议并找回今天早些时候的随记', async () => {
+test('纯素材和随记安静收下；普通陈述有自然回复且不误提议，明确制作才提议并找回今天早些时候的记录', async () => {
   const m = saveMaterialText({ projectId, text: '潮声', kind: 'note', capturedAt: '', clientId: '3' }).material;
   const agent = fakeAgent({ answer: () => '{"action":"start","reply":"要不要做视频？","brief":"抢跑"}' });
   setAgentOverride(agent);
   const note = (text: string, materialIds: string[] = []) => chat(projectId, text, materialIds);
   const media = await note('', [m.id]);
   expect(agent.prompts).toHaveLength(0);
+  expect(media.text).toBe('');
+  expect(media.brief).toBeUndefined();
+  expect(media.jobId).toBeUndefined();
   const thought = await note('今天看见三只白鹭，特别开心。');
-  for (const row of [media, thought]) {
-    expect(row.text).toBe('');
-    expect(row.brief).toBeUndefined();
-    expect(row.jobId).toBeUndefined();
-  }
+  expect(thought.text).toBeTruthy();
+  expect(thought.text).not.toContain('要不要做视频');
+  expect(thought.brief).toBeUndefined();
+  expect(thought.jobId).toBeUndefined();
   expect(stores.works.all()).toHaveLength(0);
   expect(stores.jobs.all()).toHaveLength(0);
-  setAgentOverride(fakeAgent({ answer: () => '{"action":"silent"}' }));
   for (let i = 0; i < 17; i++) expect((await note('随记 ' + i)).text).toBe('');
   const ask = fakeAgent({ answer: () => '{"action":"reply","reply":"逆光更好。"}' });
   setAgentOverride(ask);
@@ -206,11 +207,15 @@ test('提到拍摄、写作或制作视频不等于发出要求；提问和请�
   const idea = await create();
   const agent = fakeAgent({ answer: () => '{"action":"start","reply":"要不要做视频？","brief":"做视频"}' });
   setAgentOverride(agent);
-  for (const text of ['拍了一段晚霞', '今天写了两段笔记', '我还不想做视频', '随记：明天再制作视频', '帮我写一段视频口播稿']) {
+  for (const text of ['拍了一段晚霞', '今天写了两段笔记', '我还不想做视频', '帮我写一段视频口播稿']) {
     const result = await chat(idea.id, text);
-    expect(result.text).toBe('');
+    expect(result.text).toBeTruthy();
+    expect(result.text).not.toContain('要不要做视频');
     expect(result.brief).toBeUndefined();
   }
+  const memo = await chat(idea.id, '随记：明天再制作视频');
+  expect(memo.text).toBe('');
+  expect(memo.brief).toBeUndefined();
   expect(stores.jobs.all()).toHaveLength(0);
   const answer = fakeAgent({ answer: () => '{"action":"reply","reply":"可以先写下开头。"}' });
   setAgentOverride(answer);
@@ -274,10 +279,13 @@ test('长口播稿、制作要求、插话、继续制作都保留全文，制�
   expect((await api(base + '/chat', { text: ' ' })).status).toBe(400);
 });
 
-test('安静模式不靠关键词白名单限制表达；助手的客套回执不显示', async () => {
+test('客套空话替换为有内容的回应，正常回复原样保留', async () => {
   const idea = await create();
   setAgentOverride(fakeAgent({ answer: () => '{"action":"reply","reply":"已记录，要不要做成视频？"}' }));
-  expect((await chat(idea.id, '今天回家的路上听见了蝉鸣。')).text).toBe('');
+  const replaced = await chat(idea.id, '今天回家的路上听见了蝉鸣。');
+  expect(replaced.text).toBeTruthy();
+  expect(replaced.text).not.toContain('已记录');
+  expect(replaced.text).not.toContain('要不要做成视频');
   setAgentOverride(fakeAgent({ answer: () => '{"action":"reply","reply":"雨后，蝉声绕过街角。"}' }));
   expect((await chat(idea.id, '将上句扩成一句有画面感的旁白')).text).toContain('街角');
 });
@@ -339,4 +347,65 @@ test('删除对话：只删消息和对话，素材留下；默认对话删了�
   expect((await list()).filter((c: { workId?: string }) => !c.workId)).toEqual([]);
   expect(stores.materials.get(m.id)).toBeTruthy();
   expect((await api('conversations/cnv_missing', undefined, 'DELETE')).status).toBe(404);
+});
+
+test('规则先于模型：纯附件与随记安静，what up 必回复，对安静回合可强制回复', async () => {
+  const { classifyReplyMode, isSelfNote, normalizeDecision } = await import('../server/projectChat');
+  // 1. 纯函数边界
+  expect(classifyReplyMode('')).toBe('silent-media');
+  expect(classifyReplyMode('https://example.com/clip')).toBe('silent-media');
+  expect(classifyReplyMode('what up')).toBe('reply');
+  expect(classifyReplyMode('随记：明天拍日出')).toBe('silent-note');
+  expect(classifyReplyMode('备忘：带麦克风和三脚架')).toBe('silent-note');
+  expect(classifyReplyMode('记一下，片尾声音再轻一点')).toBe('silent-note');
+  expect(classifyReplyMode('- 海边全景\n- 浪花特写\n- 日落背影')).toBe('silent-note');
+  expect(isSelfNote('备忘录怎么导出？')).toBe(false);
+  expect(normalizeDecision('what up', { action: 'silent', reply: '' }, false).action).toBe('reply');
+  expect(normalizeDecision('what up', { action: 'reply', reply: '收到' }, false).reply).not.toBe('收到');
+
+  // 2. 端到端流程：纯附件安静、what up 回复、随记安静并存为随记素材
+  const conv = await create();
+  const photo = saveMaterialText({ projectId, text: '海面照片', kind: 'note', capturedAt: '', clientId: 'p1' }).material;
+  const agent = fakeAgent({
+    answer: prompt => {
+      if (prompt.includes('what up')) return '{"action":"reply","reply":"在呢，今天想拍点什么？"}';
+      return '{"action":"reply","reply":"这张海面很有层次感，可以做 15 秒慢节奏开场。"}';
+    },
+  });
+  setAgentOverride(agent);
+
+  const silentPhoto = await chat(conv.id, '', [photo.id]);
+  expect(silentPhoto.text).toBe('');
+  expect(agent.prompts).toHaveLength(0);
+
+  const greeting = await chat(conv.id, 'what up');
+  expect(greeting.text).toBe('在呢，今天想拍点什么？');
+  expect(agent.prompts).toHaveLength(1);
+
+  const beforeNotes = stores.materials.forProject(projectId).length;
+  const memo = await chat(conv.id, '随记：明天早上六点拍海边日出');
+  expect(memo.text).toBe('');
+  expect(agent.prompts).toHaveLength(1); // 规则先于模型，未调模型
+  expect(stores.materials.forProject(projectId).length).toBe(beforeNotes + 1);
+  const savedMemo = stores.materials.get(memo.materialIds![0]);
+  expect(savedMemo).toMatchObject({ kind: 'note', text: '随记：明天早上六点拍海边日出' });
+
+  // 3. 猜错能补救：对安静收下的纯附件回合调用 POST /api/replies/:id/answer 强制回复
+  const started = await request('replies/' + silentPhoto.id + '/answer', { tzOffset: 480 });
+  const answered = await completedReply(started);
+  expect(answered.id).toBe(silentPhoto.id);
+  expect(answered.text).toBe('这张海面很有层次感，可以做 15 秒慢节奏开场。');
+  expect((answered.revision ?? 0)).toBeGreaterThan(0);
+  // 原地更新同一条消息，不额外新增条数
+  const all = await replies(conv.id);
+  expect(all).toHaveLength(3);
+  expect(all[0].id).toBe(silentPhoto.id);
+  expect(all[0].text).toBe('这张海面很有层次感，可以做 15 秒慢节奏开场。');
+});
+
+test('对话标题去掉开头的文件路径', async () => {
+  setAgentOverride(fakeAgent({ answer: () => '{"action":"reply","reply":"好"}' }));
+  const a = await create();
+  await chat(a.id, '/Users/not/projects/demo 根据我本地的工作目录整理口播');
+  expect((await list()).find((c: { id: string }) => c.id === a.id).title).toBe('根据我本地的工作目录整理口播');
 });

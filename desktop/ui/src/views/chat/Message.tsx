@@ -20,18 +20,25 @@ export function CopyText({ text }: { text: string }) {
   }}>{copied ? <Check size={13} /> : <Copy size={13} />}复制</button>;
 }
 
-export function Message({ reply, files, showTime = false, start, started, busy, pending, failed, retry }: {
+export function Message({ reply, files, showTime = false, start, started, busy, pending, failed, retry, answerNow }: {
   reply: ChatReply; files: Attachment[]; showTime?: boolean; start?(): void; started?: boolean;
-  busy?: boolean; pending?: boolean; failed?: boolean; retry?(): void;
+  busy?: boolean; pending?: boolean; failed?: boolean; retry?(): void; answerNow?(): void;
 }) {
   const { userText, text, brief, createdAt } = reply;
   const generating = reply.status === 'pending';
   const interrupted = reply.status === 'stopped' || reply.status === 'failed';
   const answer = isForwardAck(reply) ? '' : text;
+  const isSilent = !pending && !failed && !generating && !interrupted
+    && !reply.entry && !answer && !brief && !reply.workId && !reply.script
+    && !isForwardAck(reply) && (files.length > 0 || !!userText);
   return <article>
     {showTime && createdAt && <time dateTime={createdAt}>{when(createdAt)}</time>}
     <ChatFiles files={files} media={reply.media} inMessage={!pending && !failed} />
     {userText && <div className="chat-mine"><CopyText text={userText} />{userText}</div>}
+    {isSilent && <div className="chat-silent-row">
+      <Check size={13} aria-hidden="true" />
+      {answerNow && <button type="button" className="chat-ask-reply" disabled={busy} onClick={answerNow}>让助手回复</button>}
+    </div>}
     {answer && <div className="chat-answer">{generating || interrupted
       ? <div className="chat-partial">{answer}</div> : <Answer text={answer} />}<CopyText text={answer} /></div>}
     {brief && !started && !reply.workId && <div className="chat-proposal">

@@ -32,6 +32,8 @@ test('the first sentence of the brief becomes the title', () => {
   expect(filmTitle('做一条 30 秒的咖啡视频')).toBe('30 秒的咖啡视频');
   expect(filmTitle('这一条讲周末清晨的菜市场，最多两分钟')).toStartWith('这一条讲周末清晨的菜市场');
   expect([...filmTitle('帮我做一条' + '很长'.repeat(20))].length).toBe(16);
+
+  expect(filmTitle('/Users/not/projects/devs/opensource/xiaoxiunique 根据我本地的工作目录，帮我总结')).toStartWith('根据我本地的工作目录');
 });
 
 test('title.txt never overwrites a title the user changed', () => {

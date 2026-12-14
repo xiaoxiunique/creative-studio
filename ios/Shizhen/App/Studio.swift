@@ -655,6 +655,27 @@ private struct ProjectChatRequest: Encodable, Sendable {
     }
   }
 
+  /// 对安静收下的回合主动要求助手回复：原地进入思考态，流式回复出现在原消息下方。
+  func answerReply(_ reply: ProjectReply) async {
+    guard let api, let i = replies.firstIndex(where: { $0.id == reply.id && ($0.isSilent || $0.interrupted) }) else { return }
+    replies[i].status = "pending"
+    replies[i].error = nil
+    replies[i].activity = "正在想…"
+    replies[i].revision = (replies[i].revision ?? 0) + 1
+    cache.storeReplies(replies, for: conversationID, persist: false)
+    do {
+      let tzOffset = TimeZone.current.secondsFromGMT() / 60
+      let started: ProjectReply = try await api.post("/api/replies/" + reply.id + "/answer", ["tzOffset": tzOffset])
+      guard self.api == api, conversationID == (reply.conversationId ?? reply.projectId) else { return }
+      replies.mergeReply(started)
+      cache.storeReplies(replies, for: conversationID, persist: !started.pending)
+    } catch {
+      guard self.api == api else { return }
+      report(error)
+      await refresh()
+    }
+  }
+
   private func events(_ client: APIClient) async {
     while !Task.isCancelled && state != .unauthorized && api == client {
       let socket = client.socket()

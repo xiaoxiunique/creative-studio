@@ -11,7 +11,7 @@ export type ReplyTask = {
 };
 
 const tails = new Map<string, Promise<void>>();
-const active = new Map<string, { stop(): ProjectReply; result: Promise<ProjectReply> }>();
+const active = new Map<string, { current(): ProjectReply; stop(): ProjectReply; result: Promise<ProjectReply> }>();
 
 function insertReply(reply: ProjectReply) {
   return transaction(() => {
@@ -49,12 +49,17 @@ export function waitForReply(reply: ProjectReply) {
   return active.get(reply.id)?.result ?? Promise.resolve(reply);
 }
 
-export function queueReply(initial: ProjectReply, run: (task: ReplyTask) => Promise<ProjectReply>) {
-  const { id, projectId, conversationId = projectId } = initial;
-  const previous = tails.get(conversationId);
-  const pending: ProjectReply = { ...initial, status: 'pending', revision: 0,
-    activity: previous ? '等待上一条回复' : '正在想…' };
-  const seq = insertReply(pending);
+function isSilentReceipt(reply: ProjectReply) {
+  return !reply.text && !reply.brief && !reply.workId && !reply.script && reply.status !== 'pending';
+}
+
+function startTask(
+  seq: number | bigint,
+  pending: ProjectReply,
+  previous: Promise<void> | undefined,
+  run: (task: ReplyTask) => Promise<ProjectReply>,
+) {
+  const { id, projectId, conversationId = projectId } = pending;
   const controller = new AbortController();
   const { signal } = controller;
   let current = pending;
@@ -78,7 +83,7 @@ export function queueReply(initial: ProjectReply, run: (task: ReplyTask) => Prom
       if (signal.aborted || (current.activity === activity && current.text === text)) return;
       write({ ...current, activity, text });
     },
-    finish: answer => write({ ...answer, activity: undefined, status: 'done' }),
+    finish: answer => write({ ...answer, activity: undefined, error: undefined, status: 'done' }),
   };
 
   // Only serialize turns in this conversation. A failed or cancelled turn releases the next.
@@ -100,7 +105,41 @@ export function queueReply(initial: ProjectReply, run: (task: ReplyTask) => Prom
   };
   const tail = result.then(cleanup, cleanup);
   tails.set(conversationId, tail);
-  active.set(id, { stop, result });
+  active.set(id, { current: () => current, stop, result });
   emit({ type: 'reply', id, reply: pending });
   return pending;
+}
+
+export function queueReply(initial: ProjectReply, run: (task: ReplyTask) => Promise<ProjectReply>) {
+  const { projectId, conversationId = projectId } = initial;
+  const previous = tails.get(conversationId);
+  const pending: ProjectReply = { ...initial, status: 'pending', revision: 0,
+    activity: previous ? '等待上一条回复' : '正在想…' };
+  const seq = insertReply(pending);
+  return startTask(seq, pending, previous, run);
+}
+
+/** 对一条已安静收下的消息强制生成回复：原地更新同一条记录，复用流式推送与停止链路。 */
+export function requeueReply(id: string, run: (existing: ProjectReply, task: ReplyTask) => Promise<ProjectReply>) {
+  const running = active.get(id);
+  if (running) return running.current();
+  const row = database().query<{ seq: number; data: string }, [string]>(
+    `SELECT seq, data FROM project_replies WHERE json_extract(data,'$.id')=?`).get(id);
+  if (!row) throw new HttpError(404, '未找到消息');
+  const existing = JSON.parse(row.data) as ProjectReply;
+  if (!isSilentReceipt(existing)) return existing;
+  const conversationId = existing.conversationId ?? existing.projectId;
+  const previous = tails.get(conversationId);
+  const pending: ProjectReply = {
+    ...existing,
+    text: '',
+    error: undefined,
+    status: 'pending',
+    revision: (existing.revision ?? 0) + 1,
+    activity: previous ? '等待上一条回复' : '正在想…',
+  };
+  const changed = database().query(`UPDATE project_replies SET data=?
+    WHERE seq=? AND json_extract(data,'$.id')=?`).run(JSON.stringify(pending), row.seq, id);
+  if (!changed.changes) throw new HttpError(409, '对话已删除');
+  return startTask(row.seq, pending, previous, task => run(existing, task));
 }

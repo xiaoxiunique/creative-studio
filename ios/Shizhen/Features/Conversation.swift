@@ -354,8 +354,24 @@ struct Conversation: View {
                         }
                     }
                     if reply.isSilent {
-                      Image(systemName: "checkmark").font(.caption).foregroundStyle(.secondary)
-                        .accessibilityLabel("已收到").frame(maxWidth: .infinity, alignment: .trailing)
+                      HStack(spacing: 8) {
+                        Image(systemName: "checkmark")
+                          .font(.caption)
+                          .foregroundStyle(.secondary)
+                          .accessibilityLabel("已收到")
+                        Button("让助手回复") {
+                          Task { await studio.answerReply(reply) }
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Color.card, in: Capsule())
+                        .overlay(Capsule().stroke(Color.hairline))
+                        .buttonStyle(.plain)
+                        .disabled(!studio.online)
+                      }
+                      .frame(maxWidth: .infinity, alignment: .trailing)
                     } else if !ConversationEntry.isForwardAck(reply) {
                       AssistantReplyRow(reply: reply) { text in prompting = PromptRequest(text: text) }
                     }
@@ -1014,9 +1030,13 @@ private struct AssistantReplyRow: View {
             Text(reply.status == "stopped" ? "已停止" : reply.error ?? "回复失败")
               .font(.subheadline).foregroundStyle(.secondary)
             Button {
-              do {
-                try studio.sendMessage(project: reply.projectId, text: reply.userText ?? "", ids: reply.attachmentIds ?? [])
-              } catch { studio.report(error) }
+              if (reply.userText ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Task { await studio.answerReply(reply) }
+              } else {
+                do {
+                  try studio.sendMessage(project: reply.projectId, text: reply.userText ?? "", ids: reply.attachmentIds ?? [])
+                } catch { studio.report(error) }
+              }
             } label: {
               Label("重试", systemImage: "arrow.clockwise").frame(minHeight: 44)
             }.buttonStyle(.plain)

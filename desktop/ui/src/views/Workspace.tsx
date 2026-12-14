@@ -2,12 +2,12 @@ import { ArrowUp, Shuffle, SlidersHorizontal } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Textarea } from '../components/ui/textarea';
 import { useRef, useState } from 'react';
-import { api, waitJob } from '../api';
+import { api, newClientId, waitJob } from '../api';
 import { AgentPicker, AgentGuide } from './AgentPicker';
 import { useAgents } from './projectPlanning';
 import { DEST_LABEL, AGENT_NAME, when } from '../meta';
 import { go, useStudio } from '../store';
-import type { Inspiration, Job } from '../../../server/types';
+import type { ConversationSummary, Inspiration, Job } from '../../../server/types';
 import { ProjectSettingsSheet } from './NewProject';
 import { templates } from './projectTemplates';
 import { MaterialPreview, StageBadge } from './Materials';
@@ -66,18 +66,19 @@ export function Workspace() {
     write([brief.trim(), text].filter(Boolean).join('\n'));
     input.current?.focus();
   };
-  const run = async (label: string, url: string, direct = false) => {
+  const applyAgent = async () => {
+    if (!deck) return;
+    if (!auto) throw Error('请先安装并登录一个助手');
+    await setAgent(choice);
+  };
+  const run = async (label: string, url: string) => {
     if (pending) return;
     setBusy(label); setError('');
     try {
-      if (deck) {
-        if (!auto) throw Error('请先安装并登录一个助手');
-        await setAgent(choice);
-      }
-      const job = await api.post<Job>(url, direct ? { brief, materialIds } : {});
+      await applyAgent();
+      const job = await api.post<Job>(url, {});
       const resultWorkId = job.workId ?? (await waitJob(job.id)).resultWorkId;
       await s.refresh();
-      if (direct) sessionStorage.removeItem(key);
       if (resultWorkId && input.current) go('#/works/' + resultWorkId);
     } catch (e) { setError((e as Error).message); } finally { setBusy(''); }
   };
@@ -87,7 +88,19 @@ export function Workspace() {
     try { const added = await uploadFiles(files, p.id); setMaterialIds(ids => [...ids, ...added.map(m => m.id)]); await s.refresh(); }
     catch (e) { setError((e as Error).message); } finally { setBusy(''); }
   };
-  const start = () => run('正在提交', '/api/projects/' + p.id + '/brief', true);
+  // 想法先进对话：助手讨论、给出制作提议，作者确认才开工。
+  const start = async () => {
+    if (pending || !brief.trim()) return;
+    setBusy('正在提交'); setError('');
+    try {
+      await applyAgent();
+      const chat = await api.post<ConversationSummary>('/api/projects/' + p.id + '/conversations');
+      await api.post('/api/projects/' + p.id + '/chat', { conversationId: chat.id, text: brief.trim(), materialIds,
+        batchId: newClientId(), tzOffset: -new Date().getTimezoneOffset() });
+      sessionStorage.removeItem(key);
+      go('#/chat/' + chat.id);
+    } catch (e) { setError((e as Error).message); } finally { setBusy(''); }
+  };
   const discover = () => run('正在找选题', '/api/projects/' + p.id + '/topics');
   return <section className="view on"><div className="page"><div className="studio-page">
     {deck ? <>

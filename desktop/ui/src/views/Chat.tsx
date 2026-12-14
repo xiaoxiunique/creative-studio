@@ -143,6 +143,24 @@ function Thread({ id, focus, projectId, replies, composer }: ThreadData & {
       chat.retry();
     }
   };
+  const answer = async (reply: ChatReply) => {
+    chat.update(data => upsertReply(data, {
+      ...reply,
+      status: 'pending',
+      error: undefined,
+      activity: '正在想…',
+      revision: (reply.revision ?? 0) + 1,
+    }));
+    try {
+      const started = await api.post<ChatReply>('/api/replies/' + reply.id + '/answer', {
+        tzOffset: -new Date().getTimezoneOffset(),
+      });
+      chat.update(data => upsertReply(data, started));
+    } catch (e) {
+      update({ error: (e as Error).message });
+      chat.retry();
+    }
+  };
   const start = async (proposal: ProjectReply) => {
     update({ busy: 'start', error: undefined });
     try {
@@ -187,9 +205,13 @@ function Thread({ id, focus, projectId, replies, composer }: ThreadData & {
         const attached = messageFiles(r, items);
         return <Message key={item.key} reply={r} files={attached} showTime={item.showTime}
           started={receipts.has(r.id)} start={() => start(r)} busy={!!busy}
-          retry={() => composer.send(projectId, post, {
-            batchId: newClientId(), text: r.userText ?? '', files: attached, attachmentIds: r.attachmentIds,
-          })} />;
+          answerNow={() => void answer(r)}
+          retry={() => {
+            if (!r.userText?.trim()) return void answer(r);
+            return composer.send(projectId, post, {
+              batchId: newClientId(), text: r.userText ?? '', files: attached, attachmentIds: r.attachmentIds,
+            });
+          }} />;
       })}
       {local.map(o => <Message key={o.batchId} files={o.files} pending={!o.failed} failed={o.failed}
         reply={{ id: o.batchId, projectId, userText: o.text, text: '', createdAt: '' }}

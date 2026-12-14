@@ -1,3 +1,4 @@
+import { withoutPaths } from '../titles';
 import { constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { copyFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
@@ -189,7 +190,7 @@ const TITLE_PREFIXES = ['麻烦帮我做一条', '帮我做一条', '帮我做�
 
 /** 开工时就用需求的第一句当短标题，避免作品一直叫「未命名作品」。 */
 export function filmTitle(brief: string): string {
-  const sentence = brief.trim().split(/[。！？!?\n；;]/)[0]?.replace(/[，,、：:]+$/, '').trim() ?? '';
+  const sentence = withoutPaths(brief).split(/[。！？!?\n；;]/)[0]?.replace(/[，,、：:]+$/, '').trim() ?? '';
   let text = sentence;
   for (let round = 0; round < 3; round++) {
     const prefix = TITLE_PREFIXES.find(item => text.startsWith(item));

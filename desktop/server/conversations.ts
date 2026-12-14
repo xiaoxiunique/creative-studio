@@ -1,3 +1,4 @@
+import { withoutPaths } from './titles';
 import { database } from './db';
 import { emit } from './events';
 import { creativeSpace } from './freeplay';
@@ -95,7 +96,7 @@ function materialsName(ids: string[] = [], projectId: string) {
 }
 
 function shortTitle(text: string) {
-  return [...text.trim().replace(/\s+/g, ' ')].slice(0, 22).join('').replace(/[，,、：:；;]+$/, '').trim();
+  return [...withoutPaths(text).replace(/\s+/g, ' ')].slice(0, 22).join('').replace(/[，,、：:；;]+$/, '').trim();
 }
 
 /** 作品最近一次动静：开工、成片、批注、制作提问和最后一张任务回执。 */

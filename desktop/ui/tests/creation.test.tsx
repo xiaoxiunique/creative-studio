@@ -502,3 +502,28 @@ test('sidebar list replaces auto count titles with work titles and keeps human-o
   expect(conversationActionStatus(readyWork, { id: 'j', kind: 'produce', status: 'running', log: [], createdAt: '' } as any)).toEqual({ text: '制作中', tone: 'active' });
   expect(conversationActionStatus(readyWork, { id: 'j', kind: 'produce', status: 'failed', log: [], createdAt: '' } as any)).toEqual({ text: '制作失败', tone: 'failed' });
 });
+
+test('silent receipt shows ask-assistant button and triggers /api/replies/:id/answer', async () => {
+  const silent = { id: 'r_silent', projectId: 'p', text: '', attachmentIds: ['a'], materialIds: ['a'], createdAt: new Date().toISOString() };
+  let thread = { projectId: 'p', replies: [silent] as any[] };
+  const calls: string[] = [];
+  spyOn(api, 'post').mockImplementation(async path => {
+    calls.push(path);
+    return { ...silent, status: 'pending', activity: '正在想…', revision: 1 };
+  });
+  const render = () => act(async () => root.render(<Ctx.Provider value={{
+    ...studio, route: { view: 'chat', id: 'p' }, conversations: { data: [{ id: 'p', title: '照片' }] },
+    chat: {
+      data: thread,
+      update: (fn: (d: typeof thread) => typeof thread) => { thread = fn(thread); },
+    },
+  } as never}><Chat /></Ctx.Provider>));
+  await render();
+  expect(document.querySelector('.chat-silent-row')).not.toBeNull();
+  expect(document.querySelector('.chat-ask-reply')?.textContent).toBe('让助手回复');
+  await click('让助手回复');
+  expect(calls).toEqual(['/api/replies/r_silent/answer']);
+  await render();
+  expect(document.querySelector('.chat-silent-row')).toBeNull();
+  expect(document.querySelector('.chat-activity')?.textContent).toContain('正在想');
+});
