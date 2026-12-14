@@ -18,8 +18,8 @@ beforeEach(() => {
   base = 'projects/' + projectId;
 });
 afterEach(() => { server.stop(); setAgentOverride(null); });
-const api = (path: string, data?: object) => fetch(server.url + '/api/' + path, {
-  method: data ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + server.token }, body: JSON.stringify(data),
+const api = (path: string, data?: object, method = data ? 'POST' : 'GET') => fetch(server.url + '/api/' + path, {
+  method, headers: { Authorization: 'Bearer ' + server.token }, body: JSON.stringify(data),
 });
 async function request(path: string, data?: object) {
   const response = await api(path, data);
@@ -319,4 +319,17 @@ test('只发了一段语音的对话，标题不用手机生成的文件名', as
   await chat(a.id, '', [material.id]);
   const title = (await list()).find((c: { id: string }) => c.id === a.id).title;
   expect(title).toBe('一段关于熊猫血家庭的录音');
+});
+
+test('删除对话：只删消息和对话，素材留下；默认对话删了等于清空', async () => {
+  const agent = fakeAgent({ answer: () => '{"action":"reply","reply":"好"}' });
+  setAgentOverride(agent);
+  const m = saveMaterialText({ projectId, text: '潮水', kind: 'note', capturedAt: '', clientId: 'del' }).material;
+  const a = await create();
+  await chat(a.id, '聊聊海', [m.id]);
+  await chat(projectId, '默认对话里也说一句');
+  for (const id of [a.id, projectId]) expect((await api('conversations/' + id, undefined, 'DELETE')).status).toBe(200);
+  expect((await list()).filter((c: { workId?: string }) => !c.workId)).toEqual([]);
+  expect(stores.materials.get(m.id)).toBeTruthy();
+  expect((await api('conversations/cnv_missing', undefined, 'DELETE')).status).toBe(404);
 });

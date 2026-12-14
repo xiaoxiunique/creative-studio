@@ -139,6 +139,23 @@ private struct ProjectChatRequest: Encodable, Sendable {
     Task { await refresh() }
   }
 
+  /// 抽屉里长按删除：作品连同版本一起删，普通对话只删消息。删的是正在看的对话就回到别的对话。
+  func deleteConversation(_ chat: ConversationSummary) async {
+    guard let api else { return }
+    do {
+      if let work = chat.workId { try await api.delete("/api/works/" + work) }
+      else { try await api.delete("/api/conversations/" + chat.id) }
+      conversations.removeAll { $0.id == chat.id }
+      if conversationID == chat.id {
+        selectedID = nil
+        replies = []
+        workChat = nil
+        if !Self.isEphemeralDebug { UserDefaults.standard.removeObject(forKey: "chat." + projectId) }
+      }
+      await refresh()
+    } catch { report(error) }
+  }
+
   /// 刷新时决定停在哪个对话。空对话不在服务端列表里：刚打开的空对话要留在原地，不能被拽回第一个。
   nonisolated static func pickConversation(_ chats: [ConversationSummary], preferred: String?, selected: String?)
     -> (summary: ConversationSummary?, emptyID: String?)

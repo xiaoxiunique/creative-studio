@@ -3,7 +3,7 @@ import { emit } from './events';
 import { creativeSpace } from './freeplay';
 import { HttpError } from './http/router';
 import { newId } from './ids';
-import { stores } from './store';
+import { stores, transaction } from './store';
 import type { ConversationSummary, Material, ProjectReply, Work } from './types';
 
 // The original idea uses the project ID (including freeplay). A work is its own
@@ -40,6 +40,17 @@ export function createConversation(projectId: string): ConversationSummary {
     .run(id, projectId, updatedAt);
   emit({ type: 'project', id: projectId });
   return { id, title: '新对话', updatedAt };
+}
+
+/** 删除想法对话：消息和对话本身删掉，素材留在素材库。默认对话（id 即项目 id）删了等于清空历史。 */
+export function deleteConversation(id: string) {
+  const projectId = ideaProjectId(id);
+  if (id !== projectId) requireIdea(projectId, id);
+  transaction(() => {
+    database().query('DELETE FROM project_replies WHERE conversation_id=?').run(id);
+    database().query('DELETE FROM idea_conversations WHERE id=?').run(id);
+    emit({ type: 'project', id: projectId });
+  });
 }
 
 // 保留作者看到的原消息；交给助手时，用已校订的随记或链接理解代替原文。

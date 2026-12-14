@@ -1,5 +1,5 @@
 import { withChatMedia } from '../../media/chatMedia';
-import { createConversation, ideaProjectId, listConversations } from '../../conversations';
+import { createConversation, deleteConversation, ideaProjectId, listConversations } from '../../conversations';
 import { deleteProject } from '../../library';
 import { freeplay, setFreeAgent } from '../../freeplay';
 import { getAgent, preferredAgent } from '../../agents/registry';
@@ -65,6 +65,7 @@ export const projectRoutes = [
   }),
   route('GET', '/api/projects/:id/conversations', (_r, { id }) => json(listConversations(id))),
   route('POST', '/api/projects/:id/conversations', (_r, { id }) => json(createConversation(id))),
+  route('DELETE', '/api/conversations/:id', (_r, { id }) => { deleteConversation(id); return json({ ok: true }); }),
   route('GET', '/api/conversations/:id/replies', async (_r, { id }) => {
     const projectId = ideaProjectId(id);
     return json({ projectId, replies: await withChatMedia(listProjectReplies(projectId, id)) });

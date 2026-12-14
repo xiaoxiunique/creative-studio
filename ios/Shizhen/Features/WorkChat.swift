@@ -5,6 +5,7 @@ struct ConversationDrawer: View {
   static let width: CGFloat = 304
   @Environment(Studio.self) private var studio
   let close: () -> Void
+  @State private var deleting: ConversationSummary?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -99,6 +100,15 @@ struct ConversationDrawer: View {
     }
     .frame(maxHeight: .infinity, alignment: .top)
     .background(Color.canvas.ignoresSafeArea())
+    .confirmationDialog(deleting?.workId != nil ? "删除这个作品？" : "删除这个对话？",
+      isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible,
+      presenting: deleting
+    ) { chat in
+      Button("删除", role: .destructive) { Task { await studio.deleteConversation(chat) } }
+      Button("取消", role: .cancel) {}
+    } message: { chat in
+      Text(chat.workId != nil ? "作品的所有版本、成片和对话都会删除，用到的素材留在素材库。" : "对话里的消息会删除，发过的素材留在素材库。")
+    }
   }
 
   private func header(_ title: String) -> some View {
@@ -120,6 +130,9 @@ struct ConversationDrawer: View {
       .background(current ? Color.wash : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }.buttonStyle(.plain)
       .accessibilityAddTraits(current ? .isSelected : [])
+      .contextMenu {
+        Button(role: .destructive) { deleting = chat } label: { Label("删除", systemImage: "trash") }
+      }
   }
 }
 
