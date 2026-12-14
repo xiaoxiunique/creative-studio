@@ -48,7 +48,7 @@ export function useRoutineDetail(id: RoutineId) {
 export function RoutineView({ id }: { id: RoutineId }) {
   const { detail, error } = useRoutineDetail(id);
   const [view, setView] = useState<View>("overview");
-  if (!detail) return <div className="m-auto text-sm text-muted-foreground">{error ? `读不了：${error}` : "加载中…"}</div>;
+  if (!detail) return <div className="m-auto text-sm text-muted-foreground">{error ? "无法读取任务" : "加载中…"}</div>;
   return (
     <>
       <Tabs value={view} onValueChange={(value) => setView(value as View)} className="shrink-0 border-b px-[24px]">
@@ -64,7 +64,7 @@ export function RoutineView({ id }: { id: RoutineId }) {
       <div className="min-h-0 flex-1 overflow-auto px-6 pb-[40px] pt-[22px]">
         {detail.problems.length > 0 && (
           <div className="mb-[18px] rounded-xl border border-destructive/30 bg-fill-destructive px-[16px] py-[10px] text-sm text-destructive">
-            {detail.problems.map((problem) => <div key={problem}>{problem}</div>)}
+            {detail.problems.map((problem) => <div key={problem}>{problem.replaceAll("CronBox", "定时任务")}</div>)}
           </div>
         )}
         {view === "overview" && <Overview detail={detail} />}
@@ -91,12 +91,12 @@ function Overview({ detail }: { detail: RoutineDetail }) {
       )}
 
       <section>
-        <h2 className={H2}>每天的任务 <small className={SUB}>CronBox 定时跑；暂停、立即运行用 CronBox 客户端</small></h2>
+        <h2 className={H2}>每天的任务 <small className={SUB}>每天自动运行</small></h2>
         <div className={CARD}>
           {detail.steps.map((step) => (
             <div key={step.label} className={ROW}>
               <div className="w-[150px] shrink-0 font-medium">{step.label}</div>
-              {step.missing ? <div className="text-destructive">CronBox 里没找到这个定时任务</div> : (
+              {step.missing ? <div className="text-destructive">没有找到这个定时任务</div> : (
                 <>
                   <div className="w-[160px] shrink-0 text-muted-foreground">{step.cron}{step.enabled ? "" : " · 已暂停"}</div>
                   <div className="min-w-0 flex-1">
@@ -229,7 +229,7 @@ function Data({ detail }: { detail: RoutineDetail }) {
 
       {detail.replies && (
         <section>
-          <h2 className={H2}>微博回复 <small className={SUB}>每天挑的候选，你点了才发，一天最多 3 条</small></h2>
+          <h2 className={H2}>微博回复 <small className={SUB}>每日统计</small></h2>
           {detail.replies.length === 0 ? <div className="text-sm text-muted-foreground">还没有记录（0 天）。</div> : (
             <div className={CARD}>
               {detail.replies.map((day) => (

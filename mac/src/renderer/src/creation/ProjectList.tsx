@@ -2,11 +2,8 @@ import { Plus } from "lucide-react";
 /**
  * 创作的项目列表（照 CreationHomeView / CreationProjectRow）：有进行中一轮的排前，其余按最近活动，
  * 搜索框下面按标签分 tab（全占说、儿童英语对话…，运营选题给自己做的项目打的），按 今天 / 昨天 / 更早 分组；每行封面（按图片比例）、标题、在做什么或最后一句、时间，发过的平台在下面各一个小标签。
- * 连不上 amux 时顶上显示地址和「重试」。
- * 「＋ 新项目」在右边的工具栏。
  */
 import { useState } from "react";
-import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert";
 import { PlatformMark } from "../components";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -89,11 +86,10 @@ export function ProjectList({ collapsed, onNew, projects, selected, onSelect, co
         <h3 className="text-base">创作项目</h3>
         <Button variant="outline" size="sm" onClick={onNew}><Plus />新项目</Button>
       </div>
-      {connection === "offline" && (
-        <Alert variant="destructive" className="mx-2.5 mb-2 w-auto">
-          <AlertDescription className="wrap-anywhere">连不上 amux{config ? `（${config.httpBase}）` : ""}</AlertDescription>
-          <AlertAction><Button variant="outline" size="xs" onClick={onRetry}>重试</Button></AlertAction>
-        </Alert>
+      {error && connection !== "offline" && (
+        <div className="mx-3 mb-2 flex items-center justify-between text-destructive">项目加载失败
+          <Button variant="outline" size="xs" onClick={onRetry}>重试</Button>
+        </div>
       )}
       <Input className="mx-3 mb-1 w-auto" placeholder="搜索项目" value={query} onChange={(e) => setQuery(e.target.value)} />
       {tabs.length > 0 && (
@@ -130,7 +126,7 @@ export function ProjectList({ collapsed, onNew, projects, selected, onSelect, co
           ];
         })}
         {projects.length > 0 && shown.length === 0 && <div className="text-muted-foreground text-xs py-[12px] px-[8px]">{current === OTHER_TAB ? "没有未分类的项目" : "没有匹配的项目"}</div>}
-        {projects.length === 0 && <div className="text-muted-foreground text-xs py-[12px] px-[8px]">{error ?? (connection === "connecting" ? "正在连接 amux…" : "还没有项目")}</div>}
+        {!error && connection !== "offline" && projects.length === 0 && <div className="text-muted-foreground text-xs py-[12px] px-[8px]">{connection === "connecting" ? "正在连接拾帧…" : "还没有项目"}</div>}
       </div>
     </aside>
   );

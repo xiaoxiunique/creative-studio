@@ -129,7 +129,7 @@ function updateTray(snapshot: AppState) {
   }
   items.push(
     { type: "separator" },
-    { label: running ? `MCP 运行中 · 今日 ${snapshot.mcp.todayCalls} 次调用` : "MCP 未运行", enabled: false },
+    { label: running ? `AI 服务运行中 · 今日 ${snapshot.mcp.todayCalls} 次调用` : "AI 服务未运行", enabled: false },
     { label: "全部检测", click: () => void store.checkAll(null, "manual") },
     { label: "打开主窗口", click: () => showMain() },
     { type: "separator" },

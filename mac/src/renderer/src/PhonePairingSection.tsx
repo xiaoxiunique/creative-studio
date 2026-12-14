@@ -1,5 +1,5 @@
 /**
- * 设置页「连接手机」：显示 shizhen://pair 二维码、Tailscale 地址、复制链接与重新生成 token。
+ * 设置页「连接手机」：显示 shizhen://pair 二维码、Tailscale 地址、复制链接与重新生成连接码。
  */
 import QRCode from "qrcode";
 import { Check, Copy, RefreshCw, Smartphone } from "lucide-react";
@@ -27,8 +27,8 @@ export function PhonePairingSection() {
       const next = await invoke<PhonePairingInfo>("pairing:get");
       setInfo(next);
       setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+    } catch {
+      setError("无法获取配对信息");
     }
   }, []);
 
@@ -52,8 +52,8 @@ export function PhonePairingSection() {
       color: { dark: "#111111", light: "#ffffff" },
     }).then((url) => {
       if (!cancelled) setQr(url);
-    }).catch((e) => {
-      if (!cancelled) setError(e instanceof Error ? e.message : String(e));
+    }).catch(() => {
+      if (!cancelled) setError("无法获取配对信息");
     });
     return () => { cancelled = true; };
   }, [pairUrl]);
@@ -73,10 +73,10 @@ export function PhonePairingSection() {
       const reply = await invoke<RegenerateTokenResult>("pairing:regenerateToken");
       setInfo(reply.info);
       setNote(reply.externalRunning
-        ? { ok: true, text: "已生成新 token；当前 8821 服务由外部进程启动，重启该服务后生效，旧手机需重新扫码。" }
-        : { ok: true, text: "已重新生成 token，旧手机需重新扫码连接。" });
-    } catch (e) {
-      setNote({ ok: false, text: e instanceof Error ? e.message : String(e) });
+        ? { ok: true, text: "已生成新连接码，重启单独运行的拾帧服务后，请用手机重新扫码。" }
+        : { ok: true, text: "已重新生成连接码，旧手机需重新扫码连接。" });
+    } catch {
+      setNote({ ok: false, text: "没能更新连接码" });
     } finally {
       setRegenerating(false);
     }
@@ -105,7 +105,7 @@ export function PhonePairingSection() {
         <div className="rounded-lg border border-edge-warn bg-fill-warning px-[12px] py-[10px] flex flex-col gap-[6px]">
           <div className="font-medium text-foreground">未检测到本机 Tailscale 地址</div>
           <p className="text-muted-foreground text-xs m-0">
-            手机通过 Tailscale 连接这台 Mac（端口 {info.port}）。请先在 Mac 上打开 Tailscale 并登录，连上后这里会自动显示配对二维码。
+            请先在 Mac 上打开 Tailscale 并登录，连上后这里会自动显示配对二维码。
           </p>
           <div className="flex gap-1.5 pt-[2px]">
             <Button variant="outline" size="sm" onClick={() => void load()}>重新检测</Button>
@@ -141,7 +141,7 @@ export function PhonePairingSection() {
               </span>
               {!info.backendRunning && (
                 <span className="inline-flex items-center gap-[6px] px-[8px] py-[2px] rounded-full text-xs border border-edge-warn bg-fill-warning text-warning">
-                  拾帧服务未在 {info.port} 端口监听
+                  拾帧服务没在运行，请重新打开拾帧
                 </span>
               )}
             </div>
@@ -150,13 +150,6 @@ export function PhonePairingSection() {
               用 iPhone 上的拾帧扫码，或直接用系统相机扫一扫即可连上这台 Mac。手机和 Mac 需要登录同一个 Tailscale 网络。
             </p>
 
-            <div className="flex flex-col gap-[4px]">
-              <span className="text-muted-foreground text-xs">服务地址</span>
-              <div className="font-mono text-sm select-text bg-muted border border-border rounded-lg px-[10px] py-[6px] text-foreground break-all">
-                {info.serverUrl}
-              </div>
-            </div>
-
             <div className="flex items-center gap-[8px] flex-wrap pt-[2px]">
               <Button variant="outline" disabled={!pairUrl} onClick={() => void copyLink()}>
                 {copied ? <Check className="size-3.5 text-success" /> : <Copy className="size-3.5" />}
@@ -164,17 +157,11 @@ export function PhonePairingSection() {
               </Button>
               <Button variant="outline" disabled={regenerating} onClick={() => setConfirmRegen(true)}>
                 <RefreshCw className={"size-3.5" + (regenerating ? " animate-spin" : "")} />
-                {regenerating ? "重新生成中…" : "重新生成 token"}
+                {regenerating ? "重新生成中…" : "重新生成连接码"}
               </Button>
             </div>
 
-            {note ? (
-              <p className={"text-xs m-0 " + (note.ok ? "text-success" : "text-destructive")}>{note.text}</p>
-            ) : (
-              <p className="text-muted-foreground text-xs m-0">
-                重新生成 token 后，之前已连接的手机会失效，需要重新扫码。
-              </p>
-            )}
+            {note && <p className={note.ok ? 'text-success' : 'text-destructive'}>{note.text}</p>}
           </div>
         </div>
       )}
@@ -182,9 +169,9 @@ export function PhonePairingSection() {
       <AlertDialog open={confirmRegen} onOpenChange={setConfirmRegen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>重新生成 token？</AlertDialogTitle>
+            <AlertDialogTitle>重新生成连接码？</AlertDialogTitle>
             <AlertDialogDescription>
-              生成新的连接令牌后，旧令牌会立即失效，之前已配对的手机需要重新扫描新的二维码才能继续连接。
+              旧连接码会失效，之前已配对的手机需要重新扫码。
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

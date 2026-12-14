@@ -28,7 +28,7 @@ export function requestConfirmation(client: string, tool: string, summary: strin
     const request: Request = { id: randomUUID(), client, tool, summary, createdAt: Date.now(), resolve };
     pending.push(request);
     showPanel();
-    ports().system.notify(`${client} 请求执行写操作`, summary);
+    ports().system.notify(`${client} 请求你的确认`, summary);
     setTimeout(() => resolveConfirmation(request.id, false), TIMEOUT_MS);
     listener();
   });
@@ -47,7 +47,7 @@ function showPanel() {
   if (!panel || panel.isDestroyed()) {
     panel = appWindow({
       width: 440, height: 180, show: false, resizable: false, minimizable: false, maximizable: false,
-      alwaysOnTop: true, title: "确认 Agent 操作", fullscreenable: false,
+      alwaysOnTop: true, title: "确认操作", fullscreenable: false,
     });
     panel.setAlwaysOnTop(true, "floating");
     panel.setVisibleOnAllWorkspaces(true);

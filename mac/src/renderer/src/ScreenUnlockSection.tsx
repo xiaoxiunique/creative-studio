@@ -66,15 +66,12 @@ export function ScreenUnlockSection({ settings }: { settings: Settings }) {
         <span className={"text-xs " + (note ? (note.ok ? "text-success" : "text-destructive") : "text-muted-foreground")}>{testing ? "正在锁屏，几秒后自动解开…" : note?.text ?? ""}</span>
         <Button variant="outline" disabled={!status?.saved || !status.trusted || testing} onClick={() => void test()}>锁屏试一下</Button>
       </div>
-      <p className="text-muted-foreground text-xs">
-        视频号自动续登录要替你点微信的授权按钮，锁着屏点不了。存了密码后，碰上锁屏会先解锁，续完马上锁回去。
-        做法和网易 UU 远程一样：用辅助功能把密码写进锁屏密码框再按回车。密码用钥匙串加密存在本机，不会显示，也不会发出去。
-        开机登录界面和 FileVault 解锁界面不行。
-      </p>
-      <p className="text-muted-foreground text-xs">
-        合盖不休眠：笔记本合着盖子放着续登录时打开。插着电就禁止系统休眠（用上面存的密码改系统设置），拔了电恢复正常休眠，免得耗光电池。
-        合着盖子、用电池时续不了登录。
-      </p>
+      <p className="text-muted-foreground text-xs">保存密码后，视频号续登录时可自动解锁，用完立即锁回。</p>
+      <details className="text-muted-foreground text-xs leading-relaxed">
+        <summary>了解更多</summary>
+        密码用钥匙串加密保存在本机，通过辅助功能输入，不适用于开机登录或磁盘解锁。
+        合盖不休眠会用保存的密码更改系统设置，拔掉电源后恢复正常休眠。
+      </details>
     </section>
   );
 }

@@ -10,6 +10,15 @@ import { Icon, type IconName } from "./icons";
 import { formatCount, formatSigned } from "@shared/health";
 import { HEALTH_LABEL, isPlatformId, platformInfo, type Account, type Health, type ToolKind } from "@shared/types";
 
+/** 掌中帧：与应用图标相同的单色轮廓。 */
+export function Brand({ size = 36 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 108 90" fill="currentColor" aria-hidden="true">
+      <path d="M53 14 80 5l9 27-27 9zM5 79Q10 46 42 35c4-1 4 4 0 7-14 12-10 19 6 19 17 0 30-15 43-15 14 0 13 7 1 16C60 91 32 71 5 79Z" />
+    </svg>
+  );
+}
+
 export const HEALTH_COLOR: Record<Health, string> = {
   ok: 'var(--success)', expired: 'var(--destructive)', banned: 'var(--destructive)',
   verify: 'var(--warning)', error: 'var(--warning)', unchecked: 'var(--muted-foreground)',

@@ -75,17 +75,12 @@ export function WechatCopySection() {
         </span>
       </label>
       {note && <p className="text-xs text-muted-foreground">{note}</p>}
-      <p className="text-muted-foreground text-xs">
-        家人的视频号也想自动续登录时用：1. 点「做副本」，从微信官网下载最新版（约 500MB），复制成「WeChat2」（第二个是「WeChat3」）放进应用程序；
-        2. 副本打开后让家人用手机扫码登录（她别的电脑上的微信会被挤下线）；
-        3. 在家人账号的「…」菜单里点「授权用的微信」，选她的微信。之后续登录只找这个微信，不会用你的号。
-      </p>
-      <p className="text-muted-foreground text-xs">
-        副本不会跟着微信自动升级，登录时提示「客户端版本太低」就点「用最新版重做」（会先关掉副本，聊天记录不丢）。
-        最多两个副本：Mac 微信只在三个固定端口上开快捷登录要的服务，原来的加两个副本正好占满。
-        复制后在本机重新签名，不改微信的程序和网络通信；不过多开微信不是官方功能，最好别用主力号做副本。
-        第一次打开副本时，辅助功能、屏幕录制等权限要重新允许。
-      </p>
+      <p className="text-muted-foreground text-xs">副本登录后，在账号的「授权用的微信」里选择它。</p>
+      <details className="text-muted-foreground text-xs leading-relaxed">
+        <summary>了解更多</summary>
+        从微信官网下载并在本机制作副本，最多两个。扫码登录可能让另一台电脑上的微信下线。
+        副本不会自动升级，重做会先关闭副本。首次打开需重新授权。多开不是微信官方功能。
+      </details>
     </section>
   );
 }

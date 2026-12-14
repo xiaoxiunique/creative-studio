@@ -1,3 +1,7 @@
+import { Settings, WifiOff } from 'lucide-react';
+import { SettingsPage, type SettingsGroup } from '../SettingsPage';
+import { Brand } from '../components';
+import { OpsLibrary } from '../ops/Library';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AppState } from "@shared/types";
 import { bridge, invoke, type Route } from "../api";
@@ -23,7 +27,12 @@ export function Workbench({ state, route, navigate }: { state: AppState; route: 
   const creation = useCreation(target);
   const creating = creation.projects.filter((p) => p.run && isActiveRun(p.run.status)).length;
   const [mode, setMode] = useState<Mode>(() => initialMode(loadMode(), route.path));
+  const [settings, setSettings] = useState<SettingsGroup | null>(
+    route.path === '/mcp' ? 'ai' : route.path === '/settings' ? 'general' : null
+  );
+  const [project, setProject] = useState<string | null>(null);
   const select = (m: Mode) => {
+    setSettings(null);
     setMode(m);
     saveMode(m);
   };
@@ -39,6 +48,11 @@ export function Workbench({ state, route, navigate }: { state: AppState; route: 
   useEffect(() => bridge.on("navigate", () => select("accounts")), []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey && e.key === ',') {
+        e.preventDefault();
+        setSettings('general');
+        return;
+      }
       const m = modeForShortcut(e);
       if (!m) return;
       e.preventDefault();
@@ -51,27 +65,51 @@ export function Workbench({ state, route, navigate }: { state: AppState; route: 
   const accounts = useMemo(() => <MainWindow state={state} route={route} navigate={navigate} />, [state, route, navigate]);
   const panes: Record<Mode, ReactNode> = {
     accounts,
-    creation: <CreationMode creation={creation} active={mode === "creation"} />,
-    ops: <OpsMode active={mode === "ops"} />,
+    creation: <CreationMode creation={creation} active={!settings && mode === "creation"} selected={project} setSelected={setProject} />,
+    ops: (
+      <OpsLibrary.Provider value={{
+        projects: creation.projects, config: creation.config, summaries: state.summaries,
+        openProject: name => { setProject(name); select('creation'); },
+      }}>
+        <OpsMode active={!settings && mode === "ops"} />
+      </OpsLibrary.Provider>
+    ),
   };
   return (
     <div className="workbench flex h-screen">
-      <nav className="w-[76px] flex-none bg-side pt-[40px] px-[8px] pb-[10px] flex flex-col gap-[4px] [-webkit-app-region:drag] *:[-webkit-app-region:no-drag]">
+      <nav className="w-[76px] flex-none bg-side border-r pt-10 px-[8px] pb-[10px] flex flex-col gap-[4px] [-webkit-app-region:drag] *:[-webkit-app-region:no-drag]">
+        <div className="flex flex-col items-center gap-1 pb-5" title={`拾帧 ${state.update.version}`}>
+          <Brand /><b className="text-xs tracking-widest">拾帧</b>
+        </div>
         {MODES.map((m) => {
           const badge = m.id === "creation" ? creating : 0;
           return (
-            <button key={m.id} className={cn("relative flex flex-col items-center gap-[3px] w-full min-h-0 pt-[8px] px-0 pb-[6px] rounded-lg font-medium", m.id === mode ? "bg-select text-foreground" : "bg-transparent text-muted-foreground hover:text-foreground")} title={`${m.label}（⌘${m.key}）`} onClick={() => select(m.id)}>
+            <button key={m.id} className={cn("relative flex flex-col items-center gap-[3px] w-full min-h-0 pt-[8px] px-0 pb-[6px] rounded-lg font-medium", !settings && m.id === mode ? "bg-primary text-primary-foreground" : "bg-transparent text-muted-foreground hover:text-foreground")} title={`${m.label}（⌘${m.key}）`} onClick={() => select(m.id)}>
               <Icon name={ICON[m.id]} size={20} />
               <span className="text-caption">{m.label}</span>
               {badge > 0 && <span className="absolute top-[3px] right-[10px] min-w-[15px] h-[15px] px-[4px] rounded-full bg-destructive text-white text-caption font-semibold leading-[15px] text-center">{badge}</span>}
             </button>
           );
         })}
-        <UsageBadge />
+        <div className="mt-auto flex flex-col items-stretch gap-3">
+          {creation.connection === 'offline' && (
+            <div role="status" className="flex flex-col items-center gap-1 rounded-lg bg-fill-warning p-1 text-caption text-warning" title={creation.config?.httpBase}>
+              <WifiOff size={16} /><span className="text-center">连不上拾帧服务</span>
+              <button className="font-semibold" onClick={creation.retry}>重试</button>
+              <button className="font-semibold" onClick={() => setSettings('advanced')}>去设置</button>
+            </div>
+          )}
+          <UsageBadge />
+          <button className={cn("flex flex-col items-center gap-1 rounded-lg py-2 text-caption hover:bg-select", settings && "bg-select")}
+            title="设置（⌘,）" onClick={() => setSettings(settings ? null : 'general')}>
+            <Settings size={20} />设置
+          </button>
+        </div>
       </nav>
       {MODES.map((m) => (
-        <div key={m.id} className="flex-1 min-w-0" style={m.id === mode ? undefined : { display: "none" }}>{panes[m.id]}</div>
+        <div key={m.id} className="flex-1 min-w-0" style={!settings && m.id === mode ? undefined : { display: "none" }}>{panes[m.id]}</div>
       ))}
+      {settings && <SettingsPage group={settings} onSelect={setSettings} state={state} />}
     </div>
   );
 }

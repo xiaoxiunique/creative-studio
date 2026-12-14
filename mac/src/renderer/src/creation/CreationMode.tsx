@@ -28,9 +28,10 @@ import type { useCreation } from "./useCreation";
 
 export type Creation = ReturnType<typeof useCreation>;
 
-export function CreationMode({ creation, active }: { creation: Creation; active: boolean }) {
+export function CreationMode({ creation, active, selected, setSelected }: {
+  creation: Creation; active: boolean; selected: string | null; setSelected: (name: string | null) => void;
+}) {
   const { projects, config } = creation;
-  const [selected, setSelected] = useState<string | null>(null);
   /** 舞台上的版本，按项目记；没选过就是最新版 */
   const [versions, setVersions] = useState<Record<string, string>>({});
   /** 右栏看对话还是详情 */
