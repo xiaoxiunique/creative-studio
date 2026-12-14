@@ -1,9 +1,11 @@
 import Markdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 
 // Answers are untrusted: keep formatting, not remote images, links or HTML.
 export function AssistantText({ text }: { text: string }) {
   return <div className="assistant-text">
-    <Markdown skipHtml unwrapDisallowed allowedElements={['p', 'strong', 'em', 'ul', 'ol', 'li', 'br', 'code', 'pre', 'blockquote']}>
+    <Markdown remarkPlugins={[remarkGfm]} skipHtml unwrapDisallowed allowedElements={['p', 'strong', 'em', 'del', 'ul', 'ol', 'li', 'br', 'code', 'pre', 'blockquote',
+      'h1', 'h2', 'h3', 'h4', 'hr', 'table', 'thead', 'tbody', 'tr', 'th', 'td']}>
       {text}
     </Markdown>
   </div>;
