@@ -278,7 +278,7 @@ private struct DiagnosticsSettingsView: View {
                     }
                 }
             } footer: {
-                Text("仅在可信局域网或 Tailscale 网络中使用，不要将 Mac 服务直接暴露在公网。")
+                Text("请在同一个 Tailscale 专用网络中使用。")
             }
         }
         .navigationTitle("诊断信息")
@@ -294,7 +294,7 @@ private struct DiagnosticsSettingsView: View {
             pushStatus = try await store.pushStatus(on: profile)
             pushStatusError = nil
         } catch {
-            pushStatusError = error.localizedDescription
+            pushStatusError = "没读到通知状态"
         }
     }
 
@@ -347,7 +347,7 @@ private struct DiagnosticsSettingsView: View {
     }
 
     private var connectionDetail: String {
-        if let error = store.errorMessage, !error.isEmpty {
+        if store.errorMessage?.isEmpty == false {
             return "请检查 Mac 上的拾帧和网络连接"
         }
         if let lastSeenAt = store.lastSeenAt {
@@ -439,6 +439,7 @@ private struct SettingsSummaryRow: View {
     let value: String
     let systemImage: String
     let tint: Color
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(spacing: 12) {
@@ -448,16 +449,16 @@ private struct SettingsSummaryRow: View {
                 .frame(width: 30, height: 30)
                 .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
 
-            Text(title)
-                .foregroundStyle(.primary)
-
-            Spacer(minLength: 12)
-
-            Text(value)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).foregroundStyle(.primary)
+                    Text(value).font(.subheadline).foregroundStyle(.secondary)
+                }
+            } else {
+                Text(title).foregroundStyle(.primary)
+                Spacer(minLength: 12)
+                Text(value).font(.subheadline).foregroundStyle(.secondary)
+            }
         }
     }
 }

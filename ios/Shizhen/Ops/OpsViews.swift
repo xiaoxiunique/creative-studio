@@ -228,12 +228,24 @@ struct OpsConfirmCard: View {
     }
 
     private var destination: String {
-        let labels = Set(ref.day.platforms).union(ref.day.posts.keys).sorted().map(PublishPlatform.label)
-        return [labels.joined(separator: "、"), ref.nickname].filter { !$0.isEmpty }.joined(separator: " · ")
+        let platforms = Set(ref.day.platforms).union(ref.day.posts.keys).sorted()
+        if platforms.isEmpty { return ref.nickname }
+        return platforms.map { p in
+            let name = ref.day.posts[p]?.nickname ?? (platforms.count == 1 ? ref.nickname : "")
+            return [PublishPlatform.label(p), name].filter { !$0.isEmpty }.joined(separator: " · ")
+        }.joined(separator: "、")
     }
 
     private var schedule: String {
-        "\(OpsCalendar.shortDate(OpsBoard.dayOf(ref.day))) \(ref.day.postTime ?? ref.postAt)"
+        // Project details can carry just HH:mm. The original topic day is
+        // not necessarily the day this post was rescheduled to.
+        if let due = platform.flatMap({ ref.day.posts[$0]?.due }), due.count >= 16 {
+            return "\(OpsCalendar.shortDate(String(due.prefix(10)))) \(due.dropFirst(11).prefix(5))"
+        }
+        if let time = ref.day.postTime {
+            return "\(OpsCalendar.shortDate(OpsBoard.dayOf(ref.day))) \(time)"
+        }
+        return "按排期 \(ref.postAt)"
     }
 
     @State private var title = ""
@@ -280,28 +292,30 @@ struct OpsConfirmCard: View {
         }
     }
 
+    private var titleRange: ClosedRange<Int> { PublishPlatform.titleRange(platform ?? "") }
+
     private var titleOK: Bool {
         let n = title.trimmingCharacters(in: .whitespacesAndNewlines).count
-        return PublishPlatform.titleRange(platform ?? "").contains(n) && desc.count <= PublishPlatform.descMax(platform ?? "")
+        return titleRange.contains(n) && desc.count <= PublishPlatform.descMax(platform ?? "")
     }
 
     @ViewBuilder
     private var editor: some View {
         HStack(alignment: .firstTextBaseline) {
-            TextField("标题", text: $title, axis: .vertical).font(.subheadline.weight(.semibold)).lineLimit(1...3)
-            Text("\(title.trimmingCharacters(in: .whitespacesAndNewlines).count)/\(PublishPlatform.titleRange(platform ?? "").upperBound)")
+            TextField(PublishPlatform.titleName(platform ?? ""), text: $title, axis: .vertical).font(.subheadline.weight(.semibold)).lineLimit(1...3)
+            Text("\(title.trimmingCharacters(in: .whitespacesAndNewlines).count) / \(titleRange.lowerBound)–\(titleRange.upperBound) 字")
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(titleOK ? CreationTheme.secondaryText : .red)
         }
         if !ref.day.titleWhy.isEmpty {
-            Text("💡 \(ref.day.titleWhy)").font(.caption).foregroundStyle(CreationTheme.secondaryText)
+            Text(ref.day.titleWhy).font(.caption).foregroundStyle(CreationTheme.secondaryText)
         }
         queries
         TextField("正文", text: $desc, axis: .vertical).font(.footnote).foregroundStyle(CreationTheme.secondaryText).lineLimit(3...10)
         if let error { Text(error).font(.footnote).foregroundStyle(.red) }
         Button { confirming = true } label: {
             Group {
-                if busy { ProgressView().tint(CreationTheme.onAccent) } else { Text("确认 \(OpsCalendar.shortDate(OpsBoard.dayOf(ref.day))) 发布").bold() }
+                if busy { ProgressView().tint(CreationTheme.onAccent) } else { Text("确认发布").bold() }
             }
             .font(.footnote).frame(maxWidth: .infinity, minHeight: 44)
             .foregroundStyle(CreationTheme.onAccent).background(CreationTheme.accent.opacity(titleOK && latestVersion != nil ? 1 : 0.4), in: Capsule())

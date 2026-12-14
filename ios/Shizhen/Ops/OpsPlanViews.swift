@@ -26,14 +26,11 @@ struct OpsPlanView: View {
             if let detail {
                 VStack(spacing: 0) {
                     header(detail)
-                    Picker("", selection: $tab) {
-                        Text("概览").tag(Tab.overview)
-                        let n = OpsBoard.needsYou(detail.days, auto: detail.autoPublish)
-                        Text(n > 0 ? "\(n) 待处理" : "排期").tag(Tab.schedule)
-                        Text("已发").tag(Tab.published)
-                        Text(detail.agentBusy ? "和运营聊 •" : "和运营聊").tag(Tab.chat)
-                    }
-                    .pickerStyle(.segmented)
+                    let n = OpsBoard.needsYou(detail.days, auto: detail.autoPublish)
+                    StudioTabs(selection: $tab, choices: [
+                        (.overview, "概览"), (.schedule, n > 0 ? "\(n) 待处理" : "排期"),
+                        (.published, "已发"), (.chat, detail.agentBusy ? "和运营聊 •" : "和运营聊")
+                    ])
                     .padding(.horizontal, 12).padding(.bottom, 6)
                     if let error {
                         Text(error).font(.footnote).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading)
@@ -86,6 +83,11 @@ struct OpsPlanView: View {
                 OpsItemSheet(name: name, item: day, plan: detail.plan, auto: detail.autoPublish, act: act) { project in
                     open = nil
                     path.append(.project(project))
+                }
+                .safeAreaInset(edge: .top) {
+                    if let error {
+                        Text(error).font(.footnote).foregroundStyle(.red).padding()
+                    }
                 }
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
@@ -140,7 +142,7 @@ struct OpsPlanView: View {
             try await change()
             error = nil
         } catch {
-            self.error = error.localizedDescription
+            self.error = "操作没成功，请稍后再试"
         }
         await load()
     }
@@ -181,11 +183,7 @@ struct OpsPlanView: View {
 
     @ViewBuilder
     private func published(_ detail: OpsPlanDetail) -> some View {
-        Picker("", selection: $allPosts) {
-            Text("这个选题发的").tag(false)
-            Text("账号上的作品").tag(true)
-        }
-        .pickerStyle(.segmented)
+        StudioTabs(selection: $allPosts, choices: [(false, "这个选题发的"), (true, "账号上的作品")])
         if allPosts {
             OpsAccountPostsList(posts: accountPosts, error: postsError)
                 .task {
@@ -212,21 +210,21 @@ struct OpsPlanView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Button { open = item.id } label: {
                     VStack(alignment: .leading, spacing: 6) {
-                    Text(item.title.isEmpty ? item.topic : item.title).font(.subheadline.weight(.semibold)).lineLimit(2)
-                    Text([OpsCalendar.shortDate(OpsBoard.dayOf(item)), item.category].filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(.caption).foregroundStyle(CreationTheme.secondaryText)
+                        Text(item.title.isEmpty ? item.topic : item.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+                        Text([OpsCalendar.shortDate(OpsBoard.dayOf(item)), item.category].filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(.caption).foregroundStyle(CreationTheme.secondaryText)
                     }
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 ForEach(item.posts.keys.sorted(), id: \.self) { p in
-                        if let post = item.posts[p] {
-                            OpsPostLine(platform: p, post: post, limited: limited.contains("\(item.id)|\(p)"),
-                                        retry: OpsBoard.retryable(item).contains(p)
-                                            ? { Task { await act { try await creation.retryOps(name, id: item.id, platform: p) } } } : nil)
-                        }
+                    if let post = item.posts[p] {
+                        OpsPostLine(platform: p, post: post, limited: limited.contains("\(item.id)|\(p)"),
+                                    retry: OpsBoard.retryable(item).contains(p)
+                                        ? { Task { await act { try await creation.retryOps(name, id: item.id, platform: p) } } } : nil)
                     }
+                }
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -547,6 +545,10 @@ private struct OpsChatView: View {
     @State private var text = ""
     @State private var sending = false
 
+    private var canSend: Bool {
+        !sending && !detail.agentBusy && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -570,7 +572,7 @@ private struct OpsChatView: View {
                 CreationVoiceButton { text += $0 }
                 TextField(detail.agentBusy ? "它在干活，等它说完" : "跟运营说…", text: $text, axis: .vertical)
                     .lineLimit(1...5).font(.subheadline)
-                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: 44)
                     .background(CreationTheme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 Button {
                     let draft = text
@@ -583,10 +585,10 @@ private struct OpsChatView: View {
                         sending = false
                     }
                 } label: {
-                    ComposerIconLabel(systemImage: "arrow.up", isLoading: sending, variant: .filledCircle)
+                    ComposerIconLabel(systemImage: "arrow.up", isLoading: sending, variant: .filledCircle, isActive: canSend || sending)
                 }
                 .tint(CreationTheme.accent)
-                .disabled(sending || detail.agentBusy || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(!canSend)
                 .accessibilityLabel("发送")
             }
             .padding(.horizontal, 12).padding(.vertical, 8)

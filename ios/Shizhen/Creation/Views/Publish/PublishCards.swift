@@ -59,6 +59,7 @@ struct PublishCardHeader: View {
                         }
                     }
                     .buttonStyle(.plain)
+                    .frame(minHeight: 44)
                     .accessibilityLabel("换账号，现在是 \(nickname)")
                 } else {
                     Text("\(PublishPlatform.label(platform)) · \(nickname)")
@@ -307,7 +308,7 @@ struct PublishLiveCard: View {
             Text(title)
                 .font(.footnote.weight(primary ? .semibold : .regular))
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
+                .frame(minHeight: 44)
                 .foregroundStyle(primary ? CreationTheme.onAccent : Color.primary)
                 .background(primary ? CreationTheme.accent : Color.primary.opacity(0.12), in: Capsule())
         }
@@ -382,7 +383,7 @@ struct PublishAccountSheet: View {
             accounts = try await creation.publishAccounts()
             error = nil
         } catch {
-            self.error = error.localizedDescription
+            self.error = "没读到账号"
         }
     }
 }

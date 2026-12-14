@@ -13,7 +13,41 @@ enum CreationTheme {
     static let secondaryText = Color(uiColor: .secondaryLabel)
     static let pop = Animation.spring(response: 0.42, dampingFraction: 0.72)
     static let change = Animation.spring(response: 0.32, dampingFraction: 0.86)
+}
 
+/// Keep each choice tappable, even when the system text size no longer fits one row.
+struct StudioTabs<Value: Hashable>: View {
+    @Binding var selection: Value
+    let choices: [(Value, String)]
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            tabs
+            ScrollView(.horizontal, showsIndicators: false) { tabs }
+        }
+    }
+
+    private var tabs: some View {
+        HStack(spacing: 2) {
+            ForEach(choices, id: \.0) { value, title in
+                let selected = selection == value
+                Button { selection = value } label: {
+                    Text(title)
+                        .font(.subheadline.weight(selected ? .semibold : .regular))
+                        .fixedSize()
+                        .padding(.horizontal, 8)
+                        .frame(minWidth: 44, maxWidth: .infinity, minHeight: 44)
+                        .foregroundStyle(selected ? CreationTheme.onAccent : .primary)
+                        .background(selected ? CreationTheme.accent : .clear, in: RoundedRectangle(cornerRadius: 10))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(CreationTheme.fill, in: RoundedRectangle(cornerRadius: 13))
+    }
 }
 
 struct PlatformBadge: View {
@@ -52,7 +86,7 @@ struct LoadFailure: View {
 
 extension CreationFormat {
     static func timecode(_ seconds: Double, tenths: Bool = false) -> String {
-        let ticks = seconds.isFinite ? Int(max(0, seconds) * 10) : 0
+        let ticks = Int(exactly: (max(0, seconds) * 10).rounded(.down)) ?? 0
         let time = String(format: "%d:%02d", ticks / 600, ticks / 10 % 60)
         return tenths ? "\(time).\(ticks % 10)" : time
     }

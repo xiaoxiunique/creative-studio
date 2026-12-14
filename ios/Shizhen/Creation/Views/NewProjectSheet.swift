@@ -44,10 +44,7 @@ struct NewProjectSheet: View {
                     }
 
                     section("比例") {
-                        Picker("比例", selection: $spec.ratio) {
-                            ForEach(CreationSpec.ratios, id: \.id) { Text($0.title).tag($0.id) }
-                        }
-                        .pickerStyle(.segmented)
+                        StudioTabs(selection: $spec.ratio, choices: CreationSpec.ratios)
                     }
 
                     section("配音") {
@@ -101,12 +98,11 @@ struct NewProjectSheet: View {
                         else { Text("开始做").font(.headline) }
                     }
                     .frame(maxWidth: .infinity, minHeight: 50)
-                    .foregroundStyle(CreationTheme.onAccent)
-                    .background(CreationTheme.accent, in: RoundedRectangle(cornerRadius: 14))
+                    .foregroundStyle(cannotSubmit ? .secondary : CreationTheme.onAccent)
+                    .background(cannotSubmit ? CreationTheme.fill : CreationTheme.accent, in: RoundedRectangle(cornerRadius: 14))
                 }
                 .buttonStyle(.plain)
                 .disabled(cannotSubmit)
-                .opacity(cannotSubmit ? 0.4 : 1)
                 .padding(.horizontal, 16).padding(.vertical, 8)
                 .background(CreationTheme.background)
             }

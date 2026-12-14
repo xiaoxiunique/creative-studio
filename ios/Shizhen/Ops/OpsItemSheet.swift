@@ -34,7 +34,7 @@ struct OpsItemSheet: View {
                         if plan.isShort(item) {
                             OpsPill(text: "短视频", tone: .blue)
                         }
-                        Text("\(OpsCalendar.shortDate(OpsBoard.dayOf(item))) \(item.postTime ?? "") 发" + (item.category.isEmpty ? "" : " · \(item.category)"))
+                        Text("\(OpsCalendar.shortDate(OpsBoard.dayOf(item))) \(item.postTime ?? plan.postAt) 发" + (item.category.isEmpty ? "" : " · \(item.category)"))
                             .font(.caption).foregroundStyle(CreationTheme.secondaryText)
                     }
                     if let project = item.project {
@@ -47,7 +47,7 @@ struct OpsItemSheet: View {
                     let version = OpsBoard.versionLine(item)
                     if !version.isEmpty { Text(version).font(.caption).foregroundStyle(CreationTheme.secondaryText) }
                     if !item.titleWhy.isEmpty { field("为什么选这个", item.titleWhy) }
-                    if let error = item.error { field("出了什么问题", error, color: .red) }
+                    if item.error != nil { field("出了什么问题", OpsBoard.statusLabel(item, auto: auto), color: .red) }
                     platforms
                     editor
                     if !item.queries.isEmpty {
@@ -212,7 +212,7 @@ struct OpsItemSheet: View {
             }
             if action == .confirm {
                 Text(bad.isEmpty
-                     ? "确认后 \(OpsCalendar.shortDate(OpsBoard.dayOf(item))) \(item.postTime ?? "") 发到 \(copy.keys.sorted().map(PublishPlatform.label).joined(separator: "、"))"
+                     ? "确认后 \(OpsCalendar.shortDate(OpsBoard.dayOf(item))) \(item.postTime ?? plan.postAt) 发到 \(copy.keys.sorted().map(PublishPlatform.label).joined(separator: "、"))"
                      : "\(bad.map(PublishPlatform.label).joined(separator: "、"))的标题字数不对，改好再确认")
                     .font(.body).foregroundStyle(bad.isEmpty ? CreationTheme.secondaryText : .red)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -222,6 +222,7 @@ struct OpsItemSheet: View {
                     }.frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.borderedProminent)
+                .foregroundStyle(CreationTheme.onAccent)
                 .disabled(busy || !bad.isEmpty || item.latestVersion == nil)
                 .accessibilityIdentifier("ops-item-confirm")
                 .confirmPublication($confirming, destination: destinations,

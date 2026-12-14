@@ -68,15 +68,10 @@ struct CreationRootView: View {
                     .padding(.bottom, 12)
                     .avoidsWindowControls()
 
-                Picker("工作区", selection: $section) {
-                    Text("创作").tag(Section.projects)
-                    Text("运营").tag(Section.ops)
-                    Text("账号").tag(Section.accounts)
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 14)
-                .padding(.bottom, 6)
-                .accessibilityIdentifier("home-ops-switch")
+                StudioTabs(selection: $section, choices: [(.projects, "创作"), (.ops, "运营"), (.accounts, "账号")])
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
+                    .accessibilityIdentifier("home-ops-switch")
                 Group {
                     switch section {
                     case .projects:

@@ -52,25 +52,10 @@ struct AccountsView: View {
     var body: some View {
         List {
             Section {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(platforms, id: \.self) { p in
-                            let n = (accounts ?? []).filter { $0.platform == p }.count
-                            Button { platform = p } label: {
-                                Text(n > 0 ? "\(PublishPlatform.label(p)) \(n)" : PublishPlatform.label(p))
-                                    .font(.subheadline.weight(p == platform ? .semibold : .regular))
-                                    .padding(.horizontal, 12).padding(.vertical, 7)
-                                    .frame(minHeight: 44)
-                                    .foregroundStyle(p == platform ? CreationTheme.onAccent : .primary)
-                                    .background(p == platform ? CreationTheme.accent : .clear, in: RoundedRectangle(cornerRadius: 10))
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(p == platform ? .isSelected : [])
-                        }
-                    }
-                    .padding(3)
-                    .background(CreationTheme.fill, in: RoundedRectangle(cornerRadius: 12))
-                }
+                StudioTabs(selection: $platform, choices: platforms.map { p in
+                    let n = (accounts ?? []).filter { $0.platform == p }.count
+                    return (p, n > 0 ? "\(PublishPlatform.label(p)) \(n)" : PublishPlatform.label(p))
+                })
                 .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
                 .listRowBackground(Color.clear)
             }
@@ -173,7 +158,7 @@ struct AccountsView: View {
                         Text(a.nickname).font(.headline)
                     }
                     Spacer()
-                    Text(a.label).font(.caption.weight(.semibold))
+                    Text(a.statusText).font(.caption.weight(.semibold))
                         .padding(.horizontal, 8).padding(.vertical, 3)
                         .foregroundStyle(a.status == "ok" ? CreationTheme.accent : a.status == "unchecked" ? .secondary : .red)
                         .background((a.status == "ok" ? CreationTheme.accent : a.status == "unchecked" ? Color.secondary : Color.red).opacity(0.15), in: Capsule())
@@ -243,8 +228,8 @@ struct AccountsView: View {
 
     @ViewBuilder
     private func commentRow(_ a: ShushuAccount) -> some View {
-        if let commentsError {
-            Text("未回复评论读不到：\(commentsError)").font(.footnote).foregroundStyle(.secondary)
+        if commentsError != nil {
+            Button("没读到评论，重试") { Task { await loadComments() } }
         } else if let comments, comments.known {
             let c = comments.accounts[a.accountId]
             let n = c?.unreplied ?? 0
@@ -263,7 +248,7 @@ struct AccountsView: View {
                     replyTarget = a
                 }
                 .buttonStyle(.borderedProminent)
-                .foregroundStyle(CreationTheme.onAccent)
+                .foregroundStyle(n == 0 || c?.plan == nil || going ? Color.primary : CreationTheme.onAccent)
                 .controlSize(.large)
                 .fixedSize(horizontal: true, vertical: false)
                 .disabled(n == 0 || c?.plan == nil || going)
@@ -277,7 +262,7 @@ struct AccountsView: View {
     }
 
     /// "3 分钟前检测".
-    static func checked(_ iso: String?, now: Date = Date()) -> String {
+    nonisolated static func checked(_ iso: String?, now: Date = Date()) -> String {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         guard let iso, let at = f.date(from: iso) ?? ISO8601DateFormatter().date(from: iso) else { return "还没检测过" }
@@ -321,6 +306,7 @@ struct AccountsView: View {
             try? await Task.sleep(for: .seconds(6))
             if Task.isCancelled { return }
         }
+        commentsError = "没读到评论"
     }
 
     private func check(_ a: ShushuAccount) async {
@@ -331,7 +317,7 @@ struct AccountsView: View {
         do {
             if let fresh = try await client.checkSession(a) {
                 replace(fresh)
-                note = "「\(fresh.nickname)」：\(fresh.label)"
+                note = "「\(fresh.nickname)」：\(fresh.statusText)"
             }
         } catch {
             failure = error.localizedDescription
@@ -359,7 +345,7 @@ struct AccountsView: View {
             note = "运营助手开始回评论了，发完手机上会收到通知"
         } catch {
             replying.remove(a.accountId)
-            commentsError = error.localizedDescription
+            failure = "自动回复没能完成，请核对评论"
         }
     }
 
@@ -658,11 +644,6 @@ struct AccountMetricsSheet: View {
         if let p = m["posts"] { parts.append("作品 \(Int(p))") }
         if let v = m["views"] { parts.append("播放 \(Int(v))") }
         if let l = m["likes"] { parts.append("赞 \(Int(l))") }
-        if parts.isEmpty {
-            parts = m.keys.sorted().prefix(3).compactMap { k in
-                m[k].map { "\(k) \(Int($0))" }
-            }
-        }
         return parts.isEmpty ? "—" : parts.joined(separator: " · ")
     }
 }
@@ -676,5 +657,19 @@ private struct LoginButtonStyle: ButtonStyle {
             .foregroundStyle(primary ? CreationTheme.onAccent : .primary)
             .background(primary ? CreationTheme.accent : CreationTheme.fill, in: Capsule())
             .opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}
+
+private extension ShushuAccount {
+    var statusText: String {
+        if let statusLabel, !statusLabel.isEmpty { return statusLabel }
+        switch status {
+        case "ok": return "已登录"
+        case "expired": return "登录已过期"
+        case "verify": return "待验证"
+        case "banned": return "已停用"
+        case "error": return "检测失败"
+        default: return "未检测"
+        }
     }
 }
