@@ -9,7 +9,7 @@ import { identifyKuaishou } from './platforms/kuaishou';
 import { identifyBilibili } from './platforms/bilibili';
 import { errorMessage, isPlatformError, sleep, type AccountRef, type PlatformId, type Profile } from './types';
 
-/// 登录窗口：独立窗口，上半是工具栏（网页登录 / 粘贴 Cookie / 微信快捷登录），下半是账号自己的分区
+/// 登录窗口：独立窗口，上半是工具栏（网页登录 / 粘贴 Cookie，视频号另有微信快捷登录），下半是账号自己的分区
 /// 加载平台登录页。每 2 秒看一次登录态；认出账号后关窗并把 profile + partition 交给 Bun 服务入库。
 /// 参考薯薯 desktop 的 login.ts，但没有移植微信授权自动确认助手（native/wechat-auth-clicker）；
 /// 点「微信快捷登录」后需要用户自己在电脑微信里点「允许」。
@@ -28,11 +28,14 @@ interface Session {
 }
 
 const sessions = new Map<string, Session>();
+/** 由我们指定哪些平台提供「微信快捷登录」；目前只有视频号。 */
+const WECHAT_QUICK = new Set<PlatformId>(['channels']);
 let loginPreload = '';
 
 export function setLoginPreload(path: string) { loginPreload = path; }
 
 function toolbarHtml(session: Session): string {
+  const quick = WECHAT_QUICK.has(session.platform);
   const label = {
     xiaohongshu: '小红书', douyin: '抖音', channels: '视频号', kuaishou: '快手', weibo: '微博', bilibili: '哔哩哔哩',
   }[session.platform];
@@ -41,7 +44,8 @@ function toolbarHtml(session: Session): string {
     *{box-sizing:border-box;margin:0}
     body{font:13px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:#1d1d1f;background:#f6f6f5;
       display:flex;flex-direction:column;height:100vh}
-    header{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid #e5e5e7}
+    header{display:flex;align-items:center;gap:10px;height:52px;padding:0 16px 0 84px;border-bottom:1px solid #e5e5e7;-webkit-app-region:drag}
+    header button{-webkit-app-region:no-drag}
     header b{font-size:14px}
     .state{color:#6e6e73;font-size:12px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     button{font:inherit;border:0;border-radius:8px;padding:7px 12px;background:#1d1d1f;color:#fff;cursor:pointer}
@@ -55,10 +59,10 @@ function toolbarHtml(session: Session): string {
     p{color:#6e6e73;font-size:12px;line-height:1.5;padding:8px 16px}
   </style></head><body>
     <header><b>登录${label}</b><span class="state" id="state">${session.relogin ? '重新登录会沿用这个账号的浏览器环境' : '登录成功后窗口会自动关闭'}</span>
-      <button class="ghost" id="wechat">微信快捷登录</button>
+      ${quick ? '<button class="ghost" id="wechat">微信快捷登录</button>' : ''}
       <button class="ghost" onclick="window.close()">取消</button></header>
     <div class="tabs"><button class="on" data-tab="web">网页登录</button><button data-tab="paste">粘贴 Cookie</button></div>
-    <p id="hint">在下方网页里登录。视频号、快手、微博支持微信扫码；电脑微信开着时也可以点「微信快捷登录」，再在微信里点「允许」。</p>
+    <p id="hint">${quick ? '在下方网页里扫码登录；电脑微信开着时，也可以点「微信快捷登录」，再在微信里点「允许」。' : '在下方网页里登录。'}</p>
     <div class="pane" id="pane-paste"><textarea id="cookies" placeholder="name=value; name2=value2，或浏览器扩展导出的 JSON 数组"></textarea><button id="import">导入</button></div>
     <script>
       const tabs = document.querySelectorAll('[data-tab]'); const pane = document.getElementById('pane-paste');
@@ -66,7 +70,8 @@ function toolbarHtml(session: Session): string {
         tabs.forEach(x => x.classList.toggle('on', x === t));
         pane.classList.toggle('on', t.dataset.tab === 'paste');
       });
-      document.getElementById('wechat').onclick = async () => {
+      const wechat = document.getElementById('wechat');
+      if (wechat) wechat.onclick = async () => {
         const d = await window.loginBridge.wechat();
         if (d.error) document.getElementById('state').textContent = d.error;
       };
@@ -157,6 +162,7 @@ const wechatFrameOf = (session: Session) =>
 export async function wechatLogin(id: string) {
   const session = sessions.get(id);
   if (!session) return { error: '登录窗口已关闭' };
+  if (!WECHAT_QUICK.has(session.platform)) return { error: '这个平台不支持微信快捷登录，请在网页里登录' };
   let frame = wechatFrameOf(session);
   if (!frame) {
     // 微博、视频号等登录页要先点页面上的「微信登录」，才会跳到微信登录框。
