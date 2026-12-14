@@ -44,9 +44,13 @@ struct WorkRow: View {
   @Environment(Studio.self) var studio
   let work: Work
   var body: some View {
+    let job = studio.job(work.id)
     NavigationLink(value: work.id) {
       HStack(spacing: 13) {
-        if let v = work.currentVersion {
+        if job?.status == "running", let path = job?.previewPath {
+          RemoteImage(fit: true, path: path)
+            .frame(width: 56, height: 74).clipShape(RoundedRectangle(cornerRadius: 10))
+        } else if let v = work.currentVersion {
           RemoteImage(path: work.path("versions/\(v)/cover"))
             .frame(width: 56, height: 74).clipShape(RoundedRectangle(cornerRadius: 10))
         } else {
@@ -57,10 +61,18 @@ struct WorkRow: View {
         VStack(alignment: .leading, spacing: 6) {
           Text(work.title).font(.headline).lineLimit(2)
           Text(studio.status(work)).font(.subheadline)
-            .foregroundStyle(studio.job(work.id)?.status == "failed" ? Color.red : Color.secondary).lineLimit(2)
+            .foregroundStyle(job?.status == "failed" ? Color.red : Color.secondary).lineLimit(2)
+          if let stage = job?.stage, job?.active == true {
+            ProgressView(value: Double(stage.step), total: Double(stage.total)).tint(.ink)
+          }
         }
-        Spacer()
-        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+        Spacer(minLength: 4)
+        if let job, job.outcome != nil {
+          Button("重新制作") { Task { await studio.retryFilm(work) } }
+            .font(.caption.bold()).buttonStyle(.borderless).disabled(!studio.online)
+        } else {
+          Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+        }
       }.card()
     }.buttonStyle(.plain)
   }
@@ -511,7 +523,7 @@ extension Segment {
     return speech == nil ? "暂无转写，点播本段核对" : "未识别到语音"
   }
 }
-private struct ResponseSheet: View {
+struct ResponseSheet: View {
   @Environment(Studio.self) private var studio
   @Environment(\.dismiss) private var dismiss
   let work: Work
@@ -608,13 +620,23 @@ private struct ResponseSheet: View {
       let shot = includeFrame ? at.flatMap { version?.edit.index(at: $0) }.map { $0 + 1 } : nil
       let payload = FilmMessage(shot: shot, message: text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "请参考补充素材" : text,
         versionN: version?.n, at: includeFrame ? at : nil, materialIds: selected + uploaded)
-      if await studio.run(work.path("chat"), payload: payload, label: "正在提交…") != nil {
-        if let draft {
-          do { try studio.queue.remove(draft) } catch { studio.report(error) }
-        }
-        dismiss()
+      let job = await studio.run(work.path("chat"), payload: payload, label: "正在提交…")
+      if let reason = Self.submissionFailure(for: job, studioError: studio.error) {
+        failure = reason
+        return
       }
+      if let draft {
+        do { try studio.queue.remove(draft) } catch { studio.report(error) }
+      }
+      dismiss()
     }
+  }
+
+  nonisolated static func submissionFailure(for job: Job?, studioError: String?) -> String? {
+    guard let job, job.status != "failed" else {
+      return job?.error ?? studioError ?? "还未提交，请稍后重试。"
+    }
+    return nil
   }
 }
 
@@ -626,11 +648,18 @@ private struct Compare: View {
   @State private var a: AVPlayer?
   @State private var b: AVPlayer?
   @State private var split = 0.5
+  @State private var playing = false
+  @State private var started = false
   var body: some View {
     NavigationStack {
       VStack {
         HStack {
-          Text("v\(before.n) · 原版")
+          HStack(spacing: 4) {
+            Text("v\(before.n) · 原版")
+            Label("已静音", systemImage: "speaker.slash.fill")
+              .font(.caption)
+              .foregroundStyle(.secondary)
+          }
           Spacer()
           Text("v\(after.n) · 新版")
         }
@@ -639,10 +668,14 @@ private struct Compare: View {
           ZStack(alignment: .leading) {
             PlayerLayer(player: b)
             PlayerLayer(player: a).mask(alignment: .leading) { Rectangle().frame(width: x) }
-            Rectangle().fill(.white).frame(width: 2).offset(x: x)
-            Image(systemName: "arrow.left.and.right.circle.fill").font(.title).foregroundStyle(
-              .primary, .white
-            ).offset(x: x - 15)
+            Rectangle().fill(.white).frame(width: 2)
+              .shadow(color: .black.opacity(0.35), radius: 2)
+              .position(x: x, y: geo.size.height / 2)
+            Image(systemName: "arrow.left.and.right.circle.fill")
+              .font(.title)
+              .foregroundStyle(.black, .white)
+              .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
+              .position(x: x, y: geo.size.height / 2)
           }.contentShape(Rectangle()).gesture(
             DragGesture(minimumDistance: 0).onChanged {
               split = max(0.04, min(0.96, $0.location.x / geo.size.width))
@@ -652,7 +685,11 @@ private struct Compare: View {
       }.padding().navigationTitle("对比改动").navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) {
           ResultBar {
-            Button("同步播放") { seek(play: true) }.buttonStyle(ResultControl(primary: true))
+            if started {
+              Button("重播") { seek(play: true) }
+            }
+            Button(playing ? "暂停" : started ? "继续播放" : "同步播放") { togglePlayback() }
+              .buttonStyle(ResultControl(primary: true))
           }
         }
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
@@ -661,14 +698,37 @@ private struct Compare: View {
       b = api.video(work.path("versions/\(after.n)/video"))
       a?.isMuted = true
       seek(play: false)
+    }.onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime)) { note in
+      guard let item = note.object as? AVPlayerItem, item === b?.currentItem else { return }
+      pause()
+      started = false
     }.onDisappear {
-      a?.pause()
-      b?.pause()
+      pause()
     }
+  }
+  private func togglePlayback() {
+    if playing {
+      pause()
+    } else if started {
+      a?.play()
+      b?.play()
+      playing = true
+    } else {
+      seek(play: true)
+    }
+  }
+  private func pause() {
+    a?.pause()
+    b?.pause()
+    playing = false
   }
   func seek(play: Bool) {
     let i = after.changedIndex ?? 0
     for (player, edit) in [(a, before.edit), (b, after.edit)] {
+      guard !edit.segments.isEmpty else {
+        if play { player?.seek(to: .zero); player?.play() }
+        continue
+      }
       let n = min(i, edit.segments.count - 1)
       let t = play ? edit.offsets[n] : edit.midpoint(n)
       player?.seek(
@@ -676,6 +736,8 @@ private struct Compare: View {
         toleranceAfter: .zero)
       if play { player?.play() }
     }
+    playing = play
+    started = play
   }
 }
 private struct PlayerLayer: UIViewRepresentable {

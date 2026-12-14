@@ -1,3 +1,5 @@
+import { listProjectReplies } from '../server/projectChat';
+import type { ProjectReply } from '../server/types';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -33,4 +35,14 @@ export function fakeAgent(opts: { answer?: (prompt: string) => string; act?: (o:
     async run(o) { prompts.push(o.prompt); await opts.act?.(o); return { text: opts.answer?.(o.prompt) ?? '好了' }; },
     async ask(p) { prompts.push(p); return opts.answer?.(p) ?? '{}'; },
   };
+}
+
+// /chat acknowledges durable delivery. Tests about the assistant's decision need the later snapshot.
+export async function completedReply(receipt: ProjectReply) {
+  let reply = receipt;
+  while (reply.status === 'pending') {
+    await Bun.sleep(5);
+    reply = listProjectReplies(receipt.projectId, receipt.conversationId).find(r => r.id === receipt.id)!;
+  }
+  return reply;
 }

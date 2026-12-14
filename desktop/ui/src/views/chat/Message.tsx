@@ -25,18 +25,27 @@ export function Message({ reply, files, work, started, start, busy, pending, fai
   busy?: boolean; pending?: boolean; failed?: boolean; retry?(): void;
 }) {
   const { userText, text, brief, createdAt } = reply;
+  const generating = reply.status === 'pending';
+  const interrupted = reply.status === 'stopped' || reply.status === 'failed';
   return <article>
     {createdAt && <time dateTime={createdAt}>{when(createdAt)}</time>}
     <ChatFiles files={files} media={reply.media} inMessage={!pending && !failed} />
     {userText && <div className="chat-mine"><CopyText text={userText} />{userText}</div>}
-    {text && <div className="chat-answer"><Answer text={text} /><CopyText text={text} /></div>}
+    {text && <div className="chat-answer">{generating || interrupted
+      ? <div className="chat-partial">{text}</div> : <Answer text={text} />}<CopyText text={text} /></div>}
     {(brief || (work && !reply.proposalId)) && <div className="chat-proposal">
       <Film size={18} />
       <span>{brief || work?.title}</span>
       {work ? <Button variant="outline" size="sm" onClick={() => go('#/works/' + work.id)}>打开作品 →</Button>
         : !started && <Button size="sm" disabled={busy} onClick={start}>开始制作</Button>}
     </div>}
-    {pending && <p role="status">{files.some(f => f.pending) ? '正在上传…' : '正在想…'}</p>}
+    {(pending || generating) && <p role="status" className="chat-activity">
+      {files.some(f => f.pending) ? '正在上传…' : reply.activity ?? '正在想…'}
+    </p>}
+    {interrupted && <div role="status" className="chat-interrupted">
+      {reply.status === 'stopped' ? '已停止' : reply.error ?? '回复失败'}
+      <Button variant="outline" size="sm" onClick={retry}>重试</Button>
+    </div>}
     {failed && <Button className="message-retry" variant="outline" size="sm" onClick={retry}>重试</Button>}
   </article>;
 }

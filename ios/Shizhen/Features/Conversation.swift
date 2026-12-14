@@ -35,13 +35,13 @@ struct ConversationEntry: Identifiable {
       raw.append(Self(id: item.id, time: date(item.capturedAt), content: .pending(item)))
     }
     for reply in replies {
-      raw.append(Self(id: reply.id, time: date(reply.createdAt), content: .reply(reply)))
+      raw.append(Self(id: reply.batchId ?? reply.id, time: date(reply.createdAt), content: .reply(reply)))
     }
     for work in works {
       let stamp = work.current?.createdAt ?? work.createdAt ?? ""
       raw.append(Self(id: work.id, time: max(date(stamp), replies.last(where: { $0.workId == work.id }).map { date($0.createdAt).addingTimeInterval(0.001) } ?? .distantPast), content: .work(work)))
     }
-    let sorted = raw.sorted { ($0.time, $0.id) < ($1.time, $1.id) }
+    let sorted = raw.sorted { $0.time < $1.time }
     return compactVisualBundles(sorted)
   }
 
@@ -247,6 +247,9 @@ struct Conversation: View {
                   } else {
                     message(entry, kind: upload.kind, text: upload.text, upload: upload, sizes: sizes)
                   }
+                  if studio.online && upload.attachments != nil && upload.failure == nil {
+                    ReplyActivity()
+                  }
                 case .material(let item):
                   message(entry, kind: item.kind, text: item.text, item: item, sizes: sizes)
                 }
@@ -295,6 +298,9 @@ struct Conversation: View {
           // 正在往上翻时不拽人；在底部（或第一次载入）才跟着新消息走。
           guard old == nil || scroll.atBottom else { return }
           withAnimation(.snappy(duration: 0.24)) { reader.scrollTo("latest", anchor: .bottom) }
+        }
+        .onChange(of: studio.projectReplies) {
+          if scroll.atBottom { reader.scrollTo("latest", anchor: .bottom) }
         }
         .onChange(of: typing) { _, focused in
           guard focused else { return }
@@ -641,6 +647,16 @@ struct AssistantBubble<Content: View>: View {
   }
 }
 
+private struct ReplyActivity: View {
+  var activity: String?
+  var body: some View {
+    HStack(spacing: 8) {
+      ProgressView().controlSize(.small)
+      Text(activity ?? "正在想…")
+    }.font(.subheadline).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
 private struct AssistantReplyRow: View {
   @Environment(Studio.self) private var studio
   let reply: ProjectReply
@@ -649,7 +665,26 @@ private struct AssistantReplyRow: View {
   var body: some View {
     AssistantBubble(title: "拾帧助手") {
       VStack(alignment: .leading, spacing: 16) {
-        AssistantText(reply.text).font(.callout).lineSpacing(4)
+        if !reply.text.isEmpty {
+          Group {
+            if reply.pending || reply.interrupted { Text(verbatim: reply.text) }
+            else { AssistantText(reply.text) }
+          }.font(.callout).lineSpacing(4)
+        }
+        if reply.pending { ReplyActivity(activity: reply.activity) }
+        if reply.interrupted {
+          VStack(alignment: .leading, spacing: 4) {
+            Text(reply.status == "stopped" ? "已停止" : reply.error ?? "回复失败")
+              .font(.subheadline).foregroundStyle(.secondary)
+            Button {
+              do {
+                try studio.sendMessage(project: reply.projectId, text: reply.userText ?? "", ids: reply.attachmentIds ?? [])
+              } catch { studio.report(error) }
+            } label: {
+              Label("重试", systemImage: "arrow.clockwise").frame(minHeight: 44)
+            }.buttonStyle(.plain)
+          }
+        }
         if let script = reply.script, !script.isEmpty {
           Button { onRead(script) } label: {
             VStack(alignment: .leading, spacing: 8) {

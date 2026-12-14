@@ -14,12 +14,12 @@ import { workDir } from '../paths';
 import { mentionContext, resolveMentions, snapshot } from '../reviewChat';
 import { frameMs, frameMention } from '../reviewMentions';
 import { stores, transaction } from '../store';
-import type { ProjectReply, Topic, Version, Work } from '../types';
+import type { Job, ProjectReply, Topic, Version, Work } from '../types';
 import { startSpeech } from '../media/speech';
 import { compareFilm } from '../media/compare';
 import { connectStudio } from './live';
 import { assistantReply, readEditNotes } from './editNotes';
-import { enqueue } from './jobs';
+import { enqueue, resumable } from './jobs';
 
 type Shot = { start: number; end: number; description: string; sourceId?: string; narration?: string; subtitle?: string };
 type Request = { batchId?: string; projectHistory?: ProjectReply[]; message: string; versionN?: number; materialIds?: string[]; mentions?: string[]; at?: number; shot?: number };
@@ -182,12 +182,44 @@ process.exit(await child.exited);
   return root;
 }
 
+const TITLE_PREFIXES = ['麻烦帮我做一条', '帮我做一条', '帮我做一个', '帮我做一期', '帮我制作一个', '帮我制作一条',
+  '帮我剪一条', '帮我剪一个', '帮忙做一条', '帮忙做一个', '给我做一条', '给我做一个', '我要做一条', '我要做一个',
+  '我想剪一条', '我想做一个', '我想做一条', '我想要一条', '请帮我做', '请帮我剪', '请帮我', '做一条', '做一个',
+  '做一期', '做一支', '制作一条', '制作一个', '剪一条', '剪一个', '生成一条', '生成一个', '帮我做', '帮忙做', '帮我'];
+
+/** 开工时就用需求的第一句当短标题，避免作品一直叫「未命名作品」。 */
+export function filmTitle(brief: string): string {
+  const sentence = brief.trim().split(/[。！？!?\n；;]/)[0]?.replace(/[，,、：:]+$/, '').trim() ?? '';
+  let text = sentence;
+  for (let round = 0; round < 3; round++) {
+    const prefix = TITLE_PREFIXES.find(item => text.startsWith(item));
+    if (!prefix) break;
+    text = text.slice(prefix.length).replace(/^[，,、：:\s]+/, '').trim();
+  }
+  if (!text) text = sentence || brief.trim();
+  return [...text].slice(0, 16).join('') || '未命名作品';
+}
+
+/** title.txt 只覆盖自动标题；用户改过的标题保持不动。 */
+export function keepTitle(work: Pick<Work, 'title' | 'autoTitle'>, title: string) {
+  return title && work.title === (work.autoTitle ?? '未命名作品') ? title : work.title;
+}
+
+export function restartFilmJob(job: Job): boolean {
+  if (!resumable(job) || !job.workId || !job.request) return false;
+  const w = stores.works.get(job.workId);
+  if (!w || stores.jobs.active().some(j => j.workId === w.id)) return false;
+  continueFilm(w, { ...job.request, batchId: job.batchId, versionN: w.currentVersion ?? undefined });
+  return true;
+}
+
 export function startFilm(projectId: string, brief: string, ids: string[], topic?: Topic, projectHistory?: ProjectReply[]) {
   const p = creativeSpace(projectId);
   if (!p) throw new HttpError(404, '未找到项目');
   if (typeof brief !== 'string' || !brief.trim()) throw new HttpError(400, '请描述想制作的视频');
   const materialIds = materials(projectId, ids).map(m => m.id);
-  const w: Work = { id: newId('wrk'), title: '未命名作品', projectId, topicId: topic?.id ?? null,
+  const title = filmTitle(brief);
+  const w: Work = { id: newId('wrk'), title, autoTitle: title, projectId, topicId: topic?.id ?? null,
     script: brief.trim(), materialIds, takeFile: null, transcript: null, currentVersion: null, versions: [], comments: [],
     createdAt: new Date().toISOString() };
   transaction(() => {
@@ -346,8 +378,7 @@ export function continueFilm(w: Work, input: Request) {
       transaction(() => {
         if (stores.works.get(w.id)?.currentVersion !== w.currentVersion) throw Error('作品版本已切换，未覆盖旧片');
         stores.works.appendVersion(w.id, version);
-        stores.works.update(w.id, item => ({ ...item, materialIds: ids,
-          title: title && item.title === '未命名作品' ? title : item.title }));
+        stores.works.update(w.id, item => ({ ...item, materialIds: ids, title: keepTitle(item, title) }));
         record(result.text, n);
       });
     } catch (error) {

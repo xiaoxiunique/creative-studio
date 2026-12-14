@@ -3,7 +3,7 @@ import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { useRef, useState } from 'react';
 import type { AgentChoice, Job, Version, Work } from '../../../server/types';
-import { api, JobCancelled, videoUrl, waitJob } from '../api';
+import { api, fileUrl, JobCancelled, videoUrl, waitJob } from '../api';
 import { changes, fmt, maker, when } from '../meta';
 import { go, jobFor, useStudio } from '../store';
 import { WorkAssets } from '../work/WorkAssets';
@@ -13,6 +13,7 @@ import type { Mention } from '../../../server/reviewMentions';
 import { Player } from '../work/Player';
 import { VideoStatus } from '../work/VideoForm';
 import { videoProgress } from '../work/videoProgress';
+import { workStatus } from '../work/workStatus';
 import { Publish, type Package } from '../work/Publish';
 import { ReviewChat } from '../work/ReviewChat';
 import { CoverEditor } from '../work/CoverEditor';
@@ -35,8 +36,8 @@ export function WorkView({ id, t }: { id: string; t?: number }) {
   const job = jobFor(s.jobs, id);
   const running = job?.status === 'running' || job?.status === 'queued';
   const busy = pending?.label || (running ? '处理中…' : '');
-  const failure = error || (!busy && job?.status === 'failed' ? job.error : '');
   const path = '/api/works/' + id;
+  const retry = () => run('重新制作…', () => api.post(path + '/retry', {}), 'chat');
   if (!work || !project) return <div className="page">没有找到作品。<button onClick={() => go('#/works')}>返回作品列表</button></div>;
   const version = work.versions.find(v => v.n === selected) ?? work.versions.find(v => v.n === work.currentVersion);
   const run = async (label: string, task: () => Promise<unknown>, action?: string) => {
@@ -59,9 +60,20 @@ export function WorkView({ id, t }: { id: string; t?: number }) {
   };
   const videoJob = pending?.jobId ? s.jobs[pending.jobId] : job;
   const video = videoProgress(pending?.action, videoJob, !!version, !!pending?.jobId);
-  const status = video ? <VideoStatus progress={video} job={running || pending?.jobId ? videoJob : undefined} />
+  const outcome = !busy && job && ['failed', 'interrupted', 'cancelled'].includes(job.status)
+    ? <Alert variant={job.status === 'failed' ? 'destructive' : 'default'}>
+      <AlertDescription>
+        {workStatus(work, job)} · {when(job.finishedAt ?? job.createdAt)}
+        <Button variant="outline" size="xs" onClick={retry}>重新制作</Button>
+      </AlertDescription>
+    </Alert> : undefined;
+  const preview = running && videoJob?.preview
+    ? <img className="job-preview" alt="最新预览" src={fileUrl('/api/jobs/' + videoJob.id + '/preview?p=' + encodeURIComponent(videoJob.preview))} />
+    : undefined;
+  const status = video ? <><VideoStatus progress={video} job={running || pending?.jobId ? videoJob : undefined} />{preview}</>
     : busy ? <p role="status" className="render-status"><span className="spin" />{busy}</p>
-    : failure && <Alert variant="destructive"><AlertDescription>{failure}</AlertDescription></Alert>;
+    : error ? <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>
+    : outcome;
 
   if (!version) return <CreationChat work={work} busy={!!busy} status={status}
     send={data => run('助手处理中…', () => start('chat', data), 'chat')} />;

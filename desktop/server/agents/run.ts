@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AgentId } from '../types';
-import type { AgentAdapter, AgentRunOptions } from './types';
+import type { AgentAdapter, AgentRunOptions, AskOptions } from './types';
 
 export const DEFAULT_TIMEOUT = 20 * 60 * 1000;
 
@@ -107,7 +107,7 @@ export abstract class CliAdapter implements AgentAdapter {
     return { text };
   }
 
-  async ask(prompt: string, opts: { model?: string; timeoutMs?: number } = {}): Promise<string> {
+  async ask(prompt: string, opts: AskOptions = {}): Promise<string> {
     const cwd = mkdtempSync(join(tmpdir(), 'shizhen-ask-'));
     try { return (await this.run({ cwd, prompt, ...opts })).text; }
     finally { rmSync(cwd, { recursive: true, force: true }); }

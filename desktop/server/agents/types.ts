@@ -7,6 +7,8 @@ export interface AgentRunOptions {
   signal?: AbortSignal;
 }
 
+export type AskOptions = Pick<AgentRunOptions, 'model' | 'timeoutMs' | 'signal' | 'onLog'>;
+
 export interface AgentAdapter {
   id: AgentId;
   /** full argv */
@@ -14,5 +16,5 @@ export interface AgentAdapter {
   /** may modify files under cwd; resolves with the final answer text */
   run(opts: AgentRunOptions): Promise<{ text: string }>;
   /** plain question/answer in a scratch directory */
-  ask(prompt: string, opts?: { model?: string; timeoutMs?: number }): Promise<string>;
+  ask(prompt: string, opts?: AskOptions): Promise<string>;
 }

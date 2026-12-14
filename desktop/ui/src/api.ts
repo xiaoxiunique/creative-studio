@@ -54,7 +54,7 @@ export function subscribe(listener: (e: StudioEvent) => void, onReconnect: () =>
   const open = () => {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     ws = new WebSocket(`${proto}://${location.host}/ws?token=${token()}`);
-    if (timer) ws.onopen = onReconnect;
+    ws.onopen = onReconnect;
     ws.onmessage = (m) => { try { listener(JSON.parse(String(m.data))); } catch { /* ignore */ } };
     ws.onclose = () => { if (!closed) timer = setTimeout(open, 2000); };
   };
@@ -69,6 +69,7 @@ export async function waitJob(id: string): Promise<Job> {
     const j = await api.get<Job>(`/api/jobs/${id}`);
     if (j.status === 'cancelled') throw new JobCancelled('制作已取消');
     if (j.status === 'failed') throw new Error(j.error || '任务失败，请重试');
+    if (j.status === 'interrupted') throw new Error('制作被中断，可以重新制作');
     if (j.status === 'done') return j;
     await new Promise((resolve) => setTimeout(resolve, 700));
   }

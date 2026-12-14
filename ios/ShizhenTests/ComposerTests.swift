@@ -1,3 +1,4 @@
+@preconcurrency import AVFoundation
 import Foundation
 import Testing
 @testable import Shizhen
@@ -231,4 +232,77 @@ import Testing
   #expect(note.isSilent)
   let card = ProjectReply(workId: "w", id: "a", projectId: "p", text: "", createdAt: "", materialIds: [])
   #expect(!card.isSilent)
+}
+
+@Test func scriptRecordingCarriesEditedDraftBackToComposer() {
+  #expect(ScriptTake.mergeDraft(message: ScriptTake.defaultMessage, into: "") == nil)
+  #expect(ScriptTake.mergeDraft(message: "   ", into: "原有草稿") == nil)
+  #expect(ScriptTake.mergeDraft(message: "开头加快节奏", into: "") == "开头加快节奏")
+  #expect(ScriptTake.mergeDraft(message: "开头加快节奏", into: "先拍封面") == "先拍封面\n开头加快节奏")
+  #expect(ScriptTake.mergeDraft(message: "开头加快节奏", into: "先拍封面\n开头加快节奏") == "先拍封面\n开头加快节奏")
+}
+
+@MainActor private final class FakeCamera: CameraControlling {
+  let session = AVCaptureSession()
+  var startedURL: URL?
+  var pendingDone: ((URL?) -> Void)?
+  var discarded = false
+
+  func start() {}
+  func stop() {}
+  func flip() {}
+  func capturePhoto(_ done: @escaping (Data?) -> Void) { done(nil) }
+  func listen(_ handler: ((CMSampleBuffer) -> Void)?) {}
+
+  func startVideo(to url: URL, done: @escaping (URL?) -> Void) {
+    startedURL = url
+    pendingDone = done
+    discarded = false
+    try? Data([1, 2, 3]).write(to: url)
+  }
+
+  func stopVideo() -> Bool { pendingDone != nil }
+
+  func discardVideo() -> Bool {
+    discarded = true
+    return pendingDone != nil
+  }
+
+  func finish(_ url: URL?) {
+    let done = pendingDone
+    pendingDone = nil
+    done?(url)
+  }
+}
+
+@Test @MainActor func cameraDiscardRecordingResetsStateAndDeletesFile() throws {
+  let fake = FakeCamera()
+  var finished: [Take?] = []
+  let recorder = CameraRecorder(camera: fake) { finished.append($0) }
+
+  recorder.toggleRecording()
+  #expect(recorder.recording)
+  let firstURL = try #require(fake.startedURL)
+  #expect(FileManager.default.fileExists(atPath: firstURL.path))
+
+  recorder.discardRecording()
+  #expect(!recorder.recording)
+  #expect(recorder.busy)
+  #expect(recorder.elapsed == 0)
+  #expect(recorder.prompterReset == 1)
+  #expect(fake.discarded)
+
+  fake.finish(firstURL)
+  #expect(!recorder.busy)
+  #expect(recorder.problem.isEmpty)
+  #expect(finished.isEmpty)
+  #expect(!FileManager.default.fileExists(atPath: firstURL.path))
+
+  recorder.toggleRecording()
+  let secondURL = try #require(fake.startedURL)
+  defer { try? FileManager.default.removeItem(at: secondURL) }
+  recorder.toggleRecording()
+  fake.finish(secondURL)
+  #expect(finished.count == 1)
+  #expect(finished[0]?.url == secondURL)
 }

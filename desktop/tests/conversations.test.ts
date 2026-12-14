@@ -8,7 +8,7 @@ import { saveMaterialFile, saveMaterialText } from '../server/materials';
 import { waitForJob } from '../server/production/jobs';
 import { createProject } from '../server/projects';
 import { stores } from '../server/store';
-import { fakeAgent, freshHome } from './helpers';
+import { completedReply, fakeAgent, freshHome } from './helpers';
 
 let server: ReturnType<typeof startServer>, projectId: string, base: string;
 beforeEach(() => {
@@ -30,7 +30,7 @@ const create = () => request(base + '/conversations', {});
 const list = () => request(base + '/conversations');
 const replies = (id: string) => request(base + '/replies?conversationId=' + id);
 const chat = (conversationId: string, text: string, materialIds: string[] = []) =>
-  request(base + '/chat', { conversationId, text, materialIds, batchId: crypto.randomUUID() });
+  request(base + '/chat', { conversationId, text, materialIds, batchId: crypto.randomUUID() }).then(completedReply);
 
 test('对话直达按 ID 找所属项目，包括默认、空对话和路人模式，删除后返回 404', async () => {
   const path = (id: string) => 'conversations/' + id + '/replies';
@@ -226,7 +226,7 @@ test('记录之后明确要求剪辑：不重复展示旧附件，交接只带�
   expect(proposal.materialIds).toEqual([m.id]);
   expect(proposal.attachmentIds).toEqual([]);
   const card = await chat(c.id, '开始');
-  await waitForJob(card.jobId);
+  await waitForJob(card.jobId!);
   expect(handoff).toContain('三只鸟飞过');
   expect(handoff).toContain(m.id);
 });
@@ -246,7 +246,7 @@ test('长口播稿、制作要求、插话、继续制作都保留全文，制�
   }));
   const r = await chat(projectId, '帮我写稿：' + script);
   expect(r.script === script).toBe(true);
-  expect(r.userText.endsWith(script)).toBe(true);
+  expect(r.userText?.endsWith(script)).toBe(true);
   const job = await request(base + '/brief', { brief: script });
   await ready.promise;
   try {

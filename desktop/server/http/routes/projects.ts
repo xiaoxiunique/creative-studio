@@ -1,3 +1,4 @@
+import { stopReply } from '../../replyQueue';
 import { withChatMedia } from '../../media/chatMedia';
 import { createConversation, deleteConversation, ideaProjectId, listConversations } from '../../conversations';
 import { deleteProject } from '../../library';
@@ -5,7 +6,7 @@ import { freeplay, setFreeAgent } from '../../freeplay';
 import { getAgent, preferredAgent } from '../../agents/registry';
 import { emit } from '../../events';
 import { enqueue } from '../../production/jobs';
-import { listProjectReplies, replyInProjectChat } from '../../projectChat';
+import { listProjectReplies, enqueueProjectChat } from '../../projectChat';
 import { AGENT_IDS, PROJECT_TYPES, type AgentId, type Project, type ProjectType } from '../../types';
 import { createProject, defaultSettings, draftProject, planProject, updateProject } from '../../projects';
 import { stores } from '../../store';
@@ -74,9 +75,10 @@ export const projectRoutes = [
     const replies = listProjectReplies(id, url.searchParams.get('conversationId') ?? undefined);
     return json(url.searchParams.has('media') ? await withChatMedia(replies) : replies);
   }),
+  route('POST', '/api/replies/:id/stop', (_req, { id }) => json(stopReply(id))),
   route('POST', '/api/projects/:id/chat', async (req, { id }, url) => {
     const b = await body<{ conversationId?: string; text?: string; materialIds?: string[]; batchId?: string; tzOffset?: number }>(req);
-    const reply = await replyInProjectChat(id, { conversationId: b?.conversationId, text: b?.text, materialIds: b?.materialIds, batchId: b?.batchId, tzOffset: b?.tzOffset });
-    return json(url.searchParams.has('media') ? (await withChatMedia([reply]))[0] : reply);
+    const reply = enqueueProjectChat(id, { conversationId: b?.conversationId, text: b?.text, materialIds: b?.materialIds, batchId: b?.batchId, tzOffset: b?.tzOffset });
+    return json(reply.status !== 'pending' && url.searchParams.has('media') ? (await withChatMedia([reply]))[0] : reply);
   }),
 ];

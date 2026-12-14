@@ -10,7 +10,7 @@ import { startFilm, continueFilm } from '../server/production/agentFilm';
 import { waitForJob } from '../server/production/jobs';
 import { createProject } from '../server/projects';
 import { stores } from '../server/store';
-import { fakeAgent, freshHome } from './helpers';
+import { completedReply, fakeAgent, freshHome } from './helpers';
 
 import { freeplay } from '../server/freeplay';
 import { generatePublish } from '../server/writing';
@@ -54,7 +54,7 @@ test('project assistant remembers, starts once per batch, continues with context
   } });
   setAgentOverride(agent);
   const chat = (text: string, batchId: string, materialIds: string[] = []) =>
-    api('projects/' + p.id + '/chat', 'POST', { text, batchId, materialIds }).then(r => r.json());
+    api('projects/' + p.id + '/chat', 'POST', { text, batchId, materialIds }).then(r => r.json()).then(completedReply);
   await chat('有什么建议', '1', [m.id]);
   decision = { action: 'start', brief: '潮汐', materialIds: [m.id], reply: '开始' };
   const [a,b] = await Promise.all([chat('做吧', '2'), chat('做吧', '2')]);
@@ -63,16 +63,16 @@ test('project assistant remembers, starts once per batch, continues with context
   expect(a.jobId).toBeUndefined();
   expect(stores.works.all()).toHaveLength(0);
   const go = await chat('开始', '2b');
-  expect((await waitForJob(go.jobId)).status).toBe('done');
+  expect((await waitForJob(go.jobId!)).status).toBe('done');
   expect(staged[0]).toContain('拍潮水');
   expect(staged[0]).toContain(m.id);
   expect(staged[0]).toContain('做吧');
   expect(stores.works.all()).toHaveLength(1);
-  expect(stores.works.conversation(go.workId)[0].steps).toBeUndefined();
-  expect(stores.jobs.get(go.jobId)?.log.join('')).not.toContain('正在制作视频');
+  expect(stores.works.conversation(go.workId!)[0].steps).toBeUndefined();
+  expect(stores.jobs.get(go.jobId!)?.log.join('')).not.toContain('正在制作视频');
   decision = { action: 'continue', workId: go.workId, reply: '继续' };
   const next = await chat('可以', '3');
-  await waitForJob(next.jobId);
+  await waitForJob(next.jobId!);
   expect(next.workId).toBe(go.workId);
   expect(agent.prompts.at(-2)).toContain('想看日落吗');
   expect(agent.prompts.join('')).not.toContain(other.id);

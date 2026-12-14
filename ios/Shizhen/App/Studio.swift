@@ -117,8 +117,9 @@ private struct ProjectChatRequest: Encodable, Sendable {
   var workChat: WorkConversation?
   var references: [String: [String]] = [:]
   var returnToChat = 0
+  private var staging: [Upload] = []
   var chatUploads: [Upload] {
-    pendingUploads.filter { ($0.conversationId ?? $0.workId ?? $0.projectId) == conversationID }
+    (pendingUploads + staging).filter { ($0.conversationId ?? $0.workId ?? $0.projectId) == conversationID }
   }
   private func clearChat() {
     selectedID = nil
@@ -206,6 +207,7 @@ private struct ProjectChatRequest: Encodable, Sendable {
     serial += 1
     for take in attachments.values.joined() { try? FileManager.default.removeItem(at: take.url) }
     attachments = [:]
+    staging = []
     projects = []
     works = []
     materials = []
@@ -275,6 +277,7 @@ private struct ProjectChatRequest: Encodable, Sendable {
     guard let api, state != .unauthorized else { return }
     serial += 1
     let revision = serial
+    let original = Dictionary(uniqueKeysWithValues: replies.map { ($0.id, $0) })
     do {
       if !online {
         let client = try await api.resolved()
@@ -314,6 +317,11 @@ private struct ProjectChatRequest: Encodable, Sendable {
       if conversations != chats { conversations = chats }
       if selectedID != chat?.id ?? pick.emptyID { selectedID = chat?.id ?? pick.emptyID }
       if workChat != turns { workChat = turns }
+      // WS 或发送回执可能先于带附件尺寸的快照抵达；只补回请求期间变动的消息。
+      let target = chat?.id ?? pick.emptyID ?? id
+      for reply in replies where (reply.conversationId ?? reply.projectId) == target && original[reply.id] != reply {
+        chatReplies.mergeReply(reply)
+      }
       if replies != chatReplies { replies = chatReplies }
       if state != .online { state = .online }
       // 分组只跟素材集合有关：集合没变就不再请求一次。
@@ -335,15 +343,22 @@ private struct ProjectChatRequest: Encodable, Sendable {
       throw StudioError.message("请发送素材或文字")
     }
     // 连点发送时保持顺序：上一条入队完成再处理下一条。
+    let batch = UUID().uuidString
+    if work == nil {
+      staging.append(Upload(id: batch, projectId: project, kind: .note,
+        capturedAt: Date().ISO8601Format(.init(includingFractionalSeconds: true)), file: nil,
+        text: text, workId: nil, conversationId: target, attachments: []))
+    }
     let previous = outbox
     outbox = Task {
       _ = await previous.value
       do {
-        try await queue.enqueueMessage(project: project, text: text, files: files, ids: ids,
+        defer { staging.removeAll { $0.id == batch } }
+        try await queue.enqueueMessage(id: batch, project: project, text: text, files: files, ids: ids,
           workId: work?.id, conversationId: target, versionN: work?.currentVersion, jobId: active?.id, interrupt: interrupt)
         // 入队真正拷贝文件是异步的。拷贝落定之前删临时件，录像会报「文件不存在」。
         ComposerFiles.discard(files)
-        await drain()
+        Task { await drain() }
       } catch { report(error) }
     }
   }
@@ -428,6 +443,38 @@ private struct ProjectChatRequest: Encodable, Sendable {
     }
   }
 
+  private struct ReplyEvent: Decodable { let reply: ProjectReply }
+
+  private func receive(_ message: URLSessionWebSocketTask.Message) {
+    let data: Data
+    switch message {
+    case .string(let text): data = Data(text.utf8)
+    case .data(let bytes): data = bytes
+    @unknown default: return
+    }
+    guard let event = try? JSONDecoder().decode(ReplyEvent.self, from: data) else {
+      refreshSoon()
+      return
+    }
+    let reply = event.reply
+    guard reply.projectId == projectId, (reply.conversationId ?? reply.projectId) == conversationID else { return }
+    replies.mergeReply(reply)
+  }
+
+  func stopReply(_ reply: ProjectReply) async {
+    guard let api, let i = replies.firstIndex(where: { $0.id == reply.id && $0.pending }) else { return }
+    replies[i].status = "stopped"
+    do {
+      let stopped: ProjectReply = try await api.post("/api/replies/" + reply.id + "/stop", [String: String]())
+      guard self.api == api, conversationID == (reply.conversationId ?? reply.projectId) else { return }
+      replies.mergeReply(stopped)
+    } catch {
+      guard self.api == api else { return }
+      report(error)
+      await refresh()
+    }
+  }
+
   private func events(_ client: APIClient) async {
     while !Task.isCancelled && state != .unauthorized && api == client {
       let socket = client.socket()
@@ -441,10 +488,11 @@ private struct ProjectChatRequest: Encodable, Sendable {
             }
           }
           await refresh()
-          await drain()
+          Task { await drain() }
           while !Task.isCancelled && state != .unauthorized {
-            _ = try await socket.receive()
-            refreshSoon()
+            let message = try await socket.receive()
+            guard api == client, !Task.isCancelled else { break }
+            receive(message)
           }
         } catch {
           if !Task.isCancelled { await refresh() }
@@ -489,7 +537,7 @@ private struct ProjectChatRequest: Encodable, Sendable {
               text: item.text, materialIds: ids))
           guard reply.batchId == item.id else { throw StudioError.message("请更新 Mac 客户端") }
           if self.api == api, projectId == item.projectId, conversationID == (item.conversationId ?? item.projectId) {
-            if !replies.contains(where: { $0.id == reply.id }) { replies.append(reply) }
+            replies.mergeReply(reply)
             if reply.proposalId != nil, let work = reply.workId { openConversation(work) }
           }
           return
@@ -508,6 +556,14 @@ private struct ProjectChatRequest: Encodable, Sendable {
     guard !project.isEmpty else { throw StudioError.message("请先选择项目") }
     try queue.enqueue(project: project, kind: kind, text: text, file: file, workId: work)
     Task { await drain() }
+  }
+  /// 被中断、失败或取消后，按上次的要求和素材再跑一次。
+  func retryFilm(_ work: Work) async {
+    guard let api, online else { return }
+    do {
+      let _: Job = try await api.post("/api/works/" + work.id + "/retry", [String: String]())
+      await refresh()
+    } catch { report(error) }
   }
   @discardableResult func run(_ path: String, payload: some Encodable & Sendable, label: String) async -> Job? {
     guard let api, online, busy == nil else { return nil }
@@ -545,8 +601,12 @@ private struct ProjectChatRequest: Encodable, Sendable {
     }
     if !online { return "状态未知 · 电脑未连接" }
     if let task = job(work.id) {
-      if task.active { return task.label }
-      if task.status == "failed" { return "制作失败 · " + (task.error ?? "请重试") }
+      if task.active {
+        return task.status == "queued" ? "排队中" : "制作中" + (task.stage.map { " · " + $0.label } ?? "")
+      }
+      if let outcome = task.outcome {
+        return outcome + (task.finishedLabel.map { " · " + $0 } ?? "")
+      }
     }
     guard let n = work.currentVersion else { return "待制作 · 继续创作" }
     if let motion = work.current?.motion {

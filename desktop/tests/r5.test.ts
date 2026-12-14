@@ -26,21 +26,23 @@ const note = (projectId: string, text: string) => saveMaterialText({
 const sampleDir = process.env.SHIZHEN_SAMPLES ?? join(import.meta.dir, '../fixtures/samples');
 const sample = (name: string) => join(sampleDir, name + '.mp4');
 
-test('8 long notes bypass argv; failed CLI starts never acknowledge a batch', async () => {
+test('8 long notes bypass argv; failed CLI starts retain the original batch and retry separately', async () => {
   const id = project();
   const materialIds = Array.from({length:8}, (_, i) => note(id,'长'.repeat(47995)+'结论'+i));
   const batchId = 'large-retry';
   await expect(replyInProjectChat(id, { text:'帮我读完笔记', materialIds, batchId, agent:new CodexAdapter(['not-a-studio-binary']) })).rejects.toThrow('重试');
-  expect(listProjectReplies(id)).toEqual([]);
+  const failed = listProjectReplies(id)[0];
+  expect(failed.status).toBe('failed');
+  expect((await replyInProjectChat(id, { materialIds, batchId })).id).toBe(failed.id);
   const agent = new CodexAdapter(['bun','-e',`
     const input = process.argv.at(-1);
     const prompt = await Bun.file(input.match(/studio-input-.*?\.txt/)[0]).text();
     const text = [input.length < 400, prompt.includes("结论7"), prompt.includes("结论0")].join(",");
     console.log(JSON.stringify({type:"item.completed",item:{type:"agent_message",text}}));
   `, '--']);
-  const reply = await replyInProjectChat(id, { text:'帮我读完笔记', materialIds,batchId,agent });
+  const reply = await replyInProjectChat(id, { text:'帮我读完笔记', materialIds,batchId: batchId + '-retry',agent });
   expect(reply.text).toBe('true,true,true');
-  expect((await replyInProjectChat(id,{materialIds,batchId,agent})).id).toBe(reply.id);
+  expect((await replyInProjectChat(id,{materialIds,batchId: batchId + '-retry',agent})).id).toBe(reply.id);
 });
 
 test('recent works retain referenced conclusions, unrelated context advertises truncation', async () => {

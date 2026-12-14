@@ -190,11 +190,30 @@ struct ProjectReply: Codable, Identifiable, Hashable, Sendable {
   var conversationId: String?
   var attachmentIds: [String]?
   var media: [String: MediaSize]? = nil
-  var isSilent: Bool { text.isEmpty && brief == nil && workId == nil && script == nil }
+  var status, activity, error: String?
+  var revision: Int?
+  var pending: Bool { status == "pending" }
+  var interrupted: Bool { status == "failed" || status == "stopped" }
+  var isSilent: Bool { !pending && !interrupted && text.isEmpty && brief == nil && workId == nil && script == nil }
   var userText, batchId, workId, jobId, brief, script, proposalId: String?
   let id, projectId, text, createdAt: String
   let materialIds: [String]?
 }
+extension Array where Element == ProjectReply {
+  mutating func mergeReply(_ incoming: ProjectReply) {
+    guard let i = firstIndex(where: { $0.id == incoming.id }) else {
+      append(incoming)
+      return
+    }
+    let old = self[i]
+    guard (incoming.revision ?? 0) >= (old.revision ?? 0),
+      !(old.status == "stopped" && incoming.pending) else { return }
+    var next = incoming
+    next.media = incoming.media ?? old.media
+    self[i] = next
+  }
+}
+
 struct Topic: Codable, Identifiable, Hashable {
   let id, projectId, title, why, status: String
   let materialIds: [String]
@@ -404,18 +423,25 @@ struct Job: Codable, Identifiable, Hashable {
     let materialIds: [String]
     let shot: Int?
   }
+  struct Stage: Codable, Hashable {
+    let label: String
+    let step, total: Int
+  }
   var request: Request?
   var batchId: String?
   let id, kind, status: String
   let workId, projectId, error, resultWorkId: String?
   let videoAction, resumeFrom: String?
-  var createdAt: String?
+  var createdAt, finishedAt: String?
   var canInterject: Bool?
   let log: [String]
+  var stage: Stage?
+  var preview: String?
   var canCancel: Bool { active && videoAction != nil }
   var active: Bool { ["queued", "running"].contains(status) }
   var label: String {
-    if status == "queued" { return "在 Mac 上排队" }
+    if status == "queued" { return "排队中" }
+    if active, let stage { return stage.label }
     if videoAction == "splice" { return log.last == "正在核对拼接结果" ? "正在核对拼接结果" : "正在拼版" }
     if videoAction == "film" {
       if let line = log.last(where: { $0.hasPrefix("等你回复：") || $0.hasPrefix("你：") }),
@@ -431,6 +457,22 @@ struct Job: Codable, Identifiable, Hashable {
       "produce": "正在剪辑", "revise": "正在重做", "publish": "正在整理发布包", "topics": "正在整理选题",
       "script": "正在写脚本",
     ][kind] ?? "处理中"
+  }
+  /// 被中断、取消或失败时给人看的说明，不显示空白详情。
+  var outcome: String? {
+    switch status {
+    case "failed": return "制作失败 · " + (error ?? "请重试")
+    case "interrupted": return "被中断 · 桌面退出打断了制作"
+    case "cancelled": return "已取消制作"
+    default: return nil
+    }
+  }
+  var finishedLabel: String? {
+    guard let finishedAt else { return nil }
+    return String(finishedAt.prefix(16)).replacingOccurrences(of: "T", with: " ")
+  }
+  var previewPath: String? {
+    preview.map { "/api/jobs/\(id)/preview?p=" + $0 }
   }
 }
 struct AgentInfo: Codable, Identifiable, Hashable {

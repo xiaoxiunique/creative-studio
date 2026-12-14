@@ -245,17 +245,23 @@ test('uploads start together; retry reuses the failed clientId, queued sends pre
   expect(state.draft.files[1].error).toBe('断开');
   await act(async () => state.retry('p', state.draft.files[1]));
   expect(transfers.map(t => t.id)).toEqual([transfers[0].id, transfers[1].id, transfers[1].id]);
-  let sentIds: unknown;
-  await act(async () => { void state.prepare('p').ready.then(ids => { sentIds = ids; }); });
-  expect(state.draft.busy).toBe('send');
+  const sentIds: string[][] = [];
+  const post = async (_batchId: string, text: string, ids: string[]) => { sentIds.push([...ids, text]); };
+  await act(async () => state.send('p', post));
+  expect(state.draft.outgoing).toHaveLength(1);
+  await act(async () => state.edit({ text: '第二条' }));
+  await act(async () => state.send('p', post));
+  expect(state.draft.outgoing).toHaveLength(2);
+  await act(async () => state.edit({ text: '第三条草稿' }));
   await mount('b');
   await act(async () => transfers[2].finish({ id: 'second' }));
-  expect(sentIds).toBeUndefined();
+  expect(sentIds).toEqual([]);
   await act(async () => transfers[0].finish({ id: 'first' }));
-  expect(sentIds).toEqual(['first', 'second']);
+  expect(sentIds).toEqual([['first', 'second', ''], ['第二条']]);
   expect(state.draft.files).toHaveLength(0);
   await mount('a');
-  expect(state.draft.files.map(f => f.material?.id)).toEqual(['first', 'second']);
+  expect(state.draft.text).toBe('第三条草稿');
+  expect(state.draft.outgoing).toHaveLength(0);
 });
 
 test('shot picker starts on the current cut and submits just the three source versions', async () => {
@@ -381,4 +387,22 @@ test('review shows a pending transcript, not an invented text difference', async
   await act(async () => root.render(<SpokenLines shot={{speechPending:true,narration:'拾帧'} as never} />));
   expect(document.body.textContent).toContain('转写中');
   expect(document.querySelector('mark')).toBeNull();
+});
+
+test('stream snapshots resist stale acknowledgements, stop and retry preserve the original attachments', async () => {
+  const { upsertReply } = await import('../src/useConversationData');
+  const partial = { id: 'r', projectId: 'p', userText: '开场？', attachmentIds: ['a'], materialIds: ['b'],
+    createdAt: '', text: '海风\n```', status: 'pending' as const, revision: 2 };
+  const thread = { projectId: 'p', replies: [partial] };
+  expect(upsertReply(thread, { ...partial, revision: 0, text: '' })).toBe(thread);
+  await openChat('a', thread.replies);
+  expect(document.querySelector('.chat-partial')?.textContent).toBe(partial.text);
+  const stopped = { ...partial, status: 'stopped' as const, revision: 3 };
+  const requests: unknown[] = [];
+  spyOn(api, 'post').mockImplementation(async (path, data) => { requests.push([path, data]); return stopped; });
+  await click('停止');
+  expect(requests[0]).toEqual(['/api/replies/r/stop', undefined]);
+  await openChat('a', [stopped]);
+  await click('重试');
+  expect(requests[1]).toMatchObject(['/api/projects/p/chat', { conversationId: 'a', materialIds: ['a'], text: '开场？' }]);
 });

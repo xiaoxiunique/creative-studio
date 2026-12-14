@@ -156,6 +156,8 @@ class Works extends ProjectItems<Work> {
 class Jobs extends Collection<Job> {
   active() { return this.select("WHERE status IN ('queued','running') ORDER BY seq"); }
 
+  interrupted() { return this.select("WHERE status = 'interrupted' ORDER BY seq"); }
+
   latestProduce(id: string): Job | undefined {
     return this.select("WHERE work_id = ? AND kind = 'produce' AND json_extract(data, '$.videoAction') IS NULL ORDER BY seq DESC LIMIT 1", id)[0];
   }
@@ -166,6 +168,10 @@ class Jobs extends Collection<Job> {
 
   latestForWork(id: string): Job | undefined {
     return this.select('WHERE work_id = ? ORDER BY seq DESC LIMIT 1', id)[0];
+  }
+
+  latestFilm(id: string): Job | undefined {
+    return this.select("WHERE work_id = ? AND kind = 'produce' AND json_extract(data, '$.videoAction') = 'film' ORDER BY seq DESC LIMIT 1", id)[0];
   }
 
   latestByTarget() {

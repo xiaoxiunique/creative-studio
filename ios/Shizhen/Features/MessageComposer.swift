@@ -35,6 +35,7 @@ struct MessageComposer: View {
   var body: some View {
     let files = Binding(get: { studio.attachments[conversationID] ?? [] }, set: { studio.attachments[conversationID] = $0 })
     let ids = studio.references[conversationID] ?? []
+    let pending = studio.chatWork == nil ? studio.projectReplies.first(where: { $0.pending }) : nil
     let job = studio.chatWork.flatMap { studio.job($0.id) }
     let canInterrupt = job?.canInterject == true && studio.online && job?.label.hasPrefix("等你回复：") != true
     if !ids.isEmpty {
@@ -46,7 +47,8 @@ struct MessageComposer: View {
       placeholder: studio.chatWork == nil ? "写下想法或粘贴链接…" : "回复制作助手或提出修改…",
       sendLabel: studio.online ? "发送" : "保存到待发", selectedCount: ids.count,
       canSubmit: job?.active != true || job?.canInterject == true,
-      interrupt: canInterrupt ? { submit(interrupt: true) } : nil
+      interrupt: canInterrupt ? { submit(interrupt: true) } : nil,
+      stop: pending.map { reply in { Task { await studio.stopReply(reply) } } }
     ) { submit() }
     .overlay(alignment: .bottom) {
       // 装饰用的彩虹条画在卡片下方那截留白里，不占布局高度，输入卡位置和加它之前一样。
@@ -98,6 +100,7 @@ struct ComposerInput: View {
   var sending = false
   var cameraPresented: Binding<Bool>?
   var interrupt: (() -> Void)?
+  var stop: (() -> Void)?
   let send: () -> Void
 
   @FocusState private var localFocus: Bool
@@ -260,7 +263,10 @@ struct ComposerInput: View {
           .onTapGesture { typing.wrappedValue = true }
           .accessibilityLabel(placeholder).disabled(busy)
         if openWorks == nil { attachMenu }
-        if !formAction {
+        if let stop {
+          Button(action: stop) { ComposerIcon(symbol: "stop.fill", solid: true) }.accessibilityLabel("停止")
+        }
+        if !formAction && (stop == nil || canSend) {
           Button { submit(send) } label: {
             ComposerIcon(symbol: "arrow.up", solid: true, active: canSend)
           }.disabled(!canSend).accessibilityLabel(sendLabel)

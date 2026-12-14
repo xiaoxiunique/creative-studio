@@ -653,3 +653,22 @@ import Testing
   let gone = Studio.pickConversation([old], preferred: "cnv_gone", selected: nil)
   #expect(gone.summary == old && gone.emptyID == nil)
 }
+
+@Test func responseSheetSubmissionFailureMatchesFilmDraft() throws {
+  let failed = try JSONDecoder().decode(Job.self, from: Data(
+    #"{"id":"j1","kind":"revise","status":"failed","error":"渲染出错","log":[]}"#.utf8))
+  let running = try JSONDecoder().decode(Job.self, from: Data(
+    #"{"id":"j2","kind":"revise","status":"running","log":[]}"#.utf8))
+  #expect(ResponseSheet.submissionFailure(for: nil, studioError: nil) == "还未提交，请稍后重试。")
+  #expect(ResponseSheet.submissionFailure(for: nil, studioError: "请求被拒") == "请求被拒")
+  #expect(ResponseSheet.submissionFailure(for: failed, studioError: nil) == "渲染出错")
+  #expect(ResponseSheet.submissionFailure(for: running, studioError: "旧错误") == nil)
+}
+
+@Test func materialLocalTimestampUsesLocalTimezoneWithoutT() throws {
+  let shanghai = try #require(TimeZone(secondsFromGMT: 8 * 3600))
+  #expect(Material.localTimestamp("2026-12-13T18:30:00Z", timeZone: shanghai) == "2026-12-14 02:30")
+  #expect(Material.localTimestamp("2026-12-14T08:05:12.345Z", timeZone: shanghai) == "2026-12-14 16:05")
+  #expect(!Material.localTimestamp("2026-12-14T08:05", timeZone: shanghai).contains("T"))
+  #expect(Material.localTimestamp("", timeZone: shanghai).isEmpty)
+}

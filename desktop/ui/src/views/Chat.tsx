@@ -1,7 +1,7 @@
-import { ArrowUp, ArrowUpLeft, Paperclip, Sparkles } from 'lucide-react';
+import { ArrowUp, ArrowUpLeft, Paperclip, Sparkles, Square } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { Job, Material, ProjectReply } from '../../../server/types';
-import { api } from '../api';
+import { api, newClientId } from '../api';
 import { Button } from '../components/ui/button';
 import { Textarea } from '../components/ui/textarea';
 import { go, useStudio } from '../store';
@@ -53,13 +53,11 @@ function Thread({ id, projectId, replies, composer }: ThreadData & {
   const receipts = new Map(replies.filter(r => r.proposalId).map(r => [r.proposalId, r.workId]));
   const input = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const { draft, edit, update, add, retry, prepare, clear } = composer;
-  const { text, files, busy, error, failed, batchId } = draft;
+  const { draft, edit, update, add, retry } = composer;
+  const { text, files, busy, error, outgoing } = draft;
   const ids = files.flatMap(f => f.material ? [f.material.id] : []);
-  const pending = busy === 'send';
-  const outgoing: ChatReply | undefined = (pending || failed) && batchId && !replies.some(r => r.batchId === batchId)
-    ? { id: batchId, batchId, projectId, userText: text.trim(), text: '', createdAt: '' } : undefined;
-  const timeline = outgoing ? [...replies, outgoing] : replies;
+  const pending = replies.find(r => r.status === 'pending');
+  const local = outgoing.filter(o => !replies.some(r => r.batchId === o.batchId));
   const path = '/api/projects/' + projectId;
   useEffect(() => {
     const paste = (e: ClipboardEvent) => {
@@ -72,24 +70,23 @@ function Thread({ id, projectId, replies, composer }: ThreadData & {
     return () => document.removeEventListener('paste', paste);
   }, [add, busy, projectId]);
 
-  const send = async () => {
-    if (busy || (!text.trim() && !files.length)) return;
-    const { batchId, ready } = prepare(projectId);
+  const post = async (batchId: string, message: string, materialIds: string[]) => {
+    const reply = await api.post<ChatReply>(path + '/chat', {
+      conversationId: id, text: message, materialIds, batchId, tzOffset: -new Date().getTimezoneOffset(),
+    });
+    chat.update(data => upsertReply(data, reply));
+    if (materialIds.some(key => !items.has(key))) void refresh();
+  };
+  const send = () => composer.send(projectId, post);
+  const stop = async (reply: ChatReply) => {
+    chat.update(data => upsertReply(data, { ...reply, status: 'stopped' }));
     try {
-      const materialIds = await ready;
-      if (materialIds.includes(undefined)) {
-        update({ failed: true });
-        return;
-      }
-      if (materialIds.some(key => key && !items.has(key))) await refresh();
-      const reply = await api.post<ChatReply>(path + '/chat?media', {
-        conversationId: id, text: text.trim(), materialIds, batchId, tzOffset: -new Date().getTimezoneOffset(),
-      });
-      chat.update(data => upsertReply(data, reply));
-      clear();
-      await refresh();
-    } catch (e) { update({ failed: true, error: (e as Error).message }); }
-    finally { update({ busy: undefined }); }
+      const stopped = await api.post<ChatReply>('/api/replies/' + reply.id + '/stop');
+      chat.update(data => upsertReply(data, stopped));
+    } catch (e) {
+      update({ error: (e as Error).message });
+      chat.retry();
+    }
   };
   const start = async (proposal: ProjectReply) => {
     update({ busy: 'start', error: undefined });
@@ -111,26 +108,31 @@ function Thread({ id, projectId, replies, composer }: ThreadData & {
     }}>
     <h1>{title}</h1>
     <ChatLog>
-      {!replies.length && !outgoing && <Welcome hasMedia={!!items.size} suggest={prompt => {
+      {!replies.length && !local.length && <Welcome hasMedia={!!items.size} suggest={prompt => {
         edit({ text: [text, prompt].filter(Boolean).join('\n') });
         input.current?.focus();
       }} />}
-      {timeline.map(r => {
-        if (r === outgoing) return <Message key={batchId} reply={r} files={files}
-          pending={pending} failed={failed} retry={send} />;
+      {replies.map(r => {
         const workId = r.workId ?? receipts.get(r.id);
         const work = workId ? works.find(w => w.id === workId && w.projectId === projectId) : undefined;
-        return <Message key={r.batchId ?? r.id} reply={r} files={messageFiles(r, items)}
-          work={work} started={!!workId} start={() => start(r)} busy={!!busy} />;
+        const attached = messageFiles(r, items);
+        return <Message key={r.batchId ?? r.id} reply={r} files={attached}
+          work={work} started={!!workId} start={() => start(r)} busy={!!busy}
+          retry={() => composer.send(projectId, post, {
+            batchId: newClientId(), text: r.userText ?? '', files: attached, attachmentIds: r.attachmentIds,
+          })} />;
       })}
+      {local.map(o => <Message key={o.batchId} files={o.files} pending={!o.failed} failed={o.failed}
+        reply={{ id: o.batchId, projectId, userText: o.text, text: '', createdAt: '' }}
+        retry={() => composer.send(projectId, post, o)} />)}
     </ChatLog>
     <div className="chat-compose">
       {error && <p role="alert">{error}</p>}
       <fieldset disabled={!!busy} className="composer">
-        {!pending && <ChatFiles files={files} remove={item => edit({ files: files.filter(f => f !== item) })}
-          retry={item => failed && files.filter(f => f.error).length === 1 ? void send() : retry(projectId, item)} />}
+        <ChatFiles files={files} remove={item => edit({ files: files.filter(f => f !== item) })}
+          retry={item => retry(projectId, item)} />
         <Textarea id="chat-input" disabled={!!busy} ref={input} autoFocus={!replies.length} aria-label="继续项目对话"
-          placeholder={replies.length ? '继续聊，或告诉我接下来怎么做…' : '写下想法或粘贴链接…'} value={pending ? '' : text}
+          placeholder={replies.length ? '继续聊，或告诉我接下来怎么做…' : '写下想法或粘贴链接…'} value={text}
           onChange={e => edit({ text: e.target.value })} onKeyDown={e => {
             if (e.metaKey && e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); }
           }} />
@@ -144,9 +146,10 @@ function Thread({ id, projectId, replies, composer }: ThreadData & {
             const added = next.filter(key => !ids.includes(key)).map(key => ({ key, material: items.get(key)! }));
             edit({ files: [...kept, ...added] });
           }} />
-          <Button title="⌘ Enter" disabled={!!busy || (!text.trim() && !files.length)} onClick={send}>
+          {pending && <Button onClick={() => stop(pending)}>停止<Square fill="currentColor" /></Button>}
+          {(!pending || text.trim() || files.length > 0) && <Button title="⌘ Enter" disabled={!!busy || (!text.trim() && !files.length)} onClick={send}>
             发送<ArrowUp data-icon="inline-end" />
-          </Button>
+          </Button>}
         </footer>
       </fieldset>
     </div>

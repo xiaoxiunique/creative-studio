@@ -67,6 +67,11 @@ export interface ConversationSummary {
   id: string; title: string; updatedAt: string; workId?: string;
 }
 export interface ProjectReply {
+  /** One durable turn: userText/attachmentIds are immutable, text is the assistant snapshot. */
+  status?: 'pending' | 'done' | 'stopped' | 'failed';
+  revision?: number;
+  activity?: string;
+  error?: string;
   /** Actual attachments, as distinct from materialIds selected for production. */
   attachmentIds?: string[];
   referenceIds?: string[];
@@ -142,6 +147,8 @@ export interface Creation {
   turns: { message: string; reply: string }[];
 }
 export interface Work {
+  /** 开工时从 brief 取的标题；用户改过标题后不再被 title.txt 覆盖。 */
+  autoTitle?: string;
   materialIds?: string[];
   creation?: Creation;
   coverUpdatedAt?: number;
@@ -152,20 +159,25 @@ export interface Work {
   publications?: Publication[];
 }
 export type JobKind = 'produce' | 'revise' | 'topics' | 'script' | 'plan-project' | 'publish';
+export interface JobStage { label: string; step: number; total: number }
 export interface Job {
   batchId?: string;
   request?: { message: string; materialIds: string[]; shot?: number; at?: number };
   canInterject?: boolean;
   id: string; kind: JobKind; resultWorkId?: string; workId?: string; projectId?: string;
   videoAction?: 'film' | 'splice';
-  status: 'queued' | 'running' | 'done' | 'failed' | 'cancelled'; error?: string; log: string[];
+  status: 'queued' | 'running' | 'done' | 'failed' | 'interrupted' | 'cancelled'; error?: string; log: string[];
   createdAt: string; finishedAt?: string;
+  /** 客户端展示用：制作阶段和最近一张逐镜预览，不写回任务。 */
+  stage?: JobStage; preview?: string;
 }
 /** A visual reference is not proof that a specific frame contains the material. */
 export type Usage = { workId: string; versionN: number } & (
   { reference: true } | { reference?: false; segmentId: string; atSec: number }
 );
-export interface StudioEvent { type: 'project' | 'material' | 'topic' | 'work' | 'job' | 'account' | 'publication'; id: string }
+export type StudioEvent =
+  | { type: 'reply'; id: string; reply: ProjectReply }
+  | { type: 'project' | 'material' | 'topic' | 'work' | 'job' | 'account' | 'publication'; id: string };
 
 export type AssetTarget = { segmentId: string; overlayIndex?: number; materialId?: string; action: 'image' | 'add' | 'shot' };
 export type AssetCue = { target?: AssetTarget; label: string; atSec: number; previewSec?: number; detail?: string };

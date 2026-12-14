@@ -92,3 +92,10 @@ button.file-name:hover { text-decoration: underline; }
   .side .nav button:hover, .side .psw:hover { background: var(--accent); }
   .side .video-activity:is(.done,.failed) { --wash: var(--card); --edge: var(--border); --tone: var(--ink); }
 }
+.chat-partial { white-space: pre-wrap; }
+.chat-interrupted, .chat-activity { display: flex; align-items: center; gap: 10px; }
+.chat-activity::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+@media (prefers-reduced-motion: no-preference) {
+  .chat-activity::before { animation: chat-breathe 1s ease-in-out infinite alternate; }
+}
+@keyframes chat-breathe { to { opacity: .32; transform: scale(.75); } }

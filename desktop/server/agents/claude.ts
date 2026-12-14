@@ -7,6 +7,7 @@ export class ClaudeAdapter extends CliAdapter {
   protected args(o: AgentRunOptions) {
     return ['-p', o.prompt, '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits',
       '--safe-mode', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}', '--tools', 'Read,Write,Edit,Bash,Glob,Grep',
+      ...(o.onLog && !o.allowCommands ? ['--include-partial-messages'] : []),
       ...(o.model ? ['--model', o.model] : []),
       ...(o.allowCommands ? ['--allowedTools', 'Bash(bun:*)', 'Bash(ls:*)', 'Bash(ffprobe:*)', 'Bash(ffmpeg:*)', 'Bash(mlx_whisper:*)', 'Bash(say:*)', 'Bash(uvx edge-tts:*)', 'Bash(swift:*)', 'Bash(magick:*)'] : [])];
   }

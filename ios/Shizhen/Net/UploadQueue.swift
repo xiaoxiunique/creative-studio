@@ -138,11 +138,10 @@ private final class UploadProgressObserver: NSObject, URLSessionTaskDelegate, @u
   }
   private func manifest(_ item: Upload) -> URL { directory.appending(path: item.id + ".json") }
   func enqueue(
-    project: String, kind: MaterialKind, text: String? = nil, file: URL? = nil,
+    id: String = UUID().uuidString, project: String, kind: MaterialKind, text: String? = nil, file: URL? = nil,
     workId: String? = nil, conversationId: String? = nil, versionN: Int? = nil, jobId: String? = nil, interrupt: Bool? = nil, nextDraft: Bool? = nil, attachments: [Upload]? = nil, existingIds: [String]? = nil
   ) throws {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    let id = UUID().uuidString
     var name: String?
     if let file {
       let dest = directory.appending(path: id).appendingPathExtension(file.pathExtension)
@@ -166,7 +165,7 @@ private final class UploadProgressObserver: NSObject, URLSessionTaskDelegate, @u
     }.value
   }
 
-  func enqueueMessage(project: String, text: String, files: [Take], ids: [String] = [],
+  func enqueueMessage(id: String = UUID().uuidString, project: String, text: String, files: [Take], ids: [String] = [],
     workId: String? = nil, conversationId: String? = nil, versionN: Int? = nil, jobId: String? = nil, interrupt: Bool = false, nextDraft: Bool = false) async throws {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     var children: [Upload] = []
@@ -181,7 +180,7 @@ private final class UploadProgressObserver: NSObject, URLSessionTaskDelegate, @u
           capturedAt: Date().ISO8601Format(.init(includingFractionalSeconds: true)),
           file: url.lastPathComponent, text: nil, workId: nil))
       }
-      try enqueue(project: project, kind: .note, text: text, workId: workId, conversationId: conversationId, versionN: versionN, jobId: jobId, interrupt: interrupt, nextDraft: nextDraft, attachments: children, existingIds: ids)
+      try enqueue(id: id, project: project, kind: .note, text: text, workId: workId, conversationId: conversationId, versionN: versionN, jobId: jobId, interrupt: interrupt, nextDraft: nextDraft, attachments: children, existingIds: ids)
     } catch {
       for name in children.compactMap(\.file) { try? FileManager.default.removeItem(at: directory.appending(path: name)) }
       if let missing = error as? CocoaError, missing.code == .fileReadNoSuchFile {

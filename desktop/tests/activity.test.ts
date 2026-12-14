@@ -20,7 +20,7 @@ test('sidebar shows a real production stage across spaces, running before queued
     expect(videoActivity([{ ...job, log: [line] }], works, now)[0].detail).toBe('正在剪辑');
   }
   const changed = { ...job, workId: 'two', log: ['正在检查成片'] };
-  expect(videoActivity([changed], works, now)[0]).toMatchObject({ title: '正在制作新版', detail: '正在检查成片' });
+  expect(videoActivity([changed], works, now)[0]).toMatchObject({ title: '制作中', detail: '正在检查成片' });
 });
 
 test('non-motion jobs do not invent milestones; other activity stays out', () => {

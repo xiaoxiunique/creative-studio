@@ -4,7 +4,8 @@ import type { ConversationSummary } from '../../../server/types';
 import { api } from '../api';
 import { Button } from '../components/ui/button';
 import { VideoActivity } from './VideoActivity';
-import { go, useStudio } from '../store';
+import { go, jobFor, useStudio } from '../store';
+import { workStatus } from '../work/workStatus';
 import { ProjectSwitcher } from './ProjectSwitcher';
 import { CoverThumb } from '../work/CoverThumb';
 
@@ -48,7 +49,7 @@ export function Sidebar({ onCreate }: { onCreate(): void }) {
 }
 
 function Conversations({ projectId }: { projectId: string }) {
-  const { route, conversations, works } = useStudio();
+  const { route, conversations, works, jobs } = useStudio();
   const [error, fail] = useState('');
   const [creating, wait] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -89,12 +90,14 @@ function Conversations({ projectId }: { projectId: string }) {
       {films.length > 0 && <h5>作品</h5>}
       {films.map(w => {
         const version = w.versions.find(item => item.n === w.currentVersion);
+        const job = jobFor(jobs, w.id);
         return <button key={w.id} title={w.title} aria-current={route.id === w.id ? 'page' : undefined}
           onClick={() => go('#/works/' + w.id)}>
           {version?.video && <span className="recent-cover"><CoverThumb work={w} version={version} /></span>}
           <span className="recent-title">
             <span>{w.title}</span>
-            <small>{version ? 'v' + version.n + (w.coverUpdatedAt ? ' · 已设封面' : ' · 封面待选') : '创作中'}</small>
+            <small>{job && job.status !== 'done' ? workStatus(w, job)
+              : version ? 'v' + version.n + (w.coverUpdatedAt ? ' · 已设封面' : ' · 封面待选') : '创作中'}</small>
           </span>
         </button>;
       })}

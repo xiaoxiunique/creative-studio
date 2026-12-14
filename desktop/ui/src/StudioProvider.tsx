@@ -1,8 +1,8 @@
 import { Ctx, go, parseHash, type Route } from './store';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ConversationSummary, Job, Material, Project, Topic, Work } from '../../server/types';
 import { api, ApiError, subscribe } from './api';
-import { useConversationData, type ThreadData } from './useConversationData';
+import { upsertReply, useConversationData, type ThreadData } from './useConversationData';
 import { importReviews } from './work/importReviews';
 
 const savedSpace = () => sessionStorage.getItem('shizhenSpace') || localStorage.getItem('shizhenProject');
@@ -45,6 +45,16 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     setReady(true);
   }, [refreshJobs]);
 
+  const projects = useMemo(() => spaces.filter(p => !p.inspiration), [spaces]);
+  const freeplay = spaces.find(p => p.inspiration);
+  const chatId = route.view === 'chat' ? route.id : undefined;
+  const viewing = (route.view === 'work' || chatId) ? works.find(w => w.id === route.id) : undefined;
+  const chat = useConversationData<ThreadData>(
+    ready && chatId && !viewing ? '/api/conversations/' + encodeURIComponent(chatId) + '/replies' : undefined, spaces);
+  const receiveReply = useEffectEvent((reply: ThreadData['replies'][number]) => {
+    if (chatId === (reply.conversationId ?? reply.projectId)) chat.update(data => upsertReply(data, reply));
+  });
+
   useEffect(() => {
     const initial = setTimeout(refresh, 0);
     let jobsTimer: ReturnType<typeof setTimeout> | undefined;
@@ -54,6 +64,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     };
     window.addEventListener('hashchange', onHash);
     const off = subscribe((e) => {
+      if (e.type === 'reply') return receiveReply(e.reply);
       if (e.type === 'job') {
         jobsTimer ??= setTimeout(() => {
           jobsTimer = undefined;
@@ -70,12 +81,6 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     };
   }, [refresh, refreshJobs]);
 
-  const projects = useMemo(() => spaces.filter(p => !p.inspiration), [spaces]);
-  const freeplay = spaces.find(p => p.inspiration);
-  const chatId = route.view === 'chat' ? route.id : undefined;
-  const viewing = (route.view === 'work' || chatId) ? works.find(w => w.id === route.id) : undefined;
-  const chat = useConversationData<ThreadData>(
-    ready && chatId && !viewing ? '/api/conversations/' + encodeURIComponent(chatId) + '/replies' : undefined, spaces);
   const owner = viewing?.projectId ?? chat.data?.projectId;
   const current = spaces.find(p => p.id === (owner ?? currentId)) ?? projects[0] ?? (chatId ? freeplay : undefined) ?? null;
   const conversations = useConversationData<ConversationSummary[]>(

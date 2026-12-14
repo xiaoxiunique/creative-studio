@@ -260,6 +260,7 @@ export async function organizeMaterialGroups(opts: {
   tzOffset?: number | string | null;
   force?: boolean;
   agent?: AgentAdapter;
+  signal?: AbortSignal;
 } = {}): Promise<MaterialGroupsResult> {
   const project = typeof opts.projectId === 'string' && opts.projectId.trim() && creativeSpace(opts.projectId);
   if (!project) throw new HttpError(400, '请选择有效的素材项目');
@@ -284,7 +285,8 @@ export async function organizeMaterialGroups(opts: {
     const byDay = groupByDay(features);
     const choice = project.settings.production;
     const adapter = opts.agent ?? getAgent(choice);
-    const reply = await adapter.ask(buildOrganizePrompt(byDay), { model: choice.model });
+    const reply = await adapter.ask(buildOrganizePrompt(byDay), { model: choice.model, signal: opts.signal });
+    opts.signal?.throwIfAborted();
     const parsed = extractJson<{ days?: { date?: string; categories?: { name?: string; materialIds?: string[] }[] }[] }>(reply);
     const days = normalizeAiGroups(byDay, parsed);
     if (!creativeSpace(project.id)) throw new HttpError(409, '项目已删除');

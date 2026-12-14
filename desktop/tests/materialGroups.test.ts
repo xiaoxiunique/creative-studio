@@ -5,7 +5,7 @@ import { getMaterialGroups, organizeMaterialGroups } from '../server/materialGro
 import { saveMaterialFile, saveMaterialText } from '../server/materials';
 import { cachedScan, fingerprint, saveScan, scanMaterial } from '../server/media/footage';
 import { createProject } from '../server/projects';
-import { fakeAgent, freshHome } from './helpers';
+import { completedReply, fakeAgent, freshHome } from './helpers';
 
 beforeEach(freshHome);
 afterEach(() => { setAgentOverride(null); });
@@ -191,7 +191,7 @@ test('project chat generates and persists AI replies with retryable failure', as
       body: JSON.stringify({ text: '帮我整理一下今天拍的咖啡', materialIds: [photo.id] }),
     });
     expect(r1.status).toBe(200);
-    const reply = await r1.json();
+    const reply = await completedReply(await r1.json());
     expect(reply.text).toContain('咖啡照片');
     expect(reply.materialIds).toEqual([photo.id]);
 
@@ -203,15 +203,17 @@ test('project chat generates and persists AI replies with retryable failure', as
     expect(list).toHaveLength(1);
     expect(list[0].id).toBe(reply.id);
 
-    // A failed agent call must not become a successful delivery.
+    // Delivery succeeded even when generation subsequently failed.
     setAgentOverride(fakeAgent({ answer: () => { throw new Error('offline'); } }));
     const r3 = await fetch(`${srv.url}/api/projects/${p.id}/chat`, {
       method: 'POST',
       headers,
       body: JSON.stringify({ text: '再补一句', materialIds: [photo.id] }),
     });
-    expect(r3.status).toBe(503);
-    expect((await r3.json()).error).toContain('重试');
+    expect(r3.status).toBe(200);
+    const failed = await completedReply(await r3.json());
+    expect(failed.status).toBe('failed');
+    expect(failed.error).toContain('重试');
   } finally {
     srv.stop();
   }

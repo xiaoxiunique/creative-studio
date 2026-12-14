@@ -1,11 +1,14 @@
+import { recoverReplies } from './replyQueue';
 import { startDesktop } from './tailscale';
 import { stopCommands } from './agents/run';
 import { recoverJobs, stopJobs } from './production/jobs';
+import { restartFilmJob } from './production/agentFilm';
 import { resumeMaterials, startTriggers } from './triggers';
 import { startAccountChecks } from './publish/accounts';
 import { resumeSpeech, stopSpeech } from './media/speech';
 
-recoverJobs();
+recoverReplies();
+recoverJobs(restartFilmJob);
 resumeSpeech();
 const stopTriggers = startTriggers();
 resumeMaterials();

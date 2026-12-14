@@ -77,3 +77,11 @@
 .assistant-text :is(p, ul, ol, pre) { margin: .35em 0; white-space: pre-wrap; }
 .assistant-text :is(ul, ol) { padding-inline-start: 1.5em; list-style: revert; }
 .assistant-text li { display: list-item; }
+.film-item{min-width:0;display:flex;flex-direction:column}
+.film-item .film-open{flex:1;min-width:0;text-align:left;border-radius:16px;padding:6px}
+.film-retry{align-self:flex-start;margin:8px 5px 0}
+.film-steps{display:flex;gap:3px;margin:7px 5px 2px}
+.film-steps i{height:3px;flex:1;border-radius:2px;background:var(--line)}
+.film-steps i.done{background:var(--ink3)}
+.film-steps i.active{background:var(--primary)}
+.job-preview{display:block;max-width:320px;margin:8px 0;border-radius:12px;border:1px solid var(--line)}

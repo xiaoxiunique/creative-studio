@@ -69,10 +69,11 @@ struct VideoTask: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       if job.active {
-        let waiting = job.label.hasPrefix("等你回复：")
-        if waiting && !cancelling { AssistantText(job.label).foregroundStyle(Color.ink) }
+        let question = job.log.last { $0.hasPrefix("等你回复：") }
+        if let question, !cancelling { AssistantText(question).foregroundStyle(Color.ink) }
         HStack(spacing: 6) {
-          Text(cancelling ? "正在取消…" : waiting ? "等你回复" : job.label).font(.subheadline.bold())
+          Text(cancelling ? "正在取消…" : question != nil ? "等你回复" : job.status == "queued" ? "排队中"
+            : "制作中" + (job.stage.map { " · " + $0.label } ?? "")).font(.subheadline.bold())
           if let raw = job.createdAt, let start = try? Date(raw, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)) {
             TimelineView(.periodic(from: .now, by: 1)) { context in
               Text("· 已用 " + clock(context.date.timeIntervalSince(start)))
@@ -98,8 +99,12 @@ struct VideoTask: View {
               } message: { Text("已完成的版本、素材和批注都会保留。") }
           }
         }
-        let stage = job.status == "queued" ? 0 : job.label == "正在整理素材" ? 1 : job.label == "正在检查成片" ? 3 : 2
-        ProgressView(value: Double(stage), total: 4).tint(.ink)
+        if let stage = job.stage {
+          ProgressView(value: Double(stage.step), total: Double(stage.total)).tint(.ink)
+        }
+        if job.status == "running", let path = job.previewPath {
+          RemoteImage(path: path).frame(height: 150).clipShape(RoundedRectangle(cornerRadius: 12))
+        }
         if job.videoAction == "film" {
           ForEach(studio.queue.items.filter { $0.jobId == job.id && $0.nextDraft != true }) { item in
             QueuedAttachments(upload: item)
@@ -107,10 +112,11 @@ struct VideoTask: View {
             if item.failure != nil { FailedUpload(item: item) }
           }
         }
-      } else if job.status == "failed" {
-        Text(studio.status(work)).foregroundStyle(.red)
-      } else if job.status == "cancelled" {
-        Text("已取消制作，未新增版本。").foregroundStyle(.secondary)
+      } else if let outcome = job.outcome {
+        Text(outcome + (job.finishedLabel.map { " · " + $0 } ?? ""))
+          .foregroundStyle(job.status == "failed" ? .red : .secondary)
+        Button("重新制作") { Task { await studio.retryFilm(work) } }
+          .buttonStyle(Secondary()).disabled(!studio.online)
       }
     }
   }

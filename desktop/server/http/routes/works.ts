@@ -1,12 +1,12 @@
 import { coverFilter, coverSize } from '../../coverSize';
-import { existsSync, writeFileSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
+import { existsSync, writeFileSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { coverPath, takePath, versionAssets } from '../../assets';
 import { ensureCover } from '../../media/cover';
 import { emit } from '../../events';
 import { newId } from '../../ids';
 import { workDir } from '../../paths';
-import { cancelJob, enqueue, getJob } from '../../production/jobs';
+import { cancelJob, enqueue, getJob, jobStage } from '../../production/jobs';
 import { renderCache } from '../../production/cache';
 import { runCommand } from '../../agents/run';
 import { frameTimes } from '../../media/render';
@@ -64,9 +64,22 @@ function productionError(reason: string) {
   return '制作助手意外中断，请重试。';
 }
 
+const PREVIEW = /^job_[a-z0-9]{12}-[a-f0-9-]{36}\.(jpe?g|png)$/;
+
+/** 最近的逐镜预览，卡片刻只看这一张。 */
+function latestPreview(job: Job) {
+  if (job.status !== 'running' || !job.workId) return undefined;
+  const dir = join(workDir(job.workId), 'previews');
+  let names: string[];
+  try { names = readdirSync(dir).filter(name => name.startsWith(job.id + '-') && PREVIEW.test(name)); }
+  catch { return undefined; }
+  return names.map(name => ({ name, time: statSync(join(dir, name)).mtimeMs }))
+    .sort((a, b) => b.time - a.time)[0]?.name;
+}
+
 // Keep diagnostics on the Mac; expose only the current stage or unanswered question.
 function clientJob(job: Job) {
-  const result = { ...job, canInterject: canInterject(job.id) };
+  const result = { ...job, canInterject: canInterject(job.id), stage: jobStage(job), preview: latestPreview(job) };
   if (!job.videoAction) return result;
   if (job.error) result.error = productionError(job.error);
   const last = job.log.at(-1) ?? '';
@@ -114,6 +127,14 @@ export const workRoutes = [
     return serveFile(file, req, name.endsWith('png') ? 'image/png' : 'image/jpeg');
   }),
   route('GET', '/api/jobs', () => json(stores.jobs.latestByTarget().map(clientJob))),
+  route('GET', '/api/jobs/:id/preview', (req, { id }, url) => {
+    const job = getJob(id);
+    if (!job?.workId) throw new HttpError(404, '预览不存在');
+    const name = url.searchParams.get('p') ?? latestPreview(job);
+    if (!name || !PREVIEW.test(name) || !existsSync(join(workDir(job.workId), 'previews', name)))
+      throw new HttpError(404, '预览不存在');
+    return serveFile(join(workDir(job.workId), 'previews', name), req, name.endsWith('png') ? 'image/png' : 'image/jpeg');
+  }),
   route('GET', '/api/projects/:id/topics', (_r, { id }) =>
     json(stores.topics.forProject(id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)))),
   route('POST', '/api/projects/:id/brief', async (req, { id }) => {
@@ -167,6 +188,14 @@ export const workRoutes = [
     const request = await body(req);
     requireIdle(id);
     return json(spliceFilm(work(id), request));
+  }),
+  route('POST', '/api/works/:id/retry', (_r, { id }) => {
+    const w = work(id);
+    requireIdle(id);
+    const prior = stores.jobs.latestFilm(id)?.request;
+    const materialIds = prior?.materialIds ?? w.materialIds ?? [];
+    return json(continueFilm(w, { message: prior?.message || w.script, materialIds,
+      shot: prior?.shot, at: prior?.at, versionN: w.currentVersion ?? undefined }));
   }),
   route('POST', '/api/works/:id/chat', async (req, { id }) => {
     const input = await body(req);
