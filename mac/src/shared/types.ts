@@ -271,6 +271,30 @@ export interface BrowserWindowInfo {
   url: string;
 }
 
+/** 手机扫码连接（shizhen-server）的状态 */
+export interface PhonePairingInfo {
+  /** 本机 Tailscale IPv4；没连 Tailscale 时为 null */
+  tailscaleIp: string | null;
+  /** 本机拾帧服务端口（默认 8821） */
+  port: number;
+  /** 手机可访问的服务地址（如 http://100.92.130.20:8821）；没连 Tailscale 时为 null */
+  serverUrl: string | null;
+  /** 扫码配对链接（shizhen://pair?url=...&token=...）；缺地址或令牌时为 null */
+  pairUrl: string | null;
+  /** 是否已有服务端令牌 */
+  hasToken: boolean;
+  /** 8821 端口上是否有服务在监听 */
+  backendRunning: boolean;
+}
+
+export interface RegenerateTokenResult {
+  info: PhonePairingInfo;
+  /** 本 App 拉起的后端是否已按新令牌重启 */
+  restarted: boolean;
+  /** 端口上有外部进程在跑，需要用户手动重启该进程才能生效 */
+  externalRunning: boolean;
+}
+
 /** 推给界面的整体状态 */
 export interface AppState {
   summaries: AccountSummary[];
@@ -294,6 +318,8 @@ export interface AppState {
   dbPath: string;
   /** 接收另一台电脑用的地址（没连 Tailscale 就是 null） */
   linkAddress: string | null;
+  /** 本机拾帧后端令牌版本：重新生成后递增，让创作模式重连 */
+  backendRevision: number;
   update: { version: string; feed: string | null; available: string | null; downloaded: string | null; lastCheck: number | null; error: string | null };
 }
 

@@ -9,6 +9,7 @@ import { invoke } from "./api";
 import { ScreenUnlockSection } from "./ScreenUnlockSection";
 import { WechatCopySection } from "./WechatCopySection";
 import { LinkSection } from "./LinkSection";
+import { PhonePairingSection } from "./PhonePairingSection";
 import { parseAmuxUrl } from "./workbench/amuxSettings";
 
 interface AmuxReply { ok: boolean; status: number; error?: string }
@@ -57,6 +58,7 @@ export function SettingsPage({ state }: { state: AppState }) {
   return (
     <div className="pt-[4px] px-[24px] pb-[30px] max-w-[1180px]">
       <div className="flex items-center gap-[6px] mb-[16px]"><div><h1>设置</h1></div></div>
+      <PhonePairingSection />
       <section className={FORM}>
         <h3>登录态检测</h3>
         <label className={ROW}>自动检测间隔

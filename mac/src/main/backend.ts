@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -17,16 +18,42 @@ export function serverConfigDir(): string {
   return join(homedir(), ".config", "shizhen");
 }
 
+export function serverTokenPath(dir = serverConfigDir()): string {
+  return join(dir, "token");
+}
+
+/** 生成 48 位十六进制令牌（与 shizhen-server 的 resolve_token 格式一致） */
+export function generateServerToken(): string {
+  return randomBytes(24).toString("hex");
+}
+
 /** 读取服务端生成的令牌；还没生成或读不到时返回空串 */
-export function readServerToken(): string {
+export function readServerToken(dir = serverConfigDir()): string {
   try {
-    return readFileSync(join(serverConfigDir(), "token"), "utf8").trim();
+    return readFileSync(serverTokenPath(dir), "utf8").trim();
   } catch {
     return "";
   }
 }
 
-function portOpen(port: number): Promise<boolean> {
+/** 写入服务端令牌（权限 0600，不打日志） */
+export function writeServerToken(token: string, dir = serverConfigDir()): void {
+  mkdirSync(dir, { recursive: true });
+  const path = serverTokenPath(dir);
+  writeFileSync(path, token, { mode: 0o600 });
+  chmodSync(path, 0o600);
+}
+
+/** 确保服务端令牌存在：已有就直接读，没有就生成并写入 */
+export function ensureServerToken(dir = serverConfigDir()): string {
+  const existing = readServerToken(dir);
+  if (existing) return existing;
+  const token = generateServerToken();
+  writeServerToken(token, dir);
+  return token;
+}
+
+export function isBackendPortOpen(port = SERVER_PORT): Promise<boolean> {
   return new Promise((resolve) => {
     const socket = connect({ host: "127.0.0.1", port });
     let done = false;
@@ -43,10 +70,15 @@ function portOpen(port: number): Promise<boolean> {
 }
 
 let backend: ChildProcess | null = null;
+let tokenRevision = 0;
+
+export function backendRevision(): number {
+  return tokenRevision;
+}
 
 /** App 启动时拉起后端；端口已有服务就不再拉起。 */
 export async function startBackend(): Promise<void> {
-  if (await portOpen(SERVER_PORT)) {
+  if (await isBackendPortOpen(SERVER_PORT)) {
     log.info("Backend", `端口 ${SERVER_PORT} 已有服务，不再启动`);
     return;
   }
@@ -55,6 +87,8 @@ export async function startBackend(): Promise<void> {
     log.error("Backend", `找不到后端 ${binary}`);
     return;
   }
+  // 先确保令牌文件存在，避免前端首次读配对码时和 shizhen-server 首启写文件撞车
+  ensureServerToken();
   const child = spawn(binary, ["serve", "--port", String(SERVER_PORT)], {
     stdio: ["ignore", "pipe", "pipe"],
     env: { ...process.env },
@@ -86,4 +120,67 @@ export function stopBackend(): void {
   backend = null;
   if (!child || child.exitCode !== null || child.killed) return;
   child.kill("SIGTERM");
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function waitForPort(wantOpen: boolean, timeoutMs: number): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if ((await isBackendPortOpen(SERVER_PORT)) === wantOpen) return true;
+    await sleep(100);
+  }
+  return (await isBackendPortOpen(SERVER_PORT)) === wantOpen;
+}
+
+/** 停掉自己拉起的后端并等进程退出、端口释放；不是本进程拉起的返回 false */
+async function stopOwnedBackend(timeoutMs = 3000): Promise<boolean> {
+  const child = backend;
+  backend = null;
+  if (!child || child.exitCode !== null || child.killed) return false;
+  await new Promise<void>((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      if (child.exitCode === null) child.kill("SIGKILL");
+      finish();
+    }, timeoutMs);
+    child.once("exit", finish);
+    child.kill("SIGTERM");
+  });
+  await waitForPort(false, 2000);
+  return true;
+}
+
+/**
+ * 重新生成服务端令牌，并重启本 App 拉起的 shizhen-server 让旧令牌立即失效。
+ * 如果 8821 是由外部进程启动的，则只更新令牌文件，不杀外部进程。
+ */
+export async function regenerateServerToken(): Promise<{ token: string; restarted: boolean; externalRunning: boolean }> {
+  const token = generateServerToken();
+  writeServerToken(token);
+  tokenRevision += 1;
+  log.info("Backend", "已重新生成拾帧服务令牌");
+
+  const hadOwned = await stopOwnedBackend();
+  if (hadOwned) {
+    await startBackend();
+    await waitForPort(true, 3000);
+    return { token, restarted: true, externalRunning: false };
+  }
+
+  if (await isBackendPortOpen(SERVER_PORT)) {
+    return { token, restarted: false, externalRunning: true };
+  }
+
+  await startBackend();
+  const opened = await waitForPort(true, 2000);
+  return { token, restarted: opened, externalRunning: false };
 }

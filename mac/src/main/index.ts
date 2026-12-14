@@ -7,7 +7,8 @@ import { importFromShushu, listImportable } from "./accounts/import";
 import { browserCommand, browserStateOf, closeAccountBrowser, listBrowserWindows, openAccountBrowser, setBrowserWindowsListener } from "./accountBrowser";
 import { listLeases, prepareQuit, releasePage, setLeaseVisible, setPagesListener, showWorker, workerInfos } from "./browser/pages";
 import { registerAmuxIpc } from "./amux";
-import { startBackend, stopBackend } from "./backend";
+import { backendRevision, startBackend, stopBackend } from "./backend";
+import { getPhonePairingInfo, regeneratePhonePairing } from "./pairing";
 import { listDebugChromes } from "./chromeImport";
 import { registerClipboard } from "./clipboard";
 import { accessibilityTrusted, hasUnlockPassword, lockScreen, saveUnlockPassword, unlockScreen } from "./shell/screen-unlock";
@@ -62,6 +63,7 @@ function state(): AppState {
     cdpUrl: `http://127.0.0.1:${loadSettings().cdpPort}`,
     dbPath: dbPath(),
     linkAddress: linkAddress(),
+    backendRevision: backendRevision(),
     update: updateStatus(),
   };
 }
@@ -244,6 +246,13 @@ function registerIpc() {
   handle("wechatCopy:status", wechatCopyStatus);
   handle("wechatCopy:build", startWechatCopy);
   handle("wechatCopy:open", openWechatCopy);
+  // 设置页「连接手机」：扫码配对信息与重新生成服务端令牌
+  handle("pairing:get", () => getPhonePairingInfo());
+  handle("pairing:regenerateToken", async () => {
+    const result = await regeneratePhonePairing();
+    broadcast();
+    return result;
+  });
   registerAmuxIpc();
   registerClipboard();
 }

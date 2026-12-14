@@ -18,8 +18,8 @@ import { MODES, initialMode, loadMode, modeForShortcut, saveMode, type Mode } fr
 const ICON: Record<Mode, IconName> = { accounts: "person", creation: "film", ops: "chart" };
 
 export function Workbench({ state, route, navigate }: { state: AppState; route: Route; navigate: (to: string) => void }) {
-  // 设置里改了 amux 地址 / 令牌，创作立刻断开旧连接、按新地址重连
-  const target = amuxTarget(state.settings);
+  // 设置里改了 amux 地址 / 令牌，或重新生成了服务端令牌，创作立刻断开旧连接、按新配置重连
+  const target = `${amuxTarget(state.settings)}\n${state.backendRevision}`;
   const creation = useCreation(target);
   const creating = creation.projects.filter((p) => p.run && isActiveRun(p.run.status)).length;
   const [mode, setMode] = useState<Mode>(() => initialMode(loadMode(), route.path));
