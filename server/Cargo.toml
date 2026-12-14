@@ -1,0 +1,45 @@
+[package]
+name = "shizhen-server"
+version = "0.1.0"
+edition = "2021"
+description = "拾帧本机服务：创作、运营与账号桥"
+license = "MIT"
+
+[[bin]]
+name = "shizhen-server"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive", "env"] }
+serde = { version = "1", features = ["derive"] }
+# Key order kept as written: the vendored transcript parsers (and their tests) rely on it.
+serde_json = { version = "1", features = ["preserve_order"] }
+toml = "0.8"
+sha2 = "0.10"
+hmac = "0.12"
+getrandom = "0.2"
+dirs = "5"
+anyhow = "1"
+base64 = "0.22"
+rusqlite = { version = "0.34", features = ["bundled"] }
+tempfile = "3"
+
+axum = { version = "0.8", features = ["ws"] }
+tokio = { version = "1", features = ["full"] }
+chrono = { version = "0.4", features = ["serde"] }
+futures-util = "0.3"
+reqwest = { version = "0.12", features = ["json", "rustls-tls", "blocking", "http2"], default-features = false }
+
+# APNs provider tokens (ES256) for push to the phone.
+jsonwebtoken = "9"
+pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+
+# macOS keeps debug info in the .o files by default ("unpacked"), so every
+# rebuild leaves a new set behind. Packed moves it into a .dSYM.
+[profile.dev]
+split-debuginfo = "packed"

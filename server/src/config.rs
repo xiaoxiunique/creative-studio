@@ -1,0 +1,327 @@
+use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+/// `[creation]`: the video repo the phone's creation mode works on, and the bp
+/// that does the work. Absent means creation mode is off.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CreationConfig {
+    pub root: PathBuf,
+    #[serde(default = "default_creation_bp")]
+    pub bp: String,
+    #[serde(default = "default_creation_model")]
+    pub model: String,
+    /// Other models a new project may be made on (`provider/model`, as bp
+    /// takes them); the project keeps its model for every later round.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub models: Vec<String>,
+    /// shushu-desktop's MCP, for publishing results.
+    #[serde(default = "crate::serve::creation::shushu::default_url")]
+    pub shushu_url: String,
+    /// Its token (shushu → MCP 服务); publishing is off without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shushu_token: Option<String>,
+    /// An HTTP proxy the video runs fetch footage through
+    /// (`http://127.0.0.1:7899`); absent: the Mac's own network.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proxy: Option<String>,
+    /// Hosts that skip it (the model APIs reached directly): suffixes, as
+    /// `no_proxy` takes them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub no_proxy: Vec<String>,
+    /// The agy that makes projects on an `agy/<model>` model: bp cannot
+    /// reach agy's models, so agy itself runs the round.
+    #[serde(default = "default_creation_agy")]
+    pub agy: String,
+    /// The codex binary for `codex/<model>` models; `None`: the one on PATH.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codex: Option<String>,
+}
+
+fn default_creation_bp() -> String {
+    "bp".into()
+}
+
+fn default_creation_agy() -> String {
+    "agy".into()
+}
+
+fn default_creation_model() -> String {
+    "公司/claude-opus-5-5".into()
+}
+
+/// `[ops]`: the 运营 clock. Off by default: the hub and this server share the
+/// same video repo's `operations/`, so only one of them may tick and post.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct OpsConfig {
+    #[serde(default)]
+    pub enabled: bool,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct ConfigFile {
+    #[serde(default)]
+    creation: Option<CreationConfig>,
+    #[serde(default)]
+    ops: Option<OpsConfig>,
+}
+
+/// The `[creation]` section, with a leading `~/` in `root` expanded.
+pub fn parse_creation(toml_str: &str) -> Result<Option<CreationConfig>> {
+    let cf: ConfigFile = toml::from_str(toml_str).context("invalid shizhen config")?;
+    Ok(cf.creation.map(|mut c| {
+        if let (Ok(rest), Some(home)) = (c.root.strip_prefix("~"), dirs::home_dir()) {
+            c.root = home.join(rest);
+        }
+        c
+    }))
+}
+
+/// `[creation]` from the config file; `None` when the file or section is missing.
+pub fn resolve_creation() -> Result<Option<CreationConfig>> {
+    let Some(path) = config_path() else {
+        return Ok(None);
+    };
+    if !path.exists() {
+        return Ok(None);
+    }
+    let text =
+        std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+    parse_creation(&text)
+}
+
+/// `[ops] enabled`; off when the file or section is missing.
+pub fn ops_enabled() -> bool {
+    config_path()
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .and_then(|text| toml::from_str::<ConfigFile>(&text).ok())
+        .and_then(|cf| cf.ops)
+        .map(|o| o.enabled)
+        .unwrap_or(false)
+}
+
+/// The 拾帧 config directory: `SHIZHEN_CONFIG_DIR` when set, else
+/// `~/.config/shizhen`. Nothing here shares state with `~/.config/amux`.
+pub fn config_dir() -> Option<PathBuf> {
+    if let Ok(dir) = std::env::var("SHIZHEN_CONFIG_DIR") {
+        if !dir.is_empty() {
+            return Some(PathBuf::from(dir));
+        }
+    }
+    dirs::home_dir().map(|h| h.join(".config").join("shizhen"))
+}
+
+/// Default config path: `<config_dir>/config.toml`.
+pub fn config_path() -> Option<PathBuf> {
+    config_dir().map(|dir| dir.join("config.toml"))
+}
+
+/// Variables from `<config_dir>/env` (`export KEY=value` lines), for the ones
+/// not already set. Kept in a file so the bundled app can carry keys the
+/// shell has.
+pub fn load_env_file() {
+    let Some(path) = config_dir().map(|d| d.join("env")) else {
+        return;
+    };
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return;
+    };
+    for (key, value) in parse_env_file(&text) {
+        if std::env::var_os(&key).is_none() {
+            // Single-threaded here: `main` calls this before any thread starts.
+            std::env::set_var(key, value);
+        }
+    }
+}
+
+/// `KEY=value` pairs from shell-style lines: optional `export `, optional
+/// quotes; comments, blank lines and anything else skipped.
+pub fn parse_env_file(text: &str) -> Vec<(String, String)> {
+    text.lines()
+        .filter_map(|line| {
+            let line = line.trim();
+            let line = line.strip_prefix("export ").unwrap_or(line).trim();
+            if line.starts_with('#') {
+                return None;
+            }
+            let (key, value) = line.split_once('=')?;
+            let key = key.trim();
+            if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                return None;
+            }
+            let value = value.trim();
+            let value = value
+                .strip_prefix('"')
+                .and_then(|v| v.strip_suffix('"'))
+                .or_else(|| value.strip_prefix('\'').and_then(|v| v.strip_suffix('\'')))
+                .unwrap_or(value);
+            Some((key.to_string(), value.to_string()))
+        })
+        .collect()
+}
+
+/// The shushu MCP endpoint this server talks to by default.
+pub const SHUSHU_URL: &str = "http://127.0.0.1:8811/mcp/xiaohongshu";
+
+/// Read the 拾帧 Mac App's MCP token from its SQLite kv table, read-only.
+/// Returns `None` when the app or its database isn't there yet.
+fn shizhen_mcp_token() -> Option<String> {
+    let path = dirs::home_dir()?.join("Library/Application Support/shizhen-mac/shizhen.sqlite");
+    let conn = rusqlite::Connection::open_with_flags(
+        path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .ok()?;
+    let value: String = conn
+        .query_row("SELECT value FROM kv WHERE key = 'mcp_config'", [], |row| {
+            row.get(0)
+        })
+        .ok()?;
+    let config: serde_json::Value = serde_json::from_str(&value).ok()?;
+    config
+        .get("token")
+        .and_then(|t| t.as_str())
+        .filter(|t| !t.is_empty())
+        .map(str::to_string)
+}
+
+fn amux_creation() -> Option<CreationConfig> {
+    let path = dirs::home_dir()?.join(".config/amux/config.toml");
+    let text = std::fs::read_to_string(path).ok()?;
+    parse_creation(&text).ok().flatten()
+}
+
+/// First run: write `<config_dir>/config.toml` when it doesn't exist yet.
+/// Copies the `[creation]` fields from the hub's config (read-only), points
+/// shushu at the 拾帧 Mac App's MCP, and keeps the 运营 clock off.
+pub fn ensure_config() -> Result<()> {
+    let Some(dir) = config_dir() else {
+        return Ok(());
+    };
+    std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
+    let path = dir.join("config.toml");
+    if path.exists() {
+        return Ok(());
+    }
+
+    let mut creation = amux_creation();
+    if let Some(c) = creation.as_mut() {
+        c.shushu_url = SHUSHU_URL.to_string();
+        c.shushu_token = shizhen_mcp_token();
+    }
+    #[derive(Serialize)]
+    struct Out {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        creation: Option<CreationConfig>,
+        ops: OpsConfig,
+    }
+    let text = toml::to_string_pretty(&Out {
+        creation,
+        ops: OpsConfig { enabled: false },
+    })
+    .context("serializing config")?;
+    write_private(&path, text.as_bytes()).with_context(|| format!("writing {}", path.display()))?;
+    Ok(())
+}
+
+/// The auth token file in the new config directory.
+fn token_path() -> Option<PathBuf> {
+    config_dir().map(|dir| dir.join("token"))
+}
+
+/// Read the token, generating and saving one on first use. Never logged.
+pub fn resolve_token(cli: Option<&str>) -> Result<String> {
+    if let Some(token) = cli.map(str::trim).filter(|t| !t.is_empty()) {
+        return Ok(token.to_string());
+    }
+    let Some(path) = token_path() else {
+        return Ok(String::new());
+    };
+    if let Ok(existing) = std::fs::read_to_string(&path) {
+        let token = existing.trim().to_string();
+        if !token.is_empty() {
+            return Ok(token);
+        }
+    }
+    let mut bytes = [0u8; 24];
+    getrandom::getrandom(&mut bytes).map_err(|e| anyhow::anyhow!("generating token: {e}"))?;
+    let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)
+            .with_context(|| format!("creating {}", parent.display()))?;
+    }
+    write_private(&path, token.as_bytes())
+        .with_context(|| format!("writing {}", path.display()))?;
+    Ok(token)
+}
+
+fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(path)?;
+    file.write_all(bytes)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_export_lines_and_skips_the_rest() {
+        let text = "# comment\nexport A_KEY=abc\nB=\"quoted value\"\nC='single'\n\nnot a line\nbad-key=1\n";
+        assert_eq!(
+            parse_env_file(text),
+            vec![
+                ("A_KEY".to_string(), "abc".to_string()),
+                ("B".to_string(), "quoted value".to_string()),
+                ("C".to_string(), "single".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn creation_defaults_model_and_bp() {
+        let c = parse_creation("[creation]\nroot = \"/tmp/video\"\n")
+            .unwrap()
+            .unwrap();
+        assert_eq!(c.root, PathBuf::from("/tmp/video"));
+        assert_eq!(c.bp, "bp");
+        assert_eq!(c.model, "公司/claude-opus-5-5");
+    }
+
+    #[test]
+    fn creation_absent_is_none() {
+        let toml = "[ops]\nenabled = false\n";
+        assert!(parse_creation(toml).unwrap().is_none());
+    }
+
+    #[test]
+    fn creation_expands_tilde() {
+        let c = parse_creation("[creation]\nroot = \"~/v\"\nmodel = \"m/x\"\n")
+            .unwrap()
+            .unwrap();
+        assert_eq!(c.root, dirs::home_dir().unwrap().join("v"));
+        assert_eq!(c.model, "m/x");
+    }
+
+    #[test]
+    fn ops_clock_defaults_off() {
+        assert!(!OpsConfig::default().enabled);
+        let toml: ConfigFile = toml::from_str("[ops]\n").unwrap();
+        assert!(!toml.ops.unwrap().enabled);
+        let toml: ConfigFile = toml::from_str("[ops]\nenabled = true\n").unwrap();
+        assert!(toml.ops.unwrap().enabled);
+    }
+}
