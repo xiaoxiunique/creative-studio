@@ -39,7 +39,8 @@ struct OpsItemSheet: View {
                     }
                     if let project = item.project {
                         Button { openProject(project) } label: {
-                            Label("看视频（创作项目 \(project)）", systemImage: "play.rectangle").font(.footnote)
+                            Label(item.latestVersion.map { "看视频 · \(CreationFormat.versionTitle($0))" } ?? "看视频",
+                                  systemImage: "play.rectangle").frame(minHeight: 44)
                         }
                         .tint(CreationTheme.accent)
                     }
@@ -50,7 +51,7 @@ struct OpsItemSheet: View {
                     platforms
                     editor
                     if !item.queries.isEmpty {
-                        DisclosureGroup("搜索词与 SEO 依据（\(item.queries.count)）") {
+                        DisclosureGroup("搜索词与选词依据（\(item.queries.count)）") {
                             VStack(alignment: .leading, spacing: 6) {
                                 ForEach(item.queries, id: \.q) { q in
                                     HStack(spacing: 6) {
@@ -115,7 +116,7 @@ struct OpsItemSheet: View {
                         Text(PublishPlatform.label(p) + status)
                             .font(.footnote.weight(p == tab ? .semibold : .regular))
                             .foregroundStyle(p == tab ? CreationTheme.onAccent : bad.contains(p) ? .red : .primary)
-                            .padding(.horizontal, 12).padding(.vertical, 6)
+                            .padding(.horizontal, 12).frame(minHeight: 44)
                             .background(p == tab ? Color.primary : CreationTheme.fill, in: Capsule())
                     }
                     .buttonStyle(.plain)
@@ -193,13 +194,6 @@ struct OpsItemSheet: View {
                     .buttonStyle(.borderedProminent).tint(CreationTheme.accent).foregroundStyle(CreationTheme.onAccent)
                 }
             }
-            if action == .confirm {
-                Text(bad.isEmpty
-                     ? "确认后 \(OpsCalendar.shortDate(OpsBoard.dayOf(item))) \(item.postTime ?? "") 发到 \(copy.keys.sorted().map(PublishPlatform.label).joined(separator: "、"))"
-                     : "\(bad.map(PublishPlatform.label).joined(separator: "、"))的标题字数不对，改好再确认")
-                    .font(.body).foregroundStyle(bad.isEmpty ? CreationTheme.secondaryText : .red)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
             if OpsBoard.canRedo(item) || OpsBoard.canSwap(item, today: OpsCalendar.todayString()) || (editable && item.status != .review) {
                 Menu {
                     if OpsBoard.canRedo(item) {
@@ -217,6 +211,11 @@ struct OpsItemSheet: View {
                 .disabled(busy)
             }
             if action == .confirm {
+                Text(bad.isEmpty
+                     ? "确认后 \(OpsCalendar.shortDate(OpsBoard.dayOf(item))) \(item.postTime ?? "") 发到 \(copy.keys.sorted().map(PublishPlatform.label).joined(separator: "、"))"
+                     : "\(bad.map(PublishPlatform.label).joined(separator: "、"))的标题字数不对，改好再确认")
+                    .font(.body).foregroundStyle(bad.isEmpty ? CreationTheme.secondaryText : .red)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Button { confirming = true } label: {
                     Group {
                         if busy { ProgressView() } else { Text("确认发布").bold() }

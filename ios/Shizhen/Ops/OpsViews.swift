@@ -17,7 +17,7 @@ struct OpsListView: View {
                             .buttonStyle(.plain)
                     }
                     if plans.isEmpty {
-                        Text("还没有选题。一个选题 = 每个平台发到一个账号，建好后运营 AI 每天按定位排第二天的视频。")
+                        Text("还没有选题。一个选题 = 每个平台发到一个账号，建好后运营助手 每天按定位排第二天的视频。")
                             .font(.footnote).foregroundStyle(CreationTheme.secondaryText)
                             .padding(.top, 24).padding(.horizontal, 8)
                     }
@@ -74,7 +74,6 @@ private struct OpsPlanCard: View {
         let plan = summary.plan
         let auto = plan.autoPublish == true
         let today = OpsBoard.itemsOn(summary.days, date: OpsCalendar.todayString())
-        let posted = OpsBoard.posted(summary.days).count
         let needs = OpsBoard.needsYou(summary.days, auto: auto)
         let accounts = plan.accounts ?? []
         VStack(alignment: .leading, spacing: 6) {
@@ -86,8 +85,8 @@ private struct OpsPlanCard: View {
                 Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(CreationTheme.secondaryText)
             }
             Text(accounts.isEmpty
-                 ? "\(plan.nickname) · 每天 \(plan.postAt) · 已发 \(posted) 条"
-                 : "每天 \(max(plan.perDay ?? 1, 1)) 条 · 自动发布\(auto ? "开" : "关") · 已发 \(posted) 条")
+                 ? "\(plan.nickname) · 每天 \(plan.postAt)"
+                 : "每天 \(max(plan.perDay ?? 1, 1)) 条 · 自动发布\(auto ? "开" : "关")")
                 .font(.caption).foregroundStyle(CreationTheme.secondaryText)
             HStack(spacing: 6) {
                 OpsPill(text: today.isEmpty ? "今天没有排期" : "今天 \(today.count) 条", tone: .muted)
@@ -272,7 +271,7 @@ struct OpsConfirmCard: View {
 
     private var statusLine: String {
         switch ref.day.status {
-        case .confirmed: "已确认，\(OpsCalendar.shortDate(ref.day.date)) \(ref.postAt) 自动公开发布"
+        case .confirmed: "已确认，\(schedule) 自动公开发布"
         case .posting: "正在发布…"
         case .posted: "已发布"
         case .skipped: "这天没发（到 23:00 还没确认）"
@@ -302,9 +301,9 @@ struct OpsConfirmCard: View {
         if let error { Text(error).font(.footnote).foregroundStyle(.red) }
         Button { confirming = true } label: {
             Group {
-                if busy { ProgressView().tint(CreationTheme.onAccent) } else { Text("确认 \(OpsCalendar.shortDate(ref.day.date)) 发布").bold() }
+                if busy { ProgressView().tint(CreationTheme.onAccent) } else { Text("确认 \(OpsCalendar.shortDate(OpsBoard.dayOf(ref.day))) 发布").bold() }
             }
-            .font(.footnote).frame(maxWidth: .infinity).padding(.vertical, 8)
+            .font(.footnote).frame(maxWidth: .infinity, minHeight: 44)
             .foregroundStyle(CreationTheme.onAccent).background(CreationTheme.accent.opacity(titleOK && latestVersion != nil ? 1 : 0.4), in: Capsule())
         }
         .buttonStyle(.plain)

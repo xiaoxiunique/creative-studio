@@ -48,6 +48,7 @@ struct VersionDownloadMenu: View {
             }
             .frame(width: 34, height: 34)
             .background(.black.opacity(0.45), in: Circle())
+            .frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .disabled(saving)
         .accessibilityLabel("下载")

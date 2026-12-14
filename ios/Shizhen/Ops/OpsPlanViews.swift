@@ -29,9 +29,9 @@ struct OpsPlanView: View {
                     Picker("", selection: $tab) {
                         Text("概览").tag(Tab.overview)
                         let n = OpsBoard.needsYou(detail.days, auto: detail.autoPublish)
-                        Text(n > 0 ? "排期 \(n)" : "排期").tag(Tab.schedule)
+                        Text(n > 0 ? "\(n) 待处理" : "排期").tag(Tab.schedule)
                         Text("已发").tag(Tab.published)
-                        Text(detail.agentBusy ? "聊天 •" : "聊天").tag(Tab.chat)
+                        Text(detail.agentBusy ? "和运营聊 •" : "和运营聊").tag(Tab.chat)
                     }
                     .pickerStyle(.segmented)
                     .padding(.horizontal, 12).padding(.bottom, 6)
@@ -55,15 +55,15 @@ struct OpsPlanView: View {
                         .refreshable { await load() }
                     }
                 }
-            } else if let error {
-                Text(error).foregroundStyle(.secondary).frame(maxHeight: .infinity)
+            } else if error != nil {
+                LoadFailure(title: "没读到选题", retry: load)
             } else {
                 ProgressView().tint(CreationTheme.accent).frame(maxHeight: .infinity)
             }
         }
         .frame(maxWidth: .infinity)
         .background(CreationTheme.background.ignoresSafeArea())
-        .navigationTitle(detail?.plan.product ?? name)
+        .navigationTitle(detail?.plan.product ?? "运营")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .toolbar {
@@ -126,9 +126,11 @@ struct OpsPlanView: View {
 
     private func load() async {
         do {
-            detail = try await creation.opsPlan(name)
+            let loaded = try await creation.opsPlan(name)
+            if detail == nil { error = nil }
+            detail = loaded
         } catch {
-            if detail == nil { self.error = error.localizedDescription }
+            if detail == nil { self.error = "没读到选题" }
         }
     }
 
@@ -148,7 +150,7 @@ struct OpsPlanView: View {
         let platforms = (plan.accounts ?? []).map { PublishPlatform.label($0.platform) }
         var line = (platforms.isEmpty ? ["还没选账号"] : platforms).joined(separator: " · ") + " · 每天 \(max(plan.perDay ?? 1, 1)) 条"
         if detail.generating { line += " · 正在做视频" }
-        if detail.agentBusy { line += " · 运营 AI 在干活" }
+        if detail.agentBusy { line += " · 运营助手 在干活" }
         return VStack(alignment: .leading, spacing: 6) {
             Text(line).font(.caption).foregroundStyle(CreationTheme.secondaryText)
             Toggle(isOn: Binding(get: { detail.autoPublish }, set: { askAuto = $0 })) {
@@ -167,7 +169,7 @@ struct OpsPlanView: View {
         let yesterday = OpsCalendar.todayString(Date().addingTimeInterval(-86_400))
         let days = OpsBoard.schedule(detail.days, from: yesterday)
         if days.isEmpty {
-            Text("还没有排期（运营 AI 每天 \(detail.plan.planAt ?? "18:00") 排第二天）").font(.footnote).foregroundStyle(CreationTheme.secondaryText).padding(.top, 20)
+            Text("还没有排期（运营助手 每天 \(detail.plan.planAt ?? "18:00") 排第二天）").font(.footnote).foregroundStyle(CreationTheme.secondaryText).padding(.top, 20)
         }
         ForEach(days, id: \.date) { day in
             OpsDayHeader(date: day.date)
@@ -204,27 +206,31 @@ struct OpsPlanView: View {
         let items = OpsBoard.posted(detail.days)
         let limited = Set(detail.limits.map { "\($0.itemId)|\($0.platform)" })
         if items.isEmpty {
-            Text("还没有发出去的").font(.footnote).foregroundStyle(CreationTheme.secondaryText).padding(.top, 20)
+            Text("当前排期内还没有发布记录").font(.footnote).foregroundStyle(CreationTheme.secondaryText).padding(.top, 20)
         }
         ForEach(items) { item in
-            Button { open = item.id } label: {
-                VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 6) {
+                Button { open = item.id } label: {
+                    VStack(alignment: .leading, spacing: 6) {
                     Text(item.title.isEmpty ? item.topic : item.title).font(.subheadline.weight(.semibold)).lineLimit(2)
                     Text([OpsCalendar.shortDate(OpsBoard.dayOf(item)), item.category].filter { !$0.isEmpty }.joined(separator: " · "))
                         .font(.caption).foregroundStyle(CreationTheme.secondaryText)
-                    ForEach(item.posts.keys.sorted(), id: \.self) { p in
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                ForEach(item.posts.keys.sorted(), id: \.self) { p in
                         if let post = item.posts[p] {
                             OpsPostLine(platform: p, post: post, limited: limited.contains("\(item.id)|\(p)"),
                                         retry: OpsBoard.retryable(item).contains(p)
                                             ? { Task { await act { try await creation.retryOps(name, id: item.id, platform: p) } } } : nil)
                         }
                     }
-                }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(CreationTheme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
-            .buttonStyle(.plain)
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(CreationTheme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
     }
 }
@@ -247,7 +253,7 @@ private struct OpsAccountPostsList: View {
                     PlatformBadge(platform: p)
                     Text("\(PublishPlatform.label(p)) · \(list.count) 条").font(.subheadline.weight(.semibold))
                     Spacer()
-                    if let day = posts.platforms[p]?.day { Text("\(day) 读的").font(.caption).foregroundStyle(CreationTheme.secondaryText) }
+                    if let day = posts.platforms[p]?.day { Text("\(OpsCalendar.shortDate(day)) 读的").font(.caption).foregroundStyle(CreationTheme.secondaryText) }
                 }
                 .padding(.top, 6)
                 if list.isEmpty { note("还没读到作品（每天检测一次）") }
@@ -332,7 +338,7 @@ private struct OpsOverview: View {
         Button { showsDirection.toggle() } label: {
             Group {
                 if detail.direction.isEmpty {
-                    Text("运营 AI 还没写今天的方向（每天 \(detail.plan.planAt ?? "18:00") 排第二天）").foregroundStyle(CreationTheme.secondaryText)
+                    Text("运营助手 还没写今天的方向（每天 \(detail.plan.planAt ?? "18:00") 排第二天）").foregroundStyle(CreationTheme.secondaryText)
                 } else if showsDirection {
                     Text("今天的方向\n").bold() + Text(detail.direction)
                 } else {
@@ -357,8 +363,8 @@ private struct OpsOverview: View {
         }
 
         HStack(spacing: 8) {
-            docButton("📓 工作日志", .opsDoc(detail.plan.name, "journal.md"))
-            docButton("📊 周报", .opsDoc(detail.plan.name, ""))
+            docButton("工作日志", .opsDoc(detail.plan.name, "journal.md"))
+            docButton("周报", .opsDoc(detail.plan.name, ""))
         }
         .padding(.top, 6)
     }
@@ -376,6 +382,11 @@ private struct OpsOverview: View {
 private struct OpsAccountCard: View {
     let account: OpsAccount
     let stats: OpsStats?
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var metricLayout: AnyLayout {
+        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -385,21 +396,29 @@ private struct OpsAccountCard: View {
             }
             if let stats {
                 let total = stats.views7d.reduce(0, +)
-                HStack {
+                metricLayout {
                     kpi("近 7 天播放", total >= 10_000 ? String(format: "%.1f万", Double(total) / 10_000) : total.formatted())
                     kpi("30 天中位", stats.median30d.formatted())
                     kpi("7 天收藏率", String(format: "%.1f%%", stats.collectRate7d * 100))
                 }
                 let top = max(stats.views7d.max() ?? 1, 1)
                 HStack(alignment: .bottom, spacing: 5) {
-                    ForEach(Array(stats.views7d.enumerated()), id: \.offset) { _, v in
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(CreationTheme.accent)
-                            .frame(height: max(3, 44 * CGFloat(v) / CGFloat(top)))
-                            .frame(maxWidth: .infinity)
+                    ForEach(Array(stats.views7d.enumerated()), id: \.offset) { index, value in
+                        let day = stats.views7d.count - index - 1
+                        VStack(spacing: 5) {
+                            RoundedRectangle(cornerRadius: 3)
+                                .fill(CreationTheme.accent.opacity(value == top ? 1 : 0.32))
+                                .frame(height: max(3, 44 * CGFloat(value) / CGFloat(top)))
+                            Text(day == 0 ? "今天" : "\(day)天前")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityValue("播放 \(value) 次")
                     }
                 }
-                .frame(height: 44, alignment: .bottom)
+                Text("最高播放 \(stats.views7d.max()?.formatted() ?? "0") 次")
+                    .font(.caption).foregroundStyle(.secondary)
             } else {
                 Text("还没有数据（发出去后下一次检测会有）").font(.caption).foregroundStyle(CreationTheme.secondaryText)
             }
@@ -447,7 +466,7 @@ struct OpsItemRow: View {
     var body: some View {
         Button(action: onTap) {
             HStack(alignment: .top, spacing: 10) {
-                Text(item.postTime ?? "—").font(.footnote.weight(.semibold).monospacedDigit()).frame(width: 42, alignment: .leading)
+                Text(item.postTime ?? "—").font(.footnote.weight(.semibold).monospacedDigit()).fixedSize()
                 if let cover, let name = item.project {
                     CreationThumbnail(url: cover, name: name)
                         .frame(width: 39, height: 52)
@@ -526,6 +545,7 @@ private struct OpsChatView: View {
     let act: @MainActor (@escaping @MainActor () async throws -> Void) async -> Void
     @Environment(CreationStore.self) private var creation
     @State private var text = ""
+    @State private var sending = false
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -536,7 +556,7 @@ private struct OpsChatView: View {
                     }
                     ForEach(detail.messages) { OpsBubble(message: $0) }
                     if detail.agentBusy {
-                        Text("运营 AI 在干活…").font(.footnote).foregroundStyle(CreationTheme.secondaryText)
+                        Text("运营助手 在干活…").font(.footnote).foregroundStyle(CreationTheme.secondaryText)
                     }
                     Color.clear.frame(height: 1).id("end")
                 }
@@ -547,19 +567,26 @@ private struct OpsChatView: View {
         }
         .safeAreaInset(edge: .bottom) {
             HStack(alignment: .bottom, spacing: 8) {
+                CreationVoiceButton { text += $0 }
                 TextField(detail.agentBusy ? "它在干活，等它说完" : "跟运营说…", text: $text, axis: .vertical)
                     .lineLimit(1...5).font(.subheadline)
                     .padding(.horizontal, 12).padding(.vertical, 8)
                     .background(CreationTheme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 Button {
-                    let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                    text = ""
-                    Task { await act { try await creation.sayOps(name, text: t) } }
+                    let draft = text
+                    sending = true
+                    Task {
+                        await act {
+                            try await creation.sayOps(name, text: draft.trimmingCharacters(in: .whitespacesAndNewlines))
+                            if text == draft { text = "" }
+                        }
+                        sending = false
+                    }
                 } label: {
-                    Image(systemName: "arrow.up.circle.fill").font(.largeTitle)
+                    ComposerIconLabel(systemImage: "arrow.up", isLoading: sending, variant: .filledCircle)
                 }
                 .tint(CreationTheme.accent)
-                .disabled(detail.agentBusy || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(sending || detail.agentBusy || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .accessibilityLabel("发送")
             }
             .padding(.horizontal, 12).padding(.vertical, 8)

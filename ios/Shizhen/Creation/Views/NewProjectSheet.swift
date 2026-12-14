@@ -25,11 +25,8 @@ struct NewProjectSheet: View {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(alignment: .top, spacing: 10) {
                                 StyleCard(title: "自由发挥", selected: spec.style == nil) {
-                                    LinearGradient(
-                                        colors: [Color.white.opacity(0.14), Color.white.opacity(0.06)],
-                                        startPoint: .topLeading, endPoint: .bottomTrailing
-                                    )
-                                    .overlay(Image(systemName: "sparkles").font(.title2).foregroundStyle(.secondary))
+                                    CreationTheme.mediaBackground
+                                        .overlay(Image(systemName: "sparkles").font(.title2).foregroundStyle(.secondary))
                                 } action: { spec.style = nil }
                                 ForEach(styles) { style in
                                     StyleCard(title: style.title, selected: spec.style == style.id) {
@@ -64,17 +61,8 @@ struct NewProjectSheet: View {
                     }
 
                     if !models.isEmpty {
-                        section("模型") {
-                            Picker("模型", selection: $selectedModel) {
-                                ForEach(models) { m in
-                                    Text(m.label).tag(m.id)
-                                }
-                            }
-                            .pickerStyle(.menu)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(CreationTheme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        DisclosureGroup("高级") {
+                            AssistantPicker(models: models, selection: $selectedModel)
                         }
                     }
 
@@ -105,14 +93,22 @@ struct NewProjectSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { dismiss() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        submit()
-                    } label: {
-                        if isSubmitting { ProgressView() } else { Text("开始做").bold() }
+            }
+            .safeAreaInset(edge: .bottom) {
+                Button(action: submit) {
+                    Group {
+                        if isSubmitting { ProgressView().tint(CreationTheme.onAccent) }
+                        else { Text("开始做").font(.headline) }
                     }
-                    .disabled(request.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSubmitting)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .foregroundStyle(CreationTheme.onAccent)
+                    .background(CreationTheme.accent, in: RoundedRectangle(cornerRadius: 14))
                 }
+                .buttonStyle(.plain)
+                .disabled(cannotSubmit)
+                .opacity(cannotSubmit ? 0.4 : 1)
+                .padding(.horizontal, 16).padding(.vertical, 8)
+                .background(CreationTheme.background)
             }
             .task {
                 voices = (try? await creation.voices()).flatMap { $0.isEmpty ? nil : $0 } ?? CreationVoice.fallback
@@ -123,9 +119,13 @@ struct NewProjectSheet: View {
         }
     }
 
+    private var cannotSubmit: Bool {
+        request.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSubmitting
+    }
+
     private var styleNote: String {
         guard let id = spec.style, let style = styles.first(where: { $0.id == id }) else {
-            return "不参考仓库里已有的视频，按内容重新设计。"
+            return "按内容重新设计，不沿用已有视频的风格。"
         }
         return style.summary
     }
@@ -205,7 +205,7 @@ private struct StyleCard<Thumbnail: View>: View {
 }
 
 /// One voice in the row: its name, and where it comes from.
-private struct VoiceChip: View {
+struct VoiceChip: View {
     let voice: CreationVoice
     let selected: Bool
     let action: () -> Void
@@ -214,11 +214,12 @@ private struct VoiceChip: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(voice.title).font(.subheadline.weight(selected ? .semibold : .regular))
-                if !voice.summary.isEmpty {
+                if voice.summary.range(of: #"\p{Han}"#, options: .regularExpression) != nil {
                     Text(voice.summary).font(.caption).foregroundStyle(.secondary)
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 7)
+            .frame(minHeight: 44)
             .background(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(selected ? CreationTheme.accent.opacity(0.18) : Color.clear)
@@ -230,5 +231,25 @@ private struct VoiceChip: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Keep the order configured on the Mac; the service supplies no quality tiers.
+struct AssistantPicker: View {
+    let models: [CreationModelOption]
+    @Binding var selection: String
+
+    var body: some View {
+        Picker("制作助手", selection: $selection) {
+            Text("跟随 Mac").tag("")
+            ForEach(Array(models.filter { !$0.id.isEmpty }.enumerated()), id: \.element.id) { index, option in
+                Text("助手 \(index + 1)").tag(option.id)
+            }
+            if !selection.isEmpty && !models.contains(where: { $0.id == selection }) {
+                Text("原有助手").tag(selection)
+            }
+        }
+        .pickerStyle(.menu)
+        .frame(minHeight: 44)
     }
 }
