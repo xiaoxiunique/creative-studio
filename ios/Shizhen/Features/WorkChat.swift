@@ -309,6 +309,7 @@ struct WorkChat: View {
           scroll.arriving()
           withAnimation(.snappy(duration: 0.24)) { reader.scrollTo("latest", anchor: .bottom) }
         }
+        .keepsLatestVisible(scroll, typing: typing, reader: reader)
         .refreshable { await studio.refresh(); await studio.drain() }
         .overlay(alignment: .bottomTrailing) {
           ScrollToLatestButton(show: scroll.scrolledUp) {

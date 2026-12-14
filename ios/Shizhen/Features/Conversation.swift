@@ -302,12 +302,7 @@ struct Conversation: View {
           withAnimation(.snappy(duration: 0.24)) { reader.scrollTo("latest", anchor: .bottom) }
         }
         // Focus changes before the keyboard has reduced the visible message area.
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { old, new in
-          if typing && new < old {
-            scroll.arriving()
-            reader.scrollTo("latest", anchor: .bottom)
-          }
-        }
+        .keepsLatestVisible(scroll, typing: typing, reader: reader)
         .refreshable { await studio.refresh(); await studio.drain() }
         .overlay(alignment: .bottomTrailing) {
           ScrollToLatestButton(show: scroll.scrolledUp) {

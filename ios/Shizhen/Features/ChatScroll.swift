@@ -34,6 +34,17 @@ extension View {
   }
 }
 
+extension View {
+  /// 键盘弹起、收起都会改变对话区高度。输入时贴着最新一条；键盘收起时原本就在底部的，也重新贴回底部，不留一块空白。
+  func keepsLatestVisible(_ state: ChatScrollState, typing: Bool, reader: ScrollViewProxy) -> some View {
+    onGeometryChange(for: CGFloat.self) { $0.size.height } action: { old, new in
+      guard (typing && new < old) || (new > old && state.atBottom) else { return }
+      state.arriving()
+      reader.scrollTo("latest", anchor: .bottom)
+    }
+  }
+}
+
 struct ScrollToLatestButton: View {
   let show: Bool
   let action: () -> Void
