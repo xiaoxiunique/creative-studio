@@ -2,6 +2,7 @@ import { Checkbox } from '../components/ui/checkbox';
 import { Alert, AlertDescription } from '../components/ui/alert';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
+import { PlatformLogo } from '../components/PlatformLogo';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { DEST_LABEL, platformLabel } from '../meta';
@@ -97,7 +98,7 @@ export function Accounts() {
     </div></div>
     <p className="muted" style={{ marginBottom: 16 }}>每个账号单独登录，登录状态只保存在这台 Mac 上。</p>
     {bridge && !bridge.available && <Alert className="mb-4"><AlertDescription>{bridge.reason ?? '请打开 Mac 版拾帧管理账号。'}</AlertDescription></Alert>}
-    {waiting && <div className="recog"><div className="rr"><span>登录窗口</span><b>{platformLabel(waiting)}</b></div>
+    {waiting && <div className="recog"><div className="rr"><span>登录窗口</span><b className="platform-inline"><PlatformLogo platform={waiting} size={20} />{platformLabel(waiting)}</b></div>
       <p className="muted">请在弹出的窗口里完成登录；登录成功后这里会自动更新。</p></div>}
     {error && <p role="alert" className="render-status failed">{error}</p>}
     {accounts.length === 0 ? <div className="first-film"><div><b>还没有登录账号</b>
@@ -139,20 +140,25 @@ export function Accounts() {
         </>}
       {importError && <p role="alert" className="render-status failed" style={{ whiteSpace: 'pre-line', marginTop: 12 }}>{importError}</p>}
     </Sheet>}
-    {picking && <Sheet label="添加账号" onClose={() => setPicking(false)}>
+    {picking && <Sheet label="添加账号" width={520} className="platform-sheet" onClose={() => setPicking(false)}>
       <h3>添加账号</h3><div className="sd">选择平台后，Mac 会打开登录窗口。不会影响已登录的账号。</div>
-      <div className="stack my-4">{PLATFORMS.map(platform => <Button variant="outline" key={platform}
-        disabled={!bridge?.available} onClick={() => void add(platform)}>{DEST_LABEL[platform]}</Button>)}</div>
+      <div className="platform-grid">{PLATFORMS.map(platform => <button type="button" className="platform-tile" key={platform}
+        disabled={!bridge?.available} onClick={() => void add(platform)}>
+        <PlatformLogo platform={platform} size={40} />
+        <span>{DEST_LABEL[platform]}</span>
+      </button>)}</div>
+      {bridge && !bridge.available && <p className="platform-reason">{bridge.reason ?? '请打开 Mac 版拾帧管理账号。'}</p>}
       <div className="sf"><Button variant="outline" onClick={() => setPicking(false)}>取消</Button></div>
     </Sheet>}
   </div></section>;
 }
 
 function AccountAvatar({ account }: { account: AccountRow }) {
-  return account.avatarUrl
-    ? <img src={account.avatarUrl} alt="" style={{ width: 34, height: 34, borderRadius: 9 }} referrerPolicy="no-referrer" />
-    : <span style={{ width: 34, height: 34, borderRadius: 9, background: 'var(--soft)', display: 'grid', placeItems: 'center', fontSize: 12 }}>
-      {platformLabel(account.platform).slice(0, 1)}</span>;
+  if (!account.avatarUrl) return <PlatformLogo platform={account.platform} size={34} />;
+  return <span className="account-avatar">
+    <img src={account.avatarUrl} alt="" style={{ width: 34, height: 34, borderRadius: 9 }} referrerPolicy="no-referrer" />
+    <span className="account-avatar-badge"><PlatformLogo platform={account.platform} size={15} /></span>
+  </span>;
 }
 
 function whenText(iso: string) {
