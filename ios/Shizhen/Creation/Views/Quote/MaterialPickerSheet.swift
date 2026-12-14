@@ -12,6 +12,7 @@ struct MaterialPickerSheet: View {
 
     @Environment(CreationStore.self) private var creation
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var selected: [MaterialRef] = []
     @State private var preview: URL?
 
@@ -63,7 +64,7 @@ struct MaterialPickerSheet: View {
                     if refs.isEmpty {
                         ContentUnavailableView("这一版没有\(title(kind))", systemImage: "tray")
                     }
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: typeSize.isAccessibilitySize ? 2 : 3), spacing: 6) {
                         ForEach(refs) { ref in tile(ref) }
                     }
                 }
@@ -79,7 +80,7 @@ struct MaterialPickerSheet: View {
                 .buttonStyle(.plain)
             }
             .padding(12)
-            .navigationTitle("选择\(title(kind)) · \(current?.version ?? "")")
+            .navigationTitle("选择\(title(kind)) · \(current.map { CreationFormat.versionTitle($0.version) } ?? "")")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
         }
@@ -104,7 +105,7 @@ struct MaterialPickerSheet: View {
                             CreationTheme.mediaBackground
                             Image(systemName: "doc.text").font(.title2).foregroundStyle(.secondary)
                         }
-                    default: VideoThumbnail(url: media(ref.path), name: ref.path, at: min(2, (ref.segment?.dur ?? 2) / 2))
+                    default: VideoThumbnail(url: media(ref.path), name: ref.path, at: 0)
                     }
                 }
                 .frame(height: 104)
@@ -116,19 +117,20 @@ struct MaterialPickerSheet: View {
 
                 Button { toggle(ref) } label: {
                     ZStack {
-                        Circle().fill(index != nil ? CreationTheme.accent : Color.white.opacity(0.25))
+                        Circle().fill(index != nil ? CreationTheme.accent : Color.black.opacity(0.25))
                         Circle().stroke(Color.white, lineWidth: 1.5)
                         if let index { Text("\(index + 1)").font(.caption.weight(.bold)).foregroundStyle(CreationTheme.onAccent) }
                     }
                     .frame(width: 22, height: 22)
-                    .padding(6)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(index != nil ? "取消选择 \(ref.label)" : "选择 \(ref.label)")
+                .accessibilityLabel(index != nil ? "取消选择 \(ref.displayName(in: current))" : "选择 \(ref.displayName(in: current))")
             }
-            Text([ref.label, CreationFormat.durationText(ref.segment?.dur)].filter { !$0.isEmpty }.joined(separator: " · "))
+            Text([ref.displayName(in: current), CreationFormat.durationText(ref.segment?.dur)].filter { !$0.isEmpty }.joined(separator: " · "))
                 .font(.caption)
-                .lineLimit(1)
+                .lineLimit(2)
                 .padding(.horizontal, 5).padding(.vertical, 4)
         }
         .background(CreationTheme.background)
@@ -162,28 +164,39 @@ struct FrameQuoteView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var player = AVPlayer()
     @State private var grabbing = false
+    @State private var position = 0.0
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            Color.black.ignoresSafeArea()
-            VideoPlayer(player: player).ignoresSafeArea(edges: .top)
+        VStack(spacing: 8) {
+            VideoPlayer(player: player)
+            HStack(spacing: 18) {
+                stepButton(-1)
+                Text(CreationFormat.timecode(position, tenths: true)).monospacedDigit()
+                stepButton(1)
+            }
             HStack {
-                Button("取消") { dismiss() }
-                    .foregroundStyle(.white)
+                Button("取消") { dismiss() }.frame(minHeight: 44)
                 Spacer()
-                Button {
-                    grab()
-                } label: {
-                    Label(grabbing ? "截取中…" : "引用此刻", systemImage: "mappin.and.ellipse")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(CreationTheme.onAccent)
-                        .padding(.horizontal, 16).padding(.vertical, 10)
-                        .background(CreationTheme.accent, in: Capsule())
+                Button(action: grab) {
+                    Text(grabbing ? "截取中…" : "引用 \(CreationFormat.timecode(position, tenths: true))")
+                        .font(.subheadline.weight(.semibold)).monospacedDigit()
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 16).frame(minHeight: 44)
+                        .background(.white, in: Capsule())
                 }
                 .disabled(grabbing)
             }
             .padding(.horizontal, 20)
-            .padding(.bottom, 90)
+        }
+        .tint(.white)
+        .foregroundStyle(.white)
+        .background(Color.black.ignoresSafeArea())
+        .task {
+            while !Task.isCancelled {
+                let time = player.currentTime().seconds
+                if time.isFinite { position = max(0, time) }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
         }
         .onAppear {
             MediaAudio.activate()
@@ -191,6 +204,17 @@ struct FrameQuoteView: View {
             player.play()
         }
         .onDisappear { player.pause() }
+    }
+
+    private func stepButton(_ frames: Int) -> some View {
+        Button {
+            player.pause()
+            player.currentItem?.step(byCount: frames)
+        } label: {
+            Image(systemName: frames < 0 ? "backward.frame" : "forward.frame")
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .accessibilityLabel(frames < 0 ? "上一帧" : "下一帧")
     }
 
     private func grab() {

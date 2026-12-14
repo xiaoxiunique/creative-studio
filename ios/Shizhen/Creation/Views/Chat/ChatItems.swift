@@ -168,6 +168,7 @@ struct RunCard: View {
     let onSatisfied: () -> Void
     let onContinue: () -> Void
     let onRetry: () -> Void
+    let onLog: () -> Void
     /// 「发布」 under the newest result with a video.
     var onPublish: (() -> Void)?
 
@@ -218,7 +219,7 @@ struct RunCard: View {
             case .replied:
                 AgentBubble(text: run.reply.isEmpty ? "好的。" : run.reply)
             case .failed, .interrupted:
-                card { FailureContent(run: run, onRetry: onRetry) }
+                card { FailureContent(run: run, onRetry: onRetry, onLog: onLog) }
             case .superseded:
                 SupersededLine()
             }
@@ -448,7 +449,7 @@ private struct ResultContent: View {
             Text(title)
                 .font(.subheadline.weight(.semibold))
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 9)
+                .frame(minHeight: 44)
                 .foregroundStyle(primary ? CreationTheme.onAccent : .primary)
                 .background(primary ? CreationTheme.accent : CreationTheme.fill, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
         }
@@ -475,13 +476,17 @@ private struct ResultContent: View {
 private struct FailureContent: View {
     let run: CreationRun
     let onRetry: () -> Void
+    let onLog: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label(run.error ?? "这一轮没做成", systemImage: "exclamationmark.triangle.fill")
+            Label(run.status == .interrupted ? "制作中断" : "这一轮没做成", systemImage: "exclamationmark.triangle.fill")
                 .font(.subheadline)
                 .foregroundStyle(.primary)
-                .symbolRenderingMode(.multicolor)
+            if let error = run.error, error.contains("配音") {
+                Text("配音没有完成").foregroundStyle(.secondary)
+            }
+            Button("查看详细记录", action: onLog).frame(minHeight: 44)
             if run.retryable {
                 Button(action: onRetry) {
                     Text("重试")

@@ -19,6 +19,7 @@ final class ComposerModel {
     var text = ""
     var quotes: [CreationQuote] = []
     private(set) var attachments: [ComposerAttachment] = []
+    static let sendFailure = "没发出去，再试一次"
     var error: String?
     private(set) var isSending = false
 
@@ -98,7 +99,7 @@ final class ComposerModel {
             error = nil
             return true
         } catch {
-            self.error = "没发出去，再试一次"
+            self.error = Self.sendFailure
             return false
         }
     }

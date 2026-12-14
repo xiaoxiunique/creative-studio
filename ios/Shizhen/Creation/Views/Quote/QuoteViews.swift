@@ -1,11 +1,22 @@
 import SwiftUI
 
 extension CreationQuote {
-    /// "3.0s–8.1s" for a segment, "7.2s" for a frame.
     var rangeText: String {
-        if let t0, let t1 { return String(format: "%.1fs–%.1fs", t0, t1) }
-        if let at { return String(format: "%.1fs", at) }
+        if let t0, let t1 { return "\(CreationFormat.timecode(t0, tenths: true))–\(CreationFormat.timecode(t1, tenths: true))" }
+        if let at { return CreationFormat.timecode(at, tenths: true) }
         return ""
+    }
+
+    func displayLabel(in versions: [CreationVersion]) -> String {
+        let v = versions.first { $0.version == version }
+        let title: String = switch kind {
+        case .segment: v?.segments.firstIndex { $0.id == segment }.map { "第 \($0 + 1) 段" } ?? "片段"
+        case .frame: "画面"
+        case .output: file.map(MaterialRef.outputLabel) ?? "成片"
+        case .image: v?.images.firstIndex { $0 == file }.map { "图片 \($0 + 1)" } ?? "图片"
+        case .doc: file == "brief.md" ? "项目说明" : "文案"
+        }
+        return version.isEmpty ? title : "\(title) · \(CreationFormat.versionTitle(version))"
     }
 
     var kindSymbol: String {
@@ -80,7 +91,7 @@ struct QuoteCardStack: View {
                         .frame(width: 30, height: 40)
                         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(q.label).font(.caption.weight(.semibold)).lineLimit(1)
+                        Text(q.displayLabel(in: versions)).font(.caption.weight(.semibold)).lineLimit(1)
                         if !q.rangeText.isEmpty {
                             Text(q.rangeText).font(.caption).foregroundStyle(.secondary)
                         }
@@ -90,7 +101,7 @@ struct QuoteCardStack: View {
                         withAnimation(CreationTheme.change) { model.remove(q) }
                     } label: {
                         Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(.secondary)
-                            .frame(width: 28, height: 28)
+                            .frame(width: 44, height: 44)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("移除引用")
@@ -119,13 +130,13 @@ struct SentQuotes: View {
                             QuoteThumb(quote: q, name: name, versions: versions)
                                 .frame(width: 22, height: 30)
                                 .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                            Text([q.label, q.rangeText].filter { !$0.isEmpty }.joined(separator: " · "))
+                            Text([q.displayLabel(in: versions), q.rangeText].filter { !$0.isEmpty }.joined(separator: " · "))
                                 .font(.caption)
-                                .foregroundStyle(CreationTheme.secondaryText)
+                                .foregroundStyle(CreationTheme.onAccent)
                                 .lineLimit(1)
                         }
-                        .padding(5)
-                        .background(CreationTheme.fill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .padding(7)
+                        .background(CreationTheme.onAccent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
                     .buttonStyle(.plain)
                 }
@@ -134,82 +145,55 @@ struct SentQuotes: View {
     }
 }
 
-/// One chip in the row over the input; inverted once it has quotes.
-struct CreationChip: View {
-    let title: String
-    var symbol: String?
-    var count = 0
-
-    var body: some View {
-        HStack(spacing: 4) {
-            if let symbol { Image(systemName: symbol).font(.caption.weight(.semibold)) }
-            Text(count > 0 ? "\(title) \(count)" : title).font(.caption.weight(.semibold)).lineLimit(1)
+/// Keep the outgoing quote and file identifiers intact. Order comes from the version.
+extension MaterialRef {
+    func displayName(in source: CreationVersion?) -> String {
+        switch kind {
+        case .segment: source?.segments.firstIndex { $0.id == segment?.id }.map { "第 \($0 + 1) 段" } ?? "片段"
+        case .image: source?.images.firstIndex(of: path).map { "图片 \($0 + 1)" } ?? "图片"
+        case .doc: source?.docs.firstIndex(of: path).map { "文案 \($0 + 1)" } ?? "文案"
+        case .output, .frame: label
         }
-        .foregroundStyle(count > 0 ? Color.black : Color.primary.opacity(0.82))
-        .padding(.horizontal, 9)
-        .frame(height: 32)
-        .background(count > 0 ? CreationTheme.accent : Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(CreationTheme.stroke, lineWidth: 1))
-        .contentShape(Rectangle())
     }
 }
 
-/// The quick row over the input: open a picker per kind, grab a frame, pick
-/// the version to browse. Swipe up for the less used ones.
 struct QuoteChipBar: View {
     @Bindable var model: ComposerModel
     let versions: [CreationVersion]
     let onPick: (QuoteKind) -> Void
     let onFrame: () -> Void
     let onBrief: () -> Void
-    var onPeek: () -> Void = {}
-
-    @State private var expanded = false
-
-    private var currentVersion: String { model.pickerVersion ?? versions.first?.version ?? "" }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if expanded {
-                HStack(spacing: 6) {
-                    Button(action: onBrief) { CreationChip(title: "项目说明", symbol: "doc.plaintext") }
-                    Button { onPick(.doc) } label: { CreationChip(title: "发布文案", symbol: "text.quote") }
-                    Spacer()
-                }
-                .buttonStyle(.plain)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+        HStack {
+            Menu {
+                Button("片段", systemImage: "film") { onPick(.segment) }
+                Button("成片", systemImage: "play.rectangle") { onPick(.output) }
+                Button("图片", systemImage: "photo") { onPick(.image) }
+                Button("文案", systemImage: "doc.text") { onPick(.doc) }
+                Button("截帧", systemImage: "viewfinder", action: onFrame)
+                Button("项目说明", systemImage: "doc.plaintext", action: onBrief)
+            } label: {
+                Label("引用素材", systemImage: "quote.opening")
+                    .frame(minHeight: 44).contentShape(Rectangle())
             }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    Button(action: onPeek) { CreationChip(title: "预览", symbol: "doc.richtext") }
-                        .accessibilityLabel("预览")
-                        .accessibilityIdentifier("peek-open")
-                    chip("片段", "film", .segment)
-                    chip("成片", "play.rectangle", .output)
-                    chip("图片", "photo", .image)
-                    chip("文案", "doc.text", .doc)
-                    Button(action: onFrame) { CreationChip(title: "帧", symbol: "mappin.and.ellipse", count: model.count(of: .frame)) }
-                        .accessibilityLabel("引用一帧")
-                    Menu {
-                        ForEach(versions) { v in
-                            Button(CreationFormat.versionTitle(v.version)) { model.pickerVersion = v.version }
-                        }
-                    } label: {
-                        CreationChip(title: "\(currentVersion) ▾")
+            Spacer()
+            if let current = model.pickerVersion ?? versions.first?.version {
+                Menu {
+                    ForEach(versions) { v in
+                        Button(CreationFormat.versionTitle(v.version)) { model.pickerVersion = v.version }
                     }
-                    .accessibilityLabel("选择版本")
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(CreationFormat.versionTitle(current))
+                        Image(systemName: "chevron.down").font(.caption)
+                    }
+                    .frame(minHeight: 44).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .accessibilityLabel("选择版本，\(CreationFormat.versionTitle(current))")
             }
         }
-        .gesture(DragGesture(minimumDistance: 12).onEnded { value in
-            if value.translation.height < -12 { withAnimation(CreationTheme.change) { expanded = true } }
-            if value.translation.height > 12 { withAnimation(CreationTheme.change) { expanded = false } }
-        })
-    }
-
-    private func chip(_ title: String, _ symbol: String, _ kind: QuoteKind) -> some View {
-        Button { onPick(kind) } label: { CreationChip(title: title, symbol: symbol, count: model.count(of: kind)) }
-            .accessibilityLabel("引用\(title)")
+        .font(.subheadline.weight(.medium))
+        .padding(.horizontal, 10)
     }
 }

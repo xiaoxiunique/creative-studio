@@ -5,6 +5,7 @@ import SwiftUI
 struct CreationChatView: View {
     let name: String
 
+    @Environment(ServerStore.self) private var store
     @Environment(CreationStore.self) private var creation
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -15,6 +16,7 @@ struct CreationChatView: View {
     @State private var limit = ChatLayout.pageSize
     @State private var showingBrief = false
     @State private var showingLog = false
+    @State private var detailFailed = false
     @State private var confirmDelete = false
     @State private var pickerKind: PickerRequest?
     @State private var frameSource: FrameRequest?
@@ -77,7 +79,7 @@ struct CreationChatView: View {
                                 await loadDetail()
                                 return nil
                             } catch {
-                                return error.localizedDescription
+                                return "未能确认发布，请核对排期"
                             }
                         }
                         .id("ops-card")
@@ -144,17 +146,31 @@ struct CreationChatView: View {
                         composer.add(CreationQuote(kind: .doc, version: pickerVersion, label: "项目说明", file: "brief.md"))
                     }
                 )
+                if store.connectionState != "live" {
+                    Label(connectionStatus(for: store.connectionState).title, systemImage: "wifi.slash")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                if detailFailed {
+                    HStack {
+                        Text("没读到项目详情")
+                        Button("重试") { Task { await loadDetail() } }.frame(minHeight: 44)
+                    }
+                }
                 if let error = composer.error {
-                    Text(error)
-                        .font(.footnote)
-                        .foregroundStyle(CreationTheme.onAccent)
-                        .padding(.horizontal, 12).padding(.vertical, 6)
-                        .background(Color.black.opacity(0.75), in: Capsule())
-                        .transition(.opacity)
-                        .task {
-                            try? await Task.sleep(for: .seconds(2.5))
-                            composer.error = nil
+                    HStack {
+                        Text(error).foregroundStyle(.red)
+                        Spacer()
+                        if composer.canSend && error == ComposerModel.sendFailure {
+                            Button("重试", action: send).frame(minHeight: 44)
                         }
+                        Button { composer.error = nil } label: {
+                            Image(systemName: "xmark").frame(width: 44, height: 44).contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("关闭")
+                    }
+                    .font(.footnote)
+                    .padding(.leading, 12)
+                    .background(CreationTheme.card, in: RoundedRectangle(cornerRadius: 12))
                 }
             }
         }
@@ -218,8 +234,12 @@ struct CreationChatView: View {
         .confirmationDialog("移到废纸篓？", isPresented: $confirmDelete) {
             Button("移到废纸篓", role: .destructive) {
                 Task {
-                    try? await creation.delete(name)
-                    dismiss()
+                    do {
+                        try await creation.delete(name)
+                        dismiss()
+                    } catch {
+                        composer.error = "没删掉，请稍后再试"
+                    }
                 }
             }
         }
@@ -267,7 +287,15 @@ struct CreationChatView: View {
                 mediaURL: { creation.client?.mediaURL(name, path: $0) },
                 onSatisfied: { satisfied(run) },
                 onContinue: { composerFocused = true },
-                onRetry: { Task { try? await creation.retry(name, runId: run.id) } },
+                onRetry: {
+                    Task {
+                        do {
+                            try await creation.retry(name, runId: run.id)
+                            composer.error = nil
+                        } catch { composer.error = "重试没成功，请稍后再试" }
+                    }
+                },
+                onLog: { showingLog = true },
                 onPublish: ChatLayout.latestResultID(runs) == run.id
                     && detail?.opsDay == nil
                     && detail?.versionList.first(where: { $0.version == run.version })?.outputs.isEmpty == false
@@ -281,7 +309,6 @@ struct CreationChatView: View {
     }
 
     private var subtitle: String {
-        if creation.state.connection == .offline { return "连接中…" }
         if let run = activeRun {
             switch run.status {
             case .starting, .acking: return "正在输入…"
@@ -367,7 +394,10 @@ struct CreationChatView: View {
     /// Runs a publication call; a failure shows like any other send error.
     private func act(_ call: @escaping () async throws -> CreationPublication) {
         Task {
-            do { _ = try await call() } catch { composer.error = error.localizedDescription }
+            do {
+                _ = try await call()
+                composer.error = nil
+            } catch { composer.error = "发布操作没成功，请核对发布状态" }
         }
     }
 
@@ -409,11 +439,13 @@ struct CreationChatView: View {
     }
 
     private func loadDetail() async {
-        guard let client = creation.client else { return }
-        if let d = try? await client.project(name) {
-            if creation.details[name] != d { creation.details[name] = d }
-            if composer.pickerVersion == nil { composer.pickerVersion = d.versionList.first?.version }
+        guard let client = creation.client, let d = try? await client.project(name) else {
+            if !Task.isCancelled { detailFailed = true }
+            return
         }
+        detailFailed = false
+        if creation.details[name] != d { creation.details[name] = d }
+        if composer.pickerVersion == nil { composer.pickerVersion = d.versionList.first?.version }
     }
 }
 
@@ -431,11 +463,18 @@ extension CreationRun {
     var logEntry: String {
         var lines = ["我：\(text)"]
         if !ack.isEmpty { lines.append("复述：\(ack)") }
-        if let version { lines.append("版本：\(version)") }
+        if let version { lines.append("版本：\(CreationFormat.versionTitle(version))") }
         if !changes.isEmpty { lines.append("改动：\n" + changes.map { "· \($0)" }.joined(separator: "\n")) }
         if !reply.isEmpty { lines.append("回复：\n\(reply)") }
         if let error { lines.append("错误：\(error)") }
-        lines.append("状态：\(status.rawValue) · \(startedAt)")
+        let state = switch status {
+        case .done: "已完成"
+        case .failed: "制作失败"
+        case .interrupted, .interrupting, .superseded: "已中断"
+        case .replied: "已回复"
+        default: "制作中"
+        }
+        lines.append("状态：\(state) · \(CreationFormat.dateText(startedAt))")
         return lines.joined(separator: "\n")
     }
 }

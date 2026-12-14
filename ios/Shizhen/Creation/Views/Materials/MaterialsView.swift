@@ -8,6 +8,9 @@ struct MaterialsView: View {
     @Environment(CreationStore.self) private var creation
     @Environment(\.dismiss) private var dismiss
     @State private var detail: CreationProjectDetail?
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var loadFailed = false
+    @State private var failure: String?
     @State private var selectedVersion: String?
     @State private var tab: Tab = .output
     @State private var output: String?
@@ -45,6 +48,8 @@ struct MaterialsView: View {
             ScrollView {
                 if let version {
                     content(version).padding(12)
+                } else if loadFailed {
+                    LoadFailure(title: "没读到素材", retry: load)
                 } else if detail == nil {
                     ProgressView().padding(40)
                 } else {
@@ -80,7 +85,7 @@ struct MaterialsView: View {
                         detail?.project.tags = parsed
                         show("标签已更新")
                     } catch {
-                        show(error.localizedDescription)
+                        failure = "没能保存，请稍后再试"
                     }
                 }
             }
@@ -88,6 +93,11 @@ struct MaterialsView: View {
             Text("用于归类和快速搜索这个创作项目。")
         }
         .overlay(alignment: .bottom) { toastView }
+        .alert("操作没成功", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text(failure ?? "")
+        }
         .task { await load() }
         .fullScreenCover(item: $playing) { FullScreenPlayer(url: $0.url) }
         .fullScreenCover(item: Binding(get: { viewingImage.map { ImageItem(path: $0) } }, set: { viewingImage = $0?.path })) { item in
@@ -113,7 +123,7 @@ struct MaterialsView: View {
             }
         } label: {
             HStack(spacing: 2) {
-                Text(version?.version ?? "")
+                Text(version.map { CreationFormat.versionTitle($0.version) } ?? "")
                 Image(systemName: "chevron.down").font(.caption.weight(.semibold))
             }
             .font(.footnote)
@@ -147,9 +157,9 @@ struct MaterialsView: View {
                         ForEach(outputs) { ref in
                             Button(ref.label) { output = ref.path }
                                 .font(.caption.weight(.medium))
-                                .padding(.horizontal, 10).padding(.vertical, 5)
-                                .foregroundStyle(ref == current ? Color.black : Color.primary)
-                                .background(ref == current ? Color.white : CreationTheme.card, in: Capsule())
+                                .padding(.horizontal, 12).frame(minHeight: 44)
+                                .foregroundStyle(ref == current ? CreationTheme.onAccent : Color.primary)
+                                .background(ref == current ? CreationTheme.accent : CreationTheme.card, in: Capsule())
                                 .buttonStyle(.plain)
                         }
                     }
@@ -163,29 +173,38 @@ struct MaterialsView: View {
                     HStack {
                         Text([CreationFormat.versionTitle(v.version), CreationFormat.durationText(v.duration)].filter { !$0.isEmpty }.joined(separator: " · "))
                             .font(.footnote).foregroundStyle(.secondary)
-                        Spacer()
-                        Button("引用", systemImage: "quote.opening") { quote(current.quote(), false) }
-                        saveButton(current, u)
-                        let covers = VersionCover.paths(of: v)
-                        if !covers.isEmpty {
-                            Menu("带封面存到相册", systemImage: "photo.badge.plus") {
-                                ForEach(covers, id: \.self) { cover in
-                                    Button(VersionCover.label(cover)) { saveWithCover(u, cover) }
+                    }
+                    HStack(spacing: 10) {
+                        Button { quote(current.quote(), false) } label: {
+                            Label("引用", systemImage: "quote.opening").frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .background(CreationTheme.card, in: RoundedRectangle(cornerRadius: 12))
+                        Menu {
+                            saveButton(current, u)
+                            let covers = VersionCover.paths(of: v)
+                            if !covers.isEmpty {
+                                Menu("带封面存到相册", systemImage: "photo.badge.plus") {
+                                    ForEach(covers, id: \.self) { cover in
+                                        Button(VersionCover.label(cover)) { saveWithCover(u, cover) }
+                                    }
                                 }
                             }
-                        }
-                        ShareLink(item: SharedMedia(remote: u), preview: SharePreview(current.fileName)) {
-                            Image(systemName: "square.and.arrow.up")
+                            ShareLink(item: SharedMedia(remote: u), preview: SharePreview(current.fileName)) {
+                                Label("分享", systemImage: "square.and.arrow.up")
+                            }
+                        } label: {
+                            Label("保存与分享", systemImage: "square.and.arrow.up")
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .background(CreationTheme.card, in: RoundedRectangle(cornerRadius: 12))
                         }
                     }
-                    .font(.subheadline)
-                    .labelStyle(.iconOnly)
+                    .font(.subheadline.weight(.medium))
                     PublicationList(
                         publications: ((creation.details[name] ?? detail)?.publications ?? []).filter { $0.version == v.version }
                     )
                 }
                 if !v.note.isEmpty {
-                    Text(v.note).font(.footnote).foregroundStyle(.secondary)
+                    VersionNote(text: v.note)
                 }
             }
         }
@@ -202,11 +221,11 @@ struct MaterialsView: View {
                     if let path = s.file, let u = url(path) { playing = PlayingItem(url: u) }
                 }
                 SegmentLegend()
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 260 : 150), spacing: 8)], spacing: 8) {
                     ForEach(refs) { ref in
                         let u = url(ref.path)
                         VStack(alignment: .leading, spacing: 0) {
-                            VideoThumbnail(url: u, name: ref.path, at: min(2, (ref.segment?.dur ?? 1) / 2))
+                            VideoThumbnail(url: u, name: ref.path, at: 0)
                                 .frame(height: 150)
                                 .overlay(alignment: .topLeading) {
                                     if let change = ref.segment?.change, change != "same" {
@@ -214,10 +233,10 @@ struct MaterialsView: View {
                                     }
                                 }
                             HStack {
-                                Text(ref.label).font(.caption).lineLimit(1)
+                                Text(ref.displayName(in: v)).font(.caption.weight(.medium))
                                 Spacer(minLength: 4)
                                 Text(CreationFormat.durationText(ref.segment?.dur)).font(.caption).foregroundStyle(.secondary)
-                                if let u { saveButton(ref, u).font(.caption).labelStyle(.iconOnly) }
+                                if let u { saveButton(ref, u).labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44) }
                             }
                             .padding(.horizontal, 8).padding(.vertical, 6)
                         }
@@ -238,7 +257,7 @@ struct MaterialsView: View {
         if refs.isEmpty {
             ContentUnavailableView("这一版没有图片", systemImage: "photo")
         } else {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 260 : 150), spacing: 8)], spacing: 8) {
                 ForEach(refs) { ref in
                     CreationThumbnail(url: url(ref.path), name: ref.path)
                         .frame(height: 200)
@@ -259,7 +278,7 @@ struct MaterialsView: View {
         } else {
             VStack(spacing: 10) {
                 ForEach(refs) { ref in
-                    DocCard(ref: ref, load: { try await creation.client?.text(name, path: ref.path) ?? "" }, onCopied: { show("已复制") })
+                    DocCard(title: ref.displayName(in: v), load: { try await creation.client?.text(name, path: ref.path) ?? "" }, onCopied: { show("已复制") })
                         .materialContextMenu(ref, url: url(ref.path), onQuote: quote, onSaved: show)
                 }
             }
@@ -281,10 +300,10 @@ struct MaterialsView: View {
                                 Text("草稿").font(.caption.weight(.medium)).foregroundStyle(.orange)
                             }
                         }
-                        Text([v.created, CreationFormat.durationText(v.duration)].filter { !$0.isEmpty }.joined(separator: " · "))
+                        Text([CreationFormat.dateText(v.created), CreationFormat.durationText(v.duration)].filter { !$0.isEmpty }.joined(separator: " · "))
                             .font(.caption).foregroundStyle(.secondary)
                         if !v.note.isEmpty {
-                            Text(v.note).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                            VersionNote(text: v.note)
                         }
                     }
                     Spacer()
@@ -318,7 +337,7 @@ struct MaterialsView: View {
                     if ref.kind == .image { try await PhotoSaver.save(imageAt: u) } else { try await PhotoSaver.save(videoAt: u) }
                     show("已存到相册")
                 } catch {
-                    show(error.localizedDescription)
+                    failure = "没能保存，请稍后再试"
                 }
             }
         }
@@ -332,7 +351,7 @@ struct MaterialsView: View {
                 try await VersionCover.save(video: video, cover: coverURL)
                 show("已带封面存到相册")
             } catch {
-                show(error.localizedDescription)
+                failure = "没能保存，请稍后再试"
             }
         }
     }
@@ -365,7 +384,11 @@ struct MaterialsView: View {
     }
 
     private func load() async {
-        guard let client = creation.client, let d = try? await client.project(name) else { return }
+        loadFailed = false
+        guard let client = creation.client, let d = try? await client.project(name) else {
+            if !Task.isCancelled { loadFailed = true }
+            return
+        }
         detail = d
         if selectedVersion == nil { selectedVersion = d.versionList.first?.version }
         if d.project.kind == .image, tab == .output { tab = .images }
@@ -387,15 +410,16 @@ struct MaterialsView: View {
 }
 
 private struct DocCard: View {
-    let ref: MaterialRef
+    let title: String
     let load: () async throws -> String
     let onCopied: () -> Void
+    @State private var failed = false
     @State private var text: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(ref.label).font(.footnote.weight(.semibold))
+                Text(title).font(.footnote.weight(.semibold))
                 Spacer()
                 Button("复制", systemImage: "doc.on.doc") {
                     UIPasteboard.general.string = text
@@ -408,6 +432,8 @@ private struct DocCard: View {
                 Text((try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text))
                     .font(.footnote)
                     .textSelection(.enabled)
+            } else if failed {
+                LoadFailure(title: "没读到文案", retry: reload)
             } else {
                 ProgressView()
             }
@@ -415,7 +441,13 @@ private struct DocCard: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(CreationTheme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .task { text = try? await load() }
+        .task { await reload() }
+    }
+
+    private func reload() async {
+        failed = false
+        do { text = try await load() }
+        catch { failed = true }
     }
 }
 
@@ -423,6 +455,7 @@ struct ImageViewer: View {
     let url: URL?
     @Environment(\.dismiss) private var dismiss
     @State private var loaded: UIImage?
+    @State private var failed = false
 
     private var image: UIImage? { loaded ?? url.flatMap(MediaCache.shared.memoryImage) }
 
@@ -432,6 +465,8 @@ struct ImageViewer: View {
             Group {
                 if let image {
                     Image(uiImage: image).resizable().scaledToFit()
+                } else if failed {
+                    LoadFailure(title: "没读到图片", retry: reload).foregroundStyle(.white).tint(.white)
                 } else {
                     ProgressView().tint(.white)
                 }
@@ -439,14 +474,33 @@ struct ImageViewer: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             Button { dismiss() } label: {
                 Image(systemName: "xmark").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-                    .frame(width: 36, height: 36).background(.ultraThinMaterial, in: Circle())
+                    .frame(width: 44, height: 44).background(.ultraThinMaterial, in: Circle())
             }
             .padding(16)
             .accessibilityLabel("关闭")
         }
-        .task {
-            guard let url, image == nil else { return }
-            loaded = await MediaCache.shared.image(url)
+        .task { await reload() }
+    }
+
+    private func reload() async {
+        guard image == nil else { return }
+        failed = false
+        if let url { loaded = await MediaCache.shared.image(url) }
+        failed = image == nil
+    }
+}
+
+private struct VersionNote: View {
+    let text: String
+    @State private var expanded = false
+
+    var body: some View {
+        Button { expanded.toggle() } label: {
+            Text(text).font(.footnote).foregroundStyle(.secondary)
+                .multilineTextAlignment(.leading)
+                .lineLimit(expanded ? nil : 2)
+                .frame(minHeight: 44, alignment: .leading)
         }
+        .buttonStyle(.plain)
     }
 }
