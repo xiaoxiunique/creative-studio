@@ -218,7 +218,7 @@ struct ProfileSheet: View {
   var body: some View {
     NavigationStack {
       Profile(switchProject: switchProject)
-        .navigationTitle("我")
+        .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
           ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }

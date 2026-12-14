@@ -72,6 +72,27 @@ struct ConversationDrawer: View {
           }
         }.padding(.horizontal, 10).padding(.bottom, 24)
       }
+      Divider().padding(.horizontal, 20)
+      Button {
+        close()
+        studio.activeSheet = .profile
+      } label: {
+        HStack(spacing: 11) {
+          Image(systemName: "person.crop.circle").font(.title3).frame(width: 36, height: 36)
+          VStack(alignment: .leading, spacing: 1) {
+            Text("设置").font(.subheadline.weight(.medium))
+            HStack(spacing: 5) {
+              Circle().fill(studio.online ? Color.green : .orange).frame(width: 6, height: 6)
+              Text(studio.state.rawValue).font(.caption).foregroundStyle(.secondary)
+            }
+          }
+          Spacer(minLength: 0)
+          Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, 10).frame(minHeight: 52).contentShape(Rectangle())
+      }
+      .buttonStyle(.plain).padding(.horizontal, 10).padding(.vertical, 4)
+      .accessibilityLabel("设置，" + studio.state.rawValue)
       #if DEBUG
         DebugReset(close: close)
       #endif

@@ -255,60 +255,23 @@ struct Header: View {
   @Environment(Studio.self) var studio
 
   var body: some View {
-    HStack(spacing: 12) {
-      Button {
-        studio.showProjects = true
-      } label: {
-        HStack(spacing: 11) {
-          if let p = studio.current {
-            if p.inspiration != nil {
-              Image(systemName: "sparkles").font(.title3).foregroundStyle(Color.ink)
-                .frame(width: 40, height: 40).background(Color.wash, in: Circle())
-            } else { Avatar(p: p) }
-          }
-          VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 4) {
-              Text(studio.chatWork?.title ?? studio.activeConversation?.title
-                ?? (studio.conversationID != studio.projectId ? "新对话" : nil) ?? studio.current?.name ?? "拾帧").font(.headline).lineLimit(1)
-              if !studio.projects.isEmpty || studio.online {
-                Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(.secondary)
-              }
-            }
-            if let p = studio.current {
-              Text(p.name)
-                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
-          }
-        }.frame(minHeight: 44).contentShape(Rectangle())
-      }.disabled(studio.projects.isEmpty && !studio.online).accessibilityLabel("切换项目")
+    // 切换项目、新对话、设置都在左侧抽屉里；顶栏只留抽屉入口和标题。电脑连不上时下方另有横幅。
+    HStack(spacing: 6) {
+      Button { withAnimation(.snappy(duration: 0.28)) { studio.drawerOpen = true } } label: {
+        Image(systemName: "line.3.horizontal").font(.title3.weight(.medium)).frame(width: 44, height: 44)
+          .contentShape(Rectangle())
+      }.accessibilityLabel("对话列表、项目和设置")
+      VStack(alignment: .leading, spacing: 2) {
+        Text(studio.chatWork?.title ?? studio.activeConversation?.title
+          ?? (studio.conversationID != studio.projectId ? "新对话" : nil) ?? studio.current?.name ?? "拾帧")
+          .font(.headline).lineLimit(1)
+        if let p = studio.current {
+          Text(p.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        }
+      }.accessibilityElement(children: .combine)
       Spacer(minLength: 8)
-      if !studio.projectId.isEmpty {
-        HStack(spacing: 0) {
-          Button { withAnimation(.snappy(duration: 0.28)) { studio.drawerOpen = true } } label: {
-            Image(systemName: "list.bullet").frame(width: 44, height: 44)
-          }.accessibilityLabel("对话列表")
-          Button { Task { await studio.createConversation() } } label: {
-            Image(systemName: "square.and.pencil").frame(width: 44, height: 44)
-          }.accessibilityLabel("新对话").disabled(!studio.online)
-        }.font(.title3)
-      }
-      HStack(spacing: 2) {
-        Button {
-          studio.activeSheet = .profile
-        } label: {
-          HStack(spacing: 5) {
-            Circle().fill(studio.online ? Color.green : .orange).frame(width: 7, height: 7)
-            Image(systemName: "person.crop.circle").font(.system(size: 17, weight: .medium))
-          }.padding(.horizontal, 10).frame(height: 44).contentShape(Rectangle())
-        }.accessibilityLabel("我 · " + studio.state.rawValue)
-          .accessibilityHint("查看账号、设置和电脑连接状态")
-      }
-      .foregroundStyle(.primary)
-      .padding(.horizontal, 4)
-      .background(Color.card, in: Capsule())
-      .overlay(Capsule().stroke(Color.hairline))
-    }.padding(.horizontal, 16).padding(.vertical, 10)
-      // 顶栏两边是固定 44pt 的按钮；字号放到最大时把标题收一档，按钮不至于和标题叠在一起。
+    }.padding(.leading, 6).padding(.trailing, 16).padding(.vertical, 10)
+      // 字号放到最大时把标题收一档，按钮不至于和标题叠在一起。
       .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
   }
 }
