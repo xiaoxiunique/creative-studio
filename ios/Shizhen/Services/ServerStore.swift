@@ -9,6 +9,7 @@ final class ServerStore {
     var errorMessage: String?
     var lastSeenAt: Date?
     var routeRevision = 0
+    var pairingCompletedRevision = 0
 
     let settings: AppSettings
     let connectionRouter: ServerConnectionRouter
@@ -31,8 +32,8 @@ final class ServerStore {
         }
     }
 
-    func start() {
-        if isRunning, activeServerIdentity == settings.activeServerIdentity {
+    func start(force: Bool = false) {
+        if !force, isRunning, activeServerIdentity == settings.activeServerIdentity {
             return
         }
         stop()
@@ -50,6 +51,13 @@ final class ServerStore {
         errorMessage = nil
         startNetworkMonitoring()
         probe(profile)
+    }
+
+    func applyPairing(_ pairing: PairingLink) {
+        settings.applyPairing(pairing)
+        connectionRouter.invalidate()
+        start(force: true)
+        pairingCompletedRevision &+= 1
     }
 
     func stop() {

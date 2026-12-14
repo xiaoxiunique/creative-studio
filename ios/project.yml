@@ -51,10 +51,15 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
-        NSLocalNetworkUsageDescription: 拾帧通过局域网或 Tailscale 连接 Mac 上的 amux 服务。
+        NSLocalNetworkUsageDescription: 拾帧通过局域网或 Tailscale 连接 Mac 上的拾帧服务。
+        NSCameraUsageDescription: 拾帧需要使用相机扫描 Mac 上的配对二维码。
         NSPhotoLibraryUsageDescription: 拾帧需要访问相册以挑选图片和视频素材。
         NSPhotoLibraryAddUsageDescription: 把成片和片段存到相册
         NSMicrophoneUsageDescription: 拾帧使用麦克风进行实时语音输入。
+        CFBundleURLTypes:
+          - CFBundleURLName: com.xiaoxiunique.shizhen.ios
+            CFBundleURLSchemes:
+              - shizhen
   ShizhenTests:
     type: bundle.unit-test
     platform: iOS

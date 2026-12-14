@@ -41,7 +41,14 @@ struct CreationRootView: View {
             creation.path.append(.materials(name))
         }
         .preferredColorScheme(.dark)
-        .task(id: "\(settings.activeServerIdentity)#\(store.routeRevision)") { startCreation() }
+        .task(id: "\(settings.activeServerIdentity)#\(store.routeRevision)#\(store.pairingCompletedRevision)") { startCreation() }
+        .onChange(of: store.pairingCompletedRevision) { _, _ in
+            showingSettings = false
+            showingNewProject = false
+            showsOps = false
+            creation.path = []
+            startCreation()
+        }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active: startCreation()

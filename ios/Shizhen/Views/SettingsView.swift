@@ -4,6 +4,7 @@ import UIKit
 struct SettingsView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(ServerStore.self) private var store
+    @State private var showingScanner = false
 
     var body: some View {
         @Bindable var settings = settings
@@ -11,6 +12,18 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section("连接") {
+                    Button {
+                        showingScanner = true
+                    } label: {
+                        SettingsSummaryRow(
+                            title: "扫码连接",
+                            value: "扫描 Mac 二维码",
+                            systemImage: "qrcode.viewfinder",
+                            tint: CreationTheme.accent
+                        )
+                    }
+                    .buttonStyle(.plain)
+
                     NavigationLink {
                         ServerSettingsView()
                     } label: {
@@ -69,6 +82,9 @@ struct SettingsView: View {
             }
             .onChange(of: settings.accessToken) { _, _ in
                 store.start()
+            }
+            .sheet(isPresented: $showingScanner) {
+                PairingScanView(mode: .settings)
             }
         }
     }

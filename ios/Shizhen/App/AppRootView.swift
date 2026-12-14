@@ -5,6 +5,7 @@ struct AppRootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(ServerStore.self) private var store
     @Environment(AppSettings.self) private var settings
+    @State private var incomingURLError: String?
     private let relay = SmsRelay.shared
 
     var body: some View {
@@ -14,6 +15,20 @@ struct AppRootView: View {
             } else {
                 OnboardingView()
             }
+        }
+        .onOpenURL { url in
+            handleIncomingURL(url)
+        }
+        .alert(
+            "无法连接",
+            isPresented: Binding(
+                get: { incomingURLError != nil },
+                set: { if !$0 { incomingURLError = nil } }
+            )
+        ) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text(incomingURLError ?? "")
         }
         .onChange(of: settings.hasCompletedOnboarding) { _, completed in
             if completed {
@@ -62,5 +77,17 @@ struct AppRootView: View {
                 UIApplication.shared.isIdleTimerDisabled = settings.keepScreenAwake
                 store.start()
             }
+    }
+
+    private func handleIncomingURL(_ url: URL) {
+        guard url.scheme?.lowercased() == "shizhen" else { return }
+        do {
+            let pairing = try PairingLink(url: url)
+            store.applyPairing(pairing)
+            Haptics.sent(success: true)
+        } catch {
+            incomingURLError = error.localizedDescription
+            Haptics.sent(success: false)
+        }
     }
 }

@@ -43,11 +43,7 @@ struct ServerProfile: Codable, Identifiable, Equatable {
 @MainActor
 @Observable
 final class AppSettings {
-    #if targetEnvironment(simulator)
-    private static let defaultServerURL = "http://127.0.0.1:8821"
-    #else
     private static let defaultServerURL = ""
-    #endif
 
     var serverURL: String {
         didSet {
@@ -142,6 +138,23 @@ final class AppSettings {
             serverURL.trimmingCharacters(in: .whitespacesAndNewlines),
             accessToken.trimmingCharacters(in: .whitespacesAndNewlines)
         ].joined(separator: "\u{1f}")
+    }
+
+    func applyPairing(_ pairing: PairingLink) {
+        let urlString = pairing.normalizedURLString
+        let profile = Self.makeServerProfile(
+            id: activeServerID.isEmpty ? "default" : activeServerID,
+            name: ServerProfile.defaultName(for: urlString),
+            url: urlString,
+            token: pairing.token
+        )
+        isApplyingServerProfile = true
+        serverProfiles = [profile]
+        activeServerID = profile.id
+        serverURL = profile.url
+        accessToken = profile.token
+        isApplyingServerProfile = false
+        hasCompletedOnboarding = true
     }
 
     func reset() {
