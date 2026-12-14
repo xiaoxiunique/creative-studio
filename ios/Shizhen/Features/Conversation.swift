@@ -1264,23 +1264,23 @@ private struct SparkBubble: View {
     _idea = State(initialValue: deck.draw())
   }
 
+  // 和上面的建议同一种胶囊：点它就拿这个灵感开聊，旁边的小按钮换一个。
   var body: some View {
-    VStack(alignment: .leading, spacing: 14) {
-      HStack {
-        Label("灵感卡", systemImage: "lightbulb").font(.subheadline.weight(.medium))
-        Spacer()
-        Button {
-          withAnimation(.easeInOut(duration: 0.2)) { idea = deck.draw(after: idea) }
-        } label: {
-          Label("换一个", systemImage: "shuffle")
-        }.buttonStyle(Secondary())
-      }
-      VStack(alignment: .leading, spacing: 6) {
-        Text(idea.0).font(.title3.bold())
-        Text(idea.1).font(.callout).lineSpacing(4).foregroundStyle(.secondary)
-      }.id(idea.0).transition(.opacity)
-      Button("用这个想法聊聊") { suggest(idea.0 + "。" + idea.1) }.buttonStyle(Primary())
-    }.card()
+    HStack(spacing: 6) {
+      Button { suggest(idea.0 + "。" + idea.1) } label: {
+        HStack(spacing: 6) {
+          Image(systemName: "lightbulb").font(.caption.bold())
+          Text(idea.0).multilineTextAlignment(.leading).id(idea.0).transition(.opacity)
+        }
+      }.buttonStyle(Secondary())
+        .accessibilityHint(idea.1)
+      Button {
+        withAnimation(.easeInOut(duration: 0.2)) { idea = deck.draw(after: idea) }
+      } label: {
+        Image(systemName: "shuffle").font(.caption.bold()).frame(width: 44, height: 44).contentShape(Rectangle())
+      }.buttonStyle(.plain).foregroundStyle(.secondary)
+        .accessibilityLabel("换一个灵感")
+    }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
   }
 }
 

@@ -283,7 +283,7 @@ struct Header: View {
           ?? (studio.conversationID != studio.projectId ? "新对话" : nil) ?? studio.current?.name ?? "拾帧"
         Text(heading)
           .font(.headline).lineLimit(1)
-        if let p = studio.current {
+        if let p = studio.current, p.name != heading {
           Text(p.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }
       }.accessibilityElement(children: .combine)
