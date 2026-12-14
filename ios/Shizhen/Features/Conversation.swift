@@ -887,6 +887,14 @@ struct WorksSwipe: UIGestureRecognizerRepresentable {
       let velocity = pan.velocity(in: nil)
       return abs(velocity.y) < abs(velocity.x) / 2
     }
+
+    func gestureRecognizer(
+      _ gestureRecognizer: UIGestureRecognizer,
+      shouldRequireFailureOf otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+      guard let scrollView = otherGestureRecognizer.view as? UIScrollView else { return false }
+      return scrollView.contentSize.width > scrollView.bounds.width + 1
+    }
   }
 
   func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
@@ -1008,21 +1016,18 @@ private struct AssistantReplyRow: View {
     return false
   }
 
-  /// 还没写出一个字：只显示思考动效，不画空气泡。
+  /// 还没写出可见内容：只显示思考动效，不画空气泡。
   private var thinking: Bool {
-    reply.pending && AssistantText.render(reply.text, streaming: true).characters.isEmpty
+    reply.pending && !AssistantText.hasVisibleContent(reply.text, streaming: true)
       && (reply.script ?? "").isEmpty
   }
 
   var body: some View {
+    let streaming = reply.pending || reply.interrupted
     AssistantBubble(title: "拾帧助手", bare: thinking) {
       VStack(alignment: .leading, spacing: thinking ? 0 : 16) {
-        if !reply.text.isEmpty {
-          let rendered = AssistantText.render(reply.text, streaming: reply.pending || reply.interrupted)
-          if !rendered.characters.isEmpty {
-            Text(rendered)
-              .font(.callout).lineSpacing(4)
-          }
+        if AssistantText.hasVisibleContent(reply.text, streaming: streaming) {
+          AssistantText(reply.text, streaming: streaming)
         }
         if reply.pending { ReplyActivity(activity: reply.activity, compact: !thinking) }
         if reply.interrupted {
@@ -1213,8 +1218,7 @@ struct WorkMessageCard: View {
         .accessibilityHint(version == nil ? "查看制作进度" : "审片")
 
       if let question {
-        Text(question)
-          .font(.callout).lineSpacing(3)
+        AssistantText(question)
           .padding(10)
           .frame(maxWidth: .infinity, alignment: .leading)
           .background(Color.wash, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
