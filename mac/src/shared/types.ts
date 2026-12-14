@@ -87,8 +87,13 @@ export const PLATFORMS: PlatformInfo[] = [
 export const platformInfo = (id: PlatformId): PlatformInfo => PLATFORMS.find((p) => p.id === id)!;
 export const isPlatformId = (value: unknown): value is PlatformId => PLATFORMS.some((p) => p.id === value);
 
+/** 适配器还在、但先不开放的平台：侧栏置灰显示「暂不支持」，登录窗口不列 */
+export const PAUSED_PLATFORMS: PlatformId[] = ["xiaomifeng", "zuiyou"];
+export const ACTIVE_PLATFORMS = PLATFORMS.filter((p) => !PAUSED_PLATFORMS.includes(p.id));
+
 /** 侧栏里置灰的「暂不支持」平台 */
 export const UPCOMING_PLATFORMS = [
+  ...PLATFORMS.filter((p) => PAUSED_PLATFORMS.includes(p.id)).map(({ label, badge, color }) => ({ label, badge, color })),
   { label: "X", badge: "X", color: "#000000" },
   { label: "小宇宙", badge: "宇", color: "#7a61ff" },
 ];

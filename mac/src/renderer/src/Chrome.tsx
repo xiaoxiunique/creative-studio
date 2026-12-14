@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { CREDENTIAL_PLATFORMS, PLATFORMS, platformInfo, type AppState } from "@shared/types";
+import { ACTIVE_PLATFORMS, CREDENTIAL_PLATFORMS, PLATFORMS, platformInfo, type AppState } from "@shared/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -72,7 +72,7 @@ export function LoginWindow() {
           <span className="flex items-center gap-[6px] font-semibold"><PlatformBadge platform={state.platform} /> 重新登录「{state.relogin.nickname}」</span>
         ) : (
           <ToggleGroup type="single" variant="outline" size="sm" spacing={0} value={state.platform} onValueChange={(v) => v && invoke("login:select", v)}>
-            {PLATFORMS.map((p) => (
+            {ACTIVE_PLATFORMS.map((p) => (
               <ToggleGroupItem key={p.id} value={p.id}>
                 <PlatformBadge platform={p.id} size={14} /> {p.label}
               </ToggleGroupItem>

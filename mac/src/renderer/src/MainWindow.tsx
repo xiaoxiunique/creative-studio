@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Plus, TriangleAlert } from "lucide-react";
 import { formatCount, formatDateTime, formatRelative, formatSigned } from "@shared/health";
 import {
-  ERROR_ALERT_THRESHOLD, HEALTH_COLOR, PLATFORMS, UPCOMING_PLATFORMS, platformInfo,
+  ACTIVE_PLATFORMS, ERROR_ALERT_THRESHOLD, HEALTH_COLOR, PLATFORMS, UPCOMING_PLATFORMS, platformInfo,
   type AccountSummary, type AppState, type MetricRow, type PlatformId,
 } from "@shared/types";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -67,7 +67,7 @@ function Sidebar({ state, path, navigate }: { state: AppState; path: string; nav
       {item("/", "全部账号", <span className={COUNT}>{state.summaries.length}</span>, <span className={ICON}>◎</span>)}
       {item("/attention", "需要处理", <span className={cn(COUNT, attention > 0 && "text-bad")}>{attention}</span>, <span className={ICON}>!</span>)}
       <div className={SECTION}>平台</div>
-      {PLATFORMS.map((p) => {
+      {ACTIVE_PLATFORMS.map((p) => {
         const list = state.summaries.filter((s) => s.account.platform === p.id);
         const bad = list.filter((s) => s.needsAttention).length;
         return (
