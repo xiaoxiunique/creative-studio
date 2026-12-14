@@ -1,12 +1,10 @@
 import type { Account, PlatformId } from "@shared/types";
 import { ports, type PageHandle } from "../../ports";
-import { cookieValue, platformCookieHeader } from "../browser/partition";
-import { PlatformError, str, type PlatformProfile, type PostPage } from "./common";
+import { str, type PlatformProfile, type PostPage } from "./common";
 import * as channels from "./channels/adapter";
 import * as channelsPublish from "./channels/publish";
 import * as douyin from "./douyin/adapter";
 import * as xhs from "./xhs/adapter";
-import * as xianyu from "./xianyu/client";
 import * as weibo from "./weibo/client";
 import * as toutiao from "./toutiao/client";
 import * as wechatMp from "./wechat_mp/client";
@@ -33,14 +31,6 @@ export const ADAPTERS: Record<PlatformId, Adapter> = {
   douyin: {
     fetchProfile: douyin.fetchProfile, fetchPosts: douyin.fetchPosts, fetchMetricHistory: douyin.fetchMetricHistory,
     setVisibility: douyin.setVisibility, deletePost: douyin.deletePost,
-  },
-  xianyu: {
-    fetchProfile: xianyu.fetchProfile, fetchPosts: xianyu.fetchPosts,
-    // 闲鱼只能下架（没有重新上架接口），不能删除
-    setVisibility: (account, id, isPrivate) => {
-      if (!isPrivate) throw new PlatformError("unsupported", "闲鱼不支持用接口重新上架");
-      return xianyu.delist(account, id);
-    },
   },
   channels: { fetchProfile: channels.overview, fetchPosts: channelsPublish.fetchPosts },
   xiaomifeng: { fetchProfile: xiaomifeng.fetchProfile, fetchPosts: xiaomifeng.fetchPosts },
@@ -71,12 +61,6 @@ export async function identify(platform: PlatformId, page: PageHandle | null, pa
       if (!page) return null;
       const user = await ports().page.evaluate<Record<string, any> | null>(page, douyin.CURRENT_USER_SCRIPT).catch(() => null);
       return user ? douyin.profileFrom(user) : null;
-    }
-    case "xianyu": {
-      const cookie = await platformCookieHeader(partition, "xianyu");
-      const unb = cookieValue(cookie, "unb");
-      if (!unb) return null;
-      return xianyu.profileWithCookie(partition, cookie, unb).catch(() => null);
     }
     case "channels": {
       if (!page) return null;

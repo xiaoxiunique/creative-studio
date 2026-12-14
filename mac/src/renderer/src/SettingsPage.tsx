@@ -83,7 +83,7 @@ export function SettingsPage({ state }: { state: AppState }) {
           <span className="flex gap-1.5"><Input className="w-20" value={port} onChange={(e) => setPort(e.target.value)} onKeyDown={(e) => e.key === "Enter" && applyPort()} />
             <Button variant="outline" disabled={Number(port) === state.mcp.config.port} onClick={applyPort}>应用</Button></span>
         </label>
-        <p className="text-fg-muted text-[12px]">只监听本机 127.0.0.1。Swift Mac 版用 8791、iOS Debug 包用 8790，这里默认 8792 错开。</p>
+        <p className="text-fg-muted text-[12px]">只监听本机 127.0.0.1，默认端口 8811。</p>
       </section>
       <section className={FORM}>
         <h3>内嵌浏览器</h3>

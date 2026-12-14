@@ -119,15 +119,15 @@ describe("另一台电脑同步登录", () => {
 });
 
 describe("自动更新从哪取", () => {
-  const base = { checkIntervalHours: 6, notifyOnProblem: true, cdpPort: 9240, amuxUrl: "", amuxToken: "",
+  const base = { checkIntervalHours: 6, notifyOnProblem: true, cdpPort: 9251, amuxUrl: "", amuxToken: "",
     linkListen: false, linkToken: "", linkTarget: "", linkTargetToken: "", lidAwake: false };
   test("设了另一台电脑就从它取，带它的令牌", () => {
-    expect(updateFeed({ ...base, linkTarget: "http://100.92.130.20:8793/", linkTargetToken: "t" }, "100.1.1.1"))
-      .toEqual({ url: "http://100.92.130.20:8793/link/updates", token: "t" });
+    expect(updateFeed({ ...base, linkTarget: "http://100.92.130.20:8812/", linkTargetToken: "t" }, "100.1.1.1"))
+      .toEqual({ url: "http://100.92.130.20:8812/link/updates", token: "t" });
   });
   test("自己开着接收端就从自己取；都没有就不自动更新", () => {
     expect(updateFeed({ ...base, linkListen: true, linkToken: "me" }, "100.92.130.20"))
-      .toEqual({ url: "http://100.92.130.20:8793/link/updates", token: "me" });
+      .toEqual({ url: "http://100.92.130.20:8812/link/updates", token: "me" });
     expect(updateFeed({ ...base, linkListen: true, linkToken: "me" }, null)).toBeNull();
     expect(updateFeed(base, "100.92.130.20")).toBeNull();
   });

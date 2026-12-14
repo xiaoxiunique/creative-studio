@@ -141,6 +141,6 @@ test("CronBox 服务返回的 script_path 是相对 base_dir 的，也要认得�
 test("CronBox 把失败记成 failure：照样算最近一次失败", () => {
   const bxs = ROUTINES.find((r) => r.id === "bxs-wx")!;
   const s = schedule("b1", "/u/video/operations/bxs-wx/scripts/remind.sh", "0 9 * * *", { script_path: "remind.sh" });
-  const view = stepStates(bxs, [s], [job("j1", "b1", "failure", "2026-12-11T01:00:00Z", { error: null, logs: "发了微博\n连不上薯薯（8792）" })], NOW);
-  expect(view.attention).toEqual(["「提醒发草稿、发微博」最近一次失败：连不上薯薯（8792）"]);
+  const view = stepStates(bxs, [s], [job("j1", "b1", "failure", "2026-12-11T01:00:00Z", { error: null, logs: "发了微博\n连不上拾帧（8811）" })], NOW);
+  expect(view.attention).toEqual(["「提醒发草稿、发微博」最近一次失败：连不上拾帧（8811）"]);
 });

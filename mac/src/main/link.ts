@@ -14,7 +14,7 @@ import { loadSettings } from "./settings";
 /// 这台换进一个新的浏览器环境、认出是这个号才收下。接收方只监听 Tailscale 地址、要令牌；同一个端口也给另一台电脑发 App 更新。
 /// 视频号的登录只靠 sessionid、wxuin 两条 Cookie，搬到别的电脑照样能用（2026-11-29 试过）。现在只同步视频号。
 
-export const LINK_PORT = 8793;
+export const LINK_PORT = 8812;
 const DOMAIN = "weixin.qq.com";
 
 export interface SessionPayload {

@@ -1,7 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAppState, useRoute } from "./api";
-import { BrowserWindowChrome, ConfirmWindow, LoginWindow, XianyuImWindowChrome } from "./Chrome";
+import { BrowserWindowChrome, ConfirmWindow, LoginWindow } from "./Chrome";
 import { carriesFiles } from "./creation/composing";
 import { Workbench } from "./workbench/Workbench";
 import "./index.css";
@@ -20,7 +20,6 @@ function Root() {
   const state = useAppState();
   if (route.path === "/login") return <LoginWindow />;
   if (route.path === "/browser") return <BrowserWindowChrome accountId={route.query.get("account") ?? ""} />;
-  if (route.path === "/im") return <XianyuImWindowChrome accountId={route.query.get("account") ?? ""} />;
   if (!state) return null;
   if (route.path === "/confirm") return <ConfirmWindow state={state} />;
   return <Workbench state={state} route={route} navigate={navigate} />;

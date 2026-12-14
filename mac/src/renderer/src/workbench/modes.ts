@@ -1,17 +1,15 @@
-/** 工作台的五个模式：账号（原来的主界面）/ 创作 / 运营 / 定时（CronBox 的定时任务）/ 闲鱼客服。纯逻辑，不碰 DOM 和 React，bun 测试里可直接引入 */
-export type Mode = "accounts" | "xianyu" | "creation" | "ops" | "cron";
+/** 工作台的三个模式：账号（原来的主界面）/ 创作 / 运营。纯逻辑，不碰 DOM 和 React，bun 测试里可直接引入 */
+export type Mode = "accounts" | "creation" | "ops";
 
-export const MODES: { id: Mode; label: string; key: "1" | "2" | "3" | "4" | "5" }[] = [
+export const MODES: { id: Mode; label: string; key: "1" | "2" | "3" }[] = [
   { id: "accounts", label: "账号", key: "1" },
   { id: "creation", label: "创作", key: "2" },
   { id: "ops", label: "运营", key: "3" },
-  { id: "cron", label: "定时", key: "4" },
-  { id: "xianyu", label: "闲鱼", key: "5" },
 ];
 
 const STORAGE_KEY = "workbench.mode";
 
-/** ⌘1–5 对应的模式；只认 ⌘，Ctrl 和其他键返回 null */
+/** ⌘1–3 对应的模式；只认 ⌘，Ctrl 和其他键返回 null */
 export function modeForShortcut(e: { metaKey: boolean; ctrlKey: boolean; key: string }): Mode | null {
   if (!e.metaKey || e.ctrlKey) return null;
   return MODES.find((m) => m.key === e.key)?.id ?? null;

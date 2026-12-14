@@ -10,7 +10,7 @@ interface Bridge {
   home: string;
 }
 
-export const bridge = (window as unknown as { shushu: Bridge }).shushu;
+export const bridge = (window as unknown as { shizhen: Bridge }).shizhen;
 export const invoke = <T = unknown>(channel: string, ...args: unknown[]) => bridge.invoke<T>(channel, ...args);
 
 /** 主进程推来的整体状态 */

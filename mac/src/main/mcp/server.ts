@@ -7,13 +7,12 @@ import { aiGuide } from "@shared/guide";
 import { loadMcpConfig, loadSettings, saveMcpConfig } from "../settings";
 import { requestConfirmation } from "./confirm";
 import { TOOLS, isVisible, toolSchema, type Tool, type ToolContext } from "./tools";
-import { brokerPublicView } from "../platforms/xianyu/brokerActions";
 
 /// MCP 服务：JSON-RPC 2.0 over HTTP，只监听 127.0.0.1。
 /// 端点 /mcp 公共（全部工具），/mcp/<平台> 只含公共工具 + 该平台工具，公共工具在平台端点下默认只看该平台账号。
 /// 写工具默认直接执行；打开「写前确认」的执行前要用户点允许。每次调用记进 mcp_call_log。
 
-export const SERVER_NAME = "shushu-desktop";
+export const SERVER_NAME = "shizhen-mac";
 const PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
 class McpServer {
@@ -106,8 +105,6 @@ class McpServer {
       res.end(body === undefined ? "" : JSON.stringify(body));
     };
     if (req.method === "OPTIONS") return reply(204);
-    const broker = brokerRoute(req.method ?? "GET", req.url ?? "/", !this.config.requiresToken || req.headers.authorization === `Bearer ${this.config.token}`);
-    if (broker) return reply(broker.status, broker.body);
     const route = McpServer.route(req.url ?? "/");
     if (!route.matched) return reply(404, { error: "POST /mcp 或 /mcp/<平台>" });
     if (req.method !== "POST") return reply(405, undefined, { Allow: "POST" });
@@ -213,14 +210,3 @@ const rpcError = (id: unknown, code: number, message: string) => ({ jsonrpc: "2.
 
 export const routeOf = McpServer.route;
 export const mcp = new McpServer();
-
-/** 闲鱼中介的只读接口（以后口袋工坊的手机工作台经代理读）：GET /xianyu/broker?accountId=，和 MCP 用同一个令牌；不是这个路径返回 null */
-export function brokerRoute(method: string, url: string, authorized: boolean): { status: number; body: unknown } | null {
-  const parsed = new URL(url, "http://127.0.0.1");
-  if (parsed.pathname.replace(/\/$/, "") !== "/xianyu/broker") return null;
-  if (method !== "GET") return { status: 405, body: { error: "只支持 GET" } };
-  if (!authorized) return { status: 401, body: { error: "unauthorized: 需要 Authorization: Bearer <令牌>，令牌在 App → MCP 服务" } };
-  const accountId = parsed.searchParams.get("accountId");
-  if (!accountId) return { status: 400, body: { error: "缺少 accountId" } };
-  return { status: 200, body: brokerPublicView(accountId) };
-}

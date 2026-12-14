@@ -50,7 +50,7 @@ const MIGRATIONS: Array<[string, string]> = [
     CREATE INDEX mcp_call_log_at ON mcp_call_log(at DESC);
     CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   `],
-  // 闲鱼客服的回复记录（platforms/xianyu/replyLog.ts）
+  // 历史表：闲鱼已移除，保留旧迁移不再使用
   ["v2", `
     CREATE TABLE xianyu_reply_log (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -65,7 +65,7 @@ const MIGRATIONS: Array<[string, string]> = [
     );
     CREATE INDEX xianyu_reply_log_account ON xianyu_reply_log(accountId, at DESC);
   `],
-  // 闲鱼中介（platforms/xianyu/brokerStore.ts）：fork 来的商品对应哪个原商品、每档规格的货源方式、库存码、订单、转问队列
+  // 历史表：闲鱼中介已移除，保留旧迁移不再使用
   ["v3", `
     CREATE TABLE broker_listing (
       myItemId TEXT PRIMARY KEY,
@@ -123,13 +123,13 @@ const MIGRATIONS: Array<[string, string]> = [
       answeredAt INTEGER
     );
   `],
-  // 中介转单：给买家发货要买家 ID；认原卖家发货要「付款前会话里有什么」的基线；超时只提醒一次
+  // 历史迁移：闲鱼中介字段
   ["v4", `
     ALTER TABLE broker_order ADD COLUMN buyerId TEXT NOT NULL DEFAULT '';
     ALTER TABLE broker_order ADD COLUMN baseline TEXT;
     ALTER TABLE broker_order ADD COLUMN stalledAt INTEGER;
   `],
-  // 转问原卖家：回复要转给哪个买家（他的用户 ID）；超时算结束
+  // 历史迁移：闲鱼中介转问字段
   ["v5", `
     ALTER TABLE broker_relay ADD COLUMN buyerPeer TEXT NOT NULL DEFAULT '';
     ALTER TABLE broker_relay ADD COLUMN timedOutAt INTEGER;
@@ -138,7 +138,7 @@ const MIGRATIONS: Array<[string, string]> = [
 
 let db: DatabaseSync | null = null;
 
-export const dbPath = () => join(ports().system.userDataPath(), "shushu.sqlite");
+export const dbPath = () => join(ports().system.userDataPath(), "shizhen.sqlite");
 
 export function database(): DatabaseSync {
   if (db) return db;

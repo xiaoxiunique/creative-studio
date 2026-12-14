@@ -263,7 +263,7 @@ export async function search(account: Account, query: string, page = 1): Promise
   const payload = await call(cookie, `https://m.weibo.cn/api/container/getIndex?containerid=${containerid}&page_type=searchall&page=${page}`, {
     headers: { Referer: "https://m.weibo.cn/", "MWeibo-Pwa": "1" },
   }).catch((error) => {
-    if (isPlatformError(error, "loginRequired")) throw PlatformError.failed("微博搜索（m.weibo.cn）要求重新登录，账号在 weibo.com 上不受影响；稍后再试，或在薯薯里用这个账号打开一次 m.weibo.cn");
+    if (isPlatformError(error, "loginRequired")) throw PlatformError.failed("微博搜索（m.weibo.cn）要求重新登录，账号在 weibo.com 上不受影响；稍后再试，或在拾帧里用这个账号打开一次 m.weibo.cn");
     throw error;
   });
   if (payload.ok !== 1 && !payload.data) throw PlatformError.failed(`微博搜索失败：${payload.msg ?? payload.message ?? "未知错误"}`);

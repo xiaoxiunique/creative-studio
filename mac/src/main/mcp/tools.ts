@@ -9,16 +9,11 @@ import { ports } from "../../ports";
 import { loadSettings } from "../settings";
 import { importCookieHeadless, importXiaomifengLogin, login } from "../login";
 import { ADAPTERS } from "../platforms";
-import { delistXianyuItem, listXianyuManageItems } from "../platforms/xianyu/items";
-import * as xianyuPhone from "../platforms/xianyu/phone";
-import type { ForkDraft, ForkSource } from "@shared/xianyu-fork";
-import { brokerOverview } from "../platforms/xianyu/brokerActions";
 import { isPlatformError, sleep, type PlatformPost } from "../platforms/common";
 import * as channels from "../platforms/channels/adapter";
 import * as channelsPublish from "../platforms/channels/publish";
 import * as douyinPublish from "../platforms/douyin/publish";
 import * as xhsWeb from "../platforms/xhs/publish";
-import * as xianyu from "../platforms/xianyu/client";
 import * as weibo from "../platforms/weibo/client";
 import * as weiboVideo from "../platforms/weibo/publishVideo";
 import * as toutiao from "../platforms/toutiao/client";
@@ -63,7 +58,6 @@ export class ToolError extends Error {}
 const strParam = (description: string) => ({ type: "string", description });
 const intParam = (description: string) => ({ type: "integer", description });
 const boolParam = (description: string) => ({ type: "boolean", description });
-const objParam = (description: string) => ({ type: "object", description });
 const accountParam = { accountId: strParam("账号 id；该平台只有一个可用账号时可省略") };
 
 const argString = (args: Args, key: string): string | null => {
@@ -320,7 +314,7 @@ function common(): Tool[] {
     },
     {
       name: "set_login_phone",
-      description: "给账号存登录手机号（只存在本机）。抖音号退出登录后，薯薯会用这个号码点「获取验证码」，再请用户在手机 App 上填验证码，自动登录回来",
+      description: "给账号存登录手机号（只存在本机）。抖音号退出登录后，拾帧会用这个号码点「获取验证码」，再请用户在手机 App 上填验证码，自动登录回来",
       kind: "secret", platform: null,
       properties: { ...accountParam, phone: strParam("11 位手机号") },
       required: ["accountId", "phone"],
@@ -652,145 +646,6 @@ function douyin(): Tool[] {
     },
     setVisibility("douyin", "douyin_set_visibility", "awemeId"),
     deletePost("douyin", "douyin_delete_video", "awemeId"),
-  ];
-}
-
-// MARK: - 闲鱼
-
-function xianyuTools(): Tool[] {
-  return [
-    listPosts("xianyu", "xianyu_list_items", "自己的商品：标题、价格（extra）、状态、浏览 / 想要数（列表接口给多少记多少）"),
-    {
-      name: "xianyu_list_orders",
-      description: "卖出的订单：商品、状态、买家、数量、金额、是否退款中、是否待发货",
-      kind: "read", platform: "xianyu",
-      properties: { ...accountParam, page: intParam("页码，从 1 开始，默认 1") }, required: [],
-      run: async (args, context) => {
-        const summary = resolve(args, "xianyu", context);
-        return withAccount(summary, "xianyu_list_orders", () => xianyu.soldOrders(summary.account, Math.max(1, argInt(args, "page") ?? 1)));
-      },
-    },
-    {
-      name: "xianyu_search",
-      description: "搜索闲鱼商品（用该账号的登录态）：标题、价格、卖家、城市、想要数、链接",
-      kind: "read", platform: "xianyu",
-      properties: { keyword: strParam("关键词"), page: intParam("页码，从 1 开始，默认 1"), accountId: strParam("用哪个账号搜；只有一个可用账号时可省略") },
-      required: ["keyword"],
-      run: async (args, context) => {
-        const summary = resolve(args, "xianyu", context);
-        return withAccount(summary, "xianyu_search", () => xianyu.search(summary.account, requireString(args, "keyword"), Math.max(1, argInt(args, "page") ?? 1)));
-      },
-    },
-    {
-      name: "xianyu_delist_item",
-      description: "下架自己的商品（闲鱼不支持用接口重新上架）",
-      kind: "write", platform: "xianyu",
-      properties: { ...accountParam, itemId: strParam("商品 id") }, required: ["itemId"],
-      summary: (args) => `下架闲鱼商品 ${argString(args, "itemId") ?? ""}（${accountName(args, "xianyu")}）`,
-      run: async (args, context) => {
-        const summary = resolve(args, "xianyu", context);
-        const itemId = requireString(args, "itemId");
-        const known = await listXianyuManageItems(summary.account.id, true).catch(() => []);
-        const item = known.find((row) => row.id === itemId);
-        await withAccount(summary, "xianyu_delist_item", () => delistXianyuItem(summary.account.id, summary.account, item ?? { id: itemId, title: "已下架商品", coverUrl: null, price: null, status: "offShelf" }));
-        return { itemId, delisted: true };
-      },
-    },
-    // 下面这些是口袋工坊「闲鱼助手」用的（amux 手机白名单里开放）
-    {
-      name: "xianyu_assistant_status",
-      description: "每个闲鱼号的客服状态：客服窗口在不在跑、登录失效没有、自动回复和 bp 回复开没开、今天收到 / 自动回 / 交给你 / 亲自回 / 失败条数、中介待办几件",
-      kind: "read", platform: "xianyu", properties: {}, required: [],
-      run: async () => ({ accounts: xianyuPhone.xianyuPhoneStatus() }),
-    },
-    {
-      name: "xianyu_items",
-      description: "这个闲鱼号的在售商品：标题、价格、封面、资料写没写（hasProfile）、是不是 fork 来的中介商品（fork）。refresh 为 true 时不用缓存",
-      kind: "read", platform: "xianyu",
-      properties: { ...accountParam, refresh: boolParam("true = 重新拉，不用缓存") }, required: [],
-      run: async (args, context) => {
-        const summary = resolve(args, "xianyu", context);
-        return { items: await withAccount(summary, "xianyu_items", () => xianyuPhone.xianyuPhoneItems(summary.account.id, argBool(args, "refresh") === true)) };
-      },
-    },
-    {
-      name: "xianyu_set_auto_reply",
-      description: "开关闲鱼自动回复（enabled）和 bp 回复（bp），不传的不变；打开自动回复时客服窗口在后台开起来",
-      kind: "write", platform: "xianyu",
-      properties: { ...accountParam, enabled: boolParam("自动回复开关"), bp: boolParam("bp 回复开关") }, required: [],
-      summary: (args) => `改闲鱼自动回复开关（${accountName(args, "xianyu")}）`,
-      run: async (args, context) => {
-        const summary = resolve(args, "xianyu", context);
-        return xianyuPhone.setXianyuAutoReply(summary.account.id, { enabled: argBool(args, "enabled") ?? undefined, bp: argBool(args, "bp") ?? undefined });
-      },
-    },
-    {
-      name: "xianyu_fork_read",
-      description: "读要 fork 的闲鱼商品（分享文案、商品链接或商品 ID 都行）：返回 source（原商品）、draft（按中介设置加好价的草稿）、risks（货源风险提醒）",
-      kind: "read", platform: "xianyu",
-      properties: { ...accountParam, link: strParam("分享文案 / 链接 / 商品 ID") }, required: ["link"],
-      run: async (args, context) => {
-        const summary = resolve(args, "xianyu", context);
-        return withAccount(summary, "xianyu_fork_read", () => xianyuPhone.prepareFork(summary.account, requireString(args, "link")));
-      },
-    },
-    {
-      name: "xianyu_fork_rewrite",
-      description: "用 bp 按你的说话风格改写 fork 商品的标题和描述。后台跑，返回 jobId，用 xianyu_job 查结果（{ title, desc }）",
-      kind: "read", platform: "xianyu",
-      properties: { ...accountParam, source: objParam("xianyu_fork_read 返回的 source") }, required: ["source"],
-      run: async (args, context) => {
-        const summary = resolve(args, "xianyu", context);
-        if (!args.source || typeof args.source !== "object") throw new ToolError("缺少参数 source");
-        return { jobId: xianyuPhone.startForkRewrite(summary.account, args.source as ForkSource) };
-      },
-    },
-    {
-      name: "xianyu_fork_publish",
-      description: "把 fork 草稿发到这个闲鱼号（公开在售）。source 是原商品（itemId / sellerId / seller），draft 是草稿，images 是要发的图（默认原商品全部图）。"
-        + "后台跑，返回 jobId，用 xianyu_job 查结果（{ itemId, warnings }）",
-      kind: "write", platform: "xianyu",
-      properties: { ...accountParam, source: objParam("原商品"), draft: objParam("草稿：title / desc / price / skus / delivery"), images: { type: "array", items: { type: "string" }, description: "图片地址，第一张做主图" } },
-      required: ["source", "draft"],
-      summary: (args) => `在闲鱼发布 fork 商品「${String((args.draft as { title?: string } | undefined)?.title ?? "").slice(0, 20)}」（${accountName(args, "xianyu")}）`,
-      run: async (args, context) => {
-        const summary = resolve(args, "xianyu", context);
-        const source = args.source as ForkSource | undefined;
-        const draft = args.draft as ForkDraft | undefined;
-        if (!source?.itemId || !draft?.title) throw new ToolError("缺少 source 或 draft");
-        const images = Array.isArray(args.images) && args.images.length > 0 ? args.images.map(String) : (source.images ?? []).map((image) => image.url);
-        return { jobId: xianyuPhone.startForkPublish(summary.account, { source: { itemId: source.itemId, sellerId: source.sellerId, seller: source.seller }, draft, images }) };
-      },
-    },
-    {
-      name: "xianyu_job",
-      description: "查 xianyu_fork_rewrite / xianyu_fork_publish 的后台任务：state 是 running / done / failed，done 带 result，failed 带 error",
-      kind: "read", platform: "xianyu",
-      properties: { jobId: strParam("任务号") }, required: ["jobId"],
-      run: async (args) => xianyuPhone.jobStatus(requireString(args, "jobId")) ?? { state: "missing", error: "任务不在了（薯薯重启过，或者超过 30 分钟）" },
-    },
-    {
-      name: "xianyu_broker_overview",
-      description: "闲鱼中介：待办（去付款 / 分类 / 要你处理 / 转问超时 / 库存不足）、fork 来的商品和每档货源、订单（含收到的货）",
-      kind: "read", platform: "xianyu",
-      properties: { ...accountParam }, required: [],
-      run: async (args, context) => brokerOverview(resolve(args, "xianyu", context).account.id),
-    },
-    {
-      name: "xianyu_broker_action",
-      description: "处理中介待办：paid = 我在原卖家那里付好了；reusable / once / unsure = 第一单收到的货能重复发 / 一次性的码 / 不确定；resolved = 要你处理的单处理好了",
-      kind: "write", platform: "xianyu",
-      properties: { ...accountParam, orderId: strParam("订单号"), action: strParam("paid / reusable / once / unsure / resolved") },
-      required: ["orderId", "action"],
-      summary: (args) => `中介订单 ${argString(args, "orderId") ?? ""}：${argString(args, "action") ?? ""}（${accountName(args, "xianyu")}）`,
-      run: async (args, context) => {
-        const summary = resolve(args, "xianyu", context);
-        const action = requireString(args, "action");
-        if (!["paid", "reusable", "once", "unsure", "resolved"].includes(action)) throw new ToolError("action 只能是 paid / reusable / once / unsure / resolved");
-        xianyuPhone.brokerPhoneAction(summary.account.id, requireString(args, "orderId"), action as xianyuPhone.BrokerPhoneAction);
-        return { ok: true };
-      },
-    },
   ];
 }
 
@@ -1444,7 +1299,7 @@ function zuiyouTools(): Tool[] {
 }
 
 export const TOOLS: Tool[] = [
-  ...common(), ...xiaohongshu(), ...douyin(), ...xianyuTools(), ...channelsTools(),
+  ...common(), ...xiaohongshu(), ...douyin(), ...channelsTools(),
   ...weiboTools(), ...toutiaoTools(), toutiaoVideoTool(), ...wechatMpTools(), ...threadsTools(), ...kuaishouTools(), ...bilibiliTools(), ...youtubeTools(), ...xiaomifengTools(), ...zuiyouTools(),
 ];
 

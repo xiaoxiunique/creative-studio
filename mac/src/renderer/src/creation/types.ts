@@ -70,7 +70,7 @@ export interface CreationProject {
   finalVersion: string | null;
   run: CreationRun | null;
   lastMessage: string | null;
-  /** 已经发出去的平台（薯薯的平台 id），按第一次发的顺序；旧版 amux 没有这个字段 */
+  /** 已经发出去的平台（拾帧的平台 id），按第一次发的顺序；旧版 amux 没有这个字段 */
   published?: string[];
   /** 项目属于什么，比如做它的运营选题（选题的产品名）；旧版 amux 没有这个字段 */
   tags?: string[];
@@ -159,7 +159,7 @@ export interface CreationProjectDetail extends CreationProject {
   opsDay: OpsDayRef | null;
 }
 
-/** Mac 上薯薯里的小红书 / 视频号 / 抖音账号（`/api/creation/publish/accounts`） */
+/** Mac 上拾帧里的小红书 / 视频号 / 抖音账号（`/api/creation/publish/accounts`） */
 export interface PublishAccount {
   platform: string;
   accountId: string;

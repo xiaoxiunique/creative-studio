@@ -113,7 +113,7 @@ async function worker(account: Account): Promise<Worker> {
     log.error("Page", `${account.id} 的后台页没有响应，换一个新的`);
     quittingWorker(entry);
   }
-  const window = hiddenWindow(account.partition, `shushu-worker-${account.id}`);
+  const window = hiddenWindow(account.partition, `shizhen-worker-${account.id}`);
   window.setTitle(`后台页 · ${account.nickname}（检测、发布、平台工具在这里跑）`);
   await loadPage(window.webContents, "about:blank");
   entry = { window, accountId: account.id, targetId: await targetIdOf(window.webContents), busy: false, lastUsedAt: Date.now() };
@@ -230,7 +230,7 @@ export function setPagesListener(listener: () => void) {
 
 export async function acquirePage(account: Account, owner: string, url: string | null, visible: boolean): Promise<PageLease> {
   const pageId = "page-" + randomUUID().slice(0, 8);
-  const window = hiddenWindow(account.partition, `shushu-${pageId}`);
+  const window = hiddenWindow(account.partition, `shizhen-${pageId}`);
   window.setTitle(`${owner} · ${account.nickname}`);
   if (visible) window.show();
   window.on("show", notify);

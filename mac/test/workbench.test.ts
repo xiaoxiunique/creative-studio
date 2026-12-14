@@ -12,18 +12,17 @@ if (!("localStorage" in globalThis)) {
   };
 }
 
-test("模式顺序：账号 / 创作 / 运营 / 定时 / 闲鱼，⌘1–5 从上到下", () => {
+test("模式顺序：账号 / 创作 / 运营，⌘1–3 从上到下", () => {
   expect(MODES.map((m) => [m.id, m.label, m.key])).toEqual([
-    ["accounts", "账号", "1"], ["creation", "创作", "2"], ["ops", "运营", "3"], ["cron", "定时", "4"], ["xianyu", "闲鱼", "5"],
+    ["accounts", "账号", "1"], ["creation", "创作", "2"], ["ops", "运营", "3"],
   ]);
 });
-test("⌘1–5 切模式，Ctrl 和别的键不算", () => {
+test("⌘1–3 切模式，Ctrl 和别的键不算", () => {
   expect(modeForShortcut({ metaKey: true, ctrlKey: false, key: "2" })).toBe("creation");
   expect(modeForShortcut({ metaKey: true, ctrlKey: false, key: "3" })).toBe("ops");
   expect(modeForShortcut({ metaKey: false, ctrlKey: true, key: "1" })).toBeNull();
-  expect(modeForShortcut({ metaKey: true, ctrlKey: false, key: "4" })).toBe("cron");
-  expect(modeForShortcut({ metaKey: true, ctrlKey: false, key: "5" })).toBe("xianyu");
-  expect(modeForShortcut({ metaKey: true, ctrlKey: false, key: "6" })).toBeNull();
+  expect(modeForShortcut({ metaKey: true, ctrlKey: false, key: "4" })).toBeNull();
+  expect(modeForShortcut({ metaKey: true, ctrlKey: false, key: "5" })).toBeNull();
 });
 test("记住的模式不认识就回到账号", () => {
   localStorage.setItem("workbench.mode", "nope");

@@ -148,6 +148,21 @@ class AccountStore extends EventEmitter {
     return this.account(id)!;
   }
 
+  /** 从薯薯导入：分区已经复制好，先把账号信息落库，重新检测由调用方做 */
+  importAccount(input: {
+    id: string; platform: PlatformId; uid: string; nickname: string; handle: string | null; avatarUrl: string | null;
+    partition: string; extra?: Record<string, string>;
+  }): Account {
+    const now = Date.now();
+    database().prepare(`INSERT INTO account (id, platform, uid, nickname, handle, avatarUrl, partition, extra, createdAt, updatedAt)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(input.id, input.platform, input.uid, input.nickname, input.handle, input.avatarUrl, input.partition,
+        JSON.stringify(input.extra ?? {}), now, now);
+    log.info("Store", `${input.id} 从薯薯导入`);
+    this.changed();
+    return this.account(input.id)!;
+  }
+
   /** 记一笔登录成功（登录不是在本机完成的，比如另一台电脑同步来的） */
   recordLogin(account: Account, detail: string): void {
     this.saveCheck(account, "ok", detail, "page", Date.now(), "login");
@@ -280,7 +295,7 @@ class AccountStore extends EventEmitter {
     if (account.platform === "channels") return this.performChannels(account, started, trigger);
     const adapter = ADAPTERS[account.platform];
     try {
-      // 笔记 / 作品 / 商品列表第一页是登录态的权威判定；资料和数据中心顺带读，读不到不影响结论
+      // 笔记 / 作品列表第一页是登录态的权威判定；资料和数据中心顺带读，读不到不影响结论
       await adapter.fetchPosts!(account, null);
       const profile = await optional("资料", () => adapter.fetchProfile(account));
       // 列表按账号 uid 拉，谁登着都拉得到：分区登成别的号时只有资料看得出来

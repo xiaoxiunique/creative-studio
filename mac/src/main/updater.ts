@@ -47,7 +47,7 @@ export async function startUpdater(busy: () => boolean): Promise<void> {
     const timer = setInterval(() => {
       if (busy()) return;
       clearInterval(timer);
-      ports().system.notify("薯薯桌面版", `更新到 ${info.version}，马上重启`);
+      ports().system.notify("拾帧", `更新到 ${info.version}，马上重启`);
       setTimeout(() => autoUpdater.quitAndInstall(true, true), 3000);
     }, IDLE_POLL_MS);
   });

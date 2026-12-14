@@ -45,18 +45,18 @@ export function LinkSection({ state }: { state: AppState }) {
                 <Button variant="outline" onClick={() => void navigator.clipboard.writeText(settings.linkToken)}>复制</Button>
                 <Button variant="outline" onClick={() => void newToken()}>换一个</Button></span>
             </label>
-            <p className="text-fg-muted text-[12px]">在另一台电脑的薯薯里，把这里的地址和令牌填进「推送到」。只监听 Tailscale 地址，没令牌连不上。</p>
+            <p className="text-fg-muted text-[12px]">在另一台电脑的拾帧里，把这里的地址和令牌填进「推送到」。只监听 Tailscale 地址，没令牌连不上。</p>
           </>
         )}
         <label className={ROW}>推送到（另一台电脑的地址）
-          <span><Input className="w-70" value={target} placeholder="http://100.x.x.x:8793，不推就留空" onChange={(e) => setTarget(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void applyTarget()} /></span>
+          <span><Input className="w-70" value={target} placeholder="http://100.x.x.x:8812，不推就留空" onChange={(e) => setTarget(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void applyTarget()} /></span>
         </label>
         <label className={ROW}>它的令牌
           <span><Input className="w-70" type="password" value={targetToken} onChange={(e) => setTargetToken(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void applyTarget()} /></span>
         </label>
         <div className={ROW}>
           <span className={"text-[12px] " + (targetValid ? "text-fg-muted" : "text-bad")}>
-            {targetValid ? "本机视频号登录或续登录成功后，马上把登录推过去；也从它取 App 更新" : "地址要像 http://100.92.130.20:8793"}
+            {targetValid ? "本机视频号登录或续登录成功后，马上把登录推过去；也从它取 App 更新" : "地址要像 http://100.92.130.20:8812"}
           </span>
           <Button variant="outline" disabled={!targetValid || !targetDirty} onClick={() => void applyTarget()}>应用</Button>
         </div>

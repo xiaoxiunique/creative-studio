@@ -5,9 +5,8 @@ import { kvGet, kvSet } from "./db";
 const SETTINGS_KEY = "settings";
 const MCP_KEY = "mcp_config";
 
-/** Swift Mac 版用 8791、iOS Debug 用 8790，桌面版错开 */
-export const DEFAULT_MCP_PORT = 8792;
-export const DEFAULT_CDP_PORT = 9240;
+export const DEFAULT_MCP_PORT = 8811;
+export const DEFAULT_CDP_PORT = 9251;
 
 export const DEFAULT_SETTINGS: Settings = {
   checkIntervalHours: 6, notifyOnProblem: true, cdpPort: DEFAULT_CDP_PORT,
@@ -25,7 +24,7 @@ export function saveSettings(settings: Settings): void {
 }
 
 export function makeToken(): string {
-  return "sk-shu-" + randomBytes(24).toString("hex");
+  return "sk-zhen-" + randomBytes(24).toString("hex");
 }
 
 /** 第一次读取时就把默认配置（含随机令牌）存下来，否则每次启动令牌都不同 */

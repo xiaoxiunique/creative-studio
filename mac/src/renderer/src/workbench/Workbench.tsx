@@ -3,9 +3,7 @@ import type { AppState } from "@shared/types";
 import { bridge, invoke, type Route } from "../api";
 import { formatMemory, type AppUsage } from "@shared/usage";
 import { MainWindow } from "../MainWindow";
-import { XianyuMode } from "../XianyuMode";
 import { CreationMode } from "../creation/CreationMode";
-import { CronMode } from "../cron/CronMode";
 import { OpsMode } from "../ops/OpsMode";
 import { isActiveRun } from "../creation/types";
 import { useCreation } from "../creation/useCreation";
@@ -14,10 +12,10 @@ import { Icon, type IconName } from "../icons";
 import { amuxTarget } from "./amuxSettings";
 import { MODES, initialMode, loadMode, modeForShortcut, saveMode, type Mode } from "./modes";
 
-/** 主窗口外壳：最左一列模式栏（⌘1–5 切换，红绿灯在它顶上），账号模式就是原来的 MainWindow。
+/** 主窗口外壳：最左一列模式栏（⌘1–3 切换，红绿灯在它顶上），账号模式就是原来的 MainWindow。
  *  切换时其他模式保持挂载（display:none），创作的 WebSocket 不会因此断开。
  *  创作的状态在这里持有；模式栏的徽标是创作里有一轮正在做的项目数 */
-const ICON: Record<Mode, IconName> = { accounts: "person", xianyu: "fish", creation: "film", ops: "chart", cron: "clock" };
+const ICON: Record<Mode, IconName> = { accounts: "person", creation: "film", ops: "chart" };
 
 export function Workbench({ state, route, navigate }: { state: AppState; route: Route; navigate: (to: string) => void }) {
   // 设置里改了 amux 地址 / 令牌，创作立刻断开旧连接、按新地址重连
@@ -53,10 +51,8 @@ export function Workbench({ state, route, navigate }: { state: AppState; route: 
   const accounts = useMemo(() => <MainWindow state={state} route={route} navigate={navigate} />, [state, route, navigate]);
   const panes: Record<Mode, ReactNode> = {
     accounts,
-    xianyu: <XianyuMode state={state} />,
     creation: <CreationMode creation={creation} active={mode === "creation"} />,
     ops: <OpsMode active={mode === "ops"} />,
-    cron: <CronMode active={mode === "cron"} />,
   };
   return (
     <div className="workbench flex h-screen">
@@ -80,7 +76,7 @@ export function Workbench({ state, route, navigate }: { state: AppState; route: 
   );
 }
 
-/** 模式栏最下面：薯薯所有进程（主进程、各个网页）合计的 CPU 和内存，3 秒刷新；悬停看哪些网页占得多 */
+/** 模式栏最下面：拾帧所有进程（主进程、各个网页）合计的 CPU 和内存，3 秒刷新；悬停看哪些网页占得多 */
 function UsageBadge() {
   const [usage, setUsage] = useState<AppUsage | null>(null);
   useEffect(() => {

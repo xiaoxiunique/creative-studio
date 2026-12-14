@@ -30,7 +30,7 @@ let ready = false;
 let loading: Promise<void> | null = null;
 
 async function createWindow(): Promise<PageHandle> {
-  const next = ports().page.hidden(PARTITION, "shushu-xhs-signer");
+  const next = ports().page.hidden(PARTITION, "shizhen-xhs-signer");
   // 先有个文档再挂调试会话：全新页面上 Page.enable 会一直等
   await ports().page.load(next, "about:blank");
   ports().page.attachDebugger(next, "1.3");

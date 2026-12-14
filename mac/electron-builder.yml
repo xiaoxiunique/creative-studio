@@ -1,6 +1,6 @@
-# 本机打包：bun run dist → release/mac-arm64/薯薯桌面版.app（仅自用，不公证）；发新版本（带自动更新）用 scripts/release.sh
-appId: com.qzapps.shushu-desktop
-productName: 薯薯桌面版
+# 本机打包：bun run dist → release/mac-arm64/拾帧.app（仅自用，不公证）；发新版本（带自动更新）用 scripts/release.sh
+appId: com.xiaoxiunique.shizhen.mac
+productName: 拾帧
 directories:
   buildResources: build
   output: release
@@ -18,11 +18,11 @@ mac:
     # 自动更新用：zip + latest-mac.yml（scripts/release.sh 拷进 updates 目录，经 /link/updates 发给另一台电脑）
     - target: zip
       arch: arm64
-  artifactName: "shushu-${version}-${arch}-mac.${ext}"
+  artifactName: "shizhen-${version}-${arch}-mac.${ext}"
   # 用固定证书签名：系统按「团队 + 标识」记辅助功能 / 屏幕录制授权，重新打包不用再授权（临时签名每次都会变）
   identity: "atom hu (S77C743756)"
   hardenedRuntime: false
 # 更新源在 App 里按设置定（另一台电脑或本机接收端），这里只为让 electron-builder 生成 latest-mac.yml
 publish:
   provider: generic
-  url: http://127.0.0.1:8793/link/updates
+  url: http://127.0.0.1:8812/link/updates

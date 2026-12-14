@@ -65,7 +65,7 @@ export class SmsCode {
 
 /** 登记一单，手机收到推送 */
 export async function askSmsCode(ask: SmsAsk): Promise<SmsCode> {
-  const request = await call("POST", "/api/sms/requests", { source: "薯薯桌面版", ...ask });
+  const request = await call("POST", "/api/sms/requests", { source: "拾帧", ...ask });
   log.info("SmsRelay", `已请手机填验证码：${ask.title}（${ask.purpose}）`);
   return new SmsCode(request.id);
 }

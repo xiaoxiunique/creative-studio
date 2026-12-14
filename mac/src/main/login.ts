@@ -533,7 +533,7 @@ export async function importCookieHeadless(platform: PlatformId, header: string)
   }
   const partition = newPartition();
   await importCookies(partition, platform, header);
-  const window = hiddenWindow(partition, "shushu-import");
+  const window = hiddenWindow(partition, "shizhen-import");
   try {
     await loadPage(window.webContents, LOGIN_URL[platform]);
     let profile = null;

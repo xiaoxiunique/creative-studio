@@ -1,8 +1,9 @@
 import "./bootstrap";
 import { join } from "node:path";
 import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, powerMonitor, shell, Tray, webContents } from "electron";
-import { HEALTH_LABEL, platformInfo, type AppState, type McpConfig, type PlatformId, type Settings, type XianyuItem } from "@shared/types";
+import { HEALTH_LABEL, platformInfo, type AppState, type McpConfig, type PlatformId, type Settings } from "@shared/types";
 import { store } from "./accounts/store";
+import { importFromShushu, listImportable } from "./accounts/import";
 import { browserCommand, browserStateOf, closeAccountBrowser, listBrowserWindows, openAccountBrowser, setBrowserWindowsListener } from "./accountBrowser";
 import { listLeases, prepareQuit, releasePage, setLeaseVisible, setPagesListener, showWorker, workerInfos } from "./browser/pages";
 import { registerAmuxIpc } from "./amux";
@@ -12,7 +13,6 @@ import { accessibilityTrusted, hasUnlockPassword, lockScreen, saveUnlockPassword
 import { platformOfUrl } from "./browser/partition";
 import { appWindow, loadRoute } from "./browser/windows";
 import { dbPath } from "./db";
-import { cronInvoke } from "./cron";
 import { LidAwake } from "./lidAwake";
 import { log } from "./log";
 import { sleepControl } from "./shell/lid-awake";
@@ -24,21 +24,9 @@ import { mcp } from "./mcp/server";
 import { loadSettings, makeToken } from "./settings";
 import { applyLink, linkAddress, pushAccount, wireLinkPush } from "./link";
 import { checkForUpdates, onUpdateStatus, startUpdater, updateStatus } from "./updater";
-import { setXianyuImListener, xianyuIm } from "./platforms/xianyu/im";
-import { loadXianyuReplyConfig, saveXianyuReplyConfig } from "./platforms/xianyu/replyConfig";
-import { listBpModels, testXianyuBp } from "./platforms/xianyu/bp";
-import { delistXianyuItem, listXianyuItems, listXianyuManageItems } from "./platforms/xianyu/items";
-import { buildBpSystem, normalizeXianyuReplyConfig } from "@shared/xianyu-reply";
 import { summarizeUsage } from "@shared/usage";
 import type { RoutineId } from "@shared/routines";
 import { routineDetail, routineList } from "./routines";
-import { publishFork, readForkSource, rewriteForkCopy, type ForkPublishInput } from "./platforms/xianyu/fork";
-import { loadBrokerSettings, saveBrokerSettings } from "./platforms/xianyu/brokerSettings";
-import { startBrokerPolling } from "./platforms/xianyu/brokerRuntime";
-import { brokerAddCodes, brokerClassify, brokerMarkPaid, brokerOverview, brokerResolve, brokerSetMode, brokerSourceUrl } from "./platforms/xianyu/brokerActions";
-import type { SupplyMode } from "@shared/broker";
-import type { ForkSource } from "@shared/xianyu-fork";
-import { listXianyuLog, xianyuDayStats, type XianyuLogQuery } from "./platforms/xianyu/replyLog";
 
 /// 入口：主窗口 + 菜单栏常驻；关掉主窗口后定时检测和 MCP 继续工作。
 
@@ -70,7 +58,6 @@ function state(): AppState {
     pages: listLeases(),
     workers: workerInfos(),
     browserWindows: listBrowserWindows(),
-    xianyuIm: xianyuIm.statuses(),
     cdpUrl: `http://127.0.0.1:${loadSettings().cdpPort}`,
     dbPath: dbPath(),
     linkAddress: linkAddress(),
@@ -102,7 +89,7 @@ function showMain(route?: string) {
   }
   // 模式栏和侧栏透出桌面（vibrancy）：窗口底是透明的，内容区自己铺底色；红绿灯放在模式栏顶上
   mainWindow = appWindow({
-    width: 1280, height: 800, minWidth: 1080, minHeight: 680, title: "薯薯桌面版", show: false,
+    width: 1280, height: 800, minWidth: 1080, minHeight: 680, title: "拾帧", show: false,
     titleBarStyle: "hiddenInset", trafficLightPosition: { x: 12, y: 12 },
     vibrancy: "sidebar", visualEffectState: "followWindow", backgroundColor: "#00000000",
   });
@@ -116,7 +103,7 @@ function showMain(route?: string) {
 function updateTray(snapshot: AppState) {
   if (!tray) return;
   const attention = snapshot.summaries.filter((s) => s.needsAttention);
-  tray.setTitle(trayHasIcon ? (attention.length ? String(attention.length) : "") : (attention.length ? `薯 ${attention.length}` : "薯"));
+  tray.setTitle(trayHasIcon ? (attention.length ? String(attention.length) : "") : (attention.length ? `帧 ${attention.length}` : "帧"));
   const running = snapshot.mcp.status.state === "running";
   const items: Electron.MenuItemConstructorOptions[] = [
     { label: `${snapshot.summaries.length} 个账号 · ${attention.length} 个需要处理`, enabled: false },
@@ -161,6 +148,8 @@ function registerIpc() {
     if (account) await store.check(account, "manual");
   });
   handle("account:checkAll", (platform: PlatformId | null) => store.checkAll(platform, "manual").then(() => undefined));
+  handle("account:importable", () => listImportable());
+  handle("account:import", (ids: string[]) => importFromShushu(Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : []));
   handle("account:remove", (id: string) => store.remove(id));
   handle("account:autoRenew", (id: string, on: boolean) => store.setAutoRenew(id, on === true));
   handle("account:loginWechat", (id: string, wechat: string) => { store.setLoginWechat(id, String(wechat ?? "")); });
@@ -222,72 +211,11 @@ function registerIpc() {
   handle("page:show", (pageId: string, visible: boolean) => setLeaseVisible(pageId, visible));
   handle("worker:show", (accountId: string, visible: boolean) => showWorker(accountId, visible));
   handle("browser:close", (accountId: string) => closeAccountBrowser(accountId));
-  // 闲鱼客服 IM：窗口、注入、自动回复规则、LLM 口子
-  handle("xianyuIm:open", (id: string) => xianyuIm.open(id));
-  handle("xianyuIm:close", (id: string) => xianyuIm.close(id));
-  handle("xianyuIm:hide", (id: string) => xianyuIm.hide(id));
-  handle("xianyuIm:status", (id: string) => xianyuIm.statusOf(id));
-  handle("xianyuIm:reload", (id: string) => xianyuIm.reload(id));
-  handle("xianyuIm:inject", (id: string) => xianyuIm.inject(id));
-  handle("xianyuIm:send", (id: string, text: string) => xianyuIm.sendText(id, text));
-  handle("xianyuIm:config", (id: string) => loadXianyuReplyConfig(id));
-  handle("xianyuFork:read", (id: string, text: string) => {
-    const account = store.account(id);
-    if (!account) throw new Error("没有这个账号");
-    return readForkSource(account, String(text ?? ""));
-  });
-  handle("xianyuFork:publish", (id: string, input: ForkPublishInput) => {
-    const account = store.account(id);
-    if (!account) throw new Error("没有这个账号");
-    return publishFork(account, input);
-  });
-  handle("xianyuFork:rewrite", (id: string, source: ForkSource) => {
-    const account = store.account(id);
-    if (!account) throw new Error("没有这个账号");
-    return rewriteForkCopy(account, source);
-  });
-  handle("xianyuBroker:overview", (id: string) => brokerOverview(id));
-  handle("xianyuBroker:setMode", (myItemId: string, skuKey: string, mode: SupplyMode, content: string | null) => brokerSetMode(myItemId, skuKey, mode, content));
-  handle("xianyuBroker:addCodes", (myItemId: string, skuKey: string, text: string) => brokerAddCodes(myItemId, skuKey, String(text ?? "")));
-  handle("xianyuBroker:markPaid", (orderId: string) => brokerMarkPaid(orderId));
-  handle("xianyuBroker:classify", (orderId: string, choice: "reusable" | "once" | "unsure") => brokerClassify(orderId, choice));
-  handle("xianyuBroker:resolve", (orderId: string) => brokerResolve(orderId));
-  // 去付款：在买货用的号（没设就是卖货号自己）的浏览器里打开原商品页
-  handle("xianyuBroker:openSource", (id: string, orderId: string) => {
-    const account = store.account(loadBrokerSettings(id).buyerAccountId ?? id);
-    if (!account) throw new Error("没有买货用的号");
-    openAccountBrowser(account, brokerSourceUrl(orderId));
-  });
-  handle("xianyuBroker:settings", (id: string) => loadBrokerSettings(id));
-  handle("xianyuBroker:saveSettings", (id: string, value: unknown) => saveBrokerSettings(id, value));
   handle("routine:list", () => routineList());
   handle("routine:detail", (id: RoutineId) => routineDetail(id));
-  handle("xianyuIm:log", (id: string, query?: XianyuLogQuery) => listXianyuLog(id, query ?? {}));
-  handle("xianyuIm:stats", (id: string) => xianyuDayStats(id, new Date().setHours(0, 0, 0, 0)));
-  handle("xianyuIm:saveConfig", (id: string, config: unknown) => {
-    const saved = saveXianyuReplyConfig(id, config);
-    xianyuIm.reloadConfig(id);
-    if (saved.enabled) xianyuIm.startEnabled(id);
-    return saved;
-  });
-  handle("xianyuIm:testBp", (config: unknown, itemId: string) => {
-    const bp = normalizeXianyuReplyConfig({ bp: config }).bp;
-    return testXianyuBp(bp, buildBpSystem(bp, itemId));
-  });
-  handle("xianyuIm:items", (id: string, refresh?: boolean) => listXianyuItems(id, refresh === true));
-  handle("xianyuIm:manageItems", (id: string, refresh?: boolean) => listXianyuManageItems(id, refresh === true));
-  handle("xianyuIm:delist", async (id: string, item: XianyuItem) => {
-    const account = store.account(id);
-    if (!account || account.platform !== "xianyu") throw new Error("没有这个闲鱼账号");
-    await delistXianyuItem(id, account, item);
-    return true;
-  });
-  handle("xianyuIm:bpModels", () => listBpModels());
   handle("shell:copy", (text: string) => clipboard.writeText(text));
   handle("shell:revealDb", () => shell.showItemInFolder(dbPath()));
   handle("logs:recent", () => log.recent());
-  // 定时模式：CronBox 的任务和运行记录
-  handle("cron:invoke", (command: string, args?: Record<string, unknown>) => cronInvoke(command, args));
   // 设置页「锁屏自动解锁」
   const unlockStatus = () => ({ saved: hasUnlockPassword(), trusted: accessibilityTrusted() });
   handle("screenUnlock:status", unlockStatus);
@@ -333,7 +261,6 @@ app.on("window-all-closed", () => {
 });
 app.on("before-quit", () => {
   quitting = true;
-  xianyuIm.closeAll();
   prepareQuit();
 });
 
@@ -346,9 +273,6 @@ app.whenReady().then(() => {
   setConfirmationListener(broadcast);
   setPagesListener(broadcast);
   setBrowserWindowsListener(broadcast);
-  setXianyuImListener(broadcast);
-  xianyuIm.startEnabled();
-  startBrokerPolling();
   const dockIcon = nativeImage.createFromPath(join(app.getAppPath(), "resources/icon.png"));
   if (!dockIcon.isEmpty()) app.dock?.setIcon(dockIcon);
   const trayIcon = nativeImage.createFromPath(join(app.getAppPath(), "resources/trayTemplate.png"));
@@ -359,7 +283,7 @@ app.whenReady().then(() => {
   } else {
     tray = new Tray(nativeImage.createEmpty());
   }
-  tray.setToolTip("薯薯桌面版");
+  tray.setToolTip("拾帧");
   updateTray(state());
   mcp.start();
   store.startScheduler();

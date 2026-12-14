@@ -8,7 +8,6 @@ import { count } from "../src/main/platforms/common";
 import * as xhsApi from "../src/main/platforms/xhs/api";
 import * as xhs from "../src/main/platforms/xhs/adapter";
 import * as douyin from "../src/main/platforms/douyin/adapter";
-import * as xianyu from "../src/main/platforms/xianyu/client";
 import * as channels from "../src/main/platforms/channels/adapter";
 import * as channelsPublish from "../src/main/platforms/channels/publish";
 import * as weibo from "../src/main/platforms/weibo/client";
@@ -26,7 +25,6 @@ import douyinOverview from "./fixtures/douyin_data_overview.json";
 import douyinProfile from "./fixtures/douyin_profile.json";
 import douyinWorkList from "./fixtures/douyin_work_list.json";
 import xhsPosted from "./fixtures/xhs_creator_posted.json";
-import xianyuItems from "./fixtures/xianyu_item_list.json";
 
 const check = (result: SessionCheck["result"]): SessionCheck => ({
   id: 1, accountId: "a", checkedAt: 0, result, method: "profile", detail: "", durationMs: 0, trigger: "auto",
@@ -137,33 +135,6 @@ describe("抖音", () => {
     expect(() => douyin.classify({ status: 200, decision: "verify", text: "{}" }, "/x")).toThrow("安全验证");
     expect(() => douyin.classify({ status: 200, decision: null, text: '{"status_code":8}' }, "/x")).toThrow("登录已失效");
     expect(douyin.classify({ status: 200, decision: null, text: '{"status_code":0,"a":1}' }, "/x").a).toBe(1);
-  });
-});
-
-describe("闲鱼", () => {
-  test("签名 = md5(token&t&appKey&data)", () => {
-    expect(xianyu.sign("1700000000000", "tk", "{}")).toBe(new Bun.CryptoHasher("md5").update("tk&1700000000000&34839810&{}").digest("hex"));
-    expect(xianyu.jsonString({ b: 1, a: [{ d: 1, c: 2 }] })).toBe('{"a":[{"c":2,"d":1}],"b":1}');
-  });
-  test("ret 判定", () => {
-    expect(xianyu.isTokenExpired("FAIL_SYS_TOKEN_EXOIRED::令牌过期")).toBe(true);
-    expect(xianyu.isLoginExpired("FAIL_SYS_SESSION_EXPIRED::Session过期")).toBe(true);
-    expect(xianyu.isRisk("RGV587_ERROR::SM")).toBe(true);
-  });
-  test("商品列表：在售 / 已售、https 封面、价格", () => {
-    const posts = (xianyuItems as any[]).map(xianyu.postFromCard);
-    expect(posts.every((p) => p && p.type === "item" && p.coverUrl?.startsWith("https://") && p.extra.price && p.url?.includes("goofish.com/item"))).toBe(true);
-    expect(posts.some((p) => p!.visibility === "sold")).toBe(true);
-    expect(posts.some((p) => p!.visibility === "public")).toBe(true);
-  });
-  test("换发的 Cookie 合进 Cookie 串", () => {
-    expect(xianyu.mergeSetCookies("a=1; _m_h5_tk=old", ["_m_h5_tk=new; Path=/; Domain=.goofish.com", "b=2; Path=/"])).toBe("a=1; _m_h5_tk=new; b=2");
-  });
-  test("订单：待发货判定、退款中不发货", () => {
-    const order = xianyu.orderFrom({ commonData: { orderId: "o1", itemId: "i1", orderStatus: "等待你发货", inRefund: false }, priceVO: { buyNum: 2, totalPrice: "9.9" } })!;
-    expect(order.needsShipping).toBe(true);
-    expect(order.buyNum).toBe(2);
-    expect(xianyu.orderFrom({ commonData: { orderId: "o2", orderStatus: "待发货", inRefund: true } })!.needsShipping).toBe(false);
   });
 });
 
@@ -608,7 +579,6 @@ describe("最右", () => {
 describe("MCP", () => {
   test("端点路由", () => {
     expect(routeOf("/mcp")).toEqual({ matched: true, platform: null });
-    expect(routeOf("/mcp/xianyu/")).toEqual({ matched: true, platform: "xianyu" });
     expect(routeOf("/mcp/channels")).toEqual({ matched: true, platform: "channels" });
     expect(routeOf("/mcp/weibo")).toEqual({ matched: true, platform: "weibo" });
     expect(routeOf("/mcp/toutiao")).toEqual({ matched: true, platform: "toutiao" });
@@ -627,7 +597,7 @@ describe("MCP", () => {
       "list_accounts", "get_account", "check_session", "open_login", "import_cookie", "get_cookie", "remove_account",
       "xhs_list_notes", "xhs_publish_note", "xhs_set_note_visibility", "xhs_delete_note",
       "douyin_list_videos", "douyin_metrics_history", "douyin_publish", "douyin_set_visibility", "douyin_delete_video",
-      "xianyu_list_items", "xianyu_list_orders", "xianyu_search", "xianyu_delist_item", "channels_get_overview",
+      "channels_get_overview",
     ]) expect(names.has(name)).toBe(true);
     for (const name of [
       "weibo_list_posts", "weibo_publish", "weibo_delete_post", "weibo_search", "weibo_comment",
@@ -712,7 +682,6 @@ test("帖子链接只认 http(s) 且主机属于某个平台", () => {
   expect(platformOfUrl("HTTPS://www.douyin.com/video/1")).toBe("douyin");
   expect(platformOfUrl("https://channels.weixin.qq.com/platform/post/list")).toBe("channels");
   expect(platformOfUrl("http://xiaohongshu.com/x")).toBe("xiaohongshu");
-  expect(platformOfUrl("https://www.goofish.com/item?id=1")).toBe("xianyu");
   expect(platformOfUrl("https://evil.com/?u=https://www.douyin.com")).toBeNull();
   expect(platformOfUrl("https://douyin.com.evil.com/")).toBeNull();
   expect(platformOfUrl("https://notdouyin.com/")).toBeNull();

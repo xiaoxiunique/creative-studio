@@ -15,10 +15,6 @@ export const SHORTCUTS: Record<PlatformId, (account: Account) => Array<{ title: 
     { title: "作品管理", url: "https://creator.douyin.com/creator-micro/content/manage" },
     { title: "主页", url: "https://www.douyin.com/user/self" },
   ],
-  xianyu: () => [
-    { title: "我的闲鱼", url: "https://www.goofish.com/personal" },
-    { title: "首页", url: "https://www.goofish.com/" },
-  ],
   channels: () => [{ title: "首页", url: "https://channels.weixin.qq.com/platform/home" }],
   weibo: (account) => [
     { title: "我的主页", url: `https://weibo.com/u/${account.uid}` },

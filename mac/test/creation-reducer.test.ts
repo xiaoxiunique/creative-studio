@@ -186,7 +186,7 @@ describe("解码", () => {
 });
 
 describe("client 的地址", () => {
-  // api.ts 一引入就读 window.shushu，这里换成桩，再动态引入 client
+  // api.ts 一引入就读 window.shizhen，这里换成桩，再动态引入 client
   const calls: unknown[][] = [];
   let reply: unknown = { ok: true, status: 200, data: {} };
   mock.module("../src/renderer/src/api", () => ({

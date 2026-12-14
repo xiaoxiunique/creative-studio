@@ -12,12 +12,12 @@ describe("今日头条：认人与统计", () => {
   test("media.id 是头条号，user.id 是用户 id；账号用 media.id", () => {
     const profile = profileFromMedia({
       code: 0,
-      data: { media: { id: 85164444330, name: "薯薯" }, user: { id: 7, screen_name: "薯薯的号", https_avatar_url: "https://p3/x.jpg" } },
+      data: { media: { id: 85164444330, name: "小拾" }, user: { id: 7, screen_name: "小拾的号", https_avatar_url: "https://p3/x.jpg" } },
     });
     expect(profile).not.toBeNull();
     expect(profile!.uid).toBe("85164444330");
     expect(profile!.handle).toBe("85164444330");
-    expect(profile!.nickname).toBe("薯薯的号");
+    expect(profile!.nickname).toBe("小拾的号");
     expect(profile!.avatarUrl).toBe("https://p3/x.jpg");
     expect(profile!.extra.mediaId).toBe("85164444330");
   });

@@ -13,7 +13,6 @@ export const USER_AGENT =
 export const COOKIE_DOMAIN: Record<PlatformId, string> = {
   xiaohongshu: "xiaohongshu.com",
   douyin: "douyin.com",
-  xianyu: "goofish.com",
   channels: "weixin.qq.com",
   xiaomifeng: "mifengs.com",
   zuiyou: "izuiyou.com",
@@ -44,7 +43,6 @@ export function platformOfUrl(url: string): PlatformId | null {
 export const LOGIN_URL: Record<PlatformId, string> = {
   xiaohongshu: "https://www.xiaohongshu.com/explore",
   douyin: "https://creator.douyin.com/creator-micro/home",
-  xianyu: "https://www.goofish.com/personal",
   channels: "https://channels.weixin.qq.com/platform/home",
   // 这两个平台没有网页登录，登录窗口默认走「粘贴凭据」，这里只作为打开平台页的地址
   xiaomifeng: "https://api.mifengs.com/",
@@ -67,7 +65,6 @@ export const LOGIN_URL: Record<PlatformId, string> = {
 export const SESSION_COOKIES: Record<PlatformId, string[]> = {
   xiaohongshu: ["web_session"],
   douyin: ["sessionid", "sessionid_ss"],
-  xianyu: ["unb"],
   channels: ["sessionid"],
   xiaomifeng: [],
   zuiyou: [],
@@ -224,7 +221,7 @@ export async function importCookies(partition: string, platform: PlatformId, tex
   return list.length;
 }
 
-/** 把接口响应里换发的 Cookie 写回分区（闲鱼 _m_h5_tk 等） */
+/** 把接口响应里换发的 Cookie 写回分区 */
 export async function applySetCookies(partition: string, url: string, setCookies: string[]): Promise<number> {
   let written = 0;
   for (const line of setCookies) {

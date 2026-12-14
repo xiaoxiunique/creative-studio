@@ -8,7 +8,7 @@ import {
 
 /// 测试用端口：不碰 Electron，只够业务模块加载和纯逻辑测试。
 
-const userData = mkdtempSync(join(tmpdir(), "shushu-desktop-test-"));
+const userData = mkdtempSync(join(tmpdir(), "shizhen-mac-test-"));
 
 export const fakeSystemPort: SystemPort = {
   userDataPath: () => userData,

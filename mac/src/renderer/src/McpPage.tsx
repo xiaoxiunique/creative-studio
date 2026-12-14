@@ -23,7 +23,7 @@ export function McpPage({ state }: { state: AppState }) {
   const config = mcp.config;
   const path = endpoint ? `/mcp/${endpoint}` : "/mcp";
   const url = mcp.baseUrl + path;
-  const alias = endpoint ? `shushu-${endpoint}` : "shushu";
+  const alias = endpoint ? `shizhen-${endpoint}` : "shizhen";
   const command = `claude mcp add --transport http ${alias} ${url}` + (config.requiresToken ? ` --header "Authorization: Bearer ${config.token}"` : "");
   const json = JSON.stringify({ mcpServers: { [alias]: { type: "http", url, ...(config.requiresToken ? { headers: { Authorization: `Bearer ${config.token}` } } : {}) } } }, null, 2);
   const visible = (tool: ToolInfo) => !tool.platform || !endpoint || tool.platform === endpoint;

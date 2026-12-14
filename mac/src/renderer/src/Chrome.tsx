@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { invoke, useAppState, usePushed } from "./api";
+import { invoke, usePushed } from "./api";
 import { IconButton, PlatformBadge } from "./components";
 
 interface LoginState {
@@ -22,7 +22,6 @@ interface LoginState {
 const HINT: Record<string, string> = {
   xiaohongshu: "在下面的页面里扫码或手机号登录小红书，登录后自动识别账号",
   douyin: "在下面的抖音创作者中心扫码登录，登录后自动识别账号；之后的检测和发布都在这个浏览器环境里",
-  xianyu: "在下面的页面里登录闲鱼（淘宝账号），登录后自动识别账号",
   channels: "电脑上的微信开着时页面会显示「微信快捷登录」，点它后在微信里允许；也可以扫码",
   xiaomifeng: "用小蜜蜂账号手机号接收短信验证码，走 URS 协议登录；也可以切到「粘贴凭据」导入安卓端导出的 state.json",
   zuiyou: "最右没有网页登录：粘贴 zuiyou_account.json（androids/zuiyou/tools/zuiyou.py 的 import / login 生成）",
@@ -176,43 +175,6 @@ export function BrowserWindowChrome({ accountId }: { accountId: string }) {
       <div className={FOOTER}>
         <PlatformBadge platform={state.platform} size={14} />
         <span>「{state.nickname}」的浏览器环境：和登录、检测、发布是同一个，登录态和平台安全密钥都在里面；窗口开着不影响后台检测和 MCP</span>
-      </div>
-    </div>
-  );
-}
-
-/** 闲鱼客服 IM 窗口的工具栏和底栏；中间是主进程挂的官方 IM 页面 */
-export function XianyuImWindowChrome({ accountId }: { accountId: string }) {
-  const state = useAppState();
-  const status = state?.xianyuIm.find((item) => item.accountId === accountId) ?? null;
-  const live = Boolean(status?.injected);
-  return (
-    <div className="h-screen flex flex-col">
-      <div className={BAR}>
-        <PlatformBadge platform="xianyu" size={16} />
-        <span className="text-[13px] font-semibold">闲鱼客服</span>
-        <span className="inline-flex items-center gap-[5px] text-[11.5px]" style={{ color: live ? "#16a34a" : "#71717a" }}>
-          <span className="inline-block size-[7px] rounded-full" style={{ background: live ? "#16a34a" : "#71717a" }} />
-          {live ? "已连接" : status?.open ? "等待注入" : "窗口未打开"}
-        </span>
-        {status && (
-          <span className="text-fg-muted text-[11.5px] truncate">
-            收到 {status.inbound} · 自动回复 {status.outbound} · 未读会话 {status.unread}{status.pending > 0 ? ` · 待发 ${status.pending}` : ""}
-          </span>
-        )}
-        <span className="flex-1" />
-        <Button variant="ghost" size="sm" onClick={() => void invoke("xianyuIm:reload", accountId)}>刷新</Button>
-        <Button variant="ghost" size="sm" onClick={() => void invoke("xianyuIm:inject", accountId)}>重新注入</Button>
-        <Button variant="ghost" size="sm" onClick={() => void invoke("xianyuIm:hide", accountId)}>收到后台</Button>
-        <Button variant="ghost" size="sm" className="text-bad" onClick={() => void invoke("xianyuIm:close", accountId)}>停止</Button>
-      </div>
-      <div className={FOOTER}>
-        <PlatformBadge platform="xianyu" size={14} />
-        {status?.lastError
-          ? <span className="text-bad truncate">{status.lastError}</span>
-          : <span className="truncate">关掉窗口只是收到后台，自动回复照常；登录态和账号共用。</span>}
-        <span className="flex-1" />
-        {status?.conversation && <span className="text-[11.5px] text-fg-muted truncate max-w-[360px]">正在看：{status.conversation}</span>}
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 /** 运营里的「日常任务」主题（公众号、微博、补发快手）：概览、执行记录、计划、数据四个 tab。
- *  数据经主进程 routine:detail 读 CronBox 和各项目自己的文件，30 秒刷新；这里只读，发布、暂停去「定时」页 */
+ *  数据经主进程 routine:detail 读 CronBox 和各项目自己的文件，30 秒刷新；这里只读，发布、暂停用 CronBox 客户端 */
 import { useEffect, useState } from "react";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
@@ -91,7 +91,7 @@ function Overview({ detail }: { detail: RoutineDetail }) {
       )}
 
       <section>
-        <h2 className={H2}>每天的任务 <small className={SUB}>CronBox 定时跑；暂停、立即运行去「定时」页</small></h2>
+        <h2 className={H2}>每天的任务 <small className={SUB}>CronBox 定时跑；暂停、立即运行用 CronBox 客户端</small></h2>
         <div className={CARD}>
           {detail.steps.map((step) => (
             <div key={step.label} className={ROW}>

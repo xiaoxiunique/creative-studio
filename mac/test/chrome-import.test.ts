@@ -7,7 +7,7 @@ describe("runningChromes", () => {
       { name: "Default Debug", debugPort: 9222, running: true, reachable: true },
       { name: "adobe debug", debugPort: 9222, running: false, reachable: false },
       { name: "general-test", debugPort: 9230, running: true, reachable: true },
-      { name: "坏的", debugPort: 9240, running: true, reachable: false },
+      { name: "坏的", debugPort: 9251, running: true, reachable: false },
     ];
     expect(runningChromes(list)).toEqual([{ name: "Default Debug", port: 9222 }, { name: "general-test", port: 9230 }]);
     expect(runningChromes("不是数组")).toEqual([]);

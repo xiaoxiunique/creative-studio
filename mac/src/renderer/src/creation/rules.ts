@@ -244,7 +244,7 @@ export function took(start: string | null | undefined, end: string | null | unde
 
 // MARK: 发布平台（CreationModels.swift、PublishCards.swift）
 
-/** 薯薯的平台 id，按选账号时的顺序 */
+/** 拾帧的平台 id，按选账号时的顺序 */
 export const PLATFORMS = ["xiaohongshu", "channels", "douyin", "bilibili", "youtube", "kuaishou", "toutiao", "weibo"];
 
 const LABEL: Record<string, string> = {
@@ -302,7 +302,7 @@ export function titleCount(title: string): number {
   return charCount(title.trim());
 }
 
-/** B 站标签的上限（同 hub 的 publish.rs、shushu 的 bilibili_publish） */
+/** B 站标签的上限（同 hub 的 publish.rs、bilibili_publish） */
 export const TAG_MAX = 10;
 export const TAG_CHARS_MAX = 20;
 
@@ -406,7 +406,7 @@ export function draftNumber(p: CreationPublication, index: number): number {
 
 /** 选账号时某个平台一个账号都没有 */
 export function noAccountsText(platform: string): string {
-  return `薯薯里还没有${platformLabel(platform)}账号`;
+  return `拾帧里还没有${platformLabel(platform)}账号`;
 }
 
 // MARK: 在对话里发布（CreationChatView.swift）

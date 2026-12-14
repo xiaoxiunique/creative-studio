@@ -10,7 +10,7 @@ import * as client from "./client";
 import { applyForm, formOf, type TopicForm } from "./settings";
 import type { Topic } from "./types";
 
-/** 每个平台选一个薯薯里能发的账号，或者不发 */
+/** 每个平台选一个拾帧里能发的账号，或者不发 */
 export function AccountPicker({ accounts, chosen, onChange }: {
   accounts: PublishAccount[]; chosen: Record<string, string>; onChange: (platform: string, accountId: string) => void;
 }) {
@@ -25,7 +25,7 @@ export function AccountPicker({ accounts, chosen, onChange }: {
             <span className="w-[64px] shrink-0 text-[13px] text-muted-foreground">{platformLabel(p)}</span>
             <select className="h-[34px] flex-1 rounded-[8px] border bg-background px-[8px] text-[14px]" value={chosen[p] ?? ""} onChange={(e) => onChange(p, e.target.value)}>
               <option value="">不发</option>
-              {missing && <option value={chosen[p]}>{chosen[p]}（薯薯里没找到）</option>}
+              {missing && <option value={chosen[p]}>{chosen[p]}（拾帧里没找到）</option>}
               {mine.map((a) => (
                 <option key={a.accountId} value={a.accountId} disabled={!a.selectable}>{a.nickname}{a.selectable ? "" : `（${a.statusLabel}）`}</option>
               ))}

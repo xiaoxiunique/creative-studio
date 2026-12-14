@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { invoke, useNow, type Route } from "./api";
 import { Avatar, Badge, Card, Empty, IconButton, MoreMenu, PlatformBadge, StatusPill, TrendChart } from "./components";
 import { Icon, type IconName } from "./icons";
+import { ImportFromShushu } from "./ImportFromShushu";
 import { LoginWechatDialog } from "./LoginWechatDialog";
 import { McpPage } from "./McpPage";
 import { SettingsPage } from "./SettingsPage";
@@ -62,7 +63,7 @@ function Sidebar({ state, path, navigate }: { state: AppState; path: string; nav
   );
   return (
     <nav className="w-[232px] flex-none bg-side border-r-[0.5px] border-line pt-[14px] px-[10px] pb-[10px] flex flex-col gap-px overflow-y-auto [-webkit-app-region:drag] *:[-webkit-app-region:no-drag]">
-      <div className="hidden">薯薯桌面版</div>
+      <div className="hidden">拾帧</div>
       {item("/", "全部账号", <span className={COUNT}>{state.summaries.length}</span>, <span className={ICON}>◎</span>)}
       {item("/attention", "需要处理", <span className={cn(COUNT, attention > 0 && "text-bad")}>{attention}</span>, <span className={ICON}>!</span>)}
       <div className={SECTION}>平台</div>
@@ -131,12 +132,15 @@ function Overview({ state, attentionOnly, navigate }: { state: AppState; attenti
   const count = (health: string) => state.summaries.filter((s) => s.health === health).length;
   const groups = PLATFORMS.map((p) => [p.id, state.summaries.filter((s) => s.account.platform === p.id && (!attentionOnly || s.needsAttention))] as const)
     .filter(([, rows]) => rows.length > 0);
+  const [importing, setImporting] = useState(false);
   return (
     <div className={PAGE}>
       <Toolbar title={attentionOnly ? "需要处理" : "全部账号"} subtitle={attentionOnly ? "已失效、需验证、封禁、连续检测出错的账号" : "按平台分组"}>
+        {!attentionOnly && <Button variant="outline" onClick={() => setImporting(true)}>从薯薯导入</Button>}
         <CheckAllButton platform={null} />
         <Button onClick={() => openLogin("xiaohongshu")}><Plus data-icon="inline-start" /> 添加账号</Button>
       </Toolbar>
+      <ImportFromShushu open={importing} onOpenChange={setImporting} />
       {!attentionOnly && (
         <div className="grid grid-cols-[repeat(4,1fr)] gap-[10px] mb-[18px]">
           <Tile title="全部账号" value={state.summaries.length} note={`${new Set(state.summaries.map((s) => s.account.platform)).size} 个平台`} />
@@ -269,9 +273,6 @@ function AccountDetail({ summary, state }: { summary: AccountSummary; state: App
         <span className="flex-1" />
         <MoreMenu items={[
           { label: `打开${info.label}页面`, icon: "external", onSelect: () => void invoke("account:openPage", account.id) },
-          ...(account.platform === "xianyu" ? [{
-            label: "打开客服 IM", icon: "external" as const, onSelect: () => void invoke("xianyuIm:open", account.id),
-          }] : []),
           { label: "重新登录", icon: "login", onSelect: () => void openLogin(account.platform, account.id) },
           ...(account.platform === "channels" && state.settings.linkTarget ? [{
             label: "同步登录到另一台电脑", icon: "refresh" as const,

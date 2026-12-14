@@ -11,7 +11,7 @@ const CREATOR_HOME = "https://creator.douyin.com/creator-micro/home";
 /** 记录页面请求头里的 x-tt-session-dtrait（对照搬小音登录页 hook） */
 export const DTRAIT_HOOK = `(function () {
   var KEY = 'x-tt-session-dtrait';
-  function grab(name, value) { if (name && String(name).toLowerCase() === KEY && value) { window.__shushuDtrait = String(value); } }
+  function grab(name, value) { if (name && String(name).toLowerCase() === KEY && value) { window.__shizhenDtrait = String(value); } }
   var setHeader = XMLHttpRequest.prototype.setRequestHeader;
   XMLHttpRequest.prototype.setRequestHeader = function (name, value) { grab(name, value); return setHeader.apply(this, arguments); };
   var fetch0 = window.fetch;
@@ -68,7 +68,7 @@ export async function pageRequest(
       x.open(args.method, args.path, true);
       x.withCredentials = true;
       if (args.contentType) x.setRequestHeader('Content-Type', args.contentType);
-      if (args.method === 'POST' && window.__shushuDtrait) x.setRequestHeader('x-tt-session-dtrait', window.__shushuDtrait);
+      if (args.method === 'POST' && window.__shizhenDtrait) x.setRequestHeader('x-tt-session-dtrait', window.__shizhenDtrait);
       x.timeout = 30000;
       x.onload = () => resolve({ status: x.status, decision: x.getResponseHeader('x-tt-verify-passport-decision'), text: x.responseText });
       x.onerror = () => resolve({ status: 0, decision: null, text: '' });

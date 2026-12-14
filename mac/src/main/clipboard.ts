@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { app, ipcMain, Menu, webContents, type MenuItemConstructorOptions, type WebContents } from "electron";
 import { pasteFileName } from "./pasteName";
 
-const PASTE_DIR = join(tmpdir(), "shushu-paste");
+const PASTE_DIR = join(tmpdir(), "shizhen-paste");
 
 export function registerClipboard() {
   ipcMain.handle("clipboard:save", async (_event, name: string, type: string, bytes: Uint8Array) => {

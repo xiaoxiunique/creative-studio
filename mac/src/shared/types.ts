@@ -1,7 +1,7 @@
 // 主进程与界面共用的类型和常量。
 
 export type PlatformId =
-  | "xiaohongshu" | "douyin" | "xianyu" | "channels"
+  | "xiaohongshu" | "douyin" | "channels"
   | "xiaomifeng" | "zuiyou" | "threads" | "weibo" | "kuaishou" | "bilibili" | "youtube" | "toutiao" | "wechat_mp";
 
 export interface PlatformInfo {
@@ -31,11 +31,6 @@ export const PLATFORMS: PlatformInfo[] = [
       { key: "net_followers", title: "净增粉丝", daily: true },
       { key: "followers", title: "粉丝", daily: false },
     ],
-  },
-  {
-    id: "xianyu", label: "闲鱼", badge: "鱼", color: "#f5c400", postNoun: "商品", handleLabel: "闲鱼号",
-    tiles: [["items_on_sale", "在售商品"], ["items_sold", "已售出"], ["followers", "粉丝"], ["following", "关注"]],
-    trends: [{ key: "items_on_sale", title: "在售商品", daily: false }, { key: "followers", title: "粉丝", daily: false }],
   },
   {
     id: "channels", label: "视频号", badge: "视", color: "#21ab50", postNoun: "视频", handleLabel: "视频号 ID",
@@ -141,6 +136,30 @@ export interface SessionCheck {
   trigger: CheckTrigger;
 }
 
+export interface ImportableAccount {
+  id: string;
+  platform: PlatformId;
+  uid: string;
+  nickname: string;
+  handle: string | null;
+  avatarUrl: string | null;
+  partition: string;
+  sourceStatus: Health;
+  sourceDetail?: string;
+  sourceCheckedAt?: string;
+}
+
+export interface ImportableResult {
+  available: boolean;
+  reason?: string;
+  accounts: ImportableAccount[];
+}
+
+export interface ImportResult {
+  accounts: Account[];
+  errors: Array<{ id: string; nickname?: string; error: string }>;
+}
+
 export interface AccountSummary {
   account: Account;
   health: Health;
@@ -173,7 +192,7 @@ export interface Settings {
   linkListen: boolean;
   /** 接收用的令牌，另一台电脑填它 */
   linkToken: string;
-  /** 另一台电脑的地址（如 http://100.92.130.20:8793）：本机视频号登录 / 续登录成功后推过去，也从它取 App 更新；空就不推 */
+  /** 另一台电脑的地址（如 http://100.92.130.20:8812）：本机视频号登录 / 续登录成功后推过去，也从它取 App 更新；空就不推 */
   linkTarget: string;
   linkTargetToken: string;
   /** 合盖不休眠：插着电时禁止系统休眠（要存了 Mac 登录密码），拔电恢复 */
@@ -247,107 +266,6 @@ export interface BrowserWindowInfo {
   url: string;
 }
 
-/** 闲鱼客服 IM：窗口状态 + 收发计数 */
-export interface XianyuImStatus {
-  accountId: string;
-  open: boolean;
-  /** 窗口显示着（false 就是在后台跑） */
-  visible: boolean;
-  url: string;
-  injected: boolean;
-  lastMessageAt: number | null;
-  lastReplyAt: number | null;
-  lastError: string | null;
-  inbound: number;
-  outbound: number;
-  /** 窗口里正打开的会话（买家昵称） */
-  conversation: string;
-  /** 左侧列表里有未读消息的会话数 */
-  unread: number;
-  /** 按规则 / bp 排着队、还没发出去的回复数 */
-  pending: number;
-  /** 开了 bp 后有买家在问、但还没写资料的商品 ID */
-  missingItems: string[];
-  /** 客服页没登录（闲鱼网页登录失效）：收不到消息，自动回复等于停了 */
-  loggedOut: boolean;
-}
-
-export type XianyuReplyMatchType = "first" | "system" | "fallback";
-
-export interface XianyuReplyRule {
-  id: string;
-  matchType: XianyuReplyMatchType;
-  content: string;
-  enabled: boolean;
-}
-
-/** 设置页列出的闲鱼商品 */
-export interface XianyuItem {
-  id: string;
-  title: string;
-  coverUrl: string | null;
-  price: string | null;
-  status: "onSale" | "sold" | "offShelf";
-}
-
-/** 商品的一个规格（买家拍的时候选的那个），价格和说明按规格分开 */
-export interface XianyuItemSpec {
-  name: string;
-  price: string;
-  note: string;
-}
-
-export interface XianyuItemProfile {
-  title: string;
-  /** 这个商品卖什么、价格、设备、常见问题 */
-  profile: string;
-  specs: XianyuItemSpec[];
-}
-
-/** bp（bypass）当回复引擎：每个买家一个 bp 会话，记得聊过什么 */
-export interface XianyuBpConfig {
-  enabled: boolean;
-  /** bp 的 provider/model，如 go3/deepseek-v4.1-flash */
-  model: string;
-  /** 通用资料：所有商品都一样的（说话风格、发货、售后） */
-  common: string;
-  /** 商品资料，按闲鱼商品 ID；没写资料的商品不交给 bp */
-  items: Record<string, XianyuItemProfile>;
-  /** true：先用关键词规则，没命中再问 bp；false：直接交给 bp，跳过关键词 */
-  fallback: boolean;
-  timeoutMs: number;
-}
-
-export interface XianyuReplyConfig {
-  enabled: boolean;
-  timeStart: string;
-  timeEnd: string;
-  delaySec: number;
-  sameReplyIntervalMs: number;
-  rules: XianyuReplyRule[];
-  bp: XianyuBpConfig;
-}
-
-export interface XianyuImEvent {
-  id: string;
-  sessionKey: string;
-  direction: "in" | "out";
-  text: string;
-  at: number;
-  source: "dom" | "ws";
-  system?: boolean;
-  /** 对方发的模板卡片，读不出字（文字是「[卡片]」） */
-  card?: boolean;
-  /** 对方的闲鱼用户 ID（会话里对方主页链接） */
-  peerId?: string;
-  /** 页面上这个会话里我方还没说过话（买家的第一句） */
-  first?: boolean;
-  /** 这个会话挂的闲鱼商品 ID */
-  itemId?: string;
-  /** 页面上这句之前最近 20 条聊天（旧 → 新） */
-  context?: { who: "buyer" | "me" | "other"; text: string }[];
-}
-
 /** 推给界面的整体状态 */
 export interface AppState {
   summaries: AccountSummary[];
@@ -367,7 +285,6 @@ export interface AppState {
   pages: PageLease[];
   workers: WorkerInfo[];
   browserWindows: BrowserWindowInfo[];
-  xianyuIm: XianyuImStatus[];
   cdpUrl: string;
   dbPath: string;
   /** 接收另一台电脑用的地址（没连 Tailscale 就是 null） */
@@ -376,32 +293,3 @@ export interface AppState {
 }
 
 export const INTERVAL_CHOICES = [1, 6, 12, 24];
-
-/**
- * 闲鱼回复记录的种类：buyer 买家说的、system 系统消息；rule / bp / stall 自动回复发出的（规则、bp、等卖家时的「稍等」）；
- * ask bp 答不上来交给卖家；manual 卖家亲自回的；silent bp 觉得不用回；failed 没发出去 / bp 出错；dropped 卖家已经亲自回了，自动回复这句不发
- */
-export type XianyuLogKind = "buyer" | "system" | "rule" | "bp" | "stall" | "ask" | "manual" | "silent" | "failed" | "dropped"
-  | "relay_ask" | "relay_reply" | "relay_forward";
-
-export interface XianyuLogRow {
-  id: number;
-  at: number;
-  accountId: string;
-  /** 会话键：买家昵称 + 打码闲鱼号 + #商品 ID */
-  session: string;
-  buyer: string;
-  itemId: string;
-  kind: XianyuLogKind;
-  text: string;
-  note: string | null;
-}
-
-/** 某一天的计数（从回复记录算，重启不清零） */
-export interface XianyuDayStats {
-  received: number;
-  replied: number;
-  asked: number;
-  manual: number;
-  failed: number;
-}
