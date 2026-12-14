@@ -116,18 +116,18 @@ struct CreationChatView: View {
         }
         .background(CreationTheme.background.ignoresSafeArea())
         .safeAreaInset(edge: .bottom) {
-            CreationComposerBar(project: name, model: composer, focused: $composerFocused, onSend: send) {
+            CreationComposerBar(model: composer, focused: $composerFocused, onSend: send) {
                 if let draft = editingDraft {
                     HStack(spacing: 6) {
                         Text("正在改：\(PublishPlatform.label(draft.platform))草稿")
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.caption.weight(.medium))
                             .padding(.horizontal, 10).padding(.vertical, 4)
-                            .foregroundStyle(.white)
-                            .background(Color(red: 1, green: 0.14, blue: 0.26), in: Capsule())
+                            .foregroundStyle(CreationTheme.onAccent)
+                            .background(CreationTheme.accent, in: Capsule())
                         Button { leftDraft = draft.id } label: {
-                            Image(systemName: "xmark").font(.system(size: 11, weight: .bold))
-                                .frame(width: 24, height: 24)
-                                .background(Color.white.opacity(0.12), in: Circle())
+                            Image(systemName: "xmark").font(.caption.weight(.bold))
+                                .frame(width: 44, height: 44)
+                                .background(Color.primary.opacity(0.12), in: Circle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("不改草稿了")
@@ -142,13 +142,12 @@ struct CreationChatView: View {
                     onFrame: openFrame,
                     onBrief: {
                         composer.add(CreationQuote(kind: .doc, version: pickerVersion, label: "项目说明", file: "brief.md"))
-                    },
-                    onPeek: { creation.path.append(.peek) }
+                    }
                 )
                 if let error = composer.error {
                     Text(error)
                         .font(.footnote)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CreationTheme.onAccent)
                         .padding(.horizontal, 12).padding(.vertical, 6)
                         .background(Color.black.opacity(0.75), in: Capsule())
                         .transition(.opacity)
@@ -161,12 +160,14 @@ struct CreationChatView: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+        .toolbarBackground(CreationTheme.background, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 VStack(spacing: 1) {
-                    Text(project?.title ?? name).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                    Text(project?.displayTitle ?? "项目").font(.subheadline.weight(.semibold)).lineLimit(1)
                     Text(subtitle)
-                        .font(.system(size: 11))
+                        .font(.caption)
                         .foregroundStyle(activeRun?.status == .working ? CreationTheme.accent : .secondary)
                         .contentTransition(.opacity)
                         .animation(.easeOut(duration: 0.3), value: subtitle)
@@ -178,6 +179,11 @@ struct CreationChatView: View {
                 }
                 .accessibilityLabel("素材")
                 Menu {
+                    Menu("最近项目", systemImage: "clock") {
+                        ForEach(CreationRecentBar.recent(creation.state.projects)) { project in
+                            Button(project.displayTitle) { creation.path = [.project(project.name)] }
+                        }
+                    }
                     Button("项目说明", systemImage: "doc.text") { showingBrief = true }
                     Button("详细记录", systemImage: "list.bullet.rectangle") { showingLog = true }
                     Button("删除项目", systemImage: "trash", role: .destructive) { confirmDelete = true }
@@ -287,7 +293,7 @@ struct CreationChatView: View {
             }
         }
         guard let latest = project?.latest else { return "还没有版本" }
-        return [CreationFormat.versionTitle(latest.version), CreationFormat.seconds(latest.duration)]
+        return [CreationFormat.versionTitle(latest.version), CreationFormat.durationText(latest.duration)]
             .filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
@@ -444,7 +450,7 @@ struct TextSheet: View {
         NavigationStack {
             ScrollView {
                 Text((try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text))
-                    .font(.system(size: 14))
+                    .font(.subheadline)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(16)

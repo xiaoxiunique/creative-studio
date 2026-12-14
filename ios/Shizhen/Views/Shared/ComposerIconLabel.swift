@@ -27,14 +27,14 @@ struct ComposerIconLabel: View {
                         .tint(iconForegroundColor)
                 } else {
                     Image(systemName: systemImage)
-                        .font(.system(size: iconSize, weight: .semibold))
+                        .font(.body.weight(.semibold))
                         .symbolRenderingMode(.hierarchical)
                 }
             }
             .foregroundColor(iconForegroundColor)
             .frame(width: innerSize, height: innerSize)
         }
-        .frame(width: 40, height: 44)
+        .frame(width: 44, height: 44)
         .alignmentGuide(.firstTextBaseline) { dimensions in
             dimensions[VerticalAlignment.center]
         }
@@ -56,7 +56,7 @@ struct ComposerIconLabel: View {
                 .frame(width: innerSize, height: innerSize)
         case .filledCircle:
             Circle()
-                .fill(isActive ? Color.accentColor : AgentMonitorTheme.softFill(for: colorScheme))
+                .fill(isActive ? CreationTheme.accent : AgentMonitorTheme.softFill(for: colorScheme))
                 .frame(width: innerSize, height: innerSize)
         }
     }
@@ -81,7 +81,7 @@ struct ComposerIconLabel: View {
                 .primary.opacity(isActive ? 0.76 : 0.34)
             }
         case .filledCircle:
-            isActive ? .white : .secondary.opacity(0.46)
+            isActive ? CreationTheme.onAccent : .secondary.opacity(0.46)
         }
     }
 
@@ -90,20 +90,5 @@ struct ComposerIconLabel: View {
             return Color.white.opacity(isActive ? 0.08 : 0.045)
         }
         return Color.black.opacity(isActive ? 0.055 : 0.032)
-    }
-
-    private var iconSize: CGFloat {
-        switch systemImage {
-        case "keyboard":
-            18
-        case "arrow.up":
-            16
-        case "camera":
-            16
-        case "waveform":
-            17
-        default:
-            18
-        }
     }
 }

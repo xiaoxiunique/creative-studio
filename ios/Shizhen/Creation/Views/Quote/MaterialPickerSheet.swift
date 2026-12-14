@@ -70,8 +70,8 @@ struct MaterialPickerSheet: View {
 
                 Button(action: confirm) {
                     Text(selected.isEmpty ? "选好了" : "引用 \(selected.count) 个\(title(kind))")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(CreationTheme.onAccent)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
                         .background(CreationTheme.accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -102,7 +102,7 @@ struct MaterialPickerSheet: View {
                     case .doc:
                         ZStack {
                             CreationTheme.mediaBackground
-                            Image(systemName: "doc.text").font(.system(size: 22)).foregroundStyle(.secondary)
+                            Image(systemName: "doc.text").font(.title2).foregroundStyle(.secondary)
                         }
                     default: VideoThumbnail(url: media(ref.path), name: ref.path, at: min(2, (ref.segment?.dur ?? 2) / 2))
                     }
@@ -118,7 +118,7 @@ struct MaterialPickerSheet: View {
                     ZStack {
                         Circle().fill(index != nil ? CreationTheme.accent : Color.white.opacity(0.25))
                         Circle().stroke(Color.white, lineWidth: 1.5)
-                        if let index { Text("\(index + 1)").font(.system(size: 11, weight: .bold)).foregroundStyle(.white) }
+                        if let index { Text("\(index + 1)").font(.caption.weight(.bold)).foregroundStyle(CreationTheme.onAccent) }
                     }
                     .frame(width: 22, height: 22)
                     .padding(6)
@@ -126,8 +126,8 @@ struct MaterialPickerSheet: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(index != nil ? "取消选择 \(ref.label)" : "选择 \(ref.label)")
             }
-            Text([ref.label, CreationFormat.seconds(ref.segment?.dur)].filter { !$0.isEmpty }.joined(separator: " · "))
-                .font(.system(size: 10))
+            Text([ref.label, CreationFormat.durationText(ref.segment?.dur)].filter { !$0.isEmpty }.joined(separator: " · "))
+                .font(.caption)
                 .lineLimit(1)
                 .padding(.horizontal, 5).padding(.vertical, 4)
         }
@@ -175,8 +175,8 @@ struct FrameQuoteView: View {
                     grab()
                 } label: {
                     Label(grabbing ? "截取中…" : "引用此刻", systemImage: "mappin.and.ellipse")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(CreationTheme.onAccent)
                         .padding(.horizontal, 16).padding(.vertical, 10)
                         .background(CreationTheme.accent, in: Capsule())
                 }

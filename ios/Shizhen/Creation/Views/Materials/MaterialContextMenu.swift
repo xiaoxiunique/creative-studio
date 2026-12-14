@@ -78,7 +78,7 @@ struct VideoThumbnail: View {
             if let image {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
-                CreationTheme.placeholder(for: name)
+                CreationTheme.mediaBackground.overlay { Image(systemName: "film").foregroundStyle(.secondary) }
             }
         }
         .clipped()

@@ -181,12 +181,7 @@ extension ComposerModel {
     }
 }
 
-/// The bottom of the chat, built like coding's: `accessory` (quotes, the
-/// key row) on top, one field holding voice, text, upload and send, and the
-/// rainbow bar of recent projects under it.
 struct CreationComposerBar<Accessory: View>: View {
-    /// The project this chat is, for the rainbow bar.
-    let project: String
     @Bindable var model: ComposerModel
     var focused: FocusState<Bool>.Binding
     let onSend: () -> Void
@@ -213,7 +208,7 @@ struct CreationComposerBar<Accessory: View>: View {
                     model.text = model.text.isEmpty ? text : model.text + text
                 }
                 TextField("说说想怎么改…", text: $model.text, axis: .vertical)
-                    .font(.system(size: 15))
+                    .font(.subheadline)
                     .lineLimit(1...5)
                     .focused(focused)
                     .padding(.horizontal, 2)
@@ -247,11 +242,6 @@ struct CreationComposerBar<Accessory: View>: View {
             .frame(minHeight: 44)
             .background(CreationTheme.card, in: RoundedRectangle(cornerRadius: 21, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 21, style: .continuous).stroke(CreationTheme.stroke, lineWidth: 1))
-            // Like coding's: out of the way while typing.
-            if !focused.wrappedValue {
-                CreationRecentBar(current: project)
-                    .padding(.top, 4)
-            }
         }
         .padding(.horizontal, 10)
         .frame(maxWidth: ChatLayout.columnWidth)
@@ -262,48 +252,11 @@ struct CreationComposerBar<Accessory: View>: View {
     }
 }
 
-/// Coding's rainbow bar, over the five most recently updated projects: tap
-/// a stretch of it to open that project.
-struct CreationRecentBar: View {
-    let current: String
-    @Environment(CreationStore.self) private var creation
-
+enum CreationRecentBar {
     static func recent(_ projects: [CreationProject]) -> [CreationProject] {
         Array(projects.sorted { $0.updatedAt > $1.updatedAt }.prefix(5))
     }
 
-    var body: some View {
-        let items = Self.recent(creation.state.projects)
-        if !items.isEmpty {
-            GeometryReader { proxy in
-                ZStack {
-                    RainbowRecentSessionSwitcherLayout.gradient
-                    HStack(spacing: 0) {
-                        ForEach(items) { project in
-                            Button {
-                                guard project.name != current else { return }
-                                Haptics.tapped()
-                                creation.path = [.project(project.name)]
-                            } label: {
-                                Color.clear.contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(project.title)
-                            .accessibilityAddTraits(project.name == current ? .isSelected : [])
-                        }
-                    }
-                }
-                .frame(
-                    width: proxy.size.width * RainbowRecentSessionSwitcherLayout.widthFraction,
-                    height: RainbowRecentSessionSwitcherLayout.height
-                )
-                .clipShape(Capsule())
-                .frame(maxWidth: .infinity)
-            }
-            .frame(height: RainbowRecentSessionSwitcherLayout.height)
-            .accessibilityIdentifier("creation-recent-bar")
-        }
-    }
 }
 
 private struct AttachmentChip: View {
@@ -316,15 +269,15 @@ private struct AttachmentChip: View {
                 ProgressView().controlSize(.mini)
             } else {
                 Image(systemName: attachment.kind == .video ? "video" : "photo")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.caption.weight(.semibold))
             }
             Text(label)
-                .font(.system(size: 12, weight: .medium))
+                .font(.caption.weight(.medium))
                 .monospacedDigit()
             Button(action: onRemove) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 9, weight: .bold))
-                    .frame(width: 20, height: 20)
+                    .font(.caption.weight(.bold))
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -333,7 +286,7 @@ private struct AttachmentChip: View {
         .foregroundStyle(.primary)
         .padding(.leading, 8)
         .padding(.trailing, 2)
-        .frame(height: 26)
+        .frame(minHeight: 44)
         .background(CreationTheme.fill, in: Capsule())
     }
 

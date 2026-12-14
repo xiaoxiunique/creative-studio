@@ -114,9 +114,9 @@ struct MaterialsView: View {
         } label: {
             HStack(spacing: 2) {
                 Text(version?.version ?? "")
-                Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
+                Image(systemName: "chevron.down").font(.caption.weight(.semibold))
             }
-            .font(.system(size: 13))
+            .font(.footnote)
         }
         .accessibilityLabel("选择版本")
     }
@@ -146,7 +146,7 @@ struct MaterialsView: View {
                     HStack(spacing: 6) {
                         ForEach(outputs) { ref in
                             Button(ref.label) { output = ref.path }
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.caption.weight(.medium))
                                 .padding(.horizontal, 10).padding(.vertical, 5)
                                 .foregroundStyle(ref == current ? Color.black : Color.primary)
                                 .background(ref == current ? Color.white : CreationTheme.card, in: Capsule())
@@ -161,7 +161,7 @@ struct MaterialsView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                         .materialContextMenu(current, url: u, onQuote: quote, onSaved: show)
                     HStack {
-                        Text([CreationFormat.versionTitle(v.version), CreationFormat.seconds(v.duration)].filter { !$0.isEmpty }.joined(separator: " · "))
+                        Text([CreationFormat.versionTitle(v.version), CreationFormat.durationText(v.duration)].filter { !$0.isEmpty }.joined(separator: " · "))
                             .font(.footnote).foregroundStyle(.secondary)
                         Spacer()
                         Button("引用", systemImage: "quote.opening") { quote(current.quote(), false) }
@@ -178,7 +178,7 @@ struct MaterialsView: View {
                             Image(systemName: "square.and.arrow.up")
                         }
                     }
-                    .font(.system(size: 14))
+                    .font(.subheadline)
                     .labelStyle(.iconOnly)
                     PublicationList(
                         publications: ((creation.details[name] ?? detail)?.publications ?? []).filter { $0.version == v.version }
@@ -214,10 +214,10 @@ struct MaterialsView: View {
                                     }
                                 }
                             HStack {
-                                Text(ref.label).font(.system(size: 11)).lineLimit(1)
+                                Text(ref.label).font(.caption).lineLimit(1)
                                 Spacer(minLength: 4)
-                                Text(CreationFormat.seconds(ref.segment?.dur)).font(.system(size: 11)).foregroundStyle(.secondary)
-                                if let u { saveButton(ref, u).font(.system(size: 12)).labelStyle(.iconOnly) }
+                                Text(CreationFormat.durationText(ref.segment?.dur)).font(.caption).foregroundStyle(.secondary)
+                                if let u { saveButton(ref, u).font(.caption).labelStyle(.iconOnly) }
                             }
                             .padding(.horizontal, 8).padding(.vertical, 6)
                         }
@@ -273,18 +273,18 @@ struct MaterialsView: View {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
-                            Text(CreationFormat.versionTitle(v.version)).font(.system(size: 15, weight: .semibold))
+                            Text(CreationFormat.versionTitle(v.version)).font(.subheadline.weight(.semibold))
                             if v.final {
-                                Text("已定稿").font(.system(size: 10, weight: .medium)).foregroundStyle(CreationTheme.accent)
+                                Text("已定稿").font(.caption.weight(.medium)).foregroundStyle(CreationTheme.accent)
                             }
                             if v.draft == true {
-                                Text("草稿").font(.system(size: 10, weight: .medium)).foregroundStyle(.orange)
+                                Text("草稿").font(.caption.weight(.medium)).foregroundStyle(.orange)
                             }
                         }
-                        Text([v.created, CreationFormat.seconds(v.duration)].filter { !$0.isEmpty }.joined(separator: " · "))
-                            .font(.system(size: 12)).foregroundStyle(.secondary)
+                        Text([v.created, CreationFormat.durationText(v.duration)].filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(.caption).foregroundStyle(.secondary)
                         if !v.note.isEmpty {
-                            Text(v.note).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2)
+                            Text(v.note).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                         }
                     }
                     Spacer()
@@ -293,7 +293,7 @@ struct MaterialsView: View {
                             Button(CreationFormat.versionTitle(other.version)) { compare = ComparePair(a: v, b: other) }
                         }
                     }
-                    .font(.system(size: 13))
+                    .font(.footnote)
                     .disabled(versions.count < 2)
                 }
                 .padding(12)
@@ -395,7 +395,7 @@ private struct DocCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(ref.label).font(.system(size: 13, weight: .semibold))
+                Text(ref.label).font(.footnote.weight(.semibold))
                 Spacer()
                 Button("复制", systemImage: "doc.on.doc") {
                     UIPasteboard.general.string = text
@@ -406,7 +406,7 @@ private struct DocCard: View {
             }
             if let text {
                 Text((try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text))
-                    .font(.system(size: 13))
+                    .font(.footnote)
                     .textSelection(.enabled)
             } else {
                 ProgressView()
@@ -438,7 +438,7 @@ struct ImageViewer: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             Button { dismiss() } label: {
-                Image(systemName: "xmark").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
+                Image(systemName: "xmark").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
                     .frame(width: 36, height: 36).background(.ultraThinMaterial, in: Circle())
             }
             .padding(16)

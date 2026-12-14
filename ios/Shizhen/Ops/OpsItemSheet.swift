@@ -35,16 +35,16 @@ struct OpsItemSheet: View {
                             OpsPill(text: "短视频", tone: .blue)
                         }
                         Text("\(OpsCalendar.shortDate(OpsBoard.dayOf(item))) \(item.postTime ?? "") 发" + (item.category.isEmpty ? "" : " · \(item.category)"))
-                            .font(.system(size: 12)).foregroundStyle(CreationTheme.secondaryText)
+                            .font(.caption).foregroundStyle(CreationTheme.secondaryText)
                     }
                     if let project = item.project {
                         Button { openProject(project) } label: {
-                            Label("看视频（创作项目 \(project)）", systemImage: "play.rectangle").font(.system(size: 13))
+                            Label("看视频（创作项目 \(project)）", systemImage: "play.rectangle").font(.footnote)
                         }
                         .tint(CreationTheme.accent)
                     }
                     let version = OpsBoard.versionLine(item)
-                    if !version.isEmpty { Text(version).font(.system(size: 12)).foregroundStyle(CreationTheme.secondaryText) }
+                    if !version.isEmpty { Text(version).font(.caption).foregroundStyle(CreationTheme.secondaryText) }
                     if !item.titleWhy.isEmpty { field("为什么选这个", item.titleWhy) }
                     if let error = item.error { field("出了什么问题", error, color: .red) }
                     platforms
@@ -54,29 +54,29 @@ struct OpsItemSheet: View {
                             VStack(alignment: .leading, spacing: 6) {
                                 ForEach(item.queries, id: \.q) { q in
                                     HStack(spacing: 6) {
-                                        Text(q.q).font(.system(size: 13, weight: .medium)).foregroundStyle(.white)
+                                        Text(q.q).font(.footnote.weight(.medium)).foregroundStyle(.primary)
                                         Spacer()
                                         if let rank = q.suggestRank {
-                                            Text("联想 #\(rank)").font(.system(size: 11)).foregroundStyle(CreationTheme.secondaryText)
+                                            Text("联想 #\(rank)").font(.caption).foregroundStyle(CreationTheme.secondaryText)
                                         }
                                         if !q.competition.isEmpty {
-                                            Text(q.competition).font(.system(size: 11)).foregroundStyle(CreationTheme.secondaryText)
+                                            Text(q.competition).font(.caption).foregroundStyle(CreationTheme.secondaryText)
                                         }
                                         if q.inTitle {
-                                            Text("含标题").font(.system(size: 10)).foregroundStyle(CreationTheme.accent)
+                                            Text("含标题").font(.caption).foregroundStyle(CreationTheme.accent)
                                         }
                                     }
                                 }
                             }
                             .padding(.top, 4)
                         }
-                        .font(.system(size: 12, weight: .semibold)).tint(CreationTheme.secondaryText)
+                        .font(.caption.weight(.semibold)).tint(CreationTheme.secondaryText)
                     }
                     if !item.brief.isEmpty {
                         DisclosureGroup("给做视频的说明") {
-                            Text(item.brief).font(.system(size: 13)).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
+                            Text(item.brief).font(.footnote).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
                         }
-                        .font(.system(size: 12, weight: .semibold)).tint(CreationTheme.secondaryText)
+                        .font(.caption.weight(.semibold)).tint(CreationTheme.secondaryText)
                     }
                 }
                 .padding(16)
@@ -98,10 +98,10 @@ struct OpsItemSheet: View {
         if copy[tab] == nil { tab = copy.keys.sorted().first ?? "" }
     }
 
-    private func field(_ label: String, _ text: String, color: Color = .white) -> some View {
+    private func field(_ label: String, _ text: String, color: Color = .primary) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(label).font(.system(size: 12, weight: .semibold)).foregroundStyle(CreationTheme.secondaryText)
-            Text(text).font(.system(size: 13)).foregroundStyle(color).textSelection(.enabled)
+            Text(label).font(.caption.weight(.semibold)).foregroundStyle(CreationTheme.secondaryText)
+            Text(text).font(.footnote).foregroundStyle(color).textSelection(.enabled)
         }
     }
 
@@ -113,10 +113,10 @@ struct OpsItemSheet: View {
                     let status = item.posts[p].map { " · " + OpsCalendar.label($0.status).0 } ?? ""
                     Button { tab = p } label: {
                         Text(PublishPlatform.label(p) + status)
-                            .font(.system(size: 13, weight: p == tab ? .semibold : .regular))
-                            .foregroundStyle(p == tab ? .black : bad.contains(p) ? .red : .white)
+                            .font(.footnote.weight(p == tab ? .semibold : .regular))
+                            .foregroundStyle(p == tab ? CreationTheme.onAccent : bad.contains(p) ? .red : .primary)
                             .padding(.horizontal, 12).padding(.vertical, 6)
-                            .background(p == tab ? Color.white : CreationTheme.fill, in: Capsule())
+                            .background(p == tab ? Color.primary : CreationTheme.fill, in: Capsule())
                     }
                     .buttonStyle(.plain)
                 }
@@ -130,16 +130,16 @@ struct OpsItemSheet: View {
             let range = PublishPlatform.titleRange(tab)
             let n = (copy[tab]?.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines).count
             VStack(alignment: .leading, spacing: 6) {
-                Text(PublishPlatform.titleName(tab)).font(.system(size: 12, weight: .semibold)).foregroundStyle(CreationTheme.secondaryText)
+                Text(PublishPlatform.titleName(tab)).font(.caption.weight(.semibold)).foregroundStyle(CreationTheme.secondaryText)
                 TextField("标题", text: binding(\.title), axis: .vertical)
-                    .font(.system(size: 15, weight: .semibold)).lineLimit(1...3).disabled(!editable)
+                    .font(.subheadline.weight(.semibold)).lineLimit(1...3).disabled(!editable)
                     .padding(10).background(CreationTheme.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 Text("\(n)/\(range.upperBound)" + (n < range.lowerBound ? " · 至少 \(range.lowerBound) 个字" : ""))
-                    .font(.system(size: 11).monospacedDigit()).foregroundStyle(range.contains(n) ? CreationTheme.secondaryText : .red)
+                    .font(.caption.monospacedDigit()).foregroundStyle(range.contains(n) ? CreationTheme.secondaryText : .red)
                     .frame(maxWidth: .infinity, alignment: .trailing)
-                Text("文案").font(.system(size: 12, weight: .semibold)).foregroundStyle(CreationTheme.secondaryText)
+                Text("文案").font(.caption.weight(.semibold)).foregroundStyle(CreationTheme.secondaryText)
                 TextField("文案", text: binding(\.desc), axis: .vertical)
-                    .font(.system(size: 14)).lineLimit(4...12).disabled(!editable)
+                    .font(.subheadline).lineLimit(4...12).disabled(!editable)
                     .padding(10).background(CreationTheme.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 if let post = item.posts[tab] {
                     OpsPostLine(platform: tab, post: post, retry: OpsBoard.retryable(item).contains(tab)
@@ -176,7 +176,7 @@ struct OpsItemSheet: View {
             if let more {
                 HStack(spacing: 8) {
                     TextField(more == .redo ? "哪里不满意、要怎么改" : "为什么换（可不填）", text: $why)
-                        .font(.system(size: 14)).padding(.horizontal, 10).padding(.vertical, 8)
+                        .font(.subheadline).padding(.horizontal, 10).padding(.vertical, 8)
                         .background(CreationTheme.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     Button(more == .redo ? "提交重做" : "换个题") {
                         let reason = why
@@ -190,7 +190,7 @@ struct OpsItemSheet: View {
                         why = ""
                         self.more = nil
                     }
-                    .buttonStyle(.borderedProminent).tint(CreationTheme.accent).foregroundStyle(.black)
+                    .buttonStyle(.borderedProminent).tint(CreationTheme.accent).foregroundStyle(CreationTheme.onAccent)
                 }
             }
             if action == .confirm {

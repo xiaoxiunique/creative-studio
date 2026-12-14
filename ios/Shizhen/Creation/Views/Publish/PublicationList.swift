@@ -32,16 +32,16 @@ struct PublicationList: View {
     private func row(_ p: CreationPublication) -> some View {
         let text = HStack(spacing: 6) {
             if p.status.isActive {
-                ProgressView().controlSize(.mini).tint(.white)
+                ProgressView().controlSize(.mini).tint(CreationTheme.accent)
             } else {
-                Image(systemName: icon(p.status)).font(.system(size: 11, weight: .semibold))
+                Image(systemName: icon(p.status)).font(.caption.weight(.semibold))
                     .foregroundStyle(color(p.status))
             }
             Text("\(PublishPlatform.label(p.platform)) · \(p.nickname) · \(Self.label(for: p.status))\(p.status == .published ? "（\(PublishPlatform.audience(p))）" : "")\(p.status == .published ? CreationFormat.took(from: p.publishStartedAt, to: p.publishedAt).map { " · \($0)" } ?? "" : "")")
-                .font(.system(size: 12))
+                .font(.caption)
                 .foregroundStyle(CreationTheme.secondaryText)
             if p.status == .published {
-                Image(systemName: "arrow.up.right").font(.system(size: 10, weight: .semibold))
+                Image(systemName: "arrow.up.right").font(.caption.weight(.semibold))
                     .foregroundStyle(CreationTheme.secondaryText)
             }
         }

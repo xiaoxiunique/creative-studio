@@ -77,17 +77,17 @@ private struct PeekRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
-                Text(item.title).font(.system(size: 15, weight: .medium)).lineLimit(1)
+                Text(item.title).font(.subheadline.weight(.medium)).lineLimit(1)
                 if item.versions.count > 1 {
                     Text("\(item.versions.count) 版")
-                        .font(.system(size: 11))
+                        .font(.caption)
                         .padding(.horizontal, 6).padding(.vertical, 1)
                         .background(Color.primary.opacity(0.08), in: Capsule())
                 }
             }
-            Text(subtitle).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+            Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             if let message = item.latest?.message, !message.isEmpty {
-                Text(message).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(2)
+                Text(message).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
             }
         }
         .padding(.vertical, 2)
@@ -125,9 +125,9 @@ struct PeekDocumentView: View {
                     HStack(spacing: 6) {
                         ForEach(Array(current.files.enumerated()), id: \.offset) { index, f in
                             Button(f.name) { file = index }
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.caption.weight(.medium))
                                 .padding(.horizontal, 10).padding(.vertical, 5)
-                                .background(index == file ? Color.accentColor.opacity(0.2) : Color.primary.opacity(0.06), in: Capsule())
+                                .background(index == file ? CreationTheme.accent.opacity(0.2) : Color.primary.opacity(0.06), in: Capsule())
                                 .buttonStyle(.plain)
                         }
                     }
@@ -136,7 +136,7 @@ struct PeekDocumentView: View {
             }
             if let message = current?.message, !message.isEmpty {
                 Text(message)
-                    .font(.system(size: 12))
+                    .font(.caption)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 14).padding(.vertical, 6)
@@ -166,7 +166,7 @@ struct PeekDocumentView: View {
                             }
                         }
                     } label: {
-                        Text("v\(version)").font(.system(size: 14, weight: .semibold))
+                        Text("v\(version)").font(.subheadline.weight(.semibold))
                     }
                 }
             }

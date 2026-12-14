@@ -9,9 +9,9 @@ struct PublishRequestBubble: View {
     var body: some View {
         HStack {
             Spacer(minLength: 48)
-            (Text("\(PublishPlatform.label(publication.platform)) · \(publication.nickname)  ").font(.system(size: 12, weight: .semibold)).foregroundColor(.black.opacity(0.55))
-                + Text(text).foregroundColor(.black))
-                .font(.system(size: 15))
+            (Text("\(PublishPlatform.label(publication.platform)) · \(publication.nickname)  ").font(.caption.weight(.semibold)).foregroundColor(CreationTheme.onAccent.opacity(0.55))
+                + Text(text).foregroundColor(CreationTheme.onAccent))
+                .font(.subheadline)
                 .padding(.horizontal, 12).padding(.vertical, 9)
                 .background(CreationTheme.myBubble, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
@@ -28,7 +28,7 @@ struct PublishOldDraftCard: View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
                 PublishCardHeader(platform: platform, nickname: nil, state: "草稿 \(number)", tone: .plain)
-                Text(entry.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                Text(entry.title).font(.footnote.weight(.semibold)).lineLimit(1)
             }
             .padding(12)
             .frame(width: 248, alignment: .leading)
@@ -49,17 +49,13 @@ struct PublishCardHeader: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(PublishPlatform.badge(platform))
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: 18, height: 18)
-                .background(PublishPlatform.color(platform), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+            PlatformBadge(platform: platform)
             if let nickname {
                 if let onAccount {
                     Button(action: onAccount) {
                         HStack(spacing: 2) {
                             Text("\(PublishPlatform.label(platform)) · \(nickname)")
-                            Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+                            Image(systemName: "chevron.down").font(.caption.weight(.bold))
                         }
                     }
                     .buttonStyle(.plain)
@@ -72,18 +68,18 @@ struct PublishCardHeader: View {
             }
             Spacer(minLength: 4)
             Text(state)
-                .font(.system(size: 11, weight: .medium))
+                .font(.caption.weight(.medium))
                 .padding(.horizontal, 8).padding(.vertical, 1)
                 .foregroundStyle(color)
                 .background(color.opacity(tone == .plain ? 0.12 : 0.18), in: Capsule())
         }
-        .font(.system(size: 12))
+        .font(.caption)
         .foregroundStyle(CreationTheme.secondaryText)
     }
 
     private var color: Color {
         switch tone {
-        case .plain: .white.opacity(0.8)
+        case .plain: .primary.opacity(0.8)
         case .ok: CreationTheme.accent
         case .warn: .orange
         case .bad: .red
@@ -120,7 +116,7 @@ struct PublishLiveCard: View {
                 content
                     .padding(12)
             }
-            .frame(width: 290, alignment: .leading)
+            .frame(maxWidth: 360, alignment: .leading)
             .background(CreationTheme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(CreationTheme.stroke))
             Spacer(minLength: 0)
@@ -163,10 +159,10 @@ struct PublishLiveCard: View {
         case .drafting:
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
-                    ProgressView().tint(.white)
+                    ProgressView().tint(CreationTheme.accent)
                     Text("AI 正在写标题和正文…").foregroundStyle(CreationTheme.secondaryText)
                 }
-                .font(.system(size: 13))
+                .font(.footnote)
                 stopButton
             }
         case .draftFailed:
@@ -184,25 +180,25 @@ struct PublishLiveCard: View {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(alignment: .firstTextBaseline) {
                             TextField(PublishPlatform.titleName(publication.platform), text: $title, axis: .vertical)
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(.subheadline.weight(.semibold))
                                 .lineLimit(1...3)
                             Text("\(titleCount)/\(PublishPlatform.titleRange(publication.platform).upperBound)")
-                                .font(.system(size: 11).monospacedDigit())
+                                .font(.caption.monospacedDigit())
                                 .foregroundStyle(titleOK ? CreationTheme.secondaryText : .red)
                         }
                         TextField(PublishPlatform.descName(publication.platform), text: $desc, axis: .vertical)
-                            .font(.system(size: 13))
+                            .font(.footnote)
                             .foregroundStyle(CreationTheme.secondaryText)
                             .lineLimit(3...12)
                         if takesTags {
                             HStack(alignment: .firstTextBaseline) {
                                 TextField(isYouTube ? "标签，用逗号分开" : "标签，用空格分开", text: $tagsText, axis: .vertical)
-                                    .font(.system(size: 13))
+                                    .font(.footnote)
                                     .lineLimit(1...3)
                                 Text(isYouTube
                                      ? "\(PublishPlatform.youtubeTagsLength(tags))/\(PublishPlatform.youtubeTagsMax)"
                                      : "\(tags.count)/\(PublishPlatform.tagRange.upperBound)")
-                                    .font(.system(size: 11).monospacedDigit())
+                                    .font(.caption.monospacedDigit())
                                     .foregroundStyle(PublishPlatform.tagsOK(tags, for: publication.platform) ? CreationTheme.secondaryText : .red)
                             }
                         }
@@ -235,10 +231,10 @@ struct PublishLiveCard: View {
                 summary
                 if let url = publication.url.flatMap(URL.init(string:)) {
                     Button { openURL(url) } label: {
-                        Label("在\(PublishPlatform.label(publication.platform))打开", systemImage: "arrow.up.right").font(.system(size: 13, weight: .medium))
+                        Label("在\(PublishPlatform.label(publication.platform))打开", systemImage: "arrow.up.right").font(.footnote.weight(.medium))
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(Color(red: 0.54, green: 0.71, blue: 1))
+                    .foregroundStyle(CreationTheme.accent)
                 }
                 button("发到别的账号", primary: false, action: onAnotherAccount)
             }
@@ -266,9 +262,9 @@ struct PublishLiveCard: View {
         HStack(alignment: .top, spacing: 10) {
             coverView
             VStack(alignment: .leading, spacing: 4) {
-                Text(publication.title).font(.system(size: 14, weight: .semibold)).lineLimit(2)
+                Text(publication.title).font(.subheadline.weight(.semibold)).lineLimit(2)
                 Text(publication.status == .published ? "\(audienceNote)\(publishedTime)" : publication.desc)
-                    .font(.system(size: 12))
+                    .font(.caption)
                     .foregroundStyle(CreationTheme.secondaryText)
                     .lineLimit(3)
             }
@@ -299,21 +295,21 @@ struct PublishLiveCard: View {
     }
 
     private var audienceNote: String {
-        PublishPlatform.audience(publication) == "公开" ? "🌐 公开" : "🔒 仅自己可见"
+        PublishPlatform.audience(publication) == "公开" ? "公开" : "仅自己可见"
     }
 
     private func note(_ text: String) -> some View {
-        Text(text).font(.system(size: 12)).foregroundStyle(CreationTheme.secondaryText)
+        Text(text).font(.caption).foregroundStyle(CreationTheme.secondaryText)
     }
 
     private func button(_ title: String, primary: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 13, weight: primary ? .semibold : .regular))
+                .font(.footnote.weight(primary ? .semibold : .regular))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
-                .foregroundStyle(primary ? Color.black : Color.white)
-                .background(primary ? CreationTheme.accent : Color.white.opacity(0.12), in: Capsule())
+                .foregroundStyle(primary ? CreationTheme.onAccent : Color.primary)
+                .background(primary ? CreationTheme.accent : Color.primary.opacity(0.12), in: Capsule())
         }
         .buttonStyle(.plain)
     }
@@ -332,7 +328,7 @@ struct PublishAccountSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                Text("发到哪个账号").font(.system(size: 13)).foregroundStyle(.secondary)
+                Text("发到哪个账号").font(.footnote).foregroundStyle(.secondary)
                 if let accounts {
                     ForEach(PublishPlatform.all.filter { platform == nil || $0 == platform }, id: \.self) { p in
                         section(p, accounts.filter { $0.platform == p })
@@ -341,7 +337,7 @@ struct PublishAccountSheet: View {
                     Text(error).foregroundStyle(.secondary)
                     Button("重试") { Task { await load() } }
                 } else {
-                    ProgressView().tint(.white)
+                    ProgressView().tint(CreationTheme.accent)
                 }
             }
             .padding(18)
@@ -349,14 +345,13 @@ struct PublishAccountSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-        .preferredColorScheme(.dark)
         .task { await load() }
     }
 
     @ViewBuilder
     private func section(_ p: String, _ list: [PublishAccount]) -> some View {
         HStack(spacing: 6) {
-            OpsPlatformBadge(platform: p)
+            PlatformBadge(platform: p)
             Text(PublishPlatform.label(p)).font(.headline)
         }
         .padding(.top, 6)
@@ -366,10 +361,10 @@ struct PublishAccountSheet: View {
                 onPick(a)
             } label: {
                 HStack {
-                    Text(a.nickname).font(.system(size: 15, weight: .medium))
+                    Text(a.nickname).font(.subheadline.weight(.medium))
                     Spacer()
                     if !a.selectable {
-                        Text(a.statusLabel).font(.system(size: 12)).foregroundStyle(.secondary)
+                        Text(a.statusLabel).font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 .padding(12)
@@ -379,7 +374,7 @@ struct PublishAccountSheet: View {
             .disabled(!a.selectable)
             .opacity(a.selectable ? 1 : 0.4)
         }
-        if list.isEmpty { Text("薯薯里还没有\(PublishPlatform.label(p))账号").font(.footnote).foregroundStyle(.secondary) }
+        if list.isEmpty { Text("Mac 上还没有\(PublishPlatform.label(p))账号").font(.footnote).foregroundStyle(.secondary) }
     }
 
     private func load() async {
@@ -388,25 +383,6 @@ struct PublishAccountSheet: View {
             error = nil
         } catch {
             self.error = error.localizedDescription
-        }
-    }
-}
-
-extension PublishPlatform {
-    static func color(_ platform: String) -> Color {
-        switch platform {
-        case "channels": Color(red: 0.98, green: 0.6, blue: 0.13)
-        // 抖音's cyan, darkened for the white letter; its black would vanish on the dark sheet.
-        case "douyin": Color(red: 0.0, green: 0.55, blue: 0.6)
-        // B 站 blue, #00A1D6.
-        case "bilibili": Color(red: 0.0, green: 0.631, blue: 0.839)
-        // YouTube red, #FF0033.
-        case "youtube": Color(red: 1.0, green: 0.0, blue: 0.2)
-        // 快手 orange #FF4906, 今日头条 red #F04142, 微博 red #E6162D.
-        case "kuaishou": Color(red: 1.0, green: 0.286, blue: 0.024)
-        case "toutiao": Color(red: 0.941, green: 0.255, blue: 0.259)
-        case "weibo": Color(red: 0.902, green: 0.086, blue: 0.176)
-        default: Color(red: 1, green: 0.14, blue: 0.26)
         }
     }
 }

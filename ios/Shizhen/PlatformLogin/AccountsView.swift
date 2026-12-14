@@ -7,6 +7,13 @@ import SwiftUI
 /// unanswered comments are counted and handed to its topic's agent.
 struct AccountsView: View {
     @Environment(AppSettings.self) private var settings
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var rowLayout: AnyLayout {
+        typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 10))
+    }
+
     @State private var accounts: [ShushuAccount]?
     @State private var error: String?
     @State private var platform = "channels"
@@ -53,11 +60,16 @@ struct AccountsView: View {
                                 Text(n > 0 ? "\(PublishPlatform.label(p)) \(n)" : PublishPlatform.label(p))
                                     .font(.subheadline.weight(p == platform ? .semibold : .regular))
                                     .padding(.horizontal, 12).padding(.vertical, 7)
-                                    .background(p == platform ? Color.accentColor.opacity(0.2) : Color.secondary.opacity(0.12), in: Capsule())
+                                    .frame(minHeight: 44)
+                                    .foregroundStyle(p == platform ? CreationTheme.onAccent : .primary)
+                                    .background(p == platform ? CreationTheme.accent : .clear, in: RoundedRectangle(cornerRadius: 10))
                             }
                             .buttonStyle(.plain)
+                            .accessibilityAddTraits(p == platform ? .isSelected : [])
                         }
                     }
+                    .padding(3)
+                    .background(CreationTheme.fill, in: RoundedRectangle(cornerRadius: 12))
                 }
                 .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
                 .listRowBackground(Color.clear)
@@ -65,12 +77,11 @@ struct AccountsView: View {
             if let failure {
                 Section { Text(failure).foregroundStyle(.red).font(.footnote) }
             } else if let note {
-                Section { Label(note, systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.footnote) }
+                Section { Label(note, systemImage: "checkmark.circle.fill").foregroundStyle(CreationTheme.accent).font(.footnote) }
             }
-            if let error {
+            if error != nil {
                 Section {
-                    Text("连不上电脑上的薯薯").font(.headline).foregroundStyle(.red)
-                    Text(error).font(.footnote).foregroundStyle(.secondary)
+                    Text("连不上Mac 上的拾帧").font(.headline).foregroundStyle(.red)
                     Button("重试") { Task { await load() } }
                 }
             } else if accounts != nil, shown.isEmpty {
@@ -91,7 +102,10 @@ struct AccountsView: View {
             }
         }
         .overlay { if accounts == nil && error == nil { ProgressView() } }
-        .navigationTitle("账号管理")
+        .navigationTitle("账号")
+        .contentMargins(.top, 0, for: .scrollContent)
+        .scrollContentBackground(.hidden)
+        .background(CreationTheme.background)
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
         .task { await loadComments() }
@@ -145,9 +159,9 @@ struct AccountsView: View {
             return "重新登录：电脑上在后台打开登录页，手机上显示二维码，让要登录的人用微信扫。登的是电脑微信自己的号，可以直接用电脑上的微信一键登录。"
         }
         if PlatformLoginSite(platform: platform) != nil {
-            return "账号退出登录时，在手机上用手机号和短信验证码登录（验证码 iOS 会从短信里自动填），登录好的 Cookie 交给电脑上的薯薯。"
+            return "账号退出登录时，在手机上用手机号和短信验证码登录（验证码 iOS 会从短信里自动填），登录状态会同步到 Mac 上的拾帧。"
         }
-        return "这个平台要在电脑上的薯薯里重新登录。"
+        return "这个平台要在Mac 上的拾帧里重新登录。"
     }
 
     @ViewBuilder
@@ -157,18 +171,17 @@ struct AccountsView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(a.nickname).font(.headline)
-                        Text(a.handle ?? a.accountId).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer()
                     Text(a.label).font(.caption.weight(.semibold))
                         .padding(.horizontal, 8).padding(.vertical, 3)
-                        .foregroundStyle(a.status == "ok" ? .green : a.status == "unchecked" ? .secondary : .red)
-                        .background((a.status == "ok" ? Color.green : a.status == "unchecked" ? Color.secondary : Color.red).opacity(0.15), in: Capsule())
+                        .foregroundStyle(a.status == "ok" ? CreationTheme.accent : a.status == "unchecked" ? .secondary : .red)
+                        .background((a.status == "ok" ? CreationTheme.accent : a.status == "unchecked" ? Color.secondary : Color.red).opacity(0.15), in: Capsule())
                 }
-                HStack(spacing: 14) {
+                rowLayout {
                     Text("粉丝 \(a.followers)")
                     Text("作品 \(a.posts)")
-                    Spacer()
+                    if !typeSize.isAccessibilitySize { Spacer() }
                     Text(AccountsView.checked(a.lastCheckedAt)).foregroundStyle(.secondary)
                 }
                 .font(.footnote)
@@ -207,24 +220,22 @@ struct AccountsView: View {
                     Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
                 }
             }
-            HStack {
+            rowLayout {
                 Button { Task { await check(a) } } label: {
                     if busy[a.accountId] == "check" {
                         HStack(spacing: 6) { ProgressView(); Text("检测中") }.frame(maxWidth: .infinity)
                     } else {
-                        Text("检测登录").frame(maxWidth: .infinity)
+                        Text("检测登录").frame(maxWidth: .infinity, minHeight: 32)
                     }
                 }
                 .buttonStyle(.bordered)
                 .disabled(busy[a.accountId] != nil)
                 if a.logsInByQRCode {
                     Button { qrLogin = QRLogin(platform: a.platform, account: a) } label: { Text("重新登录").frame(maxWidth: .infinity) }
-                        .buttonStyle(.borderedProminent)
-                        .tint(a.status == "ok" ? .gray : .accentColor)
+                        .buttonStyle(LoginButtonStyle(primary: a.status != "ok"))
                 } else if let site = PlatformLoginSite(platform: a.platform) {
                     Button { phoneLogin = site } label: { Text("在手机上登录").frame(maxWidth: .infinity) }
-                        .buttonStyle(.borderedProminent)
-                        .tint(a.status == "ok" ? .gray : .accentColor)
+                        .buttonStyle(LoginButtonStyle(primary: a.status != "ok"))
                 }
             }
         }
@@ -238,7 +249,7 @@ struct AccountsView: View {
             let c = comments.accounts[a.accountId]
             let n = c?.unreplied ?? 0
             let going = replying.contains(a.accountId) || c?.busy == true
-            HStack {
+            rowLayout {
                 VStack(alignment: .leading, spacing: 2) {
                     (Text("未回复评论 ") + Text("\(n)").bold().foregroundColor(n > 0 ? .red : .primary) + Text(" 条"))
                     Text(n == 0 ? "最近 7 天的都回过了"
@@ -247,11 +258,14 @@ struct AccountsView: View {
                          : "一天最多回 20 条；政治、引战、广告的不回")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                Spacer()
+                if !typeSize.isAccessibilitySize { Spacer() }
                 Button(going ? "回复中" : "自动回复") {
                     replyTarget = a
                 }
                 .buttonStyle(.borderedProminent)
+                .foregroundStyle(CreationTheme.onAccent)
+                .controlSize(.large)
+                .fixedSize(horizontal: true, vertical: false)
                 .disabled(n == 0 || c?.plan == nil || going)
             }
         } else {
@@ -384,8 +398,8 @@ struct RemoteLoginSheet: View {
                     Section { HStack(spacing: 8) { ProgressView(); Text("已授权，正在保存…") } }
                 case .done(let nickname):
                     Section {
-                        Label("已登录「\(nickname)」", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                        Text("Cookie 已保存在电脑上的薯薯里").font(.footnote).foregroundStyle(.secondary)
+                        Label("已登录「\(nickname)」", systemImage: "checkmark.circle.fill").foregroundStyle(CreationTheme.accent)
+                        Text("登录状态已同步到 Mac 上的拾帧").font(.footnote).foregroundStyle(.secondary)
                     }
                 case .failed(let why):
                     Section {
@@ -442,7 +456,7 @@ struct RemoteLoginSheet: View {
                 .background(Color.white, in: RoundedRectangle(cornerRadius: 8))
                 .opacity(scan == .waiting ? 1 : 0.15)
                 switch scan {
-                case .scanned: Text("已扫码，等对方在手机微信里点「允许」").bold().foregroundStyle(.green).multilineTextAlignment(.center)
+                case .scanned: Text("已扫码，等对方在手机微信里点「允许」").bold().foregroundStyle(CreationTheme.accent).multilineTextAlignment(.center)
                 case .cancelled: Text("对方在微信里点了取消").bold().foregroundStyle(.orange)
                 case .expired: Text("二维码过期了").bold().foregroundStyle(.orange)
                 case .waiting: EmptyView()
@@ -563,7 +577,7 @@ struct LoginWechatSheet: View {
             HStack {
                 Text(label).foregroundStyle(.primary)
                 Spacer()
-                if (account.loginWechat ?? "") == value { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
+                if (account.loginWechat ?? "") == value { Image(systemName: "checkmark").foregroundStyle(CreationTheme.accent) }
             }
         }
         .disabled(saving)
@@ -604,7 +618,7 @@ struct AccountMetricsSheet: View {
                         Section("最近 \(min(days.count, 30)) 天") {
                             ForEach(days.prefix(30), id: \.day) { item in
                                 HStack {
-                                    Text(item.day)
+                                    Text(OpsCalendar.shortDate(item.day))
                                         .font(.subheadline.monospacedDigit())
                                     Spacer()
                                     Text(metricSummary(item.metrics))
@@ -650,5 +664,17 @@ struct AccountMetricsSheet: View {
             }
         }
         return parts.isEmpty ? "—" : parts.joined(separator: " · ")
+    }
+}
+
+private struct LoginButtonStyle: ButtonStyle {
+    let primary: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .frame(minHeight: 44)
+            .foregroundStyle(primary ? CreationTheme.onAccent : .primary)
+            .background(primary ? CreationTheme.accent : CreationTheme.fill, in: Capsule())
+            .opacity(configuration.isPressed ? 0.6 : 1)
     }
 }

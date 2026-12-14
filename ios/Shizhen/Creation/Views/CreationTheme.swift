@@ -1,37 +1,81 @@
 import SwiftUI
 
-/// Creation mode's dark, WeChat-like palette, on coding mode's surfaces.
+/// Neutral surfaces and inverse actions, including on sheets and in dark mode.
 enum CreationTheme {
-    static let accent = Color(red: 0x07 / 255, green: 0xC1 / 255, blue: 0x60 / 255)
-    /// WeChat's dark-mode green; text on it is black.
-    static let myBubble = Color(red: 0x3E / 255, green: 0xB5 / 255, blue: 0x75 / 255)
-    static let background = AgentMonitorTheme.darkPrimary
-    /// Bubbles, cards, the composer: coding's input field grey.
-    static let card = Color(red: 0.15, green: 0.15, blue: 0.16)
-    /// A quiet fill on a card: tracks, secondary buttons, chips.
-    static let fill = Color.white.opacity(0.08)
-    static let stroke = Color.white.opacity(0.08)
-    /// Where media will be, before it loads.
-    static let mediaBackground = Color.white.opacity(0.06)
-    static let secondaryText = Color.white.opacity(0.72)
+    static let accent = Color("AccentColor")
+    static let onAccent = Color(uiColor: .systemBackground)
+    static let myBubble = accent
+    static let background = Color(uiColor: .systemGroupedBackground)
+    static let card = Color(uiColor: .secondarySystemGroupedBackground)
+    static let fill = Color.primary.opacity(0.07)
+    static let stroke = Color.primary.opacity(0.11)
+    static let mediaBackground = Color(uiColor: .systemGray5)
+    static let secondaryText = Color(uiColor: .secondaryLabel)
     static let pop = Animation.spring(response: 0.42, dampingFraction: 0.72)
     static let change = Animation.spring(response: 0.32, dampingFraction: 0.86)
 
-    /// A stable placeholder gradient for a project without a cover.
-    static func placeholder(for name: String) -> LinearGradient {
-        let palettes: [[Color]] = [
-            [Color(red: 0.49, green: 0.36, blue: 1), Color(red: 1, green: 0.37, blue: 0.64)],
-            [Color(red: 0.12, green: 0.53, blue: 0.9), Color(red: 0.15, green: 0.78, blue: 0.85)],
-            [Color(red: 0.96, green: 0.32, blue: 0.12), Color(red: 1, green: 0.7, blue: 0)],
-            [Color(red: 0.26, green: 0.63, blue: 0.28), Color(red: 0.75, green: 0.79, blue: 0.2)],
-            [Color(red: 0.56, green: 0.14, blue: 0.67), Color(red: 0.22, green: 0.29, blue: 0.67)],
-        ]
-        let index = name.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0x7fffffff } % palettes.count
-        return LinearGradient(colors: palettes[index], startPoint: .topLeading, endPoint: .bottomTrailing)
+}
+
+struct PlatformBadge: View {
+    let platform: String
+
+    var body: some View {
+        Text(PublishPlatform.badge(platform))
+            .font(.caption.bold())
+            .foregroundStyle(.primary)
+            .padding(4)
+            .frame(minWidth: 22, minHeight: 22)
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(CreationTheme.stroke))
+            .accessibilityLabel(PublishPlatform.label(platform))
     }
 }
 
-/// A project file shown as an image, falling back to the project's gradient.
+struct StudioMark: View {
+    var body: some View {
+        Image("StudioMark").resizable().scaledToFit().frame(width: 40, height: 34)
+            .foregroundStyle(.primary).accessibilityHidden(true)
+    }
+}
+
+struct LoadFailure: View {
+    let title: String
+    let retry: () async -> Void
+
+    var body: some View {
+        ContentUnavailableView {
+            Label(title, systemImage: "arrow.clockwise.circle")
+        } actions: {
+            Button("重试") { Task { await retry() } }.controlSize(.large)
+        }
+    }
+}
+
+extension CreationFormat {
+    static func timecode(_ seconds: Double, tenths: Bool = false) -> String {
+        let ticks = seconds.isFinite ? Int(max(0, seconds) * 10) : 0
+        let time = String(format: "%d:%02d", ticks / 600, ticks / 10 % 60)
+        return tenths ? "\(time).\(ticks % 10)" : time
+    }
+
+    static func durationText(_ seconds: Double?) -> String {
+        guard let seconds, seconds.isFinite, seconds > 0 else { return "" }
+        if seconds < 1 { return String(format: "%.1f 秒", seconds) }
+        return seconds < 60 ? "\(Int(seconds)) 秒" : timecode(seconds)
+    }
+
+    static func dateText(_ value: String) -> String {
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        guard let date = date(value) ?? parser.date(from: value) else { return "" }
+        parser.locale = Locale(identifier: "zh_CN")
+        parser.doesRelativeDateFormatting = true
+        parser.dateStyle = .medium
+        parser.timeStyle = .short
+        return parser.string(from: date)
+    }
+}
+
 struct CreationThumbnail: View {
     let url: URL?
     let name: String
@@ -49,7 +93,7 @@ struct CreationThumbnail: View {
             if let image {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
-                CreationTheme.placeholder(for: name)
+                CreationTheme.mediaBackground.overlay { Image(systemName: "photo").foregroundStyle(.secondary) }
             }
         }
         .clipped()

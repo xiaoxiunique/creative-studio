@@ -29,7 +29,7 @@ struct NewProjectSheet: View {
                                         colors: [Color.white.opacity(0.14), Color.white.opacity(0.06)],
                                         startPoint: .topLeading, endPoint: .bottomTrailing
                                     )
-                                    .overlay(Image(systemName: "sparkles").font(.system(size: 26)).foregroundStyle(.secondary))
+                                    .overlay(Image(systemName: "sparkles").font(.title2).foregroundStyle(.secondary))
                                 } action: { spec.style = nil }
                                 ForEach(styles) { style in
                                     StyleCard(title: style.title, selected: spec.style == style.id) {
@@ -132,7 +132,7 @@ struct NewProjectSheet: View {
 
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
+            Text(title).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
             content()
         }
     }
@@ -187,13 +187,13 @@ private struct StyleCard<Thumbnail: View>: View {
                     .overlay(alignment: .topTrailing) {
                         if selected {
                             Image(systemName: "checkmark.circle.fill")
-                                .font(.system(size: 18))
-                                .foregroundStyle(.white, CreationTheme.accent)
+                                .font(.body)
+                                .foregroundStyle(CreationTheme.onAccent, CreationTheme.accent)
                                 .padding(5)
                         }
                     }
                 Text(title)
-                    .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                    .font(.caption.weight(selected ? .semibold : .regular))
                     .foregroundStyle(.primary)
                     .lineLimit(2)
                     .frame(width: 96, alignment: .leading)
@@ -213,9 +213,9 @@ private struct VoiceChip: View {
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(voice.title).font(.system(size: 14, weight: selected ? .semibold : .regular))
+                Text(voice.title).font(.subheadline.weight(selected ? .semibold : .regular))
                 if !voice.summary.isEmpty {
-                    Text(voice.summary).font(.system(size: 10.5)).foregroundStyle(.secondary)
+                    Text(voice.summary).font(.caption).foregroundStyle(.secondary)
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 7)

@@ -3,19 +3,16 @@ import SwiftUI
 enum CreationRoute: Hashable {
     case project(String)
     case materials(String)
-    /// Peek's history from the Mac.
-    case peek
     /// 运营: a plan's page, its schedule, a doc (empty path: the reports).
     case opsPlan(String)
     case opsDoc(String, String)
-    /// The Mac's 薯薯 accounts: logins and unanswered comments.
-    case accounts
 }
 
 /// Creation mode's home: one conversation per project, like a chat list.
 struct CreationHomeView: View {
     @Environment(CreationStore.self) private var creation
     @Binding var path: [CreationRoute]
+    let onCreate: () -> Void
     @State private var query = ""
     /// The tag tab picked last time ("" = 全部).
     @AppStorage("creation.tab") private var tab = ""
@@ -43,13 +40,20 @@ struct CreationHomeView: View {
     var body: some View {
         Group {
             if creation.notConfigured {
-                ContentUnavailableView(
-                    "创作服务未配置",
-                    systemImage: "film",
-                    description: Text("在 Mac 的 ~/.config/amux/config.toml 里加 [creation] root")
-                )
-            } else if creation.state.projects.isEmpty, let error = creation.loadError {
-                ContentUnavailableView("连不上创作服务", systemImage: "wifi.slash", description: Text(error))
+                ContentUnavailableView("Mac 上的拾帧还没准备好", systemImage: "film",
+                                       description: Text("打开 Mac 版看看"))
+            } else if creation.state.projects.isEmpty {
+                if creation.loadError != nil {
+                    LoadFailure(title: "连不上 Mac", retry: creation.refresh)
+                } else if creation.state.connection == .connecting {
+                    ProgressView()
+                } else {
+                    ContentUnavailableView {
+                        Label("还没有项目", systemImage: "film.stack")
+                    } actions: {
+                        Button("新建项目", action: onCreate).buttonStyle(.borderedProminent).controlSize(.large)
+                    }
+                }
             } else {
                 list
             }
@@ -57,6 +61,7 @@ struct CreationHomeView: View {
         .confirmationDialog(
             "移到废纸篓？",
             isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+            titleVisibility: .visible,
             presenting: pendingDelete
         ) { project in
             Button("移到废纸篓", role: .destructive) {
@@ -69,7 +74,7 @@ struct CreationHomeView: View {
                 }
             }
         } message: { project in
-            Text("「\(project.title)」整个项目会移到 Mac 的废纸篓，可以从访达里放回。")
+            Text("「\(project.displayTitle)」整个项目会移到 Mac 的废纸篓，可以从访达里放回。")
         }
         .alert("没删掉", isPresented: Binding(get: { deleteError != nil }, set: { if !$0 { deleteError = nil } })) {
             Button("好", role: .cancel) {}
@@ -144,12 +149,12 @@ struct CreationHomeView: View {
                     } label: {
                         HStack(spacing: 4) {
                             Text(t.label)
-                            Text("\(t.count)").foregroundStyle(selected ? .white.opacity(0.8) : .secondary)
+                            Text("\(t.count)").foregroundStyle(selected ? CreationTheme.onAccent.opacity(0.8) : .secondary)
                         }
-                        .font(.system(size: 14, weight: selected ? .semibold : .regular))
+                        .font(.subheadline.weight(selected ? .semibold : .regular))
                         .padding(.horizontal, 12)
-                        .frame(minHeight: 32)
-                        .foregroundStyle(selected ? .white : .primary)
+                        .frame(minHeight: 44)
+                        .foregroundStyle(selected ? CreationTheme.onAccent : .primary)
                         .background(selected ? CreationTheme.accent : CreationTheme.fill, in: Capsule())
                     }
                     .buttonStyle(.plain)

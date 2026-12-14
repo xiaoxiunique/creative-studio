@@ -30,22 +30,9 @@ struct SettingsView: View {
                     } label: {
                         SettingsSummaryRow(
                             title: "服务器",
-                            value: settings.activeServerProfile?.displayName ?? "未配置",
+                            value: connectionTitle,
                             systemImage: "server.rack",
-                            tint: .blue
-                        )
-                    }
-                }
-
-                Section("账号") {
-                    NavigationLink {
-                        AccountsView()
-                    } label: {
-                        SettingsSummaryRow(
-                            title: "平台账号",
-                            value: "登录、续登录、评论",
-                            systemImage: "person.badge.key",
-                            tint: .orange
+                            tint: CreationTheme.accent
                         )
                     }
                 }
@@ -85,7 +72,7 @@ struct SettingsView: View {
             .navigationTitle("设置")
             .navigationBarTitleDisplayMode(.inline)
             .scrollContentBackground(.hidden)
-            .background(Color(uiColor: .systemGroupedBackground))
+            .background(CreationTheme.background)
             .onChange(of: settings.serverURL) { _, _ in
                 store.start()
             }
@@ -117,44 +104,46 @@ private struct ServerSettingsView: View {
 
         Form {
             Section {
-                LabeledContent("名称") {
-                    TextField("服务器名称", text: activeServerNameBinding)
-                        .textInputAutocapitalization(.words)
-                        .autocorrectionDisabled()
-                        .multilineTextAlignment(.trailing)
-                }
+                DisclosureGroup("手动设置") {
+                    LabeledContent("名称") {
+                        TextField("服务器名称", text: activeServerNameBinding)
+                            .textInputAutocapitalization(.words)
+                            .autocorrectionDisabled()
+                            .multilineTextAlignment(.trailing)
+                    }
 
-                LabeledContent("URL") {
-                    TextField("http://100.x.x.x:8821", text: $settings.serverURL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .keyboardType(.URL)
-                        .multilineTextAlignment(.trailing)
-                        .lineLimit(1)
-                        .onChange(of: settings.serverURL) { _, _ in
-                            testState = .idle
-                        }
-                }
+                    LabeledContent("地址") {
+                        TextField("从 Mac「设置 → 连接手机」复制", text: $settings.serverURL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .keyboardType(.URL)
+                            .multilineTextAlignment(.trailing)
+                            .lineLimit(1)
+                            .onChange(of: settings.serverURL) { _, _ in
+                                testState = .idle
+                            }
+                    }
 
-                LabeledContent("Token") {
-                    SecureField("可选", text: $settings.accessToken)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .multilineTextAlignment(.trailing)
-                        .onChange(of: settings.accessToken) { _, _ in
-                            testState = .idle
-                        }
-                }
+                    LabeledContent("访问密码") {
+                        SecureField("可选", text: $settings.accessToken)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .multilineTextAlignment(.trailing)
+                            .onChange(of: settings.accessToken) { _, _ in
+                                testState = .idle
+                            }
+                    }
 
+                }
                 if let url = store.makeClient()?.baseURL {
-                    LabeledContent("当前连接", value: url.absoluteString)
+                    LabeledContent("当前连接", value: ServerNetworkInfo.isLANURL(url) ? "直连" : "远程")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
             } header: {
                 Text("当前服务器")
             } footer: {
-                Text("同一局域网内自动优先直连，离开后回退到配置的地址。需要 Mac 上的 amux 支持自动选路。")
+                Text("拾帧会自动选择连接 Mac 的方式。")
             }
 
             Section {
@@ -179,7 +168,7 @@ private struct ServerSettingsView: View {
         .navigationTitle("服务器")
         .navigationBarTitleDisplayMode(.inline)
         .scrollContentBackground(.hidden)
-        .background(Color(uiColor: .systemGroupedBackground))
+        .background(CreationTheme.background)
     }
 
     private var activeServerNameBinding: Binding<String> {
@@ -192,7 +181,7 @@ private struct ServerSettingsView: View {
 
     private func testConnection() async {
         guard let client = store.makeClient() else {
-            testState = .failed("URL 无效")
+            testState = .failed("地址无效")
             return
         }
 
@@ -201,7 +190,7 @@ private struct ServerSettingsView: View {
             let count = try await client.checkCreationService()
             testState = .success("\(count) 个项目")
         } catch {
-            testState = .failed("连接失败")
+            testState = .failed(connectionFailure(error))
         }
     }
 }
@@ -225,20 +214,20 @@ private struct DiagnosticsSettingsView: View {
                 )
 
                 diagnosticRow(
-                    title: "访问令牌",
+                    title: "访问密码",
                     detail: accessDetail,
                     value: accessTitle,
                     tint: accessColor
                 )
             }
 
-            Section("APNs 推送") {
+            Section("通知") {
                 if let pushStatus {
                     diagnosticRow(
-                        title: "推送服务",
-                        detail: "环境：\(pushStatus.env) · 已注册设备 \(pushStatus.deviceCount)",
+                        title: "通知服务",
+                        detail: "已登记 \(pushStatus.deviceCount) 台设备",
                         value: pushStatus.configured ? "已配置" : "未配置",
-                        tint: pushStatus.configured ? .green : .orange
+                        tint: pushStatus.configured ? CreationTheme.accent : .orange
                     )
                 } else if let pushStatusError {
                     Text(pushStatusError)
@@ -284,7 +273,7 @@ private struct DiagnosticsSettingsView: View {
                         if didCopyDiagnostics {
                             Label("已复制", systemImage: "checkmark")
                                 .font(.subheadline)
-                                .foregroundStyle(.green)
+                                .foregroundStyle(CreationTheme.accent)
                         }
                     }
                 }
@@ -295,7 +284,7 @@ private struct DiagnosticsSettingsView: View {
         .navigationTitle("诊断信息")
         .navigationBarTitleDisplayMode(.inline)
         .scrollContentBackground(.hidden)
-        .background(Color(uiColor: .systemGroupedBackground))
+        .background(CreationTheme.background)
         .task { await loadPushStatus() }
     }
 
@@ -359,10 +348,10 @@ private struct DiagnosticsSettingsView: View {
 
     private var connectionDetail: String {
         if let error = store.errorMessage, !error.isEmpty {
-            return error
+            return "请检查 Mac 上的拾帧和网络连接"
         }
         if let lastSeenAt = store.lastSeenAt {
-            return "最近连通：\(formatDiagnosticDate(lastSeenAt))"
+            return "最近连通：\(lastSeenAt.formatted(.relative(presentation: .named).locale(Locale(identifier: "zh_CN"))))"
         }
         if store.connectionState == "live" {
             return "服务连接正常"
@@ -372,7 +361,7 @@ private struct DiagnosticsSettingsView: View {
 
     private var accessTitle: String {
         if settings.serverURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return "缺少 URL"
+            return "缺少地址"
         }
         if settings.accessToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return "未设置"
@@ -387,7 +376,7 @@ private struct DiagnosticsSettingsView: View {
         if settings.accessToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return .orange
         }
-        return .green
+        return CreationTheme.accent
     }
 
     private var accessDetail: String {
@@ -397,7 +386,7 @@ private struct DiagnosticsSettingsView: View {
         if settings.accessToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return "可信网络中可选；共享访问前建议设置"
         }
-        return "请求会携带当前服务器的访问令牌"
+        return "请求会携带当前服务器的访问密码"
     }
 
     private var appVersionLabel: String {
@@ -454,7 +443,7 @@ private struct SettingsSummaryRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: systemImage)
-                .font(.system(size: 17, weight: .semibold))
+                .font(.body.weight(.semibold))
                 .foregroundStyle(tint)
                 .frame(width: 30, height: 30)
                 .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
@@ -473,9 +462,9 @@ private struct SettingsSummaryRow: View {
     }
 }
 
-private func connectionStatus(for state: String) -> (title: String, color: Color) {
+func connectionStatus(for state: String) -> (title: String, color: Color) {
     switch state {
-    case "live": ("在线", .green)
+    case "live": ("已连接 Mac", CreationTheme.accent)
     case "reconnecting": ("重连中", .orange)
     case "connecting": ("连接中", .orange)
     case "offline": ("离线", .red)
@@ -506,8 +495,24 @@ enum TestState: Equatable {
     var color: Color {
         switch self {
         case .idle, .testing: .secondary
-        case .success: .green
+        case .success: CreationTheme.accent
         case .failed: .red
         }
     }
+}
+
+func connectionFailure(_ error: Error) -> String {
+    if let urlError = error as? URLError {
+        switch urlError.code {
+        case .cannotConnectToHost: return "连不上 Mac，请确认拾帧已打开"
+        case .cannotFindHost, .timedOut, .notConnectedToInternet: return "找不到 Mac，请检查网络和地址"
+        case .userAuthenticationRequired: return "请检查访问密码"
+        default: break
+        }
+    }
+    let message = error.localizedDescription.lowercased()
+    if ["401", "403", "unauthorized", "令牌", "token"].contains(where: message.contains) {
+        return "请检查访问密码"
+    }
+    return "连接失败，请检查 Mac 上的拾帧"
 }

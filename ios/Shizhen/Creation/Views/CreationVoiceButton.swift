@@ -80,7 +80,7 @@ private struct ListeningRing: View {
 
     var body: some View {
         Circle()
-            .stroke(Color.accentColor.opacity(0.6), lineWidth: 2)
+            .stroke(CreationTheme.accent.opacity(0.6), lineWidth: 2)
             .scaleEffect(spread ? 1.7 : 1)
             .opacity(spread ? 0 : 1)
             .onAppear {

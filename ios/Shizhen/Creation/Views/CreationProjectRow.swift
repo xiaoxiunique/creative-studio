@@ -9,36 +9,31 @@ struct CreationProjectRow: View {
     var body: some View {
         HStack(spacing: 12) {
             CreationThumbnail(url: coverURL, name: project.name)
-                .frame(width: 46, height: 46)
+                .frame(width: 54, height: 54)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(project.title)
-                        .font(.system(size: 15, weight: .semibold))
+                    Text(project.displayTitle)
+                        .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
                     if let published = project.published, !published.isEmpty {
                         HStack(spacing: 3) {
                             ForEach(published.prefix(4), id: \.self) { p in
-                                Text(PublishPlatform.badge(p))
-                                    .font(.system(size: 9.5, weight: .bold))
-                                    .foregroundStyle(.black)
-                                    .padding(.horizontal, 4)
-                                    .padding(.vertical, 1)
-                                    .background(CreationTheme.accent, in: Capsule())
+                                PlatformBadge(platform: p)
                             }
                         }
                     }
                 }
                 subtitle
-                    .font(.system(size: 13))
+                    .font(.footnote)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 if let tags = project.tags, !tags.isEmpty {
                     HStack(spacing: 4) {
                         ForEach(tags.prefix(3), id: \.self) { tag in
                             Text("#\(tag)")
-                                .font(.system(size: 10.5))
+                                .font(.caption)
                                 .foregroundStyle(CreationTheme.secondaryText)
                         }
                     }
@@ -48,16 +43,16 @@ struct CreationProjectRow: View {
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 5) {
                 Text(CreationFormat.relativeTime(project.updatedAt))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.tertiary)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 if unseen {
-                    Circle().fill(Color.red).frame(width: 9, height: 9)
+                    Circle().fill(CreationTheme.accent).frame(width: 9, height: 9)
                         .accessibilityLabel("有新版本")
                 }
             }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.vertical, 13)
         .contentShape(Rectangle())
     }
 
@@ -75,13 +70,17 @@ struct CreationProjectRow: View {
                 Circle().fill(CreationTheme.accent).frame(width: 7, height: 7)
                 Text(run.stage ?? "正在理解你的要求")
             }
-        } else if let message = project.lastMessage, !message.isEmpty {
-            Text(Self.preview(message))
         } else if let latest = project.latest {
-            Text([CreationFormat.versionTitle(latest.version), CreationFormat.seconds(latest.duration)]
+            Text([CreationFormat.versionTitle(latest.version), CreationFormat.durationText(latest.duration)]
                 .filter { !$0.isEmpty }.joined(separator: " · "))
         } else {
             Text("还没有版本")
         }
+    }
+}
+
+extension CreationProject {
+    var displayTitle: String {
+        title.isEmpty || title == name ? "未命名项目" : title
     }
 }

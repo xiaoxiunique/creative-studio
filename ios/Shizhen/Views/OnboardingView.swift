@@ -59,7 +59,7 @@ struct PairingScanView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                AgentMonitorTheme.backgroundGradient(for: colorScheme)
+                CreationTheme.background
                     .ignoresSafeArea()
 
                 ScrollView {
@@ -87,7 +87,6 @@ struct PairingScanView: View {
                 }
             }
         }
-        .preferredColorScheme(mode == .onboarding ? .dark : nil)
         .onAppear {
             if manualURL.isEmpty {
                 manualURL = settings.serverURL
@@ -108,17 +107,15 @@ struct PairingScanView: View {
         VStack(alignment: .leading, spacing: 8) {
             if mode == .onboarding {
                 HStack(spacing: 10) {
-                    Image(systemName: "qrcode.viewfinder")
-                        .font(.system(size: 28, weight: .semibold))
-                        .foregroundStyle(CreationTheme.accent)
+                    StudioMark()
                     Text("连接你的 Mac")
-                        .font(.system(size: 28, weight: .bold))
+                        .font(.largeTitle.weight(.bold))
                         .foregroundStyle(.primary)
                 }
             }
 
-            Text("在 Mac 上打开拾帧，进入「设置 → 连接手机」，扫描二维码即可自动连接。手机和 Mac 需要登录同一个 Tailscale 网络。")
-                .font(.system(size: 14))
+            Text("在 Mac 上打开拾帧，进入「设置 → 连接手机」，扫描二维码即可自动连接。请在两台设备上登录同一个 Tailscale 专用网络。")
+                .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -200,7 +197,7 @@ struct PairingScanView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 310)
+        .frame(minHeight: 310)
         .overlay(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .stroke(AgentMonitorTheme.separator(for: colorScheme), lineWidth: 1)
@@ -218,16 +215,16 @@ struct PairingScanView: View {
     ) -> some View {
         VStack(spacing: 12) {
             Image(systemName: symbol)
-                .font(.system(size: 40, weight: .medium))
+                .font(.largeTitle.weight(.medium))
                 .foregroundStyle(tint)
 
             Text(title)
-                .font(.system(size: 17, weight: .semibold))
+                .font(.body.weight(.semibold))
                 .foregroundStyle(.primary)
                 .multilineTextAlignment(.center)
 
             Text(message)
-                .font(.system(size: 13))
+                .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -236,8 +233,8 @@ struct PairingScanView: View {
             if let actionTitle, let action {
                 Button(action: action) {
                     Text(actionTitle)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(CreationTheme.onAccent)
                         .padding(.horizontal, 18)
                         .padding(.vertical, 10)
                         .background(CreationTheme.accent, in: Capsule())
@@ -277,10 +274,10 @@ struct PairingScanView: View {
             } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "keyboard")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
                     Text("手动输入")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                     Spacer()
                     Text(isManualExpanded ? "收起" : "备用")
@@ -303,10 +300,10 @@ struct PairingScanView: View {
 
                 VStack(alignment: .leading, spacing: 12) {
                     Text("服务器地址")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(.secondary)
 
-                    TextField("http://100.x.x.x:8821", text: $manualURL)
+                    TextField("从 Mac「设置 → 连接手机」复制", text: $manualURL)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -317,7 +314,7 @@ struct PairingScanView: View {
                         .onChange(of: manualURL) { _, _ in manualTestState = .idle }
                         .onboardingFieldStyle()
 
-                    SecureField("访问令牌（可选）", text: $manualToken)
+                    SecureField("访问密码（可选）", text: $manualToken)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .focused($focusedField, equals: .accessToken)
@@ -351,10 +348,10 @@ struct PairingScanView: View {
                         submitManualConnection()
                     } label: {
                         Text(mode == .onboarding ? "开始使用" : "保存并连接")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(CreationTheme.onAccent)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 48)
+                            .frame(minHeight: 48)
                             .background(
                                 canSubmitManual ? CreationTheme.accent : Color.gray.opacity(0.4),
                                 in: RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -376,7 +373,7 @@ struct PairingScanView: View {
 
     private func prepareCamera(requestIfNeeded: Bool) async {
         guard QRScannerView.isSupportedAndAvailable else {
-            cameraState = .unavailable("请用 iPhone 系统相机扫描 Mac 上的配对二维码，或展开下方「手动输入」填写地址和令牌。")
+            cameraState = .unavailable("请用 iPhone 系统相机扫描 Mac 上的配对二维码，或展开下方「手动输入」填写地址和密码。")
             return
         }
 
@@ -447,7 +444,7 @@ struct PairingScanView: View {
                   ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
                   url.host != nil
             else {
-                manualTestState = .failed("地址格式不对，请填写以 http:// 或 https:// 开头的地址。")
+                manualTestState = .failed("地址格式不对，请从 Mac 重新复制。")
                 Haptics.sent(success: false)
                 return
             }
@@ -461,7 +458,7 @@ struct PairingScanView: View {
             manualTestState = .success("已连接 · \(count) 个项目")
             Haptics.sent(success: true)
         } catch {
-            manualTestState = .failed(error.localizedDescription)
+            manualTestState = .failed(connectionFailure(error))
             Haptics.sent(success: false)
         }
     }
@@ -520,7 +517,7 @@ private struct OnboardingActionLabel: View {
     var body: some View {
         HStack(spacing: 10) {
             Label(title, systemImage: systemImage)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.subheadline.weight(.semibold))
 
             Spacer()
 
@@ -530,12 +527,12 @@ private struct OnboardingActionLabel: View {
             }
 
             Text(state.title)
-                .font(.system(size: 13, weight: .medium))
+                .font(.footnote.weight(.medium))
                 .foregroundStyle(state.color)
                 .lineLimit(1)
         }
         .padding(.horizontal, 14)
-        .frame(height: 44)
+        .frame(minHeight: 44)
         .background(CreationTheme.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
@@ -543,9 +540,9 @@ private struct OnboardingActionLabel: View {
 private extension View {
     func onboardingFieldStyle() -> some View {
         self
-            .font(.system(size: 15))
+            .font(.subheadline)
             .padding(.horizontal, 12)
-            .frame(height: 44)
+            .frame(minHeight: 44)
             .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }

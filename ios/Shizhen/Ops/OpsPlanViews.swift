@@ -58,7 +58,7 @@ struct OpsPlanView: View {
             } else if let error {
                 Text(error).foregroundStyle(.secondary).frame(maxHeight: .infinity)
             } else {
-                ProgressView().tint(.white).frame(maxHeight: .infinity)
+                ProgressView().tint(CreationTheme.accent).frame(maxHeight: .infinity)
             }
         }
         .frame(maxWidth: .infinity)
@@ -150,14 +150,14 @@ struct OpsPlanView: View {
         if detail.generating { line += " · 正在做视频" }
         if detail.agentBusy { line += " · 运营 AI 在干活" }
         return VStack(alignment: .leading, spacing: 6) {
-            Text(line).font(.system(size: 12)).foregroundStyle(CreationTheme.secondaryText)
+            Text(line).font(.caption).foregroundStyle(CreationTheme.secondaryText)
             Toggle(isOn: Binding(get: { detail.autoPublish }, set: { askAuto = $0 })) {
-                Text(detail.autoPublish ? "自动发布：做完按时发" : "自动发布：关，做好后等你确认").font(.system(size: 13))
+                Text(detail.autoPublish ? "自动发布：做完按时发" : "自动发布：关，做好后等你确认").font(.footnote)
             }
             .tint(CreationTheme.accent)
         }
         .padding(12)
-        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .padding(.horizontal, 12).padding(.vertical, 8)
     }
 
@@ -167,7 +167,7 @@ struct OpsPlanView: View {
         let yesterday = OpsCalendar.todayString(Date().addingTimeInterval(-86_400))
         let days = OpsBoard.schedule(detail.days, from: yesterday)
         if days.isEmpty {
-            Text("还没有排期（运营 AI 每天 \(detail.plan.planAt ?? "18:00") 排第二天）").font(.system(size: 13)).foregroundStyle(CreationTheme.secondaryText).padding(.top, 20)
+            Text("还没有排期（运营 AI 每天 \(detail.plan.planAt ?? "18:00") 排第二天）").font(.footnote).foregroundStyle(CreationTheme.secondaryText).padding(.top, 20)
         }
         ForEach(days, id: \.date) { day in
             OpsDayHeader(date: day.date)
@@ -204,14 +204,14 @@ struct OpsPlanView: View {
         let items = OpsBoard.posted(detail.days)
         let limited = Set(detail.limits.map { "\($0.itemId)|\($0.platform)" })
         if items.isEmpty {
-            Text("还没有发出去的").font(.system(size: 13)).foregroundStyle(CreationTheme.secondaryText).padding(.top, 20)
+            Text("还没有发出去的").font(.footnote).foregroundStyle(CreationTheme.secondaryText).padding(.top, 20)
         }
         ForEach(items) { item in
             Button { open = item.id } label: {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(item.title.isEmpty ? item.topic : item.title).font(.system(size: 14, weight: .semibold)).lineLimit(2)
+                    Text(item.title.isEmpty ? item.topic : item.title).font(.subheadline.weight(.semibold)).lineLimit(2)
                     Text([OpsCalendar.shortDate(OpsBoard.dayOf(item)), item.category].filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(.system(size: 11)).foregroundStyle(CreationTheme.secondaryText)
+                        .font(.caption).foregroundStyle(CreationTheme.secondaryText)
                     ForEach(item.posts.keys.sorted(), id: \.self) { p in
                         if let post = item.posts[p] {
                             OpsPostLine(platform: p, post: post, limited: limited.contains("\(item.id)|\(p)"),
@@ -244,17 +244,17 @@ private struct OpsAccountPostsList: View {
             ForEach(platforms, id: \.self) { p in
                 let list = posts.platforms[p]?.posts ?? []
                 HStack(spacing: 6) {
-                    OpsPlatformBadge(platform: p)
-                    Text("\(PublishPlatform.label(p)) · \(list.count) 条").font(.system(size: 15, weight: .semibold))
+                    PlatformBadge(platform: p)
+                    Text("\(PublishPlatform.label(p)) · \(list.count) 条").font(.subheadline.weight(.semibold))
                     Spacer()
-                    if let day = posts.platforms[p]?.day { Text("\(day) 读的").font(.system(size: 11)).foregroundStyle(CreationTheme.secondaryText) }
+                    if let day = posts.platforms[p]?.day { Text("\(day) 读的").font(.caption).foregroundStyle(CreationTheme.secondaryText) }
                 }
                 .padding(.top, 6)
                 if list.isEmpty { note("还没读到作品（每天检测一次）") }
                 ForEach(list.prefix(50)) { post in
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(post.title.isEmpty ? "（没有标题）" : post.title).font(.system(size: 14, weight: .semibold)).lineLimit(2)
-                        Text(line(post)).font(.system(size: 11)).foregroundStyle(CreationTheme.secondaryText)
+                        Text(post.title.isEmpty ? "（没有标题）" : post.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+                        Text(line(post)).font(.caption).foregroundStyle(CreationTheme.secondaryText)
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -264,7 +264,7 @@ private struct OpsAccountPostsList: View {
         } else if let error {
             note(error)
         } else {
-            ProgressView().tint(.white).frame(maxWidth: .infinity).padding(.top, 20)
+            ProgressView().tint(CreationTheme.accent).frame(maxWidth: .infinity).padding(.top, 20)
         }
     }
 
@@ -284,7 +284,7 @@ private struct OpsAccountPostsList: View {
     }
 
     private func note(_ text: String) -> some View {
-        Text(text).font(.system(size: 13)).foregroundStyle(CreationTheme.secondaryText).padding(.top, 12)
+        Text(text).font(.footnote).foregroundStyle(CreationTheme.secondaryText).padding(.top, 12)
     }
 }
 
@@ -303,7 +303,7 @@ private struct OpsOverview: View {
         ForEach(detail.limits, id: \.itemId) { l in
             Button { open(l.itemId) } label: {
                 Text("疑似限流 · \(PublishPlatform.label(l.platform))「\(l.title)」发出后播放远低于平时")
-                    .font(.system(size: 13)).foregroundStyle(.red).multilineTextAlignment(.leading)
+                    .font(.footnote).foregroundStyle(.red).multilineTextAlignment(.leading)
                     .padding(10).frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
@@ -314,13 +314,13 @@ private struct OpsOverview: View {
         }
         if !detail.best.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text("最近最好的 3 条").font(.system(size: 13, weight: .semibold))
+                Text("最近最好的 3 条").font(.footnote.weight(.semibold))
                 ForEach(detail.best, id: \.title) { b in
                     HStack(spacing: 6) {
-                        OpsPlatformBadge(platform: b.platform)
-                        Text(b.title).font(.system(size: 12.5)).lineLimit(1)
+                        PlatformBadge(platform: b.platform)
+                        Text(b.title).font(.footnote).lineLimit(1)
                         Spacer(minLength: 4)
-                        Text(b.views.formatted()).font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                        Text(b.views.formatted()).font(.footnote.weight(.semibold).monospacedDigit())
                     }
                 }
             }
@@ -328,7 +328,7 @@ private struct OpsOverview: View {
             .background(CreationTheme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
 
-        Text("今天 · \(todays.count) 条").font(.system(size: 15, weight: .semibold)).padding(.top, 6)
+        Text("今天 · \(todays.count) 条").font(.subheadline.weight(.semibold)).padding(.top, 6)
         Button { showsDirection.toggle() } label: {
             Group {
                 if detail.direction.isEmpty {
@@ -340,16 +340,16 @@ private struct OpsOverview: View {
                         + Text(" 展开").foregroundColor(CreationTheme.accent)
                 }
             }
-            .font(.system(size: 12.5)).multilineTextAlignment(.leading).lineLimit(showsDirection ? nil : 2)
+            .font(.footnote).multilineTextAlignment(.leading).lineLimit(showsDirection ? nil : 2)
             .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
         .buttonStyle(.plain)
         ForEach(todays) { item in OpsItemRow(item: item, auto: detail.autoPublish) { open(item.id) } }
 
-        Text("接下来").font(.system(size: 15, weight: .semibold)).padding(.top, 6)
+        Text("接下来").font(.subheadline.weight(.semibold)).padding(.top, 6)
         if next.isEmpty {
-            Text("还没有排期").font(.system(size: 13)).foregroundStyle(CreationTheme.secondaryText)
+            Text("还没有排期").font(.footnote).foregroundStyle(CreationTheme.secondaryText)
         }
         ForEach(Array(next), id: \.date) { day in
             OpsDayHeader(date: day.date)
@@ -365,8 +365,8 @@ private struct OpsOverview: View {
 
     private func docButton(_ title: String, _ route: CreationRoute) -> some View {
         Button { path.append(route) } label: {
-            Text(title).font(.system(size: 12.5)).frame(maxWidth: .infinity).padding(.vertical, 8)
-                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            Text(title).font(.footnote).frame(maxWidth: .infinity).padding(.vertical, 8)
+                .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
         .buttonStyle(.plain)
     }
@@ -380,8 +380,8 @@ private struct OpsAccountCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                OpsPlatformBadge(platform: account.platform)
-                Text("\(PublishPlatform.label(account.platform)) · \(account.nickname)").font(.system(size: 13, weight: .semibold))
+                PlatformBadge(platform: account.platform)
+                Text("\(PublishPlatform.label(account.platform)) · \(account.nickname)").font(.footnote.weight(.semibold))
             }
             if let stats {
                 let total = stats.views7d.reduce(0, +)
@@ -394,14 +394,14 @@ private struct OpsAccountCard: View {
                 HStack(alignment: .bottom, spacing: 5) {
                     ForEach(Array(stats.views7d.enumerated()), id: \.offset) { _, v in
                         RoundedRectangle(cornerRadius: 3)
-                            .fill(PublishPlatform.color(account.platform))
+                            .fill(CreationTheme.accent)
                             .frame(height: max(3, 44 * CGFloat(v) / CGFloat(top)))
                             .frame(maxWidth: .infinity)
                     }
                 }
                 .frame(height: 44, alignment: .bottom)
             } else {
-                Text("还没有数据（发出去后下一次检测会有）").font(.system(size: 12)).foregroundStyle(CreationTheme.secondaryText)
+                Text("还没有数据（发出去后下一次检测会有）").font(.caption).foregroundStyle(CreationTheme.secondaryText)
             }
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
@@ -410,8 +410,8 @@ private struct OpsAccountCard: View {
 
     private func kpi(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.system(size: 10.5)).foregroundStyle(CreationTheme.secondaryText)
-            Text(value).font(.system(size: 17, weight: .semibold).monospacedDigit())
+            Text(label).font(.caption).foregroundStyle(CreationTheme.secondaryText)
+            Text(value).font(.body.weight(.semibold).monospacedDigit())
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -426,18 +426,7 @@ struct OpsDayHeader: View {
         let yesterday = OpsCalendar.todayString(Date().addingTimeInterval(-86_400))
         let word = date == today ? " · 今天" : date == tomorrow ? " · 明天" : date == yesterday ? " · 昨天" : ""
         Text(OpsCalendar.shortDate(date) + word)
-            .font(.system(size: 12)).foregroundStyle(CreationTheme.secondaryText).padding(.top, 4)
-    }
-}
-
-/// The small coloured letter of a platform.
-struct OpsPlatformBadge: View {
-    let platform: String
-
-    var body: some View {
-        Text(PublishPlatform.badge(platform)).font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
-            .frame(width: 18, height: 18)
-            .background(PublishPlatform.color(platform), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+            .font(.caption).foregroundStyle(CreationTheme.secondaryText).padding(.top, 4)
     }
 }
 
@@ -458,19 +447,19 @@ struct OpsItemRow: View {
     var body: some View {
         Button(action: onTap) {
             HStack(alignment: .top, spacing: 10) {
-                Text(item.postTime ?? "—").font(.system(size: 13, weight: .semibold).monospacedDigit()).frame(width: 42, alignment: .leading)
+                Text(item.postTime ?? "—").font(.footnote.weight(.semibold).monospacedDigit()).frame(width: 42, alignment: .leading)
                 if let cover, let name = item.project {
                     CreationThumbnail(url: cover, name: name)
                         .frame(width: 39, height: 52)
                         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                 }
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(item.title.isEmpty ? item.topic : item.title).font(.system(size: 13.5, weight: .semibold)).lineLimit(2)
+                    Text(item.title.isEmpty ? item.topic : item.title).font(.footnote.weight(.semibold)).lineLimit(2)
                         .multilineTextAlignment(.leading)
                     HStack(spacing: 4) {
-                        ForEach(item.copy.keys.sorted(), id: \.self) { OpsPlatformBadge(platform: $0) }
+                        ForEach(item.copy.keys.sorted(), id: \.self) { PlatformBadge(platform: $0) }
                         if !item.category.isEmpty {
-                            Text(item.category).font(.system(size: 10.5)).foregroundStyle(CreationTheme.secondaryText)
+                            Text(item.category).font(.caption).foregroundStyle(CreationTheme.secondaryText)
                                 .padding(.horizontal, 6).padding(.vertical, 1).background(CreationTheme.fill, in: Capsule())
                         }
                     }
@@ -496,7 +485,7 @@ struct OpsPostLine: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            OpsPlatformBadge(platform: platform)
+            PlatformBadge(platform: platform)
             switch post.status {
             case .posted:
                 Text("已发 \(post.due.map { String($0.dropFirst(11).prefix(5)) } ?? "")").foregroundStyle(CreationTheme.secondaryText)
@@ -525,7 +514,7 @@ struct OpsPostLine: View {
                 }
             }
         }
-        .font(.system(size: 12))
+        .font(.caption)
     }
 }
 
@@ -543,7 +532,7 @@ private struct OpsChatView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     if detail.messages.isEmpty {
-                        Text("跟它说「明天多做点经济」「今天别做战争」，它会改排期。").font(.system(size: 13)).foregroundStyle(CreationTheme.secondaryText)
+                        Text("跟它说「明天多做点经济」「今天别做战争」，它会改排期。").font(.footnote).foregroundStyle(CreationTheme.secondaryText)
                     }
                     ForEach(detail.messages) { OpsBubble(message: $0) }
                     if detail.agentBusy {
@@ -559,7 +548,7 @@ private struct OpsChatView: View {
         .safeAreaInset(edge: .bottom) {
             HStack(alignment: .bottom, spacing: 8) {
                 TextField(detail.agentBusy ? "它在干活，等它说完" : "跟运营说…", text: $text, axis: .vertical)
-                    .lineLimit(1...5).font(.system(size: 15))
+                    .lineLimit(1...5).font(.subheadline)
                     .padding(.horizontal, 12).padding(.vertical, 8)
                     .background(CreationTheme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 Button {
@@ -567,7 +556,7 @@ private struct OpsChatView: View {
                     text = ""
                     Task { await act { try await creation.sayOps(name, text: t) } }
                 } label: {
-                    Image(systemName: "arrow.up.circle.fill").font(.system(size: 30))
+                    Image(systemName: "arrow.up.circle.fill").font(.largeTitle)
                 }
                 .tint(CreationTheme.accent)
                 .disabled(detail.agentBusy || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

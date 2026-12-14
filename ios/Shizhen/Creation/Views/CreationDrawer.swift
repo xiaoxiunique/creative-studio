@@ -20,10 +20,10 @@ struct CreationDrawer: View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Text("项目")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(DrawerStyle.accent)
                 Text("\(creation.state.projects.count)")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button {
@@ -31,7 +31,7 @@ struct CreationDrawer: View {
                     onClose()
                 } label: {
                     Image(systemName: "house")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.subheadline.weight(.semibold))
                 }
                 .tint(DrawerStyle.accent)
                 .accessibilityLabel("回到项目列表")
@@ -48,14 +48,14 @@ struct CreationDrawer: View {
                             onClose()
                         } label: {
                             HStack(spacing: 8) {
-                                Text(project.title)
-                                    .font(.system(size: 13, weight: project.name == current ? .semibold : .regular))
+                                Text(project.displayTitle)
+                                    .font(.footnote.weight(project.name == current ? .semibold : .regular))
                                     .lineLimit(1)
                                 Spacer(minLength: 0)
                                 if project.run?.status.isActive == true {
                                     ProgressView().controlSize(.mini)
                                 } else if creation.hasUnseen(project) {
-                                    Circle().fill(Color.red).frame(width: 6, height: 6)
+                                    Circle().fill(CreationTheme.accent).frame(width: 6, height: 6)
                                 }
                             }
                             .padding(.horizontal, 12)

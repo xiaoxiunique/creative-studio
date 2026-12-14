@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The user's message: photos and videos it carried, then a green bubble
+/// The user's message: photos and videos it carried, then a message bubble
 /// with the text and any quotes under it.
 struct MyMessageBubble<Quotes: View>: View {
     let text: String
@@ -27,8 +27,8 @@ struct MyMessageBubble<Quotes: View>: View {
                     VStack(alignment: .leading, spacing: 6) {
                         if !parts.text.isEmpty {
                             Text(parts.text)
-                                .font(.system(size: 15))
-                                .foregroundStyle(.black)
+                                .font(.subheadline)
+                                .foregroundStyle(CreationTheme.onAccent)
                                 .textSelection(.enabled)
                         }
                         quotes()
@@ -67,8 +67,8 @@ private struct SentMediaTile: View {
                 VideoThumbnail(url: url, name: file.name, at: 0.5)
                     .overlay {
                         Image(systemName: "play.fill")
-                            .font(.system(size: 16))
-                            .foregroundStyle(.white)
+                            .font(.body)
+                            .foregroundStyle(CreationTheme.onAccent)
                             .frame(width: 40, height: 40)
                             .background(.ultraThinMaterial, in: Circle())
                     }
@@ -91,7 +91,7 @@ struct AgentBubble: View {
     var body: some View {
         HStack {
             Text(text)
-                .font(.system(size: 15))
+                .font(.subheadline)
                 .textSelection(.enabled)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 9)
@@ -126,7 +126,7 @@ struct TypingDots: View {
                     ForEach(0..<3) { i in
                         let phase = sin((t * 2 * .pi / 1.1) - Double(i) * 0.9)
                         Circle()
-                            .fill(Color.white.opacity(0.4))
+                            .fill(Color.primary.opacity(0.4))
                             .frame(width: 7, height: 7)
                             .opacity(0.45 + 0.55 * max(0, phase))
                             .offset(y: -3 * max(0, phase))
@@ -146,7 +146,7 @@ struct TypingDots: View {
 struct SupersededLine: View {
     var body: some View {
         Text("已打断，按新要求重来")
-            .font(.system(size: 12))
+            .font(.caption)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 2)
@@ -204,11 +204,10 @@ struct RunCard: View {
                     if let onPublish {
                         Button(action: onPublish) {
                             Label("发布", systemImage: "paperplane.fill")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .frame(width: 248)
-                                .padding(.vertical, 9)
-                                .background(Color(red: 1, green: 0.14, blue: 0.26), in: Capsule())
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(CreationTheme.onAccent)
+                                .frame(width: 248).frame(minHeight: 44)
+                                .background(CreationTheme.accent, in: Capsule())
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("publish-xhs")
@@ -252,11 +251,11 @@ private struct ProgressContent: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(run.status == .interrupting ? "正在停下" : "正在改")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                 Spacer()
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     Text(CreationFormat.etaText(etaSeconds: run.etaSeconds, startedAt: startedAt, now: context.date))
-                        .font(.system(size: 11).monospacedDigit())
+                        .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
             }
@@ -268,7 +267,7 @@ private struct ProgressContent: View {
             .frame(height: 6)
 
             Text(run.stage ?? "正在理解你的要求")
-                .font(.system(size: 13))
+                .font(.footnote)
                 .foregroundStyle(CreationTheme.secondaryText)
                 .lineLimit(1)
                 .id(run.stage ?? "")
@@ -278,7 +277,7 @@ private struct ProgressContent: View {
                 .clipped()
 
             Text("可以先去干别的，好了会通知你")
-                .font(.system(size: 11))
+                .font(.caption)
                 .foregroundStyle(.tertiary)
         }
         .padding(14)
@@ -305,10 +304,7 @@ private struct ProgressBar: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(CreationTheme.fill)
                 Capsule()
-                    .fill(LinearGradient(
-                        colors: [CreationTheme.accent, Color(red: 0.2, green: 0.82, blue: 0.48)],
-                        startPoint: .leading, endPoint: .trailing
-                    ))
+                    .fill(CreationTheme.accent)
                     .frame(width: geo.size.width * value)
                     .overlay {
                         // The shine sweeping along the filled part.
@@ -369,7 +365,7 @@ private struct ResultMedia: View {
                 StillPlayer(url: url)
             }
         } else if kind == .image {
-            CreationTheme.placeholder(for: runID)
+            CreationTheme.mediaBackground
         } else {
             Color.clear
         }
@@ -406,16 +402,16 @@ private struct ResultContent: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Text(run.version.map(CreationFormat.versionTitle) ?? "新版本")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                 if let delta = CreationFormat.deltaText(run.durationDelta) {
-                    Text(delta).font(.system(size: 12)).foregroundStyle(.secondary)
+                    Text(delta).font(.caption).foregroundStyle(.secondary)
                 }
                 if isFinal {
                     Text("已定稿")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color(red: 0.03, green: 0.63, blue: 0.31))
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(CreationTheme.accent)
                         .padding(.horizontal, 8).padding(.vertical, 2)
-                        .background(Color(red: 0.91, green: 0.97, blue: 0.94), in: Capsule())
+                        .background(CreationTheme.fill, in: Capsule())
                         .transition(.scale.combined(with: .opacity))
                 }
             }
@@ -424,9 +420,9 @@ private struct ResultContent: View {
                     ForEach(Array(run.changes.enumerated()), id: \.offset) { index, change in
                         if index < revealed {
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                Image(systemName: "checkmark").font(.system(size: 11, weight: .bold))
+                                Image(systemName: "checkmark").font(.caption.weight(.bold))
                                     .foregroundStyle(CreationTheme.accent)
-                                Text(change).font(.system(size: 13)).foregroundStyle(CreationTheme.secondaryText)
+                                Text(change).font(.footnote).foregroundStyle(CreationTheme.secondaryText)
                             }
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                         }
@@ -450,10 +446,10 @@ private struct ResultContent: View {
     private func actionButton(_ title: String, primary: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.subheadline.weight(.semibold))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 9)
-                .foregroundStyle(primary ? .white : .primary)
+                .foregroundStyle(primary ? CreationTheme.onAccent : .primary)
                 .background(primary ? CreationTheme.accent : CreationTheme.fill, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -483,16 +479,16 @@ private struct FailureContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label(run.error ?? "这一轮没做成", systemImage: "exclamationmark.triangle.fill")
-                .font(.system(size: 14))
+                .font(.subheadline)
                 .foregroundStyle(.primary)
                 .symbolRenderingMode(.multicolor)
             if run.retryable {
                 Button(action: onRetry) {
                     Text("重试")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 9)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CreationTheme.onAccent)
                         .background(CreationTheme.accent, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                 }
                 .buttonStyle(.plain)

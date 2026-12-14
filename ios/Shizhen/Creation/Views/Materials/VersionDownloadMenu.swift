@@ -42,7 +42,7 @@ struct VersionDownloadMenu: View {
                     ProgressView().tint(.white)
                 } else {
                     Image(systemName: saved ? "checkmark" : "arrow.down.to.line")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.white)
                 }
             }

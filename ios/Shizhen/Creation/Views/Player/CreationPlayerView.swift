@@ -30,7 +30,7 @@ struct StillPlayer: View {
         VideoThumbnail(url: url, name: url.lastPathComponent, at: 1)
             .overlay {
                 Image(systemName: "play.fill")
-                    .font(.system(size: 20))
+                    .font(.title2)
                     .foregroundStyle(.white)
                     .frame(width: 52, height: 52)
                     .background(.ultraThinMaterial, in: Circle())
@@ -143,7 +143,7 @@ struct FullScreenPlayer: View {
                 dismiss()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
                     .frame(width: 36, height: 36)
                     .background(.ultraThinMaterial, in: Circle())

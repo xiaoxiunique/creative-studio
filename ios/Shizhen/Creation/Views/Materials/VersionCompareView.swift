@@ -49,7 +49,7 @@ struct VersionCompareView: View {
         ZStack(alignment: .topLeading) {
             VideoPlayer(player: player).disabled(true)
             Text(CreationFormat.versionTitle(v.version))
-                .font(.system(size: 12, weight: .semibold))
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 8).padding(.vertical, 3)
                 .background(.black.opacity(0.5), in: Capsule())
@@ -65,7 +65,7 @@ struct VersionCompareView: View {
                 for p in [top, bottom] { playing ? p.play() : p.pause() }
             } label: {
                 Image(systemName: playing ? "pause.fill" : "play.fill")
-                    .font(.system(size: 18))
+                    .font(.body)
                     .foregroundStyle(.white)
                     .frame(width: 40, height: 40)
             }

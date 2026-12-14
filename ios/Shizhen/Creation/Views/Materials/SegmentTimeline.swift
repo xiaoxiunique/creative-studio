@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// The cut as coloured blocks sized by duration: grey unchanged, orange
-/// changed in this version, green new. Tapping a block picks that segment.
+/// The cut as coloured blocks sized by duration: darker for newer edits. Tapping a block picks that segment.
 struct SegmentTimeline: View {
     let segments: [CreationSegment]
     var highlighted: Set<String> = []
@@ -9,9 +8,9 @@ struct SegmentTimeline: View {
 
     static func color(for change: String) -> Color {
         switch change {
-        case "changed": Color(red: 1, green: 0.62, blue: 0.04)
-        case "new": Color(red: 0.2, green: 0.78, blue: 0.35)
-        default: Color(red: 0.78, green: 0.78, blue: 0.8)
+        case "changed": CreationTheme.accent.opacity(0.55)
+        case "new": CreationTheme.accent
+        default: CreationTheme.accent.opacity(0.18)
         }
     }
 
@@ -21,20 +20,21 @@ struct SegmentTimeline: View {
             let gap: CGFloat = 2
             let width = max(0, geo.size.width - gap * CGFloat(max(0, blocks.count - 1)))
             HStack(spacing: gap) {
-                ForEach(blocks, id: \.id) { block in
+                ForEach(Array(blocks.enumerated()), id: \.element.id) { index, block in
                     RoundedRectangle(cornerRadius: 3, style: .continuous)
                         .fill(highlighted.isEmpty || highlighted.contains(block.id)
                               ? (highlighted.contains(block.id) ? CreationTheme.accent : Self.color(for: block.change))
                               : Self.color(for: block.change).opacity(0.35))
-                        .frame(width: width * block.fraction)
+                        .frame(width: width * block.fraction, height: 18)
+                        .frame(height: 44).contentShape(Rectangle())
                         .onTapGesture {
                             if let s = segments.first(where: { $0.id == block.id }) { onTap?(s) }
                         }
-                        .accessibilityLabel(block.id)
+                        .accessibilityLabel("第 \(index + 1) 段")
                 }
             }
         }
-        .frame(height: 22)
+        .frame(height: 44)
     }
 }
 
@@ -45,7 +45,7 @@ struct SegmentLegend: View {
             item("新增", "new")
             item("未变", "same")
         }
-        .font(.system(size: 11))
+        .font(.caption)
         .foregroundStyle(.secondary)
     }
 

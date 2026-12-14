@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 拾帧根视图：直接进入「项目 / 运营」，账号和设置从顶栏进入。
+/// 拾帧根视图：创作、运营与账号共用一级导航。
 struct CreationRootView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(ServerStore.self) private var store
@@ -9,8 +9,8 @@ struct CreationRootView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var showingSettings = false
     @State private var showingNewProject = false
-    /// The home shows the projects or the 运营 plans.
-    @State private var showsOps = false
+    private enum Section { case projects, ops, accounts }
+    @State private var section = Section.projects
 
     /// A full or wide iPad window; a narrow split-screen one is laid out as a phone.
     private var showsSidebar: Bool {
@@ -25,11 +25,11 @@ struct CreationRootView: View {
                     .avoidsWindowControls()
                     .frame(width: 280)
                     .background(DrawerStyle.background.ignoresSafeArea())
-                    .environment(\.colorScheme, .dark)
                 Divider().ignoresSafeArea()
             }
             stack
         }
+        .tint(CreationTheme.accent)
         .onChange(of: creation.pendingOpen, initial: true) { _, name in
             guard let name else { return }
             creation.pendingOpen = nil
@@ -40,12 +40,11 @@ struct CreationRootView: View {
             creation.pendingOpenMaterials = nil
             creation.path.append(.materials(name))
         }
-        .preferredColorScheme(.dark)
         .task(id: "\(settings.activeServerIdentity)#\(store.routeRevision)#\(store.pairingCompletedRevision)") { startCreation() }
         .onChange(of: store.pairingCompletedRevision) { _, _ in
             showingSettings = false
             showingNewProject = false
-            showsOps = false
+            section = .projects
             creation.path = []
             startCreation()
         }
@@ -69,19 +68,23 @@ struct CreationRootView: View {
                     .padding(.bottom, 12)
                     .avoidsWindowControls()
 
-                Picker("", selection: $showsOps) {
-                    Text("项目").tag(false)
-                    Text("运营").tag(true)
+                Picker("工作区", selection: $section) {
+                    Text("创作").tag(Section.projects)
+                    Text("运营").tag(Section.ops)
+                    Text("账号").tag(Section.accounts)
                 }
                 .pickerStyle(.segmented)
                 .padding(.horizontal, 14)
                 .padding(.bottom, 6)
                 .accessibilityIdentifier("home-ops-switch")
                 Group {
-                    if showsOps {
+                    switch section {
+                    case .projects:
+                        CreationHomeView(path: $creation.path) { showingNewProject = true }
+                    case .ops:
                         OpsListView(path: $creation.path)
-                    } else {
-                        CreationHomeView(path: $creation.path)
+                    case .accounts:
+                        AccountsView()
                     }
                 }
                 .frame(maxHeight: .infinity)
@@ -97,14 +100,10 @@ struct CreationRootView: View {
                     CreationChatView(name: name).id(name)
                 case .materials(let name):
                     MaterialsView(name: name).id(name)
-                case .peek:
-                    PeekHistoryView()
                 case .opsPlan(let name):
                     OpsPlanView(name: name, path: $creation.path).id(name)
                 case .opsDoc(let name, let path):
                     OpsDocView(name: name, path: path)
-                case .accounts:
-                    AccountsView()
                 }
             }
             .sheet(isPresented: $showingNewProject) {
@@ -120,23 +119,23 @@ struct CreationRootView: View {
     }
 
     private var topBar: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 10) {
+            StudioMark()
             VStack(alignment: .leading, spacing: 2) {
                 Text("拾帧")
-                    .font(.system(size: 24, weight: .bold))
+                    .font(.title2.weight(.bold))
                     .foregroundStyle(.primary)
-                Text(store.homeSubtitle(settings: settings))
-                    .font(.system(size: 12))
+                Text(connectionStatus(for: store.connectionState).title)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            topBarButton("plus", label: "新建项目", id: "home-new-project") {
-                showingNewProject = true
-            }
-            topBarButton("person.2", label: "账号", id: "home-accounts") {
-                creation.path.append(.accounts)
+            if section == .projects {
+                topBarButton("plus", label: "新建项目", id: "home-new-project") {
+                    showingNewProject = true
+                }
             }
             topBarButton("gearshape", label: "设置", id: "home-settings") {
                 showingSettings = true
@@ -147,9 +146,9 @@ struct CreationRootView: View {
     private func topBarButton(_ symbol: String, label: String, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .frame(width: 40, height: 40)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.primary)
+                .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

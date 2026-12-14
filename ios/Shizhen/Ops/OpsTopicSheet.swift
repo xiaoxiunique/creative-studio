@@ -100,7 +100,6 @@ struct OpsTopicSheet: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
         .onAppear { if let plan { form = OpsTopicForm(plan: plan) } }
         .task { accounts = (try? await creation.publishAccounts()) ?? [] }
         .task { models = (try? await creation.models()) ?? [] }
@@ -132,7 +131,7 @@ private extension View {
     /// A form row with its label above the field, so long values wrap.
     func labeled(_ label: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(.system(size: 12)).foregroundStyle(CreationTheme.secondaryText)
+            Text(label).font(.caption).foregroundStyle(CreationTheme.secondaryText)
             self
         }
     }

@@ -5,31 +5,12 @@ import WebKit
 struct OpsListView: View {
     @Binding var path: [CreationRoute]
     @Environment(CreationStore.self) private var creation
-    @Environment(AppSettings.self) private var settings
     @State private var plans: [OpsPlanSummary]?
     @State private var error: String?
     @State private var creating = false
-    /// Unanswered comments over every account, once counted.
-    @State private var unreplied: Int?
-
     var body: some View {
         ScrollView {
             VStack(spacing: 10) {
-                Button { path.append(.accounts) } label: {
-                    HStack {
-                        Image(systemName: "person.2")
-                        Text("账号管理").font(.system(size: 14, weight: .medium))
-                        Spacer()
-                        if let unreplied, unreplied > 0 {
-                            Text("\(unreplied) 条评论没回").font(.system(size: 12)).foregroundStyle(.red)
-                        }
-                        Image(systemName: "chevron.right").font(.system(size: 12)).foregroundStyle(CreationTheme.secondaryText)
-                    }
-                    .padding(.horizontal, 14).padding(.vertical, 11)
-                    .background(CreationTheme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("ops-accounts")
                 if let plans {
                     ForEach(plans) { summary in
                         Button { path.append(.opsPlan(summary.plan.name)) } label: { OpsPlanCard(summary: summary) }
@@ -37,19 +18,19 @@ struct OpsListView: View {
                     }
                     if plans.isEmpty {
                         Text("还没有选题。一个选题 = 每个平台发到一个账号，建好后运营 AI 每天按定位排第二天的视频。")
-                            .font(.system(size: 13)).foregroundStyle(CreationTheme.secondaryText)
+                            .font(.footnote).foregroundStyle(CreationTheme.secondaryText)
                             .padding(.top, 24).padding(.horizontal, 8)
                     }
                     Button { creating = true } label: {
-                        Text("＋ 新选题").font(.system(size: 14, weight: .medium)).frame(maxWidth: .infinity).padding(.vertical, 10)
+                        Text("＋ 新选题").font(.subheadline.weight(.medium)).frame(maxWidth: .infinity).padding(.vertical, 10)
                             .background(CreationTheme.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("ops-new-topic")
-                } else if let error {
-                    Text(error).font(.footnote).foregroundStyle(.secondary).padding(.top, 30)
+                } else if error != nil {
+                    LoadFailure(title: "没读到选题", retry: load)
                 } else {
-                    ProgressView().tint(.white).padding(.top, 30)
+                    ProgressView().tint(CreationTheme.accent).padding(.top, 30)
                 }
             }
             .padding(.horizontal, 12)
@@ -83,10 +64,6 @@ struct OpsListView: View {
         } catch {
             if plans == nil { self.error = error.localizedDescription }
         }
-        if let url = URL(string: settings.serverURL),
-           let counts = try? await PlatformLoginClient(baseURL: url, token: settings.accessToken).commentCounts(), counts.known {
-            unreplied = counts.accounts.values.map(\.unreplied).reduce(0, +)
-        }
     }
 }
 
@@ -102,16 +79,16 @@ private struct OpsPlanCard: View {
         let accounts = plan.accounts ?? []
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                if accounts.isEmpty { XhsLogo() }
-                ForEach(accounts, id: \.accountId) { OpsPlatformBadge(platform: $0.platform) }
-                Text(plan.product).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                if accounts.isEmpty { Image(systemName: "calendar") }
+                ForEach(accounts, id: \.accountId) { PlatformBadge(platform: $0.platform) }
+                Text(plan.product).font(.subheadline.weight(.semibold)).lineLimit(1)
                 Spacer()
-                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(CreationTheme.secondaryText)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(CreationTheme.secondaryText)
             }
             Text(accounts.isEmpty
                  ? "\(plan.nickname) · 每天 \(plan.postAt) · 已发 \(posted) 条"
                  : "每天 \(max(plan.perDay ?? 1, 1)) 条 · 自动发布\(auto ? "开" : "关") · 已发 \(posted) 条")
-                .font(.system(size: 12)).foregroundStyle(CreationTheme.secondaryText)
+                .font(.caption).foregroundStyle(CreationTheme.secondaryText)
             HStack(spacing: 6) {
                 OpsPill(text: today.isEmpty ? "今天没有排期" : "今天 \(today.count) 条", tone: .muted)
                 if needs > 0 { OpsPill(text: "\(needs) 条要你处理", tone: .warn) }
@@ -129,18 +106,10 @@ struct OpsPill: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 11, weight: .medium))
+            .font(.caption.weight(.medium))
             .padding(.horizontal, 8).padding(.vertical, 2)
-            .foregroundStyle(OpsCalendar.color(tone))
-            .background(OpsCalendar.color(tone).opacity(0.16), in: Capsule())
-    }
-}
-
-struct XhsLogo: View {
-    var body: some View {
-        Text("书").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
-            .frame(width: 22, height: 22)
-            .background(Color(red: 1, green: 0.14, blue: 0.26), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .foregroundStyle((tone == .blue ? CreationTheme.accent : OpsCalendar.color(tone)))
+            .background((tone == .blue ? CreationTheme.accent : OpsCalendar.color(tone)).opacity(0.16), in: Capsule())
     }
 }
 
@@ -153,23 +122,23 @@ struct OpsBubble: View {
         if m.isMine {
             HStack {
                 Spacer(minLength: 48)
-                Text(m.text).font(.system(size: 14)).foregroundStyle(.black)
+                Text(m.text).font(.subheadline).foregroundStyle(CreationTheme.onAccent)
                     .padding(.horizontal, 12).padding(.vertical, 8)
                     .background(CreationTheme.myBubble, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
         } else {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Agent").font(.system(size: 10.5)).foregroundStyle(CreationTheme.secondaryText)
+                    Text("运营助手").font(.caption).foregroundStyle(CreationTheme.secondaryText)
                     if m.status == "working" && m.text.isEmpty {
-                        HStack(spacing: 6) { ProgressView().controlSize(.small).tint(.white); Text("在干活…").foregroundStyle(CreationTheme.secondaryText) }
+                        HStack(spacing: 6) { ProgressView().controlSize(.small).tint(CreationTheme.accent); Text("在干活…").foregroundStyle(CreationTheme.secondaryText) }
                     } else {
                         // Its replies are Markdown: keep the line breaks, render the inline marks.
                         Text((try? AttributedString(markdown: m.text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(m.text))
-                            .foregroundStyle(m.status == "failed" ? .red : .white)
+                            .foregroundStyle(m.status == "failed" ? .red : .primary)
                     }
                 }
-                .font(.system(size: 14))
+                .font(.subheadline)
                 .padding(.horizontal, 12).padding(.vertical, 8)
                 .background(CreationTheme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 Spacer(minLength: 40)
@@ -195,9 +164,9 @@ struct OpsDocView: View {
                     HStack(spacing: 6) {
                         ForEach(reports, id: \.self) { r in
                             Button((r as NSString).lastPathComponent.replacingOccurrences(of: ".md", with: "")) { shown = r }
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.caption.weight(.medium))
                                 .padding(.horizontal, 10).padding(.vertical, 5)
-                                .background(r == shown ? CreationTheme.accent.opacity(0.25) : Color.white.opacity(0.08), in: Capsule())
+                                .background(r == shown ? CreationTheme.accent.opacity(0.25) : Color.primary.opacity(0.08), in: Capsule())
                                 .buttonStyle(.plain)
                         }
                     }
@@ -209,7 +178,7 @@ struct OpsDocView: View {
             } else if path.isEmpty {
                 ContentUnavailableView("还没有周报", systemImage: "chart.bar.doc.horizontal", description: Text("每 7 天它会写一份"))
             } else {
-                ProgressView().tint(.white)
+                ProgressView().tint(CreationTheme.accent)
             }
         }
         .background(CreationTheme.background.ignoresSafeArea())
@@ -277,22 +246,22 @@ struct OpsConfirmCard: View {
         HStack {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
-                    if let platform { OpsPlatformBadge(platform: platform) }
+                    if let platform { PlatformBadge(platform: platform) }
                     Text("\(schedule) · \(destination)")
-                        .font(.system(size: 12)).foregroundStyle(CreationTheme.secondaryText)
+                        .font(.caption).foregroundStyle(CreationTheme.secondaryText)
                     Spacer(minLength: 4)
                     OpsPill(text: OpsCalendar.label(ref.day.status).0, tone: OpsCalendar.label(ref.day.status).1)
                 }
                 if ref.day.status == .review || ref.day.status == .failed {
                     editor
                 } else {
-                    Text(ref.day.title).font(.system(size: 15, weight: .semibold))
+                    Text(ref.day.title).font(.subheadline.weight(.semibold))
                     queries
-                    Text(statusLine).font(.system(size: 12)).foregroundStyle(CreationTheme.secondaryText)
+                    Text(statusLine).font(.caption).foregroundStyle(CreationTheme.secondaryText)
                 }
             }
             .padding(12)
-            .frame(width: 300, alignment: .leading)
+            .frame(maxWidth: 360, alignment: .leading)
             .background(CreationTheme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(CreationTheme.accent.opacity(0.35)))
             Spacer(minLength: 0)
@@ -320,23 +289,23 @@ struct OpsConfirmCard: View {
     @ViewBuilder
     private var editor: some View {
         HStack(alignment: .firstTextBaseline) {
-            TextField("标题", text: $title, axis: .vertical).font(.system(size: 15, weight: .semibold)).lineLimit(1...3)
+            TextField("标题", text: $title, axis: .vertical).font(.subheadline.weight(.semibold)).lineLimit(1...3)
             Text("\(title.trimmingCharacters(in: .whitespacesAndNewlines).count)/\(PublishPlatform.titleRange(platform ?? "").upperBound)")
-                .font(.system(size: 11).monospacedDigit())
+                .font(.caption.monospacedDigit())
                 .foregroundStyle(titleOK ? CreationTheme.secondaryText : .red)
         }
         if !ref.day.titleWhy.isEmpty {
-            Text("💡 \(ref.day.titleWhy)").font(.system(size: 11)).foregroundStyle(CreationTheme.secondaryText)
+            Text("💡 \(ref.day.titleWhy)").font(.caption).foregroundStyle(CreationTheme.secondaryText)
         }
         queries
-        TextField("正文", text: $desc, axis: .vertical).font(.system(size: 13)).foregroundStyle(CreationTheme.secondaryText).lineLimit(3...10)
+        TextField("正文", text: $desc, axis: .vertical).font(.footnote).foregroundStyle(CreationTheme.secondaryText).lineLimit(3...10)
         if let error { Text(error).font(.footnote).foregroundStyle(.red) }
         Button { confirming = true } label: {
             Group {
-                if busy { ProgressView().tint(.black) } else { Text("确认 \(OpsCalendar.shortDate(ref.day.date)) 发布").bold() }
+                if busy { ProgressView().tint(CreationTheme.onAccent) } else { Text("确认 \(OpsCalendar.shortDate(ref.day.date)) 发布").bold() }
             }
-            .font(.system(size: 13)).frame(maxWidth: .infinity).padding(.vertical, 8)
-            .foregroundStyle(.black).background(CreationTheme.accent.opacity(titleOK && latestVersion != nil ? 1 : 0.4), in: Capsule())
+            .font(.footnote).frame(maxWidth: .infinity).padding(.vertical, 8)
+            .foregroundStyle(CreationTheme.onAccent).background(CreationTheme.accent.opacity(titleOK && latestVersion != nil ? 1 : 0.4), in: Capsule())
         }
         .buttonStyle(.plain)
         .disabled(!titleOK || busy || latestVersion == nil)
@@ -354,19 +323,19 @@ struct OpsConfirmCard: View {
     private var queries: some View {
         if !ref.day.queries.isEmpty {
             VStack(alignment: .leading, spacing: 3) {
-                Text("搜这些能找到它").font(.system(size: 11.5, weight: .semibold))
+                Text("搜这些能找到它").font(.caption.weight(.semibold))
                 ForEach(ref.day.queries, id: \.q) { q in
                     HStack(spacing: 6) {
-                        Text(q.q).font(.system(size: 11)).lineLimit(1)
+                        Text(q.q).font(.caption).lineLimit(1)
                         Spacer(minLength: 4)
-                        if let r = q.suggestRank { Text("联想 #\(r)").font(.system(size: 10.5)).foregroundStyle(CreationTheme.secondaryText) }
-                        if !q.competition.isEmpty { Text(q.competition).font(.system(size: 10.5)).foregroundStyle(CreationTheme.secondaryText).lineLimit(1) }
-                        Text(hit(q)).font(.system(size: 10.5)).foregroundStyle(q.inTitle ? CreationTheme.accent : .orange)
+                        if let r = q.suggestRank { Text("联想 #\(r)").font(.caption).foregroundStyle(CreationTheme.secondaryText) }
+                        if !q.competition.isEmpty { Text(q.competition).font(.caption).foregroundStyle(CreationTheme.secondaryText).lineLimit(1) }
+                        Text(hit(q)).font(.caption).foregroundStyle(q.inTitle ? CreationTheme.accent : .orange)
                     }
                 }
             }
             .padding(8)
-            .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
     }
 

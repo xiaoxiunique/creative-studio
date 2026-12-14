@@ -57,7 +57,7 @@ struct QuoteThumb: View {
     private var symbol: some View {
         ZStack {
             CreationTheme.mediaBackground
-            Image(systemName: quote.kindSymbol).font(.system(size: 13)).foregroundStyle(.secondary)
+            Image(systemName: quote.kindSymbol).font(.footnote).foregroundStyle(.secondary)
         }
     }
 
@@ -80,16 +80,16 @@ struct QuoteCardStack: View {
                         .frame(width: 30, height: 40)
                         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(q.label).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                        Text(q.label).font(.caption.weight(.semibold)).lineLimit(1)
                         if !q.rangeText.isEmpty {
-                            Text(q.rangeText).font(.system(size: 11)).foregroundStyle(.secondary)
+                            Text(q.rangeText).font(.caption).foregroundStyle(.secondary)
                         }
                     }
                     Spacer(minLength: 4)
                     Button {
                         withAnimation(CreationTheme.change) { model.remove(q) }
                     } label: {
-                        Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.secondary)
+                        Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(.secondary)
                             .frame(width: 28, height: 28)
                     }
                     .buttonStyle(.plain)
@@ -120,7 +120,7 @@ struct SentQuotes: View {
                                 .frame(width: 22, height: 30)
                                 .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                             Text([q.label, q.rangeText].filter { !$0.isEmpty }.joined(separator: " · "))
-                                .font(.system(size: 11))
+                                .font(.caption)
                                 .foregroundStyle(CreationTheme.secondaryText)
                                 .lineLimit(1)
                         }
@@ -142,8 +142,8 @@ struct CreationChip: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            if let symbol { Image(systemName: symbol).font(.system(size: 11, weight: .semibold)) }
-            Text(count > 0 ? "\(title) \(count)" : title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+            if let symbol { Image(systemName: symbol).font(.caption.weight(.semibold)) }
+            Text(count > 0 ? "\(title) \(count)" : title).font(.caption.weight(.semibold)).lineLimit(1)
         }
         .foregroundStyle(count > 0 ? Color.black : Color.primary.opacity(0.82))
         .padding(.horizontal, 9)
