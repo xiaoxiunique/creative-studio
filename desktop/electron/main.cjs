@@ -92,6 +92,7 @@ ipcMain.handle('shizhen:recent-changes', async event => {
   });
 });
 
+ipcMain.on('shizhen:debug', event => { event.returnValue = !app.isPackaged; });
 ipcMain.on('shizhen:token', event => {
   const frame = event.senderFrame;
   event.returnValue = frame && frame === window?.webContents.mainFrame && new URL(frame.url).origin === origin ? token : '';

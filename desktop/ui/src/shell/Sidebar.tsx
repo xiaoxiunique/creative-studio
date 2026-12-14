@@ -44,6 +44,12 @@ export function Sidebar({ onCreate }: { onCreate(): void }) {
       <div className="nav"><Item v={v} view="accounts" icon="◎" label="账号" hash="#/accounts" />
         <Item v={v} view="settings" icon="⚙" label="设置" hash="#/settings" /></div>
       <div className="stat2"><i></i>在这台 Mac 上运行</div>
+      {window.shizhen?.debug && <button className="debug-reset" onClick={async () => {
+        if (!window.confirm('清空所有项目、素材、作品和对话？已登录的平台账号保留，旧数据会备份到 backups 目录。')) return;
+        await api.post('/api/debug/reset');
+        location.hash = '#/home';
+        location.reload();
+      }}>清空所有数据<span>调试</span></button>}
     </div>
   </aside>;
 }

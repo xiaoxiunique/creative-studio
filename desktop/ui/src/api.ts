@@ -1,6 +1,6 @@
 import type { Job, StudioEvent, Work } from '../../server/types';
 
-declare global { interface Window { SHIZHEN_TOKEN?: string; shizhen?: { isElectron: boolean; recentChanges(): Promise<string | undefined> } } }
+declare global { interface Window { SHIZHEN_TOKEN?: string; shizhen?: { isElectron: boolean; debug?: boolean; recentChanges(): Promise<string | undefined> } } }
 
 export const token = () => window.SHIZHEN_TOKEN || localStorage.getItem('shizhenToken') || '';
 export const setToken = (t: string) => localStorage.setItem('shizhenToken', t.trim());
