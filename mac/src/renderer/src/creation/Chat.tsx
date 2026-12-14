@@ -1,3 +1,4 @@
+import { quoteLabel } from "./quoteLabel";
 /**
  * 一个项目的对话（照 CreationChatView.swift）：我说的话、AI 的复述、一张从进度长成结果的卡；
  * 电脑上做的版本也按时间显示成结果卡。超过 50 轮先只显示最新的，往上「查看更早的消息」。
@@ -151,7 +152,7 @@ export function Chat({ project, detail, runs, creation, media, composerRef, drop
         {rows.map((row) => {
           switch (row.kind) {
             case "mine":
-              return <MyMessage key={row.id} run={row.run} creation={creation} collapsed={row.collapsed} />;
+              return <MyMessage versions={versions} key={row.id} run={row.run} creation={creation} collapsed={row.collapsed} />;
             case "ack":
               return <AgentBubble key={row.id} text={row.run.ack} />;
             case "superseded":
@@ -193,7 +194,7 @@ export function Chat({ project, detail, runs, creation, media, composerRef, drop
         })}
       </div>
       <Composer
-        attachments={attachments} quotes={quotes} onRemoveQuote={(i) => onQuotes(quotes.filter((_, j) => j !== i))}
+        attachments={attachments} quotes={quotes.map(q => ({ ...q, label: quoteLabel(q, versions) }))} onRemoveQuote={(i) => onQuotes(quotes.filter((_, j) => j !== i))}
         textareaRef={composerRef} onSend={send}
         draft={draft ? { label: `正在改：${platformLabel(draft.platform)}草稿`, onLeave: () => setLeftDraft(draft.id) } : undefined}
       />
@@ -224,7 +225,7 @@ export function subtitle(project: CreationProject, runs: CreationRun[], connecti
 }
 
 /** 我说的话：带的照片 / 视频在上，文字和引用在气泡里 */
-function MyMessage({ run, creation, collapsed = false }: { run: CreationRun; creation: Creation; collapsed?: boolean }) {
+function MyMessage({ versions, run, creation, collapsed = false }: { versions: CreationProjectDetail["versionList"]; run: CreationRun; creation: Creation; collapsed?: boolean }) {
   const [open, setOpen] = useState(false);
   const { text: full, files } = splitAttachments(run.text);
   // 又发了一次同一份说明：只露第一行，点开看全文
@@ -247,7 +248,7 @@ function MyMessage({ run, creation, collapsed = false }: { run: CreationRun; cre
             <span className="text-muted-foreground"> · 同一份说明，重新开始做 <Button variant="link" className="h-auto p-0 align-baseline" onClick={() => setOpen(true)}>展开</Button></span>
           )}
           {run.quotes.length > 0 && (
-            <div className="flex flex-wrap gap-[4px] mt-[6px]">{run.quotes.map((q, i) => <span key={i} className="text-caption py-[1px] px-[7px] rounded-full bg-select">{q.label}</span>)}</div>
+            <div className="flex flex-wrap gap-[4px] mt-[6px]">{run.quotes.map((q, i) => <span key={i} className="text-caption py-[1px] px-[7px] rounded-full bg-select">{quoteLabel(q, versions)}</span>)}</div>
           )}
         </div>
       )}

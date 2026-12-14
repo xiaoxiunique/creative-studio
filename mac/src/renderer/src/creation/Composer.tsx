@@ -8,10 +8,11 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
+import { Plus, X } from 'lucide-react';
+import { MessageComposer } from '../components/MessageComposer';
 import { localPathOf, pastedFiles } from "../files";
 import { IconButton } from "../components";
-import { attachmentKind, canSend, shouldSend, type AttachmentKind } from "./composing";
+import { attachmentKind, canSend, type AttachmentKind } from "./composing";
 import { composeMessage } from "./rules";
 import type { CreationQuote } from "./types";
 
@@ -90,7 +91,7 @@ export function AttachmentStrip({ attachments }: { attachments: Attachments }) {
               <span className="absolute left-0 bottom-0 h-[3px] bg-primary [transition:width_0.2s]" style={{ width: `${a.progress * 100}%` }} />
             </>
           )}
-          <button className="absolute top-[2px] right-[2px] w-[18px] h-[18px] min-h-0 p-0 rounded-full bg-black/60 text-white text-[9px] leading-[18px]" aria-label="移除" onClick={() => attachments.remove(a.id)}>✕</button>
+          <button className="absolute top-[2px] right-[2px] w-[18px] h-[18px] min-h-0 p-0 rounded-full bg-black/60 text-white text-[9px] leading-[18px]" aria-label="移除" onClick={() => attachments.remove(a.id)}><X className="mx-auto" size={12} /></button>
         </div>
       ))}
     </div>
@@ -106,7 +107,7 @@ function QuoteChips({ quotes, onRemove }: { quotes: CreationQuote[]; onRemove: (
         <span key={i} className="inline-flex items-center gap-[5px] max-w-full pt-[2px] pr-[4px] pb-[2px] pl-[8px] rounded-full bg-select text-xs" title={q.label}>
           {q.image && <img className="w-[22px] h-[22px] -ml-[4px] rounded-full object-cover" src={q.image} alt="" />}
           <span className="truncate">{q.label}</span>
-          <button className="w-[18px] h-[18px] rounded-full text-muted-foreground text-caption hover:bg-muted hover:text-foreground" aria-label={`去掉引用 ${q.label}`} onClick={() => onRemove(i)}>✕</button>
+          <button className="w-[18px] h-[18px] rounded-full text-muted-foreground text-caption hover:bg-muted hover:text-foreground" aria-label={`去掉引用 ${q.label}`} onClick={() => onRemove(i)}><X className="mx-auto" size={12} /></button>
         </span>
       ))}
     </div>
@@ -142,39 +143,28 @@ export function Composer({ attachments, quotes, onRemoveQuote, textareaRef, onSe
   };
 
   return (
-    <div className="flex-none mt-[6px] mx-[14px] mb-[14px] bg-card rounded-xl pt-[12px] px-[14px] pb-[10px] flex flex-col gap-[8px] shadow-[0_0_0_1px_var(--border),0_4px_16px_rgba(0,0,0,0.05)]">
+    <MessageComposer ready={ready} sending={sending} onSend={send} ref={textareaRef}
+      value={text} placeholder={quotes.length > 0 ? "说说引用的这里想怎么改…" : "说说想怎么改，或拖入、粘贴图片和视频…"}
+      onChange={e => setText(e.target.value)}
+      onPaste={e => { const files = pastedFiles(e); if (files) attachments.add(files); }}
+      tools={<>
+        <Button variant="outline" size="sm" onClick={() => fileInput.current?.click()}><Plus />素材</Button>
+        <input ref={fileInput} type="file" multiple accept={ACCEPT} hidden
+          onChange={e => {
+            attachments.add(Array.from(e.target.files ?? []));
+            e.target.value = "";
+          }}
+        />
+      </>}
+    >
       {draft && (
         <div className="flex items-center gap-1.5">
-          <Badge style={{ background: "#ff2442" }}>{draft.label}</Badge>
+          <Badge variant="secondary">{draft.label}</Badge>
           <IconButton icon="close" label="不改草稿了" onClick={draft.onLeave} />
         </div>
       )}
       <QuoteChips quotes={quotes} onRemove={onRemoveQuote} />
       <AttachmentStrip attachments={attachments} />
-      <Textarea
-        className="max-h-[140px] min-h-[38px] resize-none rounded-none border-0 bg-transparent p-0 text-sm leading-[1.45] shadow-none focus-visible:ring-0 dark:bg-transparent"
-        ref={textareaRef} rows={1} value={text} placeholder={quotes.length > 0 ? "说说引用的这里想怎么改…" : "说说想怎么改，或者把视频 / 图片拖进来、粘贴进来…"}
-        onChange={(e) => setText(e.target.value)}
-        onPaste={(e) => { const files = pastedFiles(e); if (files) attachments.add(files); }}
-        onKeyDown={(e) => {
-          if (!shouldSend({ key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode })) return;
-          e.preventDefault();
-          void send();
-        }}
-      />
-      <div className="flex items-center gap-[8px] text-xs">
-        <Button variant="outline" size="sm" onClick={() => fileInput.current?.click()}>＋ 素材</Button>
-        <input
-          ref={fileInput} type="file" multiple accept={ACCEPT} hidden
-          onChange={(e) => {
-            attachments.add(Array.from(e.target.files ?? []));
-            e.target.value = "";
-          }}
-        />
-        <span className="text-muted-foreground text-xs">拖进来或 ⌘V 粘贴就上传 · Enter 发送，Shift+Enter 换行</span>
-        <span className="flex-1" />
-        <Button size="sm" disabled={!ready} onClick={() => void send()}>{sending ? "发送中…" : "发送"}</Button>
-      </div>
-    </div>
+    </MessageComposer>
   );
 }

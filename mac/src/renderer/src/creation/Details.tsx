@@ -8,7 +8,7 @@ import { Changes } from "./Cards";
 import { useState } from "react";
 import { ImagePreview, Thumb } from "./ProjectList";
 import { PublicationList } from "./Publish";
-import { segmentColor } from "./Stage";
+import { Skeleton } from "@/components/ui/skeleton";
 import { seconds, versionTitle } from "./rules";
 import type { CreationProject, CreationProjectDetail, CreationRun, CreationVersion } from "./types";
 
@@ -25,7 +25,7 @@ export function Details({ project, detail, runs, current, media, onContinue, onS
   onContinue: () => void; onSatisfied: (version: string) => void;
 }) {
   const [preview, setPreview] = useState<string | null>(null);
-  if (!detail) return <div className={`${BODY} text-muted-foreground text-xs`}>加载中…</div>;
+  if (!detail) return <div className={BODY}><Skeleton className="h-20" /><Skeleton className="h-8" /></div>;
   if (!current) return <div className={`${BODY} text-muted-foreground text-xs`}>还没有版本</div>;
   const isFinal = current.final || project.finalVersion === current.version;
   // 改动清单取做出这一版的那一轮；电脑上做的版本 builtElsewhere 已把 note 当成改动
@@ -51,13 +51,6 @@ export function Details({ project, detail, runs, current, media, onContinue, onS
           </div>
         )}
       </section>
-      {current.segments.length > 0 && (
-        <div className="flex gap-[12px] text-muted-foreground text-xs">
-          {(["changed", "new", "same"] as const).map((c) => (
-            <span key={c} className="inline-flex items-center gap-[4px]"><i className="w-[8px] h-[8px] rounded-sm" style={{ background: segmentColor(c) }} />{{ changed: "本版改动", new: "新增", same: "未变" }[c]}</span>
-          ))}
-        </div>
-      )}
       {publications.length > 0 && (
         <section className={GROUP}>
           <div className={GROUP_TITLE}><b>发布</b></div>

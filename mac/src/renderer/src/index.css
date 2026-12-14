@@ -64,7 +64,7 @@
 :root {
   color-scheme: light dark;
   --background: #fff;
-  --foreground: #19191b;
+  --foreground: #1b1b1c;
   --sidebar: #f4f4f5;
   --card: var(--background);
   --popover: var(--background);

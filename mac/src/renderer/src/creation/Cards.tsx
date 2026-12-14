@@ -18,7 +18,7 @@ import type { CreationKind, CreationPublication, CreationRun, CreationVersion } 
 export const CreationActive = createContext(true);
 
 /** 我的话：浅灰气泡。限宽放在外层 MINE_ROW：外层是收缩宽度，气泡的百分比上限按它算，会比自己的内容还窄，一两个字就折行 */
-export const MINE_BUBBLE = "max-w-full whitespace-pre-wrap wrap-anywhere text-sm leading-[1.6] bg-muted text-foreground rounded-xl py-[8px] px-[12px]";
+export const MINE_BUBBLE = "max-w-full whitespace-pre-wrap wrap-anywhere text-sm leading-[1.6] bg-primary text-primary-foreground rounded-xl py-[8px] px-[12px]";
 export const MINE_ROW = "self-end flex flex-col items-end gap-[6px] max-w-[85%]";
 /** AI 的话是正文，按 Markdown 排：段落和列表自己换行，不再按原文的换行 */
 export const AI_BUBBLE = "self-start max-w-full p-0 whitespace-normal wrap-anywhere text-sm leading-[1.6]";

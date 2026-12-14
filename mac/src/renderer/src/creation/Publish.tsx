@@ -1,3 +1,6 @@
+import { ChevronDown, Globe, Lock } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ConfirmAction } from "../components/ConfirmAction";
 /**
  * 对话里的发布（照 PublishCards.swift、PublicationList.swift）：用户对这单说的话、被替掉的旧文案、
  * 这单现在的卡片（草稿可改 → 发布中 → 结果），选账号的弹层，以及一版的发布记录。
@@ -38,7 +41,7 @@ function PublishHeader({ platform, nickname, state, onAccount, className }: {
     <div className={cn("flex items-center gap-[6px] text-xs text-muted-foreground min-w-0", className)}>
       <PlatformMark platform={platform} />
       {onAccount
-        ? <button className="border-none bg-none p-0 min-h-0 font-normal text-xs text-muted-foreground overflow-hidden text-ellipsis hover:text-foreground" title={`换账号，现在是 ${nickname}`} onClick={onAccount}>{who} ▾</button>
+        ? <button className="border-none bg-none p-0 min-h-0 font-normal text-xs text-muted-foreground overflow-hidden text-ellipsis hover:text-foreground" title={`换账号，现在是 ${nickname}`} onClick={onAccount}>{who} <ChevronDown className="inline" size={14} /></button>
         : <span className="truncate">{who}</span>}
       <span className="flex-1" />
       <UiBadge
@@ -120,7 +123,7 @@ export function PublishLiveCard({ publication: p, cover, actions }: {
   const { min, max } = titleRange(p.platform);
   const count = titleCount(title);
   const coverView = <Thumb className="h-[72px] aspect-[var(--ratio,3/4)] max-w-[128px] flex-none rounded-lg overflow-hidden bg-muted" name={p.version} url={cover} />;
-  const audienceNote = audience(p) === "公开" ? "🌐 公开" : "🔒 仅自己可见";
+  const audienceNote = audience(p) === "公开" ? <><Globe size={14} />公开</> : <><Lock size={14} />仅自己可见</>;
   const summary = (
     <div className="flex items-start gap-[10px]">
       {coverView}
@@ -174,12 +177,13 @@ export function PublishLiveCard({ publication: p, cover, actions }: {
             </div>
           </div>
           {problem && <div className="text-xs text-destructive">{problem}</div>}
-          <div className="text-muted-foreground text-xs">{audienceNote}</div>
+          <div className="text-muted-foreground text-xs flex gap-1 items-center">{audienceNote}</div>
           <div className="flex gap-[8px] *:flex-1">
             <Button variant="outline" disabled={busy} onClick={run(actions.redraft)}>重写</Button>
-            <Button disabled={busy || problem != null} onClick={run(() => actions.confirm(title.trim(), desc, tagged ? tags : undefined))}>
-              {p.status === "failed" ? "重新发布" : "确认发布"}
-            </Button>
+            <ConfirmAction title={`发布到${platformLabel(p.platform)} · ${p.nickname}？`} description={`${title.trim()}（${audience(p)}）`}
+              action="确认发布" onConfirm={run(() => actions.confirm(title.trim(), desc, tagged ? tags : undefined))}>
+              <Button disabled={busy || problem != null}>{p.status === "failed" ? "重新发布" : "发布"}</Button>
+            </ConfirmAction>
           </div>
         </>
       );
@@ -285,7 +289,7 @@ export function AccountPicker({ platform, load, onPick, onClose }: {
             <div><Button variant="outline" onClick={fetch}>重试</Button></div>
           </div>
         ) : (
-          <div className="text-muted-foreground text-xs">加载中…</div>
+          <Skeleton className="h-12 w-full" />
         )}
       </DialogContent>
     </Dialog>

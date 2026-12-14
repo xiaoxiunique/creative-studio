@@ -1,3 +1,5 @@
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Skeleton } from "@/components/ui/skeleton";
 /**
  * 创作的舞台（中间最大的一块）：选中那一版的大播放器（暂停时 ← / → 逐帧）或图片，
  * 下面是分段条（点一段跳过去，右键引用这一段）和各版缩略图（点一张换版本）。还没有版本时显示正在做到哪。
@@ -5,7 +7,7 @@
  * `playKey` 每加一就从头带声音播一次（在对话里点了某一版的结果）。
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
-import { MapPin, Quote } from "lucide-react";
+import { Check, Columns2, MapPin, Quote } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -15,9 +17,16 @@ import { grabFrame } from "./frameGrab";
 import { frameQuote, frameStep, quoteKey, seconds, segmentAt, segmentQuote, stageText, versionCover, versionTitle } from "./rules";
 import { isActiveRun, type CreationProject, type CreationQuote, type CreationRun, type CreationSegment, type CreationVersion } from "./types";
 
-const SEGMENT_COLOR: Record<string, string> = { changed: "#ff9500", new: "#34c759" };
-export const segmentColor = (change: string) => SEGMENT_COLOR[change] ?? "#c7c7cc";
-const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+function segmentStyle(change: string) {
+  if (change === 'changed') return 'bg-primary';
+  if (change === 'new') return 'ring-1 ring-inset ring-primary';
+  return 'bg-fill-strong';
+}
+
+function segmentTitle(s: CreationSegment, index: number) {
+  return `第 ${index + 1} 段 · ${s.t0.toFixed(1)}–${(s.t0 + s.dur).toFixed(1)} 秒`;
+}
+
 const AREA = "flex-1 min-w-0 flex flex-col items-center gap-[10px] pt-[18px] px-6 pb-[14px] bg-background";
 const EMPTY = "m-auto flex flex-col items-center gap-[8px]";
 
@@ -36,6 +45,8 @@ export function Stage({ project, versions, current, runs, loaded, media, onSelec
   quotes: CreationQuote[];
   onQuote: (quote: CreationQuote) => void;
 }) {
+  const strip = useRef<HTMLDivElement>(null);
+  const [compare, setCompare] = useState(false);
   const [output, setOutput] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const player = useRef<HTMLVideoElement>(null);
@@ -47,6 +58,8 @@ export function Stage({ project, versions, current, runs, loaded, media, onSelec
 
   // 换版本就回到这一版的第一个成片
   useEffect(() => {
+    strip.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    setCompare(false);
     setOutput(null);
     setTime(0);
   }, [current?.version]);
@@ -78,7 +91,13 @@ export function Stage({ project, versions, current, runs, loaded, media, onSelec
     onQuote({ ...frameQuote(current.version, outputPath, at), image });
   };
 
-  if (!loaded) return <section className={AREA}><div className={cn(EMPTY, "text-muted-foreground")}>加载中…</div></section>;
+  if (!loaded) return (
+    <section className={AREA} aria-busy="true">
+      <Skeleton className="h-[70%] aspect-[3/4] max-w-full rounded-xl" />
+      <Skeleton className="h-8 w-48" />
+      <Skeleton className="h-16 w-full" />
+    </section>
+  );
   if (!current) {
     const run = runs.findLast((r) => isActiveRun(r.status));
     return (
@@ -90,14 +109,16 @@ export function Stage({ project, versions, current, runs, loaded, media, onSelec
     );
   }
 
+  const previous = versions[versions.indexOf(current) + 1];
+  const segment = segmentAt(current.segments, time);
   return (
     <section className={AREA}>
       <ImagePreview url={preview} onClose={() => setPreview(null)} />
       {current.outputs.length > 1 && (
         <div className="flex-none">
           <ToggleGroup type="single" variant="outline" size="sm" value={outputPath} onValueChange={(o) => o && setOutput(o)}>
-            {current.outputs.map((o) => (
-              <ToggleGroupItem key={o} value={o}>{fileName(o)}</ToggleGroupItem>
+            {current.outputs.map((o, index) => (
+              <ToggleGroupItem key={o} value={o}>成片 {index + 1}</ToggleGroupItem>
             ))}
           </ToggleGroup>
         </div>
@@ -115,18 +136,19 @@ export function Stage({ project, versions, current, runs, loaded, media, onSelec
             </div>
           ) : <div className={cn(EMPTY, "text-muted-foreground")}>这一版没有视频或图片</div>}
       </div>
-      <div className="flex-none flex items-center gap-[12px] text-muted-foreground text-xs tabular-nums">
-        <span>{[project.kind === "image" ? "" : seconds(current.duration), src ? "暂停时 ← / → 逐帧" : ""].filter((s) => s !== "").join(" · ")}</span>
-        {src && <StageQuotes segment={segmentAt(current.segments, time)} grabbing={grabbing} onMoment={() => void quoteMoment()} onSegment={(s) => onQuote(segmentQuote(current.version, s))} />}
+      <div className="flex-none flex flex-wrap justify-center items-center gap-2 text-muted-foreground text-xs tabular-nums">
+        <span>{project.kind !== "image" && seconds(current.duration)}</span>
+        {src && <StageQuotes segment={segment} index={segment ? current.segments.indexOf(segment) : -1} grabbing={grabbing} onMoment={() => void quoteMoment()} onSegment={(s) => onQuote(segmentQuote(current.version, s))} />}
       </div>
       {current.segments.length > 0 && (
-        <div className="flex-none flex gap-[2px] h-[5px] w-[min(520px,100%)]">
-          {current.segments.map((s) => {
+        <div className="flex-none flex gap-1 h-2 w-[min(520px,100%)]">
+          {current.segments.map((s, index) => {
             const quoted = quotes.some((q) => quoteKey(q) === quoteKey(segmentQuote(current.version, s)));
             return (
-              <i
-                key={s.id} className={cn("min-w-[3px] rounded-full cursor-pointer hover:brightness-90 hover:[transform:scaleY(1.6)]", quoted && "shadow-[0_0_0_1.5px_var(--primary)] [transform:scaleY(1.6)]")} title={`${s.id} · ${seconds(s.dur)}（右键引用）`}
-                style={{ flexGrow: Math.max(0, s.dur), background: segmentColor(s.change) }}
+              <button
+                key={s.id} className={cn("min-w-1 basis-0 rounded-sm hover:scale-y-150", segmentStyle(s.change), quoted && "outline-1 outline-offset-2")}
+                title={segmentTitle(s, index) + "（右键引用）"} aria-label={segmentTitle(s, index)}
+                style={{ flexGrow: Math.max(0, s.dur) }}
                 onClick={() => seek(s)}
                 onContextMenu={(e) => { e.preventDefault(); onQuote(segmentQuote(current.version, s)); }}
               />
@@ -134,14 +156,48 @@ export function Stage({ project, versions, current, runs, loaded, media, onSelec
           })}
         </div>
       )}
-      {versions.length > 1 && (
-        <div className="flex-none flex gap-[10px] overflow-x-auto max-w-full pt-[4px] px-[2px] pb-0">
+      {current.segments.length > 0 && (
+        <div className="flex items-center gap-3 text-caption text-muted-foreground">
+          {Object.entries({ changed: '本版改动', new: '新增', same: '未变' }).map(([key, label]) =>
+            <span key={key} className="inline-flex items-center gap-1"><i className={cn('size-2 rounded-sm', segmentStyle(key))} />{label}</span>)}
+        </div>
+      )}
+      <div className="flex items-center justify-between w-full border-t pt-2">
+        <b>版本</b>
+        {previous && (
+          <Button variant="ghost" size="sm" onClick={() => { player.current?.pause(); setCompare(true); }}>
+            <Columns2 />和上一版对比
+          </Button>
+        )}
+      </div>
+      {previous && compare && (
+        <Dialog open onOpenChange={setCompare}>
+          <DialogContent className="sm:max-w-[86vw]">
+            <DialogTitle>和上一版对比</DialogTitle>
+            <div className="grid grid-cols-2 gap-4">
+              {[previous, current].map(v => {
+                const output = v === current ? outputPath : v.outputs[0];
+                const cover = versionCover(v);
+                return (
+                  <figure key={v.version} className="min-w-0">
+                    {output ? <video src={media(output)} controls className="h-[62vh] w-full rounded-lg bg-black object-contain" />
+                      : <Thumb className="h-[62vh] rounded-lg overflow-hidden" name={v.version} url={cover ? media(cover) : undefined} />}
+                    <figcaption className="mt-2 truncate"><b>{versionTitle(v.version)}</b>　{v.note}</figcaption>
+                  </figure>
+                );
+              })}
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+      {versions.length > 0 && (
+        <div ref={strip} className="flex-none flex gap-[10px] overflow-x-auto max-w-full pt-[4px] px-[2px] pb-0">
           {[...versions].reverse().map((v) => {
             const cover = versionCover(v);
             return (
-              <button key={v.version} className={cn("flex flex-col items-center gap-[4px] bg-transparent p-0 min-h-0 text-caption font-normal text-muted-foreground", v.version === current.version && "text-primary font-semibold", "hover:text-foreground")} onClick={() => onSelectVersion(v.version)} title={v.note || versionTitle(v.version)}>
+              <button key={v.version} aria-pressed={v.version === current.version} className={cn("flex flex-col items-center gap-[4px] bg-transparent p-0 min-h-0 shrink-0 text-caption font-normal text-muted-foreground", v.version === current.version && "text-primary font-semibold", "hover:text-foreground")} onClick={() => onSelectVersion(v.version)} title={v.note || versionTitle(v.version)}>
                 <Thumb className={cn("h-[56px] aspect-[var(--ratio,3/4)] max-w-[80px] rounded-sm overflow-hidden bg-muted shadow-[0_0_0_0.5px_var(--border)] opacity-80", v.version === current.version && "opacity-100 shadow-[0_0_0_2px_var(--primary)]")} name={v.version} url={cover ? media(cover) : undefined} />
-                <span>{versionTitle(v.version)}{v.final || project.finalVersion === v.version ? " ✓" : ""}</span>
+                <span>{versionTitle(v.version)}{v.final || project.finalVersion === v.version ? <Check className="inline" size={14} /> : null}</span>
               </button>
             );
           })}
@@ -152,8 +208,8 @@ export function Stage({ project, versions, current, runs, loaded, media, onSelec
 }
 
 /** 播放器下面的两个引用：这一帧，和播到的那一段（没分段或播到段外就没有） */
-function StageQuotes({ segment, grabbing, onMoment, onSegment }: {
-  segment: CreationSegment | undefined; grabbing: boolean; onMoment: () => void; onSegment: (s: CreationSegment) => void;
+function StageQuotes({ segment, index, grabbing, onMoment, onSegment }: {
+  segment: CreationSegment | undefined; index: number; grabbing: boolean; onMoment: () => void; onSegment: (s: CreationSegment) => void;
 }) {
   return (
     <span className="inline-flex gap-[6px]">
@@ -161,8 +217,8 @@ function StageQuotes({ segment, grabbing, onMoment, onSegment }: {
         <MapPin />{grabbing ? "截取中…" : "引用此刻"}
       </Button>
       {segment && (
-        <Button variant="outline" size="sm" onClick={() => onSegment(segment)} title={`把 ${segment.id}（${segment.t0.toFixed(1)}s 起，${seconds(segment.dur)}）放进输入框`}>
-          <Quote />引用片段 {segment.id}
+        <Button variant="outline" size="sm" onClick={() => onSegment(segment)} title={segmentTitle(segment, index)}>
+          <Quote />引用第 {index + 1} 段
         </Button>
       )}
     </span>
@@ -209,7 +265,7 @@ function BigPlayer({ src, videoRef, onTime }: { src: string; videoRef: RefObject
   return (
     <div className="h-full max-w-full flex items-center justify-center outline-none" tabIndex={-1} onKeyDownCapture={onKeyDownCapture}>
       <video
-        key={src} ref={videoRef} src={src} controls playsInline preload="auto"
+        key={src} ref={videoRef} title="暂停时 ← / → 逐帧" src={src} controls playsInline preload="auto"
         className="max-h-full max-w-full rounded-xl bg-black block shadow-[0_6px_24px_rgba(0,0,0,0.12),0_0_0_0.5px_rgba(0,0,0,0.08)]"
         onTimeUpdate={(e) => onTime(e.currentTarget.currentTime)} onSeeked={(e) => onTime(e.currentTarget.currentTime)}
       />

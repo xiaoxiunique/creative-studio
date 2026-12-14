@@ -1,11 +1,9 @@
 /** 和选题的运营 AI 说话：它的回复（按 Markdown 排）、你的话；它在干活时先不能发。输入框固定在底下，打开就在最新一条 */
 import { useLayoutEffect, useRef, useState } from "react";
 import { Md } from "@/components/Md";
-import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
+import { MessageComposer } from "../components/MessageComposer";
 import { cn } from "@/lib/utils";
 import { AI_BUBBLE, MINE_BUBBLE } from "../creation/Cards";
-import { shouldSend } from "../creation/composing";
 import * as client from "./client";
 import type { OpsMessage } from "./types";
 
@@ -37,17 +35,9 @@ export function OpsChat({ name, messages, busy, act }: { name: string; messages:
           {busy && <div className="text-sm text-muted-foreground">运营 AI 在干活…</div>}
         </div>
       </div>
-      <div className="shrink-0 border-t px-[24px] py-[14px]">
-        <div className="mx-auto flex max-w-[680px] items-end gap-[8px]">
-          <Textarea className="px-[10px] py-[8px] text-sm leading-[1.55] md:text-sm" rows={2} value={text} placeholder="比如「明天多做点经济」「今天别做战争」" onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (!shouldSend({ key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode })) return;
-              e.preventDefault();
-              send();
-            }} />
-          <Button className="h-[34px] px-[16px] text-sm" disabled={busy || !text.trim()} onClick={send}>发送</Button>
-        </div>
-        <div className="mx-auto mt-[6px] max-w-[680px] text-xs text-muted-foreground">Enter 发送，Shift+Enter 换行</div>
+      <div className="mx-auto w-full max-w-[712px]">
+        <MessageComposer value={text} onChange={e => setText(e.target.value)} placeholder="比如「明天多做点经济」「今天别做战争」"
+          ready={!busy && !!text.trim()} onSend={send} />
       </div>
     </div>
   );
