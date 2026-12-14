@@ -444,11 +444,12 @@ struct WorksSwipe: UIGestureRecognizerRepresentable {
     let delta = pan.translation(in: nil)
     switch pan.state {
     case .changed:
-      studio.drawerDrag = max(0, delta.x)
+      let drag = max(0, delta.x)
+      if studio.drawerDrag != drag { studio.drawerDrag = drag }
     case .ended, .cancelled, .failed:
       let speed = pan.velocity(in: nil).x
       let opens = pan.state == .ended && delta.x > 0 && (delta.x > 90 || speed > 600)
-      withAnimation(.snappy(duration: 0.28)) {
+      withAnimation(.snappy(duration: 0.26)) {
         if opens { studio.drawerOpen = true }
         studio.drawerDrag = 0
       }

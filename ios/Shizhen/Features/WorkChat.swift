@@ -8,16 +8,48 @@ struct ConversationDrawer: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      HStack {
-        Text("对话").font(.title2.bold())
-        Spacer()
-        Button {
-          Task { await studio.createConversation() }
-          close()
-        } label: {
-          Image(systemName: "square.and.pencil").font(.title3).frame(width: 44, height: 44)
-        }.accessibilityLabel("新对话").disabled(!studio.online)
-      }.padding(.leading, 20).padding(.trailing, 8).padding(.top, 8)
+      // 顶部：当前项目（点开切换项目或路人模式），下面是新对话。
+      Button {
+        close()
+        studio.showProjects = true
+      } label: {
+        HStack(spacing: 11) {
+          if let p = studio.current {
+            if p.inspiration != nil {
+              Image(systemName: "sparkles").font(.headline).foregroundStyle(Color.ink)
+                .frame(width: 36, height: 36).background(Color.wash, in: Circle())
+            } else {
+              Text(String(p.name.prefix(1))).font(.subheadline.bold()).foregroundStyle(Color.onInk)
+                .frame(width: 36, height: 36).background(Color.ink, in: Circle())
+            }
+          }
+          VStack(alignment: .leading, spacing: 1) {
+            Text(studio.current?.name ?? "选择项目").font(.headline).lineLimit(1)
+            Text(studio.current?.inspiration != nil ? "路人模式" : "切换项目或模式")
+              .font(.caption).foregroundStyle(.secondary)
+          }
+          Spacer(minLength: 4)
+          Image(systemName: "chevron.up.chevron.down").font(.caption.bold()).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 10).frame(minHeight: 56).contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .padding(.horizontal, 10).padding(.top, 6)
+      .accessibilityLabel("切换项目或模式，当前 " + (studio.current?.name ?? ""))
+
+      Button {
+        Task { await studio.createConversation() }
+        close()
+      } label: {
+        Label("新对话", systemImage: "square.and.pencil")
+          .font(.subheadline.weight(.medium))
+          .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+          .padding(.horizontal, 10).contentShape(Rectangle())
+      }
+      .buttonStyle(.plain).disabled(!studio.online)
+      .padding(.horizontal, 10)
+
+      Divider().padding(.horizontal, 20).padding(.top, 6)
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 2) {
           let works = studio.conversations.filter { $0.workId != nil }

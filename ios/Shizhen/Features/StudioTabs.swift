@@ -90,12 +90,6 @@ struct StudioTabs: View {
   @State private var path = NavigationPath()
   @State private var stackID = 0
 
-  private var drawerShift: CGFloat {
-    studio.drawerOpen ? ConversationDrawer.width : min(studio.drawerDrag, ConversationDrawer.width)
-  }
-  private func closeDrawer() {
-    withAnimation(.snappy(duration: 0.28)) { studio.drawerOpen = false }
-  }
 
   var body: some View {
     @Bindable var studio = studio
@@ -157,22 +151,8 @@ struct StudioTabs: View {
         .toolbar(.hidden, for: .navigationBar)
     }
     .id(stackID)
-    // 对话列表在左侧：主界面整体右移露出抽屉，点右侧或左滑收起。
-    .overlay {
-      if drawerShift > 0 {
-        Color.black.opacity(0.22 * drawerShift / ConversationDrawer.width).ignoresSafeArea()
-          .onTapGesture { closeDrawer() }
-          .gesture(DragGesture(minimumDistance: 12).onEnded { if $0.translation.width < -40 { closeDrawer() } })
-          .accessibilityLabel("关闭对话列表").accessibilityAddTraits(.isButton)
-      }
-    }
-    .offset(x: drawerShift)
-    .background(alignment: .leading) {
-      ConversationDrawer(close: closeDrawer)
-        .frame(width: ConversationDrawer.width)
-        .offset(x: (drawerShift - ConversationDrawer.width) * 0.3)
-        .opacity(drawerShift > 0 ? 1 : 0)
-    }
+    // 对话列表在左侧：主界面整体右移露出抽屉。拖动只重算这一层，聊天内容不跟着重绘。
+    .modifier(DrawerHost())
     .onChange(of: path.count) { _, count in if count > 0 { studio.drawerOpen = false } }
     .onChange(of: studio.returnToChat) {
       // 版本卡、批注定位和创作记录还会推入不在 NavigationPath 里的视图。
@@ -210,6 +190,52 @@ struct StudioTabs: View {
   }
 }
 enum HomeRoute: Hashable { case works }
+
+/// 抽屉的开合、跟手和遮罩。右滑由聊天区的手势写入 drawerDrag；打开后在任意位置左滑跟手收起。
+struct DrawerHost: ViewModifier {
+  @Environment(Studio.self) private var studio
+  @State private var closing: CGFloat = 0
+
+  func body(content: Content) -> some View {
+    let width = ConversationDrawer.width
+    let shift = studio.drawerOpen ? max(0, width + min(0, closing)) : min(studio.drawerDrag, width)
+    let progress = shift / width
+    content
+      .overlay {
+        Color.black.opacity(0.2 * progress).ignoresSafeArea()
+          .allowsHitTesting(studio.drawerOpen)
+          .onTapGesture { close() }
+          .accessibilityLabel("关闭对话列表").accessibilityAddTraits(.isButton)
+          .accessibilityHidden(!studio.drawerOpen)
+      }
+      .offset(x: shift)
+      .background(alignment: .leading) {
+        ConversationDrawer(close: close)
+          .frame(width: width)
+          .offset(x: (shift - width) * 0.3)
+          .opacity(shift > 0 ? 1 : 0)
+          .accessibilityHidden(!studio.drawerOpen)
+      }
+      .simultaneousGesture(
+        DragGesture(minimumDistance: 10)
+          .onChanged { value in
+            guard abs(value.translation.width) > abs(value.translation.height) else { return }
+            closing = min(0, value.translation.width)
+          }
+          .onEnded { value in
+            let shuts = value.translation.width < -width * 0.3 || value.predictedEndTranslation.width < -width * 0.5
+            withAnimation(.snappy(duration: 0.26)) {
+              if shuts && abs(value.translation.width) > abs(value.translation.height) { studio.drawerOpen = false }
+              closing = 0
+            }
+          },
+        including: studio.drawerOpen ? .all : .subviews)
+  }
+
+  private func close() {
+    withAnimation(.snappy(duration: 0.26)) { studio.drawerOpen = false }
+  }
+}
 
 struct Avatar: View {
   let p: Project
