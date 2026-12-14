@@ -139,6 +139,15 @@ private struct ProjectChatRequest: Encodable, Sendable {
     Task { await refresh() }
   }
 
+  /// 刷新时决定停在哪个对话。空对话不在服务端列表里：刚打开的空对话要留在原地，不能被拽回第一个。
+  nonisolated static func pickConversation(_ chats: [ConversationSummary], preferred: String?, selected: String?)
+    -> (summary: ConversationSummary?, emptyID: String?)
+  {
+    if let chat = chats.first(where: { $0.id == preferred }) { return (chat, nil) }
+    if let selected, selected == preferred { return (nil, selected) }
+    return (chats.first, nil)
+  }
+
   func createConversation() async {
     guard let api, online else { return }
     let project = projectId
@@ -268,7 +277,8 @@ private struct ProjectChatRequest: Encodable, Sendable {
       let chats: [ConversationSummary] = id.isEmpty ? [] : try await api.get("/api/projects/\(id)/conversations")
       let remembered = Self.isEphemeralDebug ? nil : UserDefaults.standard.string(forKey: "chat." + id)
       let preferred = (id == projectId ? selectedID : nil) ?? remembered
-      let chat = chats.first { $0.id == preferred } ?? chats.first
+      let pick = Self.pickConversation(chats, preferred: preferred, selected: id == projectId ? selectedID : nil)
+      let chat = pick.summary
       var chatReplies: [ProjectReply] = []
       var turns: WorkConversation?
       if let work = chat?.workId {
@@ -285,7 +295,7 @@ private struct ProjectChatRequest: Encodable, Sendable {
       if jobs != tasks { jobs = tasks }
       if topics != ideas { topics = ideas }
       if conversations != chats { conversations = chats }
-      if selectedID != chat?.id { selectedID = chat?.id }
+      if selectedID != chat?.id ?? pick.emptyID { selectedID = chat?.id ?? pick.emptyID }
       if workChat != turns { workChat = turns }
       if replies != chatReplies { replies = chatReplies }
       if state != .online { state = .online }

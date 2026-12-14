@@ -643,3 +643,13 @@ import Testing
     #expect(m.understandingError == "账号登录已失效")
   }
 }
+
+@Test func refreshStaysOnAFreshEmptyConversation() {
+  let old = ConversationSummary(id: "cnv_old", title: "海边", updatedAt: "", workId: nil)
+  // 新对话还没说话，服务端列表里没有它；刷新时不能被拽回第一个对话。
+  let fresh = Studio.pickConversation([old], preferred: "cnv_new", selected: "cnv_new")
+  #expect(fresh.summary == nil && fresh.emptyID == "cnv_new")
+  // 记住的对话已经不在（比如换了项目），照旧回到第一个。
+  let gone = Studio.pickConversation([old], preferred: "cnv_gone", selected: nil)
+  #expect(gone.summary == old && gone.emptyID == nil)
+}
