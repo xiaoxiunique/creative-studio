@@ -6,7 +6,7 @@
  */
 import { useState } from "react";
 import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
+import { PlatformMark } from "../components";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -14,19 +14,11 @@ import { cn } from "@/lib/utils";
 import { useNow } from "../api";
 import type { SocketStatus } from "../amuxSocket";
 import { mediaUrl, type AmuxConfig } from "./client";
-import { OTHER_TAB, dayGroup, inTab, platformColor, platformLabel, previewAfterTitle, projectPreview, projectTabs, relativeTime, seconds, stageText, versionTitle } from "./rules";
+import { OTHER_TAB, dayGroup, inTab, previewAfterTitle, projectPreview, projectTabs, relativeTime, seconds, stageText, versionTitle } from "./rules";
 import type { CreationProject } from "./types";
 
-/** 没封面时按项目名取一个固定的渐变（CreationTheme.placeholder） */
-const PALETTES = [
-  ["#7d5cff", "#ff5ea3"], ["#1f87e6", "#26c7d9"], ["#f5521f", "#ffb300"], ["#42a147", "#bfc933"], ["#8f24ab", "#384aab"],
-];
-
-export function placeholderGradient(name: string): string {
-  let h = 0;
-  for (const ch of name) h = (h * 31 + ch.codePointAt(0)!) & 0x7fffffff;
-  const [a, b] = PALETTES[h % PALETTES.length];
-  return `linear-gradient(135deg, ${a}, ${b})`;
+export function placeholderGradient(_name: string): string {
+  return "linear-gradient(145deg, var(--fill), var(--fill-strong))";
 }
 
 /**
@@ -56,7 +48,7 @@ export function ImagePreview({ url, onClose }: { url: string | null; onClose: ()
     <Dialog open={!!url} onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="justify-center [&>[data-slot=dialog-close]:not(:hover)]:text-white w-auto max-w-none gap-0 bg-transparent p-0 shadow-none ring-0 sm:max-w-none [-webkit-app-region:no-drag]">
         <DialogTitle className="sr-only">查看大图</DialogTitle>
-        {url && <img src={url} alt="" className="max-w-[min(92vw,1400px)] max-h-[86vh] object-contain rounded-[12px] shadow-[0_20px_60px_rgba(0,0,0,0.35)]" />}
+        {url && <img src={url} alt="" className="max-w-[min(92vw,1400px)] max-h-[86vh] object-contain rounded-xl shadow-[0_20px_60px_rgba(0,0,0,0.35)]" />}
       </DialogContent>
     </Dialog>
   );
@@ -65,7 +57,7 @@ export function ImagePreview({ url, onClose }: { url: string | null; onClose: ()
 const TAB_KEY = "creation.tab";
 
 function subtitle(p: CreationProject) {
-  if (p.run) return <><span className="inline-block size-[7px] rounded-full bg-brand mr-[5px] align-[1px]" />{stageText(p.run.stage, "正在理解你的要求")}</>;
+  if (p.run) return <><span className="inline-block size-[7px] rounded-full bg-primary mr-[5px] align-[1px]" />{stageText(p.run.stage, "正在理解你的要求")}</>;
   const said = p.lastMessage ? previewAfterTitle(p.title, projectPreview(p.lastMessage)) : "";
   if (said) return said;
   if (p.latest) return [versionTitle(p.latest.version), seconds(p.latest.duration)].filter((s) => s !== "").join(" · ");
@@ -90,7 +82,7 @@ export function ProjectList({ projects, selected, onSelect, config, connection, 
   };
 
   return (
-    <aside className="w-[260px] flex-none bg-side border-r-[0.5px] border-line flex flex-col min-h-0 pt-[14px] [-webkit-app-region:drag] *:[-webkit-app-region:no-drag]">
+    <aside className="w-[260px] flex-none bg-side border-r-[0.5px] border-border flex flex-col min-h-0 pt-[14px] [-webkit-app-region:drag] *:[-webkit-app-region:no-drag]">
       {connection === "offline" && (
         <Alert variant="destructive" className="mx-2.5 mb-2 w-auto">
           <AlertDescription className="wrap-anywhere">连不上 amux{config ? `（${config.httpBase}）` : ""}</AlertDescription>
@@ -101,7 +93,7 @@ export function ProjectList({ projects, selected, onSelect, config, connection, 
       {tabs.length > 0 && (
         <div className="mx-3 mt-[6px] mb-[2px] flex flex-wrap gap-[4px]">
           {tabs.map((t) => (
-            <button key={t.id} className={cn("h-[24px] px-[9px] rounded-full text-[12px] font-normal min-h-0", t.id === current ? "bg-brand text-white" : "bg-soft text-fg-muted hover:text-text")} onClick={() => pick(t.id)}>
+            <button key={t.id} className={cn("h-[24px] px-[9px] rounded-full text-xs font-normal min-h-0", t.id === current ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground")} onClick={() => pick(t.id)}>
               {t.label}<span className="ml-[4px] opacity-70">{t.count}</span>
             </button>
           ))}
@@ -113,27 +105,26 @@ export function ProjectList({ projects, selected, onSelect, config, connection, 
           const group = p.run ? "今天" : dayGroup(p.updatedAt, new Date(now));
           const before = i === 0 ? null : shown[i - 1].run ? "今天" : dayGroup(shown[i - 1].updatedAt, new Date(now));
           return [
-            group !== before && <div key={`g:${group}:${i}`} className="text-fg-muted text-[12px] font-normal pt-[14px] px-[8px] pb-[4px]">{group}</div>,
-          <button key={p.name} className={cn("flex items-center gap-[10px] w-full bg-transparent py-[6px] px-[8px] rounded-[8px] text-left text-[13px] font-normal min-h-0", p.name === selected && "bg-select")} onClick={() => onSelect(p.name)}>
-            <Thumb className="h-[48px] aspect-[var(--ratio,3/4)] max-w-[64px] min-w-[28px] rounded-[5px] flex-none overflow-hidden bg-soft shadow-[0_0_0_0.5px_var(--line)]" name={p.name} url={config && p.latest?.cover ? mediaUrl(config, p.name, p.latest.cover) : undefined} />
+            group !== before && <div key={`g:${group}:${i}`} className="text-muted-foreground text-xs font-normal pt-[14px] px-[8px] pb-[4px]">{group}</div>,
+          <button key={p.name} className={cn("flex items-center gap-[10px] w-full bg-transparent py-[6px] px-[8px] rounded-lg text-left text-sm font-normal min-h-0", p.name === selected && "bg-select")} onClick={() => onSelect(p.name)}>
+            <Thumb className="h-[48px] aspect-[var(--ratio,3/4)] max-w-[64px] min-w-[28px] rounded-sm flex-none overflow-hidden bg-muted shadow-[0_0_0_0.5px_var(--border)]" name={p.name} url={config && p.latest?.cover ? mediaUrl(config, p.name, p.latest.cover) : undefined} />
             <div className="flex-1 min-w-0 flex flex-col gap-[2px]">
               <div className="font-medium truncate">{p.title || p.name}</div>
-              <div className="text-fg-muted text-[12px] truncate">{subtitle(p)}</div>
+              <div className="text-muted-foreground text-xs truncate">{subtitle(p)}</div>
               {!!p.published?.length && (
                 <div className="mt-1 flex flex-wrap gap-1">
                   {p.published.map((pl) => (
-                    <Badge key={pl} variant="outline" className="h-4 px-1.5 text-[10px] font-medium"
-                      style={{ color: platformColor(pl), borderColor: platformColor(pl) }}>{platformLabel(pl)}</Badge>
+                    <PlatformMark key={pl} platform={pl} size={16} />
                   ))}
                 </div>
               )}
             </div>
-            <span className="self-start text-faint text-[11px] flex-none pt-[2px]">{relativeTime(p.updatedAt, new Date(now))}</span>
+            <span className="self-start text-faint text-caption flex-none pt-[2px]">{relativeTime(p.updatedAt, new Date(now))}</span>
           </button>,
           ];
         })}
-        {projects.length > 0 && shown.length === 0 && <div className="text-fg-muted text-[12px] py-[12px] px-[8px]">{current === OTHER_TAB ? "没有未分类的项目" : "没有匹配的项目"}</div>}
-        {projects.length === 0 && <div className="text-fg-muted text-[12px] py-[12px] px-[8px]">{error ?? (connection === "connecting" ? "正在连接 amux…" : "还没有项目")}</div>}
+        {projects.length > 0 && shown.length === 0 && <div className="text-muted-foreground text-xs py-[12px] px-[8px]">{current === OTHER_TAB ? "没有未分类的项目" : "没有匹配的项目"}</div>}
+        {projects.length === 0 && <div className="text-muted-foreground text-xs py-[12px] px-[8px]">{error ?? (connection === "connecting" ? "正在连接 amux…" : "还没有项目")}</div>}
       </div>
     </aside>
   );

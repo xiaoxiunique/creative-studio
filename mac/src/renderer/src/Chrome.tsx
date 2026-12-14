@@ -7,7 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { invoke, usePushed } from "./api";
-import { IconButton, PlatformBadge } from "./components";
+import { IconButton, PlatformMark } from "./components";
 
 interface LoginState {
   platform: (typeof PLATFORMS)[number]["id"];
@@ -34,8 +34,8 @@ const HINT: Record<string, string> = {
   youtube: "在下面的页面登录 Google 账号进入 YouTube Studio，登录后自动识别频道；Google 提示「此浏览器或应用可能不安全」时切到「粘贴 Cookie」",
 };
 
-const BAR = "h-[52px] flex-none flex items-center gap-[8px] px-[12px] border-b-[0.5px] border-line bg-panel";
-const FOOTER = "h-[30px] flex-none mt-auto flex items-center gap-[6px] px-[12px] border-t-[0.5px] border-line bg-panel text-[12px] text-fg-muted";
+const BAR = "h-[52px] flex-none flex items-center gap-[8px] px-[12px] border-b-[0.5px] border-border bg-card";
+const FOOTER = "h-[30px] flex-none mt-auto flex items-center gap-[6px] px-[12px] border-t-[0.5px] border-border bg-card text-xs text-muted-foreground";
 const PASTE = "flex-1 p-[20px] flex flex-col gap-[10px] max-w-[900px]";
 
 const CREDENTIAL_HINT = "把 SDK 导出的 JSON 完整粘贴到下面，点「导入并识别」。这只是本机保存的登录凭据，不会上传；文件权限 0600。";
@@ -69,12 +69,12 @@ export function LoginWindow() {
     <div className="h-screen flex flex-col">
       <div className={BAR}>
         {state.relogin ? (
-          <span className="flex items-center gap-[6px] font-semibold"><PlatformBadge platform={state.platform} /> 重新登录「{state.relogin.nickname}」</span>
+          <span className="flex items-center gap-[6px] font-semibold"><PlatformMark platform={state.platform} /> 重新登录「{state.relogin.nickname}」</span>
         ) : (
           <ToggleGroup type="single" variant="outline" size="sm" spacing={0} value={state.platform} onValueChange={(v) => v && invoke("login:select", v)}>
             {ACTIVE_PLATFORMS.map((p) => (
               <ToggleGroupItem key={p.id} value={p.id}>
-                <PlatformBadge platform={p.id} size={14} /> {p.label}
+                <PlatformMark platform={p.id} size={14} /> {p.label}
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
@@ -98,7 +98,7 @@ export function LoginWindow() {
       </div>
       {state.mode === "protocol" && (
         <div className={PASTE}>
-          <p className="text-fg-muted">用小蜜蜂账号手机号接收短信验证码。发码、验证码登录、换社区登录态都走 URS 协议，不打开网页；验证码有频率限制，发不出去时等一会儿再试。</p>
+          <p className="text-muted-foreground">用小蜜蜂账号手机号接收短信验证码。发码、验证码登录、换社区登录态都走 URS 协议，不打开网页；验证码有频率限制，发不出去时等一会儿再试。</p>
           <Input className="flex-1 min-w-50" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="11 位手机号" inputMode="tel" />
           <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
             <Button variant="outline" className="self-start" disabled={busy || !/^1\d{10}$/.test(phone.trim())} onClick={() => void sendCode()}>发送验证码</Button>
@@ -110,7 +110,7 @@ export function LoginWindow() {
       {state.mode === "chrome" && <ChromeImport label={info.label} />}
       {state.mode === "paste" && (
         <div className={PASTE}>
-          <p className="text-fg-muted">
+          <p className="text-muted-foreground">
             {CREDENTIAL_PLATFORMS.includes(state.platform)
               ? `${info.label}：${CREDENTIAL_HINT}`
               : `从浏览器复制 ${info.label} 的 Cookie（name=value; name2=value2），会写进这个账号新的浏览器环境再识别。别的浏览器的 Cookie 换到这里，平台网页可能认成未登录（接口照常可用），能扫码就优先网页登录。`}
@@ -122,13 +122,13 @@ export function LoginWindow() {
         </div>
       )}
       <div className={FOOTER}>
-        <PlatformBadge platform={state.platform} size={14} />
-        <span className={state.phase === "failed" ? "text-bad" : ""}>
+        <PlatformMark platform={state.platform} size={14} />
+        <span className={state.phase === "failed" ? "text-destructive" : ""}>
           {state.message ?? HINT[state.platform]}
           {state.authorization && ` · ${state.authorization}`}
         </span>
         <span className="flex-1" />
-        <span className="text-fg-muted font-mono text-[12px]">{state.url.slice(0, 80)}</span>
+        <span className="text-muted-foreground font-mono text-xs">{state.url.slice(0, 80)}</span>
       </div>
     </div>
   );
@@ -173,7 +173,7 @@ export function BrowserWindowChrome({ accountId }: { accountId: string }) {
         {state.shortcuts.map((s) => <Button key={s.title} variant="outline" onClick={() => command("load", s.url)}>{s.title}</Button>)}
       </div>
       <div className={FOOTER}>
-        <PlatformBadge platform={state.platform} size={14} />
+        <PlatformMark platform={state.platform} size={14} />
         <span>「{state.nickname}」的浏览器环境：和登录、检测、发布是同一个，登录态和平台安全密钥都在里面；窗口开着不影响后台检测和 MCP</span>
       </div>
     </div>
@@ -185,12 +185,12 @@ const CONFIRM = "p-[16px] flex flex-col gap-[6px]";
 
 export function ConfirmWindow({ state }: { state: AppState }) {
   const request = state.mcp.pending[0];
-  if (!request) return <div className={CONFIRM}><p className="text-fg-muted">没有待确认的操作</p></div>;
+  if (!request) return <div className={CONFIRM}><p className="text-muted-foreground">没有待确认的操作</p></div>;
   return (
     <div className={CONFIRM}>
-      <strong className="text-warn">▲ {request.client} 请求执行写操作</strong>
+      <strong className="text-warning">▲ {request.client} 请求执行写操作</strong>
       <p>{request.summary}</p>
-      <p className="text-fg-muted text-[12px]">工具 {request.tool} · 2 分钟内不处理按拒绝{state.mcp.pending.length > 1 ? ` · 还有 ${state.mcp.pending.length - 1} 个在排队` : ""}</p>
+      <p className="text-muted-foreground text-xs">工具 {request.tool} · 2 分钟内不处理按拒绝{state.mcp.pending.length > 1 ? ` · 还有 ${state.mcp.pending.length - 1} 个在排队` : ""}</p>
       <div className="flex justify-end gap-[8px] mt-[6px]">
         <Button variant="outline" onClick={() => invoke("confirm:resolve", request.id, false)}>拒绝</Button>
         <Button autoFocus onClick={() => invoke("confirm:resolve", request.id, true)}>允许</Button>
@@ -224,16 +224,16 @@ function ChromeImport({ label }: { label: string }) {
   };
   return (
     <div className={PASTE}>
-      <p className="text-fg-muted">
+      <p className="text-muted-foreground">
         先在一个开着调试端口的 Chrome（devchrome 启动的那种）里打开{label}并登录好，再在这里选它：会读出那个 Chrome 里{label}的 Cookie，
         写进这个账号新的浏览器环境再识别。之后别在那个 Chrome 里退出{label}，否则这里也会失效。
       </p>
       <div className="flex flex-col gap-2">
-        {chromes == null && <span className="text-fg-muted text-[12px]">正在找调试 Chrome…</span>}
-        {chromes?.length === 0 && <span className="text-fg-muted text-[12px]">没找到正在运行的调试 Chrome，用 devchrome 启动一个，或在下面填端口</span>}
+        {chromes == null && <span className="text-muted-foreground text-xs">正在找调试 Chrome…</span>}
+        {chromes?.length === 0 && <span className="text-muted-foreground text-xs">没找到正在运行的调试 Chrome，用 devchrome 启动一个，或在下面填端口</span>}
         {chromes?.map((c) => (
           <Button key={c.port} variant="outline" className="justify-start self-start" disabled={busy != null} onClick={() => void take(c.port)}>
-            {busy === c.port ? "正在导入…" : `从「${c.name}」导入`}<span className="text-fg-muted text-[12px]">127.0.0.1:{c.port}</span>
+            {busy === c.port ? "正在导入…" : `从「${c.name}」导入`}<span className="text-muted-foreground text-xs">127.0.0.1:{c.port}</span>
           </Button>
         ))}
       </div>

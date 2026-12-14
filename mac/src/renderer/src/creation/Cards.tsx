@@ -18,11 +18,11 @@ import type { CreationKind, CreationPublication, CreationRun, CreationVersion } 
 export const CreationActive = createContext(true);
 
 /** 我的话：浅灰气泡。限宽放在外层 MINE_ROW：外层是收缩宽度，气泡的百分比上限按它算，会比自己的内容还窄，一两个字就折行 */
-export const MINE_BUBBLE = "max-w-full whitespace-pre-wrap wrap-anywhere text-[14px] leading-[1.6] bg-soft text-text rounded-[14px] py-[8px] px-[12px]";
+export const MINE_BUBBLE = "max-w-full whitespace-pre-wrap wrap-anywhere text-sm leading-[1.6] bg-muted text-foreground rounded-xl py-[8px] px-[12px]";
 export const MINE_ROW = "self-end flex flex-col items-end gap-[6px] max-w-[85%]";
 /** AI 的话是正文，按 Markdown 排：段落和列表自己换行，不再按原文的换行 */
-export const AI_BUBBLE = "self-start max-w-full p-0 whitespace-normal wrap-anywhere text-[14px] leading-[1.6]";
-export const CARD = "self-stretch bg-panel border-[0.5px] border-line rounded-[12px] py-[12px] px-[14px] flex flex-col gap-[8px]";
+export const AI_BUBBLE = "self-start max-w-full p-0 whitespace-normal wrap-anywhere text-sm leading-[1.6]";
+export const CARD = "self-stretch bg-card border-[0.5px] border-border rounded-xl py-[12px] px-[14px] flex flex-col gap-[8px]";
 
 export function AgentBubble({ text }: { text: string }) {
   return <Md className={cn(AI_BUBBLE, "select-text")} text={text} />;
@@ -30,10 +30,10 @@ export function AgentBubble({ text }: { text: string }) {
 
 /** 被打断、按新要求合并重来的一轮 */
 export function SupersededLine() {
-  return <div className="self-center text-fg-muted text-[12px]">已打断，按新要求重来</div>;
+  return <div className="self-center text-muted-foreground text-xs">已打断，按新要求重来</div>;
 }
 
-const DOT = "w-[7px] h-[7px] rounded-full bg-fg-muted animate-[cr-typing_1.1s_ease-in-out_infinite]";
+const DOT = "w-[7px] h-[7px] rounded-full bg-muted-foreground animate-[cr-typing_1.1s_ease-in-out_infinite]";
 
 /** 复述到来之前的「正在输入」 */
 function TypingDots() {
@@ -69,7 +69,7 @@ export function RunCard({ run, kind, version, isFinal, isLatestResult, media, on
               <ResultThumb run={run} kind={kind} version={version} media={media} onOpen={onOpen} />
               <div className="flex items-center gap-[6px] flex-wrap">
                 <b>{run.version ? versionTitle(run.version) : "新版本"}</b>
-                {deltaText(run.durationDelta) && <span className="text-fg-muted text-[12px]">{deltaText(run.durationDelta)}</span>}
+                {deltaText(run.durationDelta) && <span className="text-muted-foreground text-xs">{deltaText(run.durationDelta)}</span>}
                 {isFinal && <Badge variant="secondary" className="bg-success/15 text-success">已定稿</Badge>}
               </div>
             </div>
@@ -104,8 +104,8 @@ export function RunCard({ run, kind, version, isFinal, isLatestResult, media, on
 export function Changes({ changes }: { changes: string[] }) {
   if (changes.length === 0) return null;
   return (
-    <ul className="m-0 p-0 list-none flex flex-col gap-[5px] text-text/82 text-[13px] leading-[1.5]">
-      {changes.map((c, i) => <li key={i} className="pl-[17px] relative before:content-['✓'] before:absolute before:left-0 before:text-ok before:font-bold">{c}</li>)}
+    <ul className="m-0 p-0 list-none flex flex-col gap-[5px] text-foreground/82 text-sm leading-[1.5]">
+      {changes.map((c, i) => <li key={i} className="pl-[17px] relative before:content-['✓'] before:absolute before:left-0 before:text-success before:font-bold">{c}</li>)}
     </ul>
   );
 }
@@ -119,10 +119,10 @@ function ProgressCard({ run }: { run: CreationRun }) {
       <div className="flex items-center gap-[6px] flex-wrap">
         <b>{run.status === "interrupting" ? "正在停下" : "正在改"}</b>
         <span className="flex-1" />
-        <span className="text-fg-muted text-[12px] tabular-nums">{eta}</span>
+        <span className="text-muted-foreground text-xs tabular-nums">{eta}</span>
       </div>
       <Progress value={Math.max(0.02, Math.min(1, run.progress)) * 100} />
-      <div className="text-fg-muted text-[12px] truncate">{stageText(run.stage, "正在理解你的要求")}</div>
+      <div className="text-muted-foreground text-xs truncate">{stageText(run.stage, "正在理解你的要求")}</div>
     </div>
   );
 }
@@ -136,8 +136,8 @@ function ResultThumb({ run, kind, version, media, onOpen }: {
   const url = cover ? media(cover) : undefined;
   const playable = kind !== "image" && (version?.outputs.length ?? 0) > 0;
   return (
-    <button className="relative h-[64px] flex-none p-0 min-h-0 rounded-[6px] overflow-hidden bg-transparent shadow-[0_0_0_0.5px_var(--line)] enabled:hover:brightness-[0.92]" disabled={!run.version} onClick={() => run.version && onOpen(run.version)} title={playable ? "在舞台上播放" : "在舞台上看"}>
-      <Thumb className="h-full aspect-[var(--ratio,3/4)] max-w-[114px] bg-soft" name={run.id} url={url} />
+    <button className="relative h-[64px] flex-none p-0 min-h-0 rounded-sm overflow-hidden bg-transparent shadow-[0_0_0_0.5px_var(--border)] enabled:hover:brightness-[0.92]" disabled={!run.version} onClick={() => run.version && onOpen(run.version)} title={playable ? "在舞台上播放" : "在舞台上看"}>
+      <Thumb className="h-full aspect-[var(--ratio,3/4)] max-w-[114px] bg-muted" name={run.id} url={url} />
       {playable && <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[24px] h-[24px] rounded-full grid place-items-center bg-black/45 backdrop-blur-[6px] text-white text-[9px] pointer-events-none">▶</span>}
     </button>
   );

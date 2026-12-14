@@ -166,13 +166,13 @@ export function CreationMode({ creation, active }: { creation: Creation; active:
         projects={projects} selected={selected} onSelect={setSelected} config={config}
         connection={creation.connection} error={creation.error} onRetry={creation.retry}
       />
-      <div className="flex-1 min-w-0 flex flex-col relative bg-bg">
+      <div className="flex-1 min-w-0 flex flex-col relative bg-background">
         {/* 当前这版封面的大模糊，铺在整个内容区底下，玻璃透出它的颜色 */}
-        <header className="h-[56px] flex-none flex items-center gap-[8px] pr-[14px] pl-[20px] border-b-[0.5px] border-line [-webkit-app-region:drag] [&>button]:[-webkit-app-region:no-drag]">
+        <header className="h-[56px] flex-none flex items-center gap-[8px] pr-[14px] pl-[20px] border-b-[0.5px] border-border [-webkit-app-region:drag] [&>button]:[-webkit-app-region:no-drag]">
           <div className="flex flex-col min-w-0 leading-[1.25]">
-            <h3 className="text-[15px] font-semibold truncate">{project ? project.title || project.name : "创作"}</h3>
+            <h3 className="text-base font-semibold truncate">{project ? project.title || project.name : "创作"}</h3>
             {project && (
-              <span className={cn("text-[12px] truncate", runs.some((r) => r.status === "working") ? "text-brand" : "text-fg-muted")}>{subtitle(project, runs, creation.connection)}</span>
+              <span className={cn("text-xs truncate", runs.some((r) => r.status === "working") ? "text-primary" : "text-muted-foreground")}>{subtitle(project, runs, creation.connection)}</span>
             )}
           </div>
           <span className="flex-1" />
@@ -201,8 +201,8 @@ export function CreationMode({ creation, active }: { creation: Creation; active:
               key={project.name} project={project} versions={versionList} current={current} runs={runs} loaded={detail != null}
               media={media} onSelectVersion={selectVersion} playKey={playKey} quotes={projectQuotes} onQuote={quote}
             />
-            <aside className="w-[380px] flex-none border-l-[0.5px] border-line flex flex-col min-h-0 bg-bg">
-              <div className="h-[44px] flex-none flex items-center justify-start px-[16px] border-b-[0.5px] border-line">
+            <aside className="w-[380px] flex-none border-l-[0.5px] border-border flex flex-col min-h-0 bg-background">
+              <div className="h-[44px] flex-none flex items-center justify-start px-[16px] border-b-[0.5px] border-border">
                 <Tabs value={tab} onValueChange={(v) => setTab(v as "chat" | "details")}>
                   <TabsList variant="line">
                     <TabsTrigger value="chat">对话</TabsTrigger>
@@ -229,9 +229,9 @@ export function CreationMode({ creation, active }: { creation: Creation; active:
             </aside>
           </div>
         ) : (
-          <div className="grid place-items-center gap-[12px] py-[80px] text-fg-muted">{projects.length ? "选一个项目" : "还没有创作项目，点「＋ 新项目」开始"}</div>
+          <div className="grid place-items-center gap-[12px] py-[80px] text-muted-foreground">{projects.length ? "选一个项目" : "还没有创作项目，点「＋ 新项目」开始"}</div>
         )}
-        {notice && <div className="absolute left-1/2 bottom-[40px] -translate-x-1/2 py-[7px] px-[16px] rounded-[99px] bg-command/82 backdrop-blur-[12px] text-white text-[12px] pointer-events-none z-5">{notice}</div>}
+        {notice && <div className="absolute left-1/2 bottom-[40px] -translate-x-1/2 py-[7px] px-[16px] rounded-full bg-command/82 backdrop-blur-[12px] text-white text-xs pointer-events-none z-5">{notice}</div>}
       </div>
       {creating && (
         <NewProject
@@ -243,7 +243,7 @@ export function CreationMode({ creation, active }: { creation: Creation; active:
           }}
         />
       )}
-      {(project || creating) && dragging > 0 && <div className={cn("absolute inset-0 z-7 grid place-items-center border-2 border-dashed border-brand rounded-[12px] m-[8px] bg-brand/10 text-brand font-semibold pointer-events-none", creating && "z-60")}>{creating ? "松开，把图片 / 视频加到素材里" : "松开，把图片 / 视频加到消息里"}</div>}
+      {(project || creating) && dragging > 0 && <div className={cn("absolute inset-0 z-7 grid place-items-center border-2 border-dashed border-primary rounded-xl m-[8px] bg-primary/10 text-primary font-semibold pointer-events-none", creating && "z-60")}>{creating ? "松开，把图片 / 视频加到素材里" : "松开，把图片 / 视频加到消息里"}</div>}
     </div>
     </CreationActive.Provider>
   );

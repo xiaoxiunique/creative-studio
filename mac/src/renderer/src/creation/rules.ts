@@ -1,3 +1,4 @@
+import { isPlatformId, platformInfo } from "@shared/types";
 /**
  * 创作模式的纯规则，照手机 App 搬过来：聊天时间线（ChatLayout.swift）、显示文字
  * （CreationFormat.swift）、发布平台和发布意图（CreationModels.swift、PublishCards.swift）、
@@ -247,13 +248,11 @@ export function took(start: string | null | undefined, end: string | null | unde
 /** 拾帧的平台 id，按选账号时的顺序 */
 export const PLATFORMS = ["xiaohongshu", "channels", "douyin", "bilibili", "youtube", "kuaishou", "toutiao", "weibo"];
 
-const LABEL: Record<string, string> = {
-  channels: "视频号", douyin: "抖音", bilibili: "哔哩哔哩", youtube: "YouTube", kuaishou: "快手", toutiao: "今日头条", weibo: "微博",
-};
+// 兼容原创作规则的导出；界面平台徽标统一由 PlatformMark 绘制。
 const BADGE: Record<string, string> = { channels: "视", douyin: "抖", bilibili: "B", youtube: "Y", kuaishou: "快", toutiao: "头", weibo: "微" };
 
 export function platformLabel(platform: string): string {
-  return LABEL[platform] ?? "小红书";
+  return isPlatformId(platform) ? platformInfo(platform).label : "小红书";
 }
 
 /** 角标上的字 */

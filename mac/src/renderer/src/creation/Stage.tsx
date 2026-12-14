@@ -18,7 +18,7 @@ import { isActiveRun, type CreationProject, type CreationQuote, type CreationRun
 const SEGMENT_COLOR: Record<string, string> = { changed: "#ff9500", new: "#34c759" };
 export const segmentColor = (change: string) => SEGMENT_COLOR[change] ?? "#c7c7cc";
 const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
-const AREA = "flex-1 min-w-0 flex flex-col items-center gap-[10px] pt-[18px] px-[22px] pb-[14px] bg-bg";
+const AREA = "flex-1 min-w-0 flex flex-col items-center gap-[10px] pt-[18px] px-6 pb-[14px] bg-background";
 const EMPTY = "m-auto flex flex-col items-center gap-[8px]";
 
 export function Stage({ project, versions, current, runs, loaded, media, onSelectVersion, playKey, quotes, onQuote }: {
@@ -78,13 +78,13 @@ export function Stage({ project, versions, current, runs, loaded, media, onSelec
     onQuote({ ...frameQuote(current.version, outputPath, at), image });
   };
 
-  if (!loaded) return <section className={AREA}><div className={cn(EMPTY, "text-fg-muted")}>加载中…</div></section>;
+  if (!loaded) return <section className={AREA}><div className={cn(EMPTY, "text-muted-foreground")}>加载中…</div></section>;
   if (!current) {
     const run = runs.findLast((r) => isActiveRun(r.status));
     return (
       <section className={AREA}>
         <div className={EMPTY}>
-          {run ? <><Spinner className="size-3 text-muted-foreground" /><b>正在做第一版</b><span className="text-fg-muted">{stageText(run.stage, "正在理解你的要求")}</span></> : <span className="text-fg-muted">还没有版本，在右边说说想做什么</span>}
+          {run ? <><Spinner className="size-3 text-muted-foreground" /><b>正在做第一版</b><span className="text-muted-foreground">{stageText(run.stage, "正在理解你的要求")}</span></> : <span className="text-muted-foreground">还没有版本，在右边说说想做什么</span>}
         </div>
       </section>
     );
@@ -105,17 +105,17 @@ export function Stage({ project, versions, current, runs, loaded, media, onSelec
       <div className="flex-1 min-h-0 w-full flex items-center justify-center">
         {src ? <BigPlayer src={src} videoRef={player} onTime={setTime} />
           : current.images.length > 0 ? (
-            <div className={cn("h-full max-w-full items-center justify-center rounded-[12px] shadow-[0_6px_24px_rgba(0,0,0,0.12)]", current.images.length > 1 ? "grid grid-cols-[1fr_1fr] gap-[6px] aspect-square" : "flex")}>
+            <div className={cn("h-full max-w-full items-center justify-center rounded-xl shadow-[0_6px_24px_rgba(0,0,0,0.12)]", current.images.length > 1 ? "grid grid-cols-[1fr_1fr] gap-[6px] aspect-square" : "flex")}>
               {current.images.slice(0, 4).map((path) => (
                 <Thumb
                   key={path} name={path} url={media(path)} onPreview={setPreview}
-                  className={cn("max-w-full shadow-[0_6px_24px_rgba(0,0,0,0.12)] bg-soft overflow-hidden min-h-0", current.images.length > 1 ? "h-auto aspect-auto rounded-[10px]" : "h-full aspect-[var(--ratio,3/4)] rounded-[12px]")}
+                  className={cn("max-w-full shadow-[0_6px_24px_rgba(0,0,0,0.12)] bg-muted overflow-hidden min-h-0", current.images.length > 1 ? "h-auto aspect-auto rounded-lg" : "h-full aspect-[var(--ratio,3/4)] rounded-xl")}
                 />
               ))}
             </div>
-          ) : <div className={cn(EMPTY, "text-fg-muted")}>这一版没有视频或图片</div>}
+          ) : <div className={cn(EMPTY, "text-muted-foreground")}>这一版没有视频或图片</div>}
       </div>
-      <div className="flex-none flex items-center gap-[12px] text-fg-muted text-[12px] tabular-nums">
+      <div className="flex-none flex items-center gap-[12px] text-muted-foreground text-xs tabular-nums">
         <span>{[project.kind === "image" ? "" : seconds(current.duration), src ? "暂停时 ← / → 逐帧" : ""].filter((s) => s !== "").join(" · ")}</span>
         {src && <StageQuotes segment={segmentAt(current.segments, time)} grabbing={grabbing} onMoment={() => void quoteMoment()} onSegment={(s) => onQuote(segmentQuote(current.version, s))} />}
       </div>
@@ -125,7 +125,7 @@ export function Stage({ project, versions, current, runs, loaded, media, onSelec
             const quoted = quotes.some((q) => quoteKey(q) === quoteKey(segmentQuote(current.version, s)));
             return (
               <i
-                key={s.id} className={cn("min-w-[3px] rounded-[99px] cursor-pointer hover:brightness-90 hover:[transform:scaleY(1.6)]", quoted && "shadow-[0_0_0_1.5px_var(--brand)] [transform:scaleY(1.6)]")} title={`${s.id} · ${seconds(s.dur)}（右键引用）`}
+                key={s.id} className={cn("min-w-[3px] rounded-full cursor-pointer hover:brightness-90 hover:[transform:scaleY(1.6)]", quoted && "shadow-[0_0_0_1.5px_var(--primary)] [transform:scaleY(1.6)]")} title={`${s.id} · ${seconds(s.dur)}（右键引用）`}
                 style={{ flexGrow: Math.max(0, s.dur), background: segmentColor(s.change) }}
                 onClick={() => seek(s)}
                 onContextMenu={(e) => { e.preventDefault(); onQuote(segmentQuote(current.version, s)); }}
@@ -139,8 +139,8 @@ export function Stage({ project, versions, current, runs, loaded, media, onSelec
           {[...versions].reverse().map((v) => {
             const cover = versionCover(v);
             return (
-              <button key={v.version} className={cn("flex flex-col items-center gap-[4px] bg-transparent p-0 min-h-0 text-[11px] font-normal text-fg-muted", v.version === current.version && "text-brand font-semibold", "hover:text-text")} onClick={() => onSelectVersion(v.version)} title={v.note || versionTitle(v.version)}>
-                <Thumb className={cn("h-[56px] aspect-[var(--ratio,3/4)] max-w-[80px] rounded-[6px] overflow-hidden bg-soft shadow-[0_0_0_0.5px_var(--line)] opacity-80", v.version === current.version && "opacity-100 shadow-[0_0_0_2px_var(--brand)]")} name={v.version} url={cover ? media(cover) : undefined} />
+              <button key={v.version} className={cn("flex flex-col items-center gap-[4px] bg-transparent p-0 min-h-0 text-caption font-normal text-muted-foreground", v.version === current.version && "text-primary font-semibold", "hover:text-foreground")} onClick={() => onSelectVersion(v.version)} title={v.note || versionTitle(v.version)}>
+                <Thumb className={cn("h-[56px] aspect-[var(--ratio,3/4)] max-w-[80px] rounded-sm overflow-hidden bg-muted shadow-[0_0_0_0.5px_var(--border)] opacity-80", v.version === current.version && "opacity-100 shadow-[0_0_0_2px_var(--primary)]")} name={v.version} url={cover ? media(cover) : undefined} />
                 <span>{versionTitle(v.version)}{v.final || project.finalVersion === v.version ? " ✓" : ""}</span>
               </button>
             );
@@ -210,7 +210,7 @@ function BigPlayer({ src, videoRef, onTime }: { src: string; videoRef: RefObject
     <div className="h-full max-w-full flex items-center justify-center outline-none" tabIndex={-1} onKeyDownCapture={onKeyDownCapture}>
       <video
         key={src} ref={videoRef} src={src} controls playsInline preload="auto"
-        className="max-h-full max-w-full rounded-[12px] bg-black block shadow-[0_6px_24px_rgba(0,0,0,0.12),0_0_0_0.5px_rgba(0,0,0,0.08)]"
+        className="max-h-full max-w-full rounded-xl bg-black block shadow-[0_6px_24px_rgba(0,0,0,0.12),0_0_0_0.5px_rgba(0,0,0,0.08)]"
         onTimeUpdate={(e) => onTime(e.currentTarget.currentTime)} onSeeked={(e) => onTime(e.currentTarget.currentTime)}
       />
     </div>

@@ -29,25 +29,25 @@ export function OpsChat({ name, messages, busy, act }: { name: string; messages:
           {messages.map((m, k) => m.role === "user" ? (
             <div key={k} className={cn(MINE_BUBBLE, "max-w-[85%] select-text self-end")}>{m.text}</div>
           ) : (
-            <div key={k} className="self-start text-[14px]">
-              <div className="mb-[4px] text-[12px] text-muted-foreground tabular-nums">运营 · {m.at.slice(5, 16).replace("T", " ")}</div>
+            <div key={k} className="self-start text-sm">
+              <div className="mb-[4px] text-xs text-muted-foreground tabular-nums">运营 · {m.at.slice(5, 16).replace("T", " ")}</div>
               <Md className={cn(AI_BUBBLE, "select-text")} text={m.text} />
             </div>
           ))}
-          {busy && <div className="text-[13px] text-muted-foreground">运营 AI 在干活…</div>}
+          {busy && <div className="text-sm text-muted-foreground">运营 AI 在干活…</div>}
         </div>
       </div>
       <div className="shrink-0 border-t px-[24px] py-[14px]">
         <div className="mx-auto flex max-w-[680px] items-end gap-[8px]">
-          <Textarea className="px-[10px] py-[8px] text-[14px] leading-[1.55] md:text-[14px]" rows={2} value={text} placeholder="比如「明天多做点经济」「今天别做战争」" onChange={(e) => setText(e.target.value)}
+          <Textarea className="px-[10px] py-[8px] text-sm leading-[1.55] md:text-sm" rows={2} value={text} placeholder="比如「明天多做点经济」「今天别做战争」" onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
               if (!shouldSend({ key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode })) return;
               e.preventDefault();
               send();
             }} />
-          <Button className="h-[34px] px-[16px] text-[14px]" disabled={busy || !text.trim()} onClick={send}>发送</Button>
+          <Button className="h-[34px] px-[16px] text-sm" disabled={busy || !text.trim()} onClick={send}>发送</Button>
         </div>
-        <div className="mx-auto mt-[6px] max-w-[680px] text-[12px] text-muted-foreground">Enter 发送，Shift+Enter 换行</div>
+        <div className="mx-auto mt-[6px] max-w-[680px] text-xs text-muted-foreground">Enter 发送，Shift+Enter 换行</div>
       </div>
     </div>
   );

@@ -8,25 +8,27 @@ import { EmptyDescription, EmptyHeader, Empty as UiEmpty } from "@/components/ui
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Icon, type IconName } from "./icons";
 import { formatCount, formatSigned } from "@shared/health";
-import { HEALTH_COLOR, HEALTH_LABEL, platformInfo, type Account, type Health, type PlatformId, type ToolKind } from "@shared/types";
+import { HEALTH_LABEL, isPlatformId, platformInfo, type Account, type Health, type ToolKind } from "@shared/types";
 
-export function PlatformBadge({ platform, size = 18, dimmed = false }: { platform: PlatformId; size?: number; dimmed?: boolean }) {
-  const info = platformInfo(platform);
-  return <Badge text={info.badge} color={info.color} size={size} dimmed={dimmed} />;
-}
+export const HEALTH_COLOR: Record<Health, string> = {
+  ok: 'var(--success)', expired: 'var(--destructive)', banned: 'var(--destructive)',
+  verify: 'var(--warning)', error: 'var(--warning)', unchecked: 'var(--muted-foreground)',
+};
 
-export function Badge({ text, color, size = 18, dimmed = false }: { text: string; color: string; size?: number; dimmed?: boolean }) {
+export function PlatformMark({ platform, size = 18 }: { platform: string; size?: number }) {
+  const info = isPlatformId(platform) ? platformInfo(platform) : null;
   return (
-    <span className="inline-grid place-items-center rounded-[5px] text-white font-bold flex-none" style={{ width: size, height: size, fontSize: size * 0.55, background: color, opacity: dimmed ? 0.35 : 1 }}>
-      {text}
+    <span className="inline-grid place-items-center rounded-sm text-white font-semibold flex-none ring-inset ring-1 ring-black/10 dark:ring-white/30"
+      title={info?.label} style={{ width: size, height: size, fontSize: size * 0.56, background: info?.color ?? 'var(--muted-foreground)' }}>
+      {info?.badge ?? '全'}
     </span>
   );
 }
 
 export function StatusPill({ health }: { health: Health }) {
   return (
-    <UiBadge variant="outline" className="border-transparent" style={{ color: HEALTH_COLOR[health], background: HEALTH_COLOR[health] + "1a" }}>
-      <span className="inline-block size-[7px] rounded-full" style={{ background: HEALTH_COLOR[health] }} />
+    <UiBadge variant="outline" className="border-transparent" style={{ color: HEALTH_COLOR[health], background: `color-mix(in srgb, ${HEALTH_COLOR[health]} 11%, transparent)` }}>
+      <span className="inline-block size-[7px] rounded-full" style={{ background: "currentColor" }} />
       {HEALTH_LABEL[health]}
     </UiBadge>
   );
@@ -34,16 +36,15 @@ export function StatusPill({ health }: { health: Health }) {
 
 export function KindTag({ kind }: { kind: ToolKind }) {
   const label = { read: "读", write: "写", secret: "敏感", ui: "交互" }[kind];
-  const color = { read: "#2563eb", write: "#ea580c", secret: "#dc2626", ui: "#7c3aed" }[kind];
-  return <UiBadge variant="outline" style={{ color, borderColor: color + "55" }}>{label}</UiBadge>;
+  const color = { read: "var(--muted-foreground)", write: "var(--warning)", secret: "var(--destructive)", ui: "var(--foreground)" }[kind];
+  return <UiBadge variant="outline" style={{ color, borderColor: "var(--border)" }}>{label}</UiBadge>;
 }
 
 export function Avatar({ account, size = 26 }: { account: Account; size?: number }) {
-  const info = platformInfo(account.platform);
   return (
     <UiAvatar style={{ width: size, height: size }}>
       {account.avatarUrl && <AvatarImage src={account.avatarUrl} referrerPolicy="no-referrer" alt="" />}
-      <AvatarFallback style={{ fontSize: size * 0.45, background: info.color + "22", color: info.color }} className="font-bold">
+      <AvatarFallback style={{ fontSize: size * 0.45 }} className="font-bold">
         {account.nickname.slice(0, 1)}
       </AvatarFallback>
     </UiAvatar>
@@ -99,22 +100,22 @@ export function TrendChart({ points, title, signed }: { points: Array<{ day: str
       }}>
       {ticks.map((tick, i) => (
         <g key={i}>
-          <line x1={padLeft} x2={width - padRight} y1={layout.y(tick)} y2={layout.y(tick)} className="stroke-fg-muted/22 stroke-1" />
-          <text x={padLeft - 6} y={layout.y(tick) + 4} textAnchor="end" className="fill-fg-muted text-[10px]">{formatCount(Math.round(tick))}</text>
+          <line x1={padLeft} x2={width - padRight} y1={layout.y(tick)} y2={layout.y(tick)} className="stroke-muted-foreground/22 stroke-1" />
+          <text x={padLeft - 6} y={layout.y(tick) + 4} textAnchor="end" className="fill-muted-foreground text-caption">{formatCount(Math.round(tick))}</text>
         </g>
       ))}
       {points.map((p, i) => (i % 7 === 0 || i === points.length - 1) && (
-        <text key={p.day} x={layout.x(i)} y={height - 6} textAnchor="middle" className="fill-fg-muted text-[10px]">{p.day.slice(5)}</text>
+        <text key={p.day} x={layout.x(i)} y={height - 6} textAnchor="middle" className="fill-muted-foreground text-caption">{p.day.slice(5)}</text>
       ))}
-      <path d={path} className="fill-none stroke-brand stroke-2 [stroke-linejoin:round]" />
-      {points.length === 1 && <circle cx={layout.x(0)} cy={layout.y(points[0].value)} r={4} className="fill-brand stroke-panel stroke-2" />}
+      <path d={path} className="fill-none stroke-primary stroke-2 [stroke-linejoin:round]" />
+      {points.length === 1 && <circle cx={layout.x(0)} cy={layout.y(points[0].value)} r={4} className="fill-primary stroke-card stroke-2" />}
       {hovered && hover !== null && (
         <g>
-          <line x1={layout.x(hover)} x2={layout.x(hover)} y1={padTop} y2={height - padBottom} className="stroke-fg-muted [stroke-dasharray:3_3]" />
-          <circle cx={layout.x(hover)} cy={layout.y(hovered.value)} r={4} className="fill-brand stroke-panel stroke-2" />
+          <line x1={layout.x(hover)} x2={layout.x(hover)} y1={padTop} y2={height - padBottom} className="stroke-muted-foreground [stroke-dasharray:3_3]" />
+          <circle cx={layout.x(hover)} cy={layout.y(hovered.value)} r={4} className="fill-primary stroke-card stroke-2" />
           <g transform={`translate(${Math.min(Math.max(layout.x(hover), padLeft + 70), width - 80)}, 2)`}>
-            <rect x={-70} y={0} width={140} height={18} rx={5} className="fill-panel stroke-line" />
-            <text x={0} y={13} textAnchor="middle" className="fill-text text-[11px] font-semibold">{hovered.day.slice(5)} · {title} {fmt(hovered.value)}</text>
+            <rect x={-70} y={0} width={140} height={18} rx={5} className="fill-card stroke-border" />
+            <text x={0} y={13} textAnchor="middle" className="fill-foreground text-caption font-semibold">{hovered.day.slice(5)} · {title} {fmt(hovered.value)}</text>
           </g>
         </g>
       )}

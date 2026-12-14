@@ -146,7 +146,7 @@ export function Chat({ project, detail, runs, creation, media, composerRef, drop
 
   return (
     <div className="flex-1 min-h-0 flex flex-col relative">
-      <div className="flex-1 overflow-y-auto pt-[16px] px-[16px] pb-[8px] flex flex-col gap-[14px]" ref={scroller}>
+      <div className="flex-1 overflow-y-auto pt-[16px] px-[16px] pb-[8px] flex flex-col gap-4" ref={scroller}>
         {runs.length > limit && <Button variant="link" className="h-auto self-center py-1" onClick={showEarlier}>查看更早的消息</Button>}
         {rows.map((row) => {
           switch (row.kind) {
@@ -234,7 +234,7 @@ function MyMessage({ run, creation, collapsed = false }: { run: CreationRun; cre
   return (
     <div className={MINE_ROW}>
       {cfg && files.map((f) => (
-        <div key={f.name} className="w-[120px] h-[160px] rounded-[12px] overflow-hidden bg-black" title={f.kind === "video" ? "发送的视频" : "发送的图片"}>
+        <div key={f.name} className="w-[120px] h-[160px] rounded-xl overflow-hidden bg-black" title={f.kind === "video" ? "发送的视频" : "发送的图片"}>
           {f.kind === "video"
             ? <video className="w-full h-full object-cover block" src={`${uploadUrl(cfg, f.name)}#t=0.5`} preload="metadata" controls playsInline />
             : <img className="w-full h-full object-cover block" src={uploadUrl(cfg, f.name)} alt="" />}
@@ -244,10 +244,10 @@ function MyMessage({ run, creation, collapsed = false }: { run: CreationRun; cre
         <div className={cn(MINE_BUBBLE, "select-text")}>
           {text}
           {folded && (
-            <span className="text-fg-muted"> · 同一份说明，重新开始做 <Button variant="link" className="h-auto p-0 align-baseline" onClick={() => setOpen(true)}>展开</Button></span>
+            <span className="text-muted-foreground"> · 同一份说明，重新开始做 <Button variant="link" className="h-auto p-0 align-baseline" onClick={() => setOpen(true)}>展开</Button></span>
           )}
           {run.quotes.length > 0 && (
-            <div className="flex flex-wrap gap-[4px] mt-[6px]">{run.quotes.map((q, i) => <span key={i} className="text-[11px] py-[1px] px-[7px] rounded-[99px] bg-select">{q.label}</span>)}</div>
+            <div className="flex flex-wrap gap-[4px] mt-[6px]">{run.quotes.map((q, i) => <span key={i} className="text-caption py-[1px] px-[7px] rounded-full bg-select">{q.label}</span>)}</div>
           )}
         </div>
       )}

@@ -1,11 +1,12 @@
 import {
-  AppWindow, Bot, BriefcaseBusiness, ChartNoAxesColumn, Clapperboard, Clock, Cpu, Ellipsis, ExternalLink, Eye, EyeOff, Fish, LogIn, Plus, RefreshCw, Shield, SquareTerminal, Trash2, User, X,
+  AppWindow, Copy, Bot, BriefcaseBusiness, ChartNoAxesColumn, Clapperboard, Clock, Cpu, Ellipsis, ExternalLink, Eye, EyeOff, Fish, LogIn, Plus, RefreshCw, Shield, SquareTerminal, Trash2, User, X,
   type LucideIcon,
 } from "lucide-react";
 
 // 线条图标（lucide，跟随文字颜色）。按名字取，调用处不用各自 import
 const ICONS = {
   refresh: RefreshCw,
+  copy: Copy,
   plus: Plus,
   more: Ellipsis,
   external: ExternalLink,
@@ -31,5 +32,5 @@ export type IconName = keyof typeof ICONS;
 
 export function Icon({ name, size, className }: { name: IconName; size?: number; className?: string }) {
   const Svg = ICONS[name];
-  return <Svg className={className} size={size} strokeWidth={1.75} aria-hidden="true" />;
+  return <Svg className={className} size={size ?? 16} strokeWidth={1.5} aria-hidden="true" />;
 }

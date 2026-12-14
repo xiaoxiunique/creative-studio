@@ -25,8 +25,8 @@ export function Details({ project, detail, runs, current, media, onContinue, onS
   onContinue: () => void; onSatisfied: (version: string) => void;
 }) {
   const [preview, setPreview] = useState<string | null>(null);
-  if (!detail) return <div className={`${BODY} text-fg-muted text-[12px]`}>加载中…</div>;
-  if (!current) return <div className={`${BODY} text-fg-muted text-[12px]`}>还没有版本</div>;
+  if (!detail) return <div className={`${BODY} text-muted-foreground text-xs`}>加载中…</div>;
+  if (!current) return <div className={`${BODY} text-muted-foreground text-xs`}>还没有版本</div>;
   const isFinal = current.final || project.finalVersion === current.version;
   // 改动清单取做出这一版的那一轮；电脑上做的版本 builtElsewhere 已把 note 当成改动
   const changes = runs.find((r) => r.version === current.version)?.changes ?? (current.note ? [current.note] : []);
@@ -40,10 +40,10 @@ export function Details({ project, detail, runs, current, media, onContinue, onS
       <section className={GROUP}>
         <div className={GROUP_TITLE}>
           <b>{versionTitle(current.version)}</b>
-          <span className="text-fg-muted text-[12px]">{[seconds(current.duration), current.created].filter((s) => s !== "").join(" · ")}</span>
+          <span className="text-muted-foreground text-xs">{[seconds(current.duration), current.created].filter((s) => s !== "").join(" · ")}</span>
           {isFinal && <Badge variant="secondary" className="bg-success/15 text-success">已定稿</Badge>}
         </div>
-        {changes.length > 0 ? <Changes changes={changes} /> : <div className="text-fg-muted text-[12px]">没有记下改动</div>}
+        {changes.length > 0 ? <Changes changes={changes} /> : <div className="text-muted-foreground text-xs">没有记下改动</div>}
         {!isFinal && (
           <div className="flex gap-[8px] *:flex-1">
             <Button variant="outline" onClick={onContinue}>继续改</Button>
@@ -52,9 +52,9 @@ export function Details({ project, detail, runs, current, media, onContinue, onS
         )}
       </section>
       {current.segments.length > 0 && (
-        <div className="flex gap-[12px] text-fg-muted text-[12px]">
+        <div className="flex gap-[12px] text-muted-foreground text-xs">
           {(["changed", "new", "same"] as const).map((c) => (
-            <span key={c} className="inline-flex items-center gap-[4px]"><i className="w-[8px] h-[8px] rounded-[2px]" style={{ background: segmentColor(c) }} />{{ changed: "本版改动", new: "新增", same: "未变" }[c]}</span>
+            <span key={c} className="inline-flex items-center gap-[4px]"><i className="w-[8px] h-[8px] rounded-sm" style={{ background: segmentColor(c) }} />{{ changed: "本版改动", new: "新增", same: "未变" }[c]}</span>
           ))}
         </div>
       )}
@@ -68,14 +68,14 @@ export function Details({ project, detail, runs, current, media, onContinue, onS
         <section className={GROUP}>
           <div className={GROUP_TITLE}><b>图片</b></div>
           <div className="grid grid-cols-[1fr_1fr] gap-[6px] items-start">
-            {images.map((path) => <Thumb key={path} className="w-full aspect-[var(--ratio,3/4)] rounded-[8px] overflow-hidden bg-soft shadow-[0_0_0_0.5px_var(--line)]" name={path} url={media(path)} onPreview={setPreview} />)}
+            {images.map((path) => <Thumb key={path} className="w-full aspect-[var(--ratio,3/4)] rounded-lg overflow-hidden bg-muted shadow-[0_0_0_0.5px_var(--border)]" name={path} url={media(path)} onPreview={setPreview} />)}
           </div>
         </section>
       )}
       {current.docs.length > 0 && (
         <section className={GROUP}>
           <div className={GROUP_TITLE}><b>文案</b></div>
-          {current.docs.map((path) => <div key={path} className="font-mono text-[12px] text-fg-muted">{fileName(path)}</div>)}
+          {current.docs.map((path) => <div key={path} className="font-mono text-xs text-muted-foreground">{fileName(path)}</div>)}
         </section>
       )}
     </div>

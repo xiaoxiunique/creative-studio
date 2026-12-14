@@ -12,17 +12,17 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { invoke } from "../api";
-import { Badge, IconButton } from "../components";
+import { PlatformMark, IconButton } from "../components";
 import { CARD, CreationActive, MINE_BUBBLE, MINE_ROW } from "./Cards";
 import { escapeCloses } from "./composing";
 import { Thumb } from "./ProjectList";
 import {
-  draftNumber, draftProblem, parseTags, TAG_MAX, youtubeTagsLength, noAccountsText, platformBadge, platformColor, platformLabel, PLATFORMS,
+  draftNumber, draftProblem, parseTags, TAG_MAX, youtubeTagsLength, noAccountsText, platformLabel, PLATFORMS,
   publicationLine, publishedNote, publishStateLabel, titleCount, titleName, titleRange, audience, stageText, type PublishTone,
 } from "./rules";
 import { isActivePublication, type CreationPublication, type PublishAccount } from "./types";
 
-const COUNT = "flex-none pt-[5px] text-[11px] tabular-nums";
+const COUNT = "flex-none pt-[5px] text-caption tabular-nums";
 
 /** 在这个账号的浏览器里打开发出去的帖子（仅自己可见的只有登录着的账号看得到） */
 export function openPost(p: CreationPublication) {
@@ -35,15 +35,15 @@ function PublishHeader({ platform, nickname, state, onAccount, className }: {
 }) {
   const who = nickname == null ? platformLabel(platform) : `${platformLabel(platform)} · ${nickname}`;
   return (
-    <div className={cn("flex items-center gap-[6px] text-[12px] text-fg-muted min-w-0", className)}>
-      <Badge text={platformBadge(platform)} color={platformColor(platform)} />
+    <div className={cn("flex items-center gap-[6px] text-xs text-muted-foreground min-w-0", className)}>
+      <PlatformMark platform={platform} />
       {onAccount
-        ? <button className="border-none bg-none p-0 min-h-0 font-normal text-[12px] text-fg-muted overflow-hidden text-ellipsis hover:text-text" title={`换账号，现在是 ${nickname}`} onClick={onAccount}>{who} ▾</button>
+        ? <button className="border-none bg-none p-0 min-h-0 font-normal text-xs text-muted-foreground overflow-hidden text-ellipsis hover:text-foreground" title={`换账号，现在是 ${nickname}`} onClick={onAccount}>{who} ▾</button>
         : <span className="truncate">{who}</span>}
       <span className="flex-1" />
       <UiBadge
         variant={state.tone === "bad" ? "destructive" : "secondary"}
-        style={state.tone === "ok" || state.tone === "warn" ? { color: `var(--${state.tone})`, background: `color-mix(in srgb, var(--${state.tone}) 16%, transparent)` } : undefined}
+        style={state.tone === "ok" || state.tone === "warn" ? { color: `var(--${state.tone === "ok" ? "success" : "warning"})`, background: `color-mix(in srgb, var(--${state.tone === "ok" ? "success" : "warning"}) 16%, transparent)` } : undefined}
       >{state.text}</UiBadge>
     </div>
   );
@@ -55,7 +55,7 @@ export function PublishRequest({ publication, index }: { publication: CreationPu
   return (
     <div className={MINE_ROW}>
       <div className={cn(MINE_BUBBLE, "select-text")}>
-        <span className="block text-[11px] font-semibold opacity-75 mb-[2px]">{platformLabel(publication.platform)} · {publication.nickname}</span>
+        <span className="block text-caption font-semibold opacity-75 mb-[2px]">{platformLabel(publication.platform)} · {publication.nickname}</span>
         {entry?.text}
       </div>
     </div>
@@ -119,14 +119,14 @@ export function PublishLiveCard({ publication: p, cover, actions }: {
   const problem = draftProblem(p.platform, title, desc, tags);
   const { min, max } = titleRange(p.platform);
   const count = titleCount(title);
-  const coverView = <Thumb className="h-[72px] aspect-[var(--ratio,3/4)] max-w-[128px] flex-none rounded-[8px] overflow-hidden bg-soft" name={p.version} url={cover} />;
+  const coverView = <Thumb className="h-[72px] aspect-[var(--ratio,3/4)] max-w-[128px] flex-none rounded-lg overflow-hidden bg-muted" name={p.version} url={cover} />;
   const audienceNote = audience(p) === "公开" ? "🌐 公开" : "🔒 仅自己可见";
   const summary = (
     <div className="flex items-start gap-[10px]">
       {coverView}
       <div className="flex-1 min-w-0 flex flex-col gap-[6px]">
         <b className="wrap-anywhere">{p.title}</b>
-        <span className="text-fg-muted text-[12px] wrap-anywhere line-clamp-3">{p.status === "published" ? publishedNote(p) : p.desc}</span>
+        <span className="text-muted-foreground text-xs wrap-anywhere line-clamp-3">{p.status === "published" ? publishedNote(p) : p.desc}</span>
       </div>
     </div>
   );
@@ -134,12 +134,12 @@ export function PublishLiveCard({ publication: p, cover, actions }: {
   let content;
   switch (p.status) {
     case "drafting":
-      content = <div className="text-fg-muted flex items-center gap-[8px] text-[13px]"><Spinner className="size-3" />AI 正在写标题和正文…</div>;
+      content = <div className="text-muted-foreground flex items-center gap-[8px] text-sm"><Spinner className="size-3" />AI 正在写标题和正文…</div>;
       break;
     case "draftfailed":
       content = (
         <>
-          <div className="text-fg-muted text-[12px]">{p.error ?? "没写出文案"}</div>
+          <div className="text-muted-foreground text-xs">{p.error ?? "没写出文案"}</div>
           <div className="flex gap-[8px] *:flex-1"><Button disabled={busy} onClick={run(actions.redraft)}>重写</Button></div>
         </>
       );
@@ -148,7 +148,7 @@ export function PublishLiveCard({ publication: p, cover, actions }: {
     case "failed":
       content = (
         <>
-          {p.status === "failed" && <div className="text-[12px] text-bad">上次没发成：{p.error ?? ""}</div>}
+          {p.status === "failed" && <div className="text-xs text-destructive">上次没发成：{p.error ?? ""}</div>}
           <div className="flex items-start gap-[10px]">
             {coverView}
             <div className="flex-1 min-w-0 flex flex-col gap-[6px]">
@@ -157,7 +157,7 @@ export function PublishLiveCard({ publication: p, cover, actions }: {
                   className="max-h-20 min-h-0 resize-none leading-[1.4] font-semibold" rows={1} value={title} placeholder={titleName(p.platform)}
                   onChange={(e) => setTitle(e.target.value)}
                 />
-                <span className={cn(COUNT, count < min || count > max ? "text-bad" : "text-fg-muted")}>{count}/{max}</span>
+                <span className={cn(COUNT, count < min || count > max ? "text-destructive" : "text-muted-foreground")}>{count}/{max}</span>
               </div>
               <Textarea
                 className="max-h-60 min-h-[70px] resize-none text-[12.5px] leading-[1.4] text-muted-foreground" rows={4} value={desc} placeholder={p.platform === "channels" ? "描述" : p.platform === "bilibili" ? "简介" : youtube ? "说明" : "正文"}
@@ -167,14 +167,14 @@ export function PublishLiveCard({ publication: p, cover, actions }: {
                 <div className="flex items-start gap-[6px]">
                   <Input className="h-8 text-[12.5px]" value={tagText} placeholder={youtube ? "标签（可不填），用逗号分开" : "标签，用空格分开"} onChange={(e) => setTagText(e.target.value)} />
                   {youtube
-                    ? <span className={cn(COUNT, youtubeTagsLength(tags) > 500 ? "text-bad" : "text-fg-muted")}>{youtubeTagsLength(tags)}/500</span>
-                    : <span className={cn(COUNT, tags.length < 1 || tags.length > TAG_MAX ? "text-bad" : "text-fg-muted")}>{tags.length}/{TAG_MAX}</span>}
+                    ? <span className={cn(COUNT, youtubeTagsLength(tags) > 500 ? "text-destructive" : "text-muted-foreground")}>{youtubeTagsLength(tags)}/500</span>
+                    : <span className={cn(COUNT, tags.length < 1 || tags.length > TAG_MAX ? "text-destructive" : "text-muted-foreground")}>{tags.length}/{TAG_MAX}</span>}
                 </div>
               )}
             </div>
           </div>
-          {problem && <div className="text-[12px] text-bad">{problem}</div>}
-          <div className="text-fg-muted text-[12px]">{audienceNote}</div>
+          {problem && <div className="text-xs text-destructive">{problem}</div>}
+          <div className="text-muted-foreground text-xs">{audienceNote}</div>
           <div className="flex gap-[8px] *:flex-1">
             <Button variant="outline" disabled={busy} onClick={run(actions.redraft)}>重写</Button>
             <Button disabled={busy || problem != null} onClick={run(() => actions.confirm(title.trim(), desc, tagged ? tags : undefined))}>
@@ -188,10 +188,10 @@ export function PublishLiveCard({ publication: p, cover, actions }: {
       content = (
         <>
           {summary}
-          <div className="h-[4px] rounded-[2px] bg-fill-strong overflow-hidden">
-            <div className="h-full w-[35%] rounded-[2px] bg-brand [transition:width_0.8s_ease-out] relative overflow-hidden animate-[cr-sweep_1.4s_ease-in-out_infinite] after:content-[''] after:absolute after:inset-0 after:bg-[linear-gradient(90deg,transparent,rgba(255,255,255,0.45),transparent)] after:animate-[cr-shine_1.4s_linear_infinite]" />
+          <div className="h-[4px] rounded-sm bg-fill-strong overflow-hidden">
+            <div className="h-full w-[35%] rounded-sm bg-primary [transition:width_0.8s_ease-out] relative overflow-hidden animate-[cr-sweep_1.4s_ease-in-out_infinite] after:content-[''] after:absolute after:inset-0 after:bg-[linear-gradient(90deg,transparent,rgba(255,255,255,0.45),transparent)] after:animate-[cr-shine_1.4s_linear_infinite]" />
           </div>
-          <div className="text-fg-muted text-[12px] truncate">· {stageText(p.stage, "准备发布")}</div>
+          <div className="text-muted-foreground text-xs truncate">· {stageText(p.stage, "准备发布")}</div>
         </>
       );
       break;
@@ -199,7 +199,7 @@ export function PublishLiveCard({ publication: p, cover, actions }: {
       content = (
         <>
           {summary}
-          {p.url && <Button variant="link" className="h-auto self-start p-0 text-[13px]" onClick={() => openPost(p)}>在{platformLabel(p.platform)}打开 ↗</Button>}
+          {p.url && <Button variant="link" className="h-auto self-start p-0 text-sm" onClick={() => openPost(p)}>在{platformLabel(p.platform)}打开 ↗</Button>}
           <div className="flex gap-[8px] *:flex-1"><Button variant="outline" onClick={actions.anotherAccount}>发到别的账号</Button></div>
         </>
       );
@@ -207,8 +207,8 @@ export function PublishLiveCard({ publication: p, cover, actions }: {
     case "unknown":
       content = (
         <>
-          <div className="text-fg-muted text-[12px]">{p.error ?? "不确定发没发出去"}</div>
-          <div className="text-fg-muted text-[12px]">先去{platformLabel(p.platform)} App 里看一眼，别重复发。</div>
+          <div className="text-muted-foreground text-xs">{p.error ?? "不确定发没发出去"}</div>
+          <div className="text-muted-foreground text-xs">先去{platformLabel(p.platform)} App 里看一眼，别重复发。</div>
           <div className="flex gap-[8px] *:flex-1">
             <Button variant="outline" disabled={busy} onClick={run(actions.verify)}>再核对一次</Button>
             <Button variant="outline" disabled={busy} onClick={run(actions.notPosted)}>确认没发出去</Button>
@@ -220,7 +220,7 @@ export function PublishLiveCard({ publication: p, cover, actions }: {
 
   return (
     <div className={cn(CARD, "p-0 gap-0")}>
-      <PublishHeader className="py-[9px] px-[12px] border-b-[0.5px] border-line"
+      <PublishHeader className="py-[9px] px-[12px] border-b-[0.5px] border-border"
         platform={p.platform} nickname={p.nickname} state={publishStateLabel(p)}
         onAccount={editable || p.status === "draftfailed" ? actions.switchAccount : undefined}
       />
@@ -272,30 +272,30 @@ export function AccountPicker({ platform, load, onPick, onClose }: {
                   <Button key={a.accountId} variant="outline" className="h-auto w-full justify-start gap-2 py-2" disabled={!a.selectable} onClick={() => onPick(a)}>
                     <span>{a.nickname}</span>
                     <span className="flex-1" />
-                    {!a.selectable && <span className="text-fg-muted text-[12px]">{a.statusLabel}</span>}
+                    {!a.selectable && <span className="text-muted-foreground text-xs">{a.statusLabel}</span>}
                   </Button>
                 ))}
-                {list.length === 0 && <div className="text-fg-muted text-[12px]">{noAccountsText(p)}</div>}
+                {list.length === 0 && <div className="text-muted-foreground text-xs">{noAccountsText(p)}</div>}
               </section>
             );
           })
         ) : error ? (
           <div>
-            <div className="text-fg-muted text-[12px]">{error}</div>
+            <div className="text-muted-foreground text-xs">{error}</div>
             <div><Button variant="outline" onClick={fetch}>重试</Button></div>
           </div>
         ) : (
-          <div className="text-fg-muted text-[12px]">加载中…</div>
+          <div className="text-muted-foreground text-xs">加载中…</div>
         )}
       </DialogContent>
     </Dialog>
   );
 }
 
-const PUB_LINE = "flex items-center gap-[6px] text-fg-muted text-[12px] text-left border-none bg-none p-0 whitespace-normal min-h-0 font-normal";
+const PUB_LINE = "flex items-center gap-[6px] text-muted-foreground text-xs text-left border-none bg-none p-0 whitespace-normal min-h-0 font-normal";
 
 const ICON: Partial<Record<CreationPublication["status"], [string, string]>> = {
-  published: ["✓", "text-ok"], failed: ["✕", "text-bad"], draftfailed: ["✕", "text-bad"], unknown: ["?", "text-warn"],
+  published: ["✓", "text-success"], failed: ["✕", "text-destructive"], draftfailed: ["✕", "text-destructive"], unknown: ["?", "text-warning"],
 };
 
 /** 一版发到了哪些账号，一个账号一行；已发布且有链接的点开帖子 */
@@ -304,7 +304,7 @@ export function PublicationList({ publications }: { publications: CreationPublic
   return (
     <div className="flex flex-col gap-[4px] pl-[4px]">
       {publications.map((p) => {
-        const [icon, tone] = ICON[p.status] ?? ["○", "text-fg-muted"];
+        const [icon, tone] = ICON[p.status] ?? ["○", "text-muted-foreground"];
         const line = (
           <>
             {isActivePublication(p.status) ? <Spinner className="size-3 text-muted-foreground" /> : <span className={cn("w-[12px] text-center font-bold flex-none", tone)}>{icon}</span>}

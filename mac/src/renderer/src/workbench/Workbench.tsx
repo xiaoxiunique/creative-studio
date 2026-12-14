@@ -60,10 +60,10 @@ export function Workbench({ state, route, navigate }: { state: AppState; route: 
         {MODES.map((m) => {
           const badge = m.id === "creation" ? creating : 0;
           return (
-            <button key={m.id} className={cn("relative flex flex-col items-center gap-[3px] w-full min-h-0 pt-[8px] px-0 pb-[6px] rounded-[10px] font-medium", m.id === mode ? "bg-select text-text" : "bg-transparent text-fg-muted hover:text-text")} title={`${m.label}（⌘${m.key}）`} onClick={() => select(m.id)}>
+            <button key={m.id} className={cn("relative flex flex-col items-center gap-[3px] w-full min-h-0 pt-[8px] px-0 pb-[6px] rounded-lg font-medium", m.id === mode ? "bg-select text-foreground" : "bg-transparent text-muted-foreground hover:text-foreground")} title={`${m.label}（⌘${m.key}）`} onClick={() => select(m.id)}>
               <Icon name={ICON[m.id]} size={20} />
-              <span className="text-[11px]">{m.label}</span>
-              {badge > 0 && <span className="absolute top-[3px] right-[10px] min-w-[15px] h-[15px] px-[4px] rounded-full bg-bad text-white text-[10px] font-semibold leading-[15px] text-center">{badge}</span>}
+              <span className="text-caption">{m.label}</span>
+              {badge > 0 && <span className="absolute top-[3px] right-[10px] min-w-[15px] h-[15px] px-[4px] rounded-full bg-destructive text-white text-caption font-semibold leading-[15px] text-center">{badge}</span>}
             </button>
           );
         })}
@@ -94,9 +94,9 @@ function UsageBadge() {
     ...usage.top.slice(0, 8).map((row) => `${row.label}　${formatMemory(row.memoryMB)} · CPU ${Math.round(row.cpu)}%`),
   ].join("\n");
   return (
-    <div className="mt-auto flex flex-col items-center gap-[1px] pt-[6px] text-[10px] leading-[13px] text-fg-muted tabular-nums" title={title}>
-      <span className={cn(usage.cpu >= 100 && "text-bad")}>CPU {Math.round(usage.cpu)}%</span>
-      <span className={cn(usage.memoryMB >= 4096 && "text-bad")}>{formatMemory(usage.memoryMB)}</span>
+    <div className="mt-auto flex flex-col items-center gap-[1px] pt-[6px] text-caption leading-[13px] text-muted-foreground tabular-nums" title={title}>
+      <span className={cn(usage.cpu >= 100 && "text-destructive")}>CPU {Math.round(usage.cpu)}%</span>
+      <span className={cn(usage.memoryMB >= 4096 && "text-destructive")}>{formatMemory(usage.memoryMB)}</span>
     </div>
   );
 }

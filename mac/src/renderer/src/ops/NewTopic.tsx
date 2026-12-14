@@ -38,23 +38,23 @@ export function NewTopic({ onClose, onCreated, act }: { onClose: () => void; onC
       onCreated(f.name);
     });
 
-  const INPUT = "h-[34px] px-[10px] text-[14px] md:text-[14px]";
+  const INPUT = "h-[34px] px-[10px] text-sm md:text-sm";
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       {/* 默认的 sm:max-w-sm 会把它挤成 384px，这里一起改掉；中间滚，按钮固定在底下 */}
       <DialogContent className="flex max-h-[min(760px,calc(100vh-48px))] w-[600px] max-w-[calc(100%-48px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[600px]">
-        <DialogHeader className="shrink-0 border-b px-[22px] py-[18px]">
-          <DialogTitle className="text-[17px] font-semibold">新选题</DialogTitle>
-          <DialogDescription className="text-[13px]">一个选题 = 每个平台发到一个账号。建好后运营 AI 每天按定位排第二天的视频。</DialogDescription>
+        <DialogHeader className="shrink-0 border-b px-6 py-[18px]">
+          <DialogTitle className="text-base font-semibold">新选题</DialogTitle>
+          <DialogDescription className="text-sm">一个选题 = 每个平台发到一个账号。建好后运营 AI 每天按定位排第二天的视频。</DialogDescription>
         </DialogHeader>
-        <div className="flex min-h-0 flex-1 flex-col gap-[14px] overflow-y-auto px-[22px] py-[18px] text-[14px]">
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-[18px] text-sm">
           <Section title="选题">
             <Row label="选题名"><Input className={INPUT} placeholder="比如 柯南" value={f.product} onChange={set("product")} /></Row>
             <Row label="英文短名">
               <Input className={INPUT} placeholder="a-z、0-9、-，比如 conan" value={f.name} onChange={set("name")} />
-              {f.name && !NAME.test(f.name) && <p className="mt-[4px] text-[12px] text-bad">只能用小写字母、数字和 -</p>}
+              {f.name && !NAME.test(f.name) && <p className="mt-[4px] text-xs text-destructive">只能用小写字母、数字和 -</p>}
             </Row>
-            <Row label="定位"><Textarea className="px-[10px] py-[8px] text-[14px] leading-[1.55] md:text-[14px]" rows={4} placeholder="讲什么、不讲什么、风格" value={f.positioning} onChange={set("positioning")} /></Row>
+            <Row label="定位"><Textarea className="px-[10px] py-[8px] text-sm leading-[1.55] md:text-sm" rows={4} placeholder="讲什么、不讲什么、风格" value={f.positioning} onChange={set("positioning")} /></Row>
             <Row label="类别"><Input className={INPUT} placeholder="用顿号分开，比如 历史大事件、国际局势" value={f.categories} onChange={set("categories")} /></Row>
           </Section>
           <Section title="发到哪些账号">
@@ -70,11 +70,11 @@ export function NewTopic({ onClose, onCreated, act }: { onClose: () => void; onC
             <Row label="周末"><Input className={INPUT} value={f.weekend} onChange={set("weekend")} /></Row>
           </Section>
         </div>
-        <div className="flex shrink-0 items-center gap-[10px] border-t px-[22px] py-[14px]">
-          <span className="text-[12px] text-muted-foreground">{ready ? "建好后自动发布是关着的：做好的视频等你确认才发" : "还差：" + missing.join("、")}</span>
+        <div className="flex shrink-0 items-center gap-[10px] border-t px-6 py-[14px]">
+          <span className="text-xs text-muted-foreground">{ready ? "建好后自动发布是关着的：做好的视频等你确认才发" : "还差：" + missing.join("、")}</span>
           <div className="flex-1" />
-          <Button variant="outline" className="h-[32px] px-[12px] text-[13px]" onClick={onClose}>取消</Button>
-          <Button className="h-[32px] px-[14px] text-[13px]" disabled={!ready} onClick={submit}>建好，开始排期</Button>
+          <Button variant="outline" className="h-[32px] px-[12px] text-sm" onClick={onClose}>取消</Button>
+          <Button className="h-[32px] px-[14px] text-sm" disabled={!ready} onClick={submit}>建好，开始排期</Button>
         </div>
       </DialogContent>
     </Dialog>

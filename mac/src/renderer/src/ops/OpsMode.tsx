@@ -47,8 +47,8 @@ const ROUTINE_KEY = "ops.routine";
 
 type View = "overview" | "schedule" | "published" | "chat";
 
-const TAB = "flex-none px-[12px] text-[14px]";
-const COUNT = "ml-[4px] rounded-full px-[6px] text-[11px] font-semibold leading-[18px]";
+const TAB = "flex-none px-[12px] text-sm";
+const COUNT = "ml-[4px] rounded-full px-[6px] text-caption font-semibold leading-[18px]";
 
 export function OpsMode({ active }: { active: boolean }) {
   const ops = useOps(active);
@@ -71,42 +71,42 @@ export function OpsMode({ active }: { active: boolean }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-background text-foreground">
-      {ops.error && <div className="border-b bg-destructive/10 px-[24px] py-[8px] text-[13px] text-destructive">{ops.error}</div>}
+      {ops.error && <div className="border-b bg-destructive/10 px-[24px] py-[8px] text-sm text-destructive">{ops.error}</div>}
       {routine && topic && detail ? (
         <>
-          <header className="flex shrink-0 items-center gap-[14px] px-[28px] pb-[6px] pt-[14px]">
+          <header className="flex shrink-0 items-center gap-4 px-6 pb-[6px] pt-[14px]">
             <TopicSwitcher topics={ops.topics} current={topic} detail={detail} routines={routines} routine={routine}
               onSelect={(n) => { setRoutine(null); ops.select(n); setOpen(null); }} onRoutine={setRoutine} onNew={() => setCreating(true)} />
           </header>
           <RoutineView id={routine} />
         </>
       ) : !topic || !detail ? (
-        <div className="m-auto flex flex-col items-center gap-[12px] text-[14px] text-muted-foreground">
-          {ops.topics.length === 0 ? <>还没有选题<Button className="h-[32px] px-[12px] text-[13px]" onClick={() => setCreating(true)}>＋ 新选题</Button></> : "加载中…"}
+        <div className="m-auto flex flex-col items-center gap-[12px] text-sm text-muted-foreground">
+          {ops.topics.length === 0 ? <>还没有选题<Button className="h-[32px] px-[12px] text-sm" onClick={() => setCreating(true)}>＋ 新选题</Button></> : "加载中…"}
         </div>
       ) : (
         <>
-          <header className="flex shrink-0 items-center gap-[14px] px-[28px] pb-[6px] pt-[14px]">
+          <header className="flex shrink-0 items-center gap-4 px-6 pb-[6px] pt-[14px]">
             <TopicSwitcher topics={ops.topics} current={topic} detail={detail} routines={routines} routine={null}
               onSelect={(n) => { ops.select(n); setOpen(null); }} onRoutine={setRoutine} onNew={() => setCreating(true)} />
             <div className="flex-1" />
             <AutoPublish topic={topic} detail={detail} act={ops.act} />
-            <Button variant="outline" className="h-[32px] px-[14px] text-[13px]" onClick={() => setSettings(true)}>设置</Button>
+            <Button variant="outline" className="h-[32px] px-[14px] text-sm" onClick={() => setSettings(true)}>设置</Button>
           </header>
           <Tabs value={view} onValueChange={(v) => setView(v as View)} className="shrink-0 border-b px-[24px]">
             <TabsList variant="line" className="h-[42px] gap-[4px] p-0 group-data-horizontal/tabs:h-[42px]">
               <TabsTrigger value="overview" className={TAB}>概览</TabsTrigger>
               <TabsTrigger value="schedule" className={TAB}>
-                排期{needsYou(detail.items, detail.autoPublish) > 0 && <span className={COUNT + " bg-fill-warn text-warn"}>{needsYou(detail.items, detail.autoPublish)} 待处理</span>}
+                排期{needsYou(detail.items, detail.autoPublish) > 0 && <span className={COUNT + " bg-fill-warning text-warning"}>{needsYou(detail.items, detail.autoPublish)} 待处理</span>}
               </TabsTrigger>
               <TabsTrigger value="published" className={TAB}>
-                已发<span className={COUNT + " bg-soft text-muted-foreground"}>{postedItems(detail.items).length}</span>
+                已发<span className={COUNT + " bg-muted text-muted-foreground"}>{postedItems(detail.items).length}</span>
               </TabsTrigger>
-              <TabsTrigger value="chat" className={TAB}>和运营聊{detail.agentBusy && <span className="ml-[6px] size-[6px] rounded-full bg-brand" />}</TabsTrigger>
+              <TabsTrigger value="chat" className={TAB}>和运营聊{detail.agentBusy && <span className="ml-[6px] size-[6px] rounded-full bg-primary" />}</TabsTrigger>
             </TabsList>
           </Tabs>
           {/* 聊天自己管滚动（输入框固定在底下），别的页整页滚 */}
-          <div className={view === "chat" ? "flex min-h-0 flex-1 flex-col" : "min-h-0 flex-1 overflow-auto px-[28px] pb-[40px] pt-[22px]"}>
+          <div className={view === "chat" ? "flex min-h-0 flex-1 flex-col" : "min-h-0 flex-1 overflow-auto px-6 pb-[40px] pt-[22px]"}>
             {view === "overview" && <Overview detail={detail} onOpen={setOpen} onSchedule={() => setView("schedule")} act={ops.act} />}
             {view === "schedule" && <WeekCalendar items={detail.items} autoPublish={detail.autoPublish} planAt={topic.planAt} onOpen={setOpen} />}
             {view === "published" && <Published detail={detail} onOpen={setOpen} act={ops.act} />}
@@ -121,8 +121,8 @@ export function OpsMode({ active }: { active: boolean }) {
           )}
           <Sheet open={settings} onOpenChange={setSettings}>
             <SheetContent className="w-[480px] gap-0 p-0 data-[side=right]:sm:max-w-[480px]">
-              <SheetTitle className="border-b px-[22px] py-[18px] text-[17px] font-semibold">设置</SheetTitle>
-              <div className="min-h-0 flex-1 overflow-y-auto px-[22px] pt-[18px]"><TopicSettings topic={topic} act={ops.act} /></div>
+              <SheetTitle className="border-b px-6 py-[18px] text-base font-semibold">设置</SheetTitle>
+              <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-[18px]"><TopicSettings topic={topic} act={ops.act} /></div>
             </SheetContent>
           </Sheet>
         </>
@@ -142,10 +142,10 @@ function TopicSwitcher({ topics, current, detail, routines, routine, onSelect, o
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <button type="button" className="-ml-[8px] flex min-w-0 items-baseline gap-[8px] rounded-[8px] px-[8px] py-[4px] text-left hover:bg-soft">
-          <span className="truncate text-[20px] font-semibold">{routine ? chosen?.name ?? "日常任务" : current.product}</span>
-          <span className="text-[12px] text-muted-foreground">▾</span>
-          {routine ? <span className="truncate text-[13px] text-muted-foreground">{chosen?.task}</span> : <span className="truncate text-[13px] text-muted-foreground">
+        <button type="button" className="-ml-[8px] flex min-w-0 items-baseline gap-[8px] rounded-lg px-[8px] py-[4px] text-left hover:bg-muted">
+          <span className="truncate text-xl font-semibold">{routine ? chosen?.name ?? "日常任务" : current.product}</span>
+          <span className="text-xs text-muted-foreground">▾</span>
+          {routine ? <span className="truncate text-sm text-muted-foreground">{chosen?.task}</span> : <span className="truncate text-sm text-muted-foreground">
             {(platforms.length ? platforms : ["还没选账号"]).join(" · ")} · 每天 {current.perDay || 1} 条
             {detail.generating ? " · 正在做视频" : ""}{detail.agentBusy ? " · 运营 AI 在干活" : ""}
           </span>}
@@ -154,12 +154,12 @@ function TopicSwitcher({ topics, current, detail, routines, routine, onSelect, o
       <DropdownMenuContent className="w-[320px] p-[6px]">
         <DropdownMenuGroup>
           {topics.map((t) => (
-            <DropdownMenuItem key={t.name} className="flex-col items-start gap-[6px] rounded-[8px] px-[10px] py-[8px]" onSelect={() => onSelect(t.name)}>
-              <div className="text-[14px] font-semibold">
-                {!routine && t.name === current.name ? "✓ " : ""}{t.product}<span className="ml-[6px] text-[12px] font-normal text-muted-foreground">每天 {t.perDay || 1} 条</span>
+            <DropdownMenuItem key={t.name} className="flex-col items-start gap-[6px] rounded-lg px-[10px] py-[8px]" onSelect={() => onSelect(t.name)}>
+              <div className="text-sm font-semibold">
+                {!routine && t.name === current.name ? "✓ " : ""}{t.product}<span className="ml-[6px] text-xs font-normal text-muted-foreground">每天 {t.perDay || 1} 条</span>
               </div>
               <div className="flex flex-wrap gap-[6px]">
-                {t.accounts.length === 0 && <span className="text-[12px] text-muted-foreground">还没选账号</span>}
+                {t.accounts.length === 0 && <span className="text-xs text-muted-foreground">还没选账号</span>}
                 {t.accounts.map((a) => <PlatformBadge key={a.accountId} platform={a.platform}>{platformLabel(a.platform)} · {a.nickname}</PlatformBadge>)}
               </div>
             </DropdownMenuItem>
@@ -168,22 +168,22 @@ function TopicSwitcher({ topics, current, detail, routines, routine, onSelect, o
         {routines.length > 0 && (
           <>
             <DropdownMenuSeparator />
-            <div className="px-[10px] pb-[2px] pt-[6px] text-[12px] text-muted-foreground">日常任务</div>
+            <div className="px-[10px] pb-[2px] pt-[6px] text-xs text-muted-foreground">日常任务</div>
             <DropdownMenuGroup>
               {routines.map((r) => (
-                <DropdownMenuItem key={r.id} className="flex-col items-start gap-[2px] rounded-[8px] px-[10px] py-[8px]" onSelect={() => onRoutine(r.id)}>
-                  <div className="text-[14px] font-semibold">
+                <DropdownMenuItem key={r.id} className="flex-col items-start gap-[2px] rounded-lg px-[10px] py-[8px]" onSelect={() => onRoutine(r.id)}>
+                  <div className="text-sm font-semibold">
                     {r.id === routine ? "✓ " : ""}{r.name}
-                    {r.attention > 0 && <span className="ml-[6px] rounded-full bg-fill-warn px-[6px] text-[11px] font-semibold text-warn">{r.attention} 待处理</span>}
+                    {r.attention > 0 && <span className="ml-[6px] rounded-full bg-fill-warning px-[6px] text-caption font-semibold text-warning">{r.attention} 待处理</span>}
                   </div>
-                  <div className="line-clamp-2 text-[12px] text-muted-foreground">{r.task}</div>
+                  <div className="line-clamp-2 text-xs text-muted-foreground">{r.task}</div>
                 </DropdownMenuItem>
               ))}
             </DropdownMenuGroup>
           </>
         )}
         <DropdownMenuSeparator />
-        <DropdownMenuItem className="rounded-[8px] px-[10px] py-[8px] text-[14px]" onSelect={onNew}>＋ 新选题（选好每个平台发到哪个账号）</DropdownMenuItem>
+        <DropdownMenuItem className="rounded-lg px-[10px] py-[8px] text-sm" onSelect={onNew}>＋ 新选题（选好每个平台发到哪个账号）</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -195,7 +195,7 @@ function AutoPublish({ topic, detail, act }: { topic: Topic; detail: TopicDetail
   const confirmed = detail.items.filter((i) => i.status === "confirmed").length;
   return (
     <>
-    <label className="flex cursor-pointer items-center gap-[8px] rounded-full bg-soft px-[12px] py-[6px] text-[13px]" title={detail.autoPublish ? "开：做完按时自动发" : "关：做好后等你确认"}>
+    <label className="flex cursor-pointer items-center gap-[8px] rounded-full bg-muted px-[12px] py-[6px] text-sm" title={detail.autoPublish ? "开：做完按时自动发" : "关：做好后等你确认"}>
       自动发布
       <Switch checked={detail.autoPublish} onCheckedChange={(on) => setAsk(on)} />
     </label>

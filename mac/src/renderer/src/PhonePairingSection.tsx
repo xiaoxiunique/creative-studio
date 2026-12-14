@@ -11,7 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { invoke } from "./api";
 
-const FORM = "bg-panel border border-line rounded-[12px] p-[14px] mb-[14px] flex flex-col gap-[12px] max-w-[760px]";
+const FORM = "bg-card border border-border rounded-xl p-[14px] mb-[14px] flex flex-col gap-[12px] max-w-[760px]";
 
 export function PhonePairingSection() {
   const [info, setInfo] = useState<PhonePairingInfo | null>(null);
@@ -86,7 +86,7 @@ export function PhonePairingSection() {
     <section className={FORM} data-testid="phone-pairing-section">
       <div className="flex items-center justify-between gap-[12px]">
         <div className="flex items-center gap-[8px]">
-          <Smartphone className="size-4 text-fg-muted" />
+          <Smartphone className="size-4 text-muted-foreground" />
           <h3>连接手机</h3>
         </div>
         <Button variant="ghost" size="sm" onClick={() => void load()}>
@@ -95,16 +95,16 @@ export function PhonePairingSection() {
         </Button>
       </div>
 
-      {error && <p className="text-[12px] text-bad">{error}</p>}
+      {error && <p className="text-xs text-destructive">{error}</p>}
 
       {!info && !error && (
-        <p className="text-fg-muted text-[12px]">正在检测 Tailscale 地址…</p>
+        <p className="text-muted-foreground text-xs">正在检测 Tailscale 地址…</p>
       )}
 
       {info && !info.tailscaleIp && (
-        <div className="rounded-[10px] border border-edge-warn bg-fill-warn px-[12px] py-[10px] flex flex-col gap-[6px]">
-          <div className="font-medium text-text">未检测到本机 Tailscale 地址</div>
-          <p className="text-fg-muted text-[12px] m-0">
+        <div className="rounded-lg border border-edge-warn bg-fill-warning px-[12px] py-[10px] flex flex-col gap-[6px]">
+          <div className="font-medium text-foreground">未检测到本机 Tailscale 地址</div>
+          <p className="text-muted-foreground text-xs m-0">
             手机通过 Tailscale 连接这台 Mac（端口 {info.port}）。请先在 Mac 上打开 Tailscale 并登录，连上后这里会自动显示配对二维码。
           </p>
           <div className="flex gap-1.5 pt-[2px]">
@@ -116,7 +116,7 @@ export function PhonePairingSection() {
       {info && info.tailscaleIp && (
         <div className="flex items-start gap-[18px] flex-wrap sm:flex-nowrap">
           <div
-            className="bg-white p-[12px] rounded-[14px] border border-black/10 shadow-xs shrink-0"
+            className="bg-white p-[12px] rounded-xl border border-black/10 shadow-xs shrink-0"
             aria-label="连接手机二维码"
           >
             {qr ? (
@@ -127,7 +127,7 @@ export function PhonePairingSection() {
                 style={{ imageRendering: "pixelated" }}
               />
             ) : (
-              <div className="size-[200px] grid place-items-center text-[12px] text-neutral-500">
+              <div className="size-[200px] grid place-items-center text-xs text-neutral-500">
                 生成中…
               </div>
             )}
@@ -135,31 +135,31 @@ export function PhonePairingSection() {
 
           <div className="flex-1 min-w-[240px] flex flex-col gap-[10px] py-[2px]">
             <div className="flex items-center gap-[8px] flex-wrap">
-              <span className="inline-flex items-center gap-[6px] px-[8px] py-[2px] rounded-full text-[12px] border border-edge-ok bg-fill-ok text-ok">
-                <span className="inline-block size-[6px] rounded-full bg-ok" />
+              <span className="inline-flex items-center gap-[6px] px-[8px] py-[2px] rounded-full text-xs border border-edge-ok bg-fill-success text-success">
+                <span className="inline-block size-[6px] rounded-full bg-success" />
                 Tailscale 已连接
               </span>
               {!info.backendRunning && (
-                <span className="inline-flex items-center gap-[6px] px-[8px] py-[2px] rounded-full text-[12px] border border-edge-warn bg-fill-warn text-warn">
+                <span className="inline-flex items-center gap-[6px] px-[8px] py-[2px] rounded-full text-xs border border-edge-warn bg-fill-warning text-warning">
                   拾帧服务未在 {info.port} 端口监听
                 </span>
               )}
             </div>
 
-            <p className="text-fg-muted text-[12px] m-0">
+            <p className="text-muted-foreground text-xs m-0">
               用 iPhone 上的拾帧扫码，或直接用系统相机扫一扫即可连上这台 Mac。手机和 Mac 需要登录同一个 Tailscale 网络。
             </p>
 
             <div className="flex flex-col gap-[4px]">
-              <span className="text-fg-muted text-[12px]">服务地址</span>
-              <div className="font-mono text-[13px] select-text bg-soft border border-line rounded-[8px] px-[10px] py-[6px] text-text break-all">
+              <span className="text-muted-foreground text-xs">服务地址</span>
+              <div className="font-mono text-sm select-text bg-muted border border-border rounded-lg px-[10px] py-[6px] text-foreground break-all">
                 {info.serverUrl}
               </div>
             </div>
 
             <div className="flex items-center gap-[8px] flex-wrap pt-[2px]">
               <Button variant="outline" disabled={!pairUrl} onClick={() => void copyLink()}>
-                {copied ? <Check className="size-3.5 text-ok" /> : <Copy className="size-3.5" />}
+                {copied ? <Check className="size-3.5 text-success" /> : <Copy className="size-3.5" />}
                 {copied ? "已复制链接" : "复制链接"}
               </Button>
               <Button variant="outline" disabled={regenerating} onClick={() => setConfirmRegen(true)}>
@@ -169,9 +169,9 @@ export function PhonePairingSection() {
             </div>
 
             {note ? (
-              <p className={"text-[12px] m-0 " + (note.ok ? "text-ok" : "text-bad")}>{note.text}</p>
+              <p className={"text-xs m-0 " + (note.ok ? "text-success" : "text-destructive")}>{note.text}</p>
             ) : (
-              <p className="text-fg-muted text-[12px] m-0">
+              <p className="text-muted-foreground text-xs m-0">
                 重新生成 token 后，之前已连接的手机会失效，需要重新扫码。
               </p>
             )}

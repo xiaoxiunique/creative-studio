@@ -42,7 +42,7 @@ export function LoginWechatDialog({ account, open, onOpenChange }: { account: Ac
             </SelectGroup>
           </SelectContent>
         </Select>
-        {wechats === null && <p className="text-fg-muted text-[12px]">正在看电脑上开着哪些微信…</p>}
+        {wechats === null && <p className="text-muted-foreground text-xs">正在看电脑上开着哪些微信…</p>}
         <AlertDialogFooter>
           <AlertDialogCancel>取消</AlertDialogCancel>
           <AlertDialogAction onClick={() => void invoke("account:loginWechat", account.id, choice === NONE ? "" : choice)}>保存</AlertDialogAction>

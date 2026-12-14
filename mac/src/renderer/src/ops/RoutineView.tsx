@@ -8,20 +8,20 @@ import { invoke } from "../api";
 
 type View = "overview" | "runs" | "plan" | "data";
 
-const TAB = "flex-none px-[12px] text-[14px]";
-const H2 = "mb-[12px] flex items-baseline gap-[10px] text-[16px] font-semibold";
-const SUB = "text-[13px] font-normal text-muted-foreground";
-const CARD = "overflow-hidden rounded-[12px] border border-line bg-panel";
-const ROW = "flex items-start gap-[12px] border-b border-line px-[14px] py-[9px] text-[13px] last:border-b-0";
+const TAB = "flex-none px-[12px] text-sm";
+const H2 = "mb-[12px] flex items-baseline gap-[10px] text-base font-semibold";
+const SUB = "text-sm font-normal text-muted-foreground";
+const CARD = "overflow-hidden rounded-xl border border-border bg-card";
+const ROW = "flex items-start gap-[12px] border-b border-border px-[14px] py-[9px] text-sm last:border-b-0";
 
 const when = (iso: string | null) => iso ? new Date(iso).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—";
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString("zh-CN", { month: "2-digit", day: "2-digit", weekday: "short" });
 const seconds = (ms: number | null) => ms === null ? "" : ms < 60_000 ? `${Math.round(ms / 1000)} 秒` : `${Math.round(ms / 60_000)} 分钟`;
 const RUN_STATUS: Record<string, { label: string; color: string }> = {
-  success: { label: "成功", color: "text-ok" },
-  failure: { label: "失败", color: "text-bad" },
-  failed: { label: "失败", color: "text-bad" },
-  running: { label: "在跑", color: "text-brand" },
+  success: { label: "成功", color: "text-success" },
+  failure: { label: "失败", color: "text-destructive" },
+  failed: { label: "失败", color: "text-destructive" },
+  running: { label: "在跑", color: "text-primary" },
   queued: { label: "排队", color: "text-muted-foreground" },
   skipped: { label: "跳过", color: "text-muted-foreground" },
   cancelled: { label: "取消了", color: "text-muted-foreground" },
@@ -48,22 +48,22 @@ export function useRoutineDetail(id: RoutineId) {
 export function RoutineView({ id }: { id: RoutineId }) {
   const { detail, error } = useRoutineDetail(id);
   const [view, setView] = useState<View>("overview");
-  if (!detail) return <div className="m-auto text-[14px] text-muted-foreground">{error ? `读不了：${error}` : "加载中…"}</div>;
+  if (!detail) return <div className="m-auto text-sm text-muted-foreground">{error ? `读不了：${error}` : "加载中…"}</div>;
   return (
     <>
       <Tabs value={view} onValueChange={(value) => setView(value as View)} className="shrink-0 border-b px-[24px]">
         <TabsList variant="line" className="h-[42px] gap-[4px] p-0 group-data-horizontal/tabs:h-[42px]">
           <TabsTrigger value="overview" className={TAB}>
-            概览{detail.attention.length > 0 && <span className="ml-[4px] rounded-full bg-fill-warn px-[6px] text-[11px] font-semibold leading-[18px] text-warn">{detail.attention.length} 待处理</span>}
+            概览{detail.attention.length > 0 && <span className="ml-[4px] rounded-full bg-fill-warning px-[6px] text-caption font-semibold leading-[18px] text-warning">{detail.attention.length} 待处理</span>}
           </TabsTrigger>
           <TabsTrigger value="runs" className={TAB}>执行记录</TabsTrigger>
-          <TabsTrigger value="plan" className={TAB}>计划<span className="ml-[4px] rounded-full bg-soft px-[6px] text-[11px] font-semibold leading-[18px] text-muted-foreground">{detail.plan.length}</span></TabsTrigger>
+          <TabsTrigger value="plan" className={TAB}>计划<span className="ml-[4px] rounded-full bg-muted px-[6px] text-caption font-semibold leading-[18px] text-muted-foreground">{detail.plan.length}</span></TabsTrigger>
           <TabsTrigger value="data" className={TAB}>数据</TabsTrigger>
         </TabsList>
       </Tabs>
-      <div className="min-h-0 flex-1 overflow-auto px-[28px] pb-[40px] pt-[22px]">
+      <div className="min-h-0 flex-1 overflow-auto px-6 pb-[40px] pt-[22px]">
         {detail.problems.length > 0 && (
-          <div className="mb-[18px] rounded-[12px] border border-bad/30 bg-fill-bad px-[16px] py-[10px] text-[13px] text-bad">
+          <div className="mb-[18px] rounded-xl border border-destructive/30 bg-fill-destructive px-[16px] py-[10px] text-sm text-destructive">
             {detail.problems.map((problem) => <div key={problem}>{problem}</div>)}
           </div>
         )}
@@ -84,7 +84,7 @@ function Overview({ detail }: { detail: RoutineDetail }) {
           <h2 className={H2}>需要你处理 <small className={SUB}>{detail.attention.length} 件</small></h2>
           <div className="flex flex-col gap-[8px]">
             {detail.attention.map((text) => (
-              <div key={text} className="rounded-[12px] border border-warn/30 bg-fill-warn px-[16px] py-[10px] text-[14px]">{text}</div>
+              <div key={text} className="rounded-xl border border-warning/30 bg-fill-warning px-[16px] py-[10px] text-sm">{text}</div>
             ))}
           </div>
         </section>
@@ -96,7 +96,7 @@ function Overview({ detail }: { detail: RoutineDetail }) {
           {detail.steps.map((step) => (
             <div key={step.label} className={ROW}>
               <div className="w-[150px] shrink-0 font-medium">{step.label}</div>
-              {step.missing ? <div className="text-bad">CronBox 里没找到这个定时任务</div> : (
+              {step.missing ? <div className="text-destructive">CronBox 里没找到这个定时任务</div> : (
                 <>
                   <div className="w-[160px] shrink-0 text-muted-foreground">{step.cron}{step.enabled ? "" : " · 已暂停"}</div>
                   <div className="min-w-0 flex-1">
@@ -115,7 +115,7 @@ function Overview({ detail }: { detail: RoutineDetail }) {
       <section>
         <h2 className={H2}>今天的产出 <small className={SUB}>{detail.today.length} 条</small></h2>
         {detail.today.length === 0
-          ? <div className="text-[13px] text-muted-foreground">今天还没有产出（0 条）。</div>
+          ? <div className="text-sm text-muted-foreground">今天还没有产出（0 条）。</div>
           : <Entries entries={detail.today} />}
       </section>
 
@@ -135,9 +135,9 @@ function Entries({ entries }: { entries: RoutineEntry[] }) {
           <span className="w-[96px] shrink-0 tabular-nums text-muted-foreground">{when(entry.at)}</span>
           <div className="min-w-0 flex-1">
             {entry.url ? <a href={entry.url} className="hover:underline">{entry.title} ↗</a> : entry.title}
-            {entry.note && <div className="text-[12px] text-bad">{entry.note}</div>}
+            {entry.note && <div className="text-xs text-destructive">{entry.note}</div>}
           </div>
-          {entry.links?.map((link) => <a key={link.url} href={link.url} className="shrink-0 text-[12px] text-brand">{link.label} ↗</a>)}
+          {entry.links?.map((link) => <a key={link.url} href={link.url} className="shrink-0 text-xs text-primary">{link.label} ↗</a>)}
         </div>
       ))}
     </div>
@@ -146,14 +146,14 @@ function Entries({ entries }: { entries: RoutineEntry[] }) {
 
 function PlanRows({ detail, limit }: { detail: RoutineDetail; limit?: number }) {
   const rows = limit ? detail.plan.slice(0, limit) : detail.plan;
-  if (rows.length === 0) return <div className="text-[13px] text-muted-foreground">队列空了（0 篇），该补关键词了。</div>;
+  if (rows.length === 0) return <div className="text-sm text-muted-foreground">队列空了（0 篇），该补关键词了。</div>;
   return (
     <div className={CARD}>
       {rows.map((entry, index) => (
         <div key={`${entry.title}-${index}`} className={ROW}>
           <span className="w-[96px] shrink-0 tabular-nums text-muted-foreground">{entry.date ? dayOf(entry.date + "T00:00:00") : "—"}</span>
           <span className="min-w-0 flex-1">{entry.title}</span>
-          <span className={cn("shrink-0 text-[12px]", entry.status === "drafted" ? "text-warn" : "text-muted-foreground")}>{PLAN_STATUS[entry.status] ?? "待补"}</span>
+          <span className={cn("shrink-0 text-xs", entry.status === "drafted" ? "text-warning" : "text-muted-foreground")}>{PLAN_STATUS[entry.status] ?? "待补"}</span>
         </div>
       ))}
     </div>
@@ -162,7 +162,7 @@ function PlanRows({ detail, limit }: { detail: RoutineDetail; limit?: number }) 
 
 function Runs({ runs }: { runs: RoutineRun[] }) {
   const [open, setOpen] = useState<string | null>(null);
-  if (runs.length === 0) return <div className="text-[13px] text-muted-foreground">还没有运行记录（0 次）。</div>;
+  if (runs.length === 0) return <div className="text-sm text-muted-foreground">还没有运行记录（0 次）。</div>;
   return (
     <div className={CARD}>
       {runs.map((run, index) => {
@@ -170,16 +170,16 @@ function Runs({ runs }: { runs: RoutineRun[] }) {
         const status = runStatus(run.status);
         return (
           <div key={run.id}>
-            {newDay && run.startedAt && <div className="border-b border-line bg-soft px-[14px] py-[5px] text-[12px] font-medium text-muted-foreground">{dayOf(run.startedAt)}</div>}
-            <button type="button" className={cn(ROW, "w-full text-left hover:bg-soft")} onClick={() => setOpen(open === run.id ? null : run.id)}>
+            {newDay && run.startedAt && <div className="border-b border-border bg-muted px-[14px] py-[5px] text-xs font-medium text-muted-foreground">{dayOf(run.startedAt)}</div>}
+            <button type="button" className={cn(ROW, "w-full text-left hover:bg-muted")} onClick={() => setOpen(open === run.id ? null : run.id)}>
               <span className="w-[96px] shrink-0 tabular-nums text-muted-foreground">{when(run.startedAt)}</span>
               <span className="w-[150px] shrink-0">{run.label}</span>
               <span className={cn("w-[56px] shrink-0 font-medium", status.color)}>{status.label}</span>
               <span className="min-w-0 flex-1 truncate text-muted-foreground">{run.error || run.logs.trim().split("\n").pop() || ""}</span>
-              <span className="shrink-0 text-[12px] text-muted-foreground">{seconds(run.durationMs)}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">{seconds(run.durationMs)}</span>
             </button>
             {open === run.id && (
-              <pre className="max-h-[360px] overflow-auto whitespace-pre-wrap break-all border-b border-line bg-soft px-[14px] py-[10px] text-[12px] leading-[1.5]">{run.logs.trim() || "（没有输出）"}</pre>
+              <pre className="max-h-[360px] overflow-auto whitespace-pre-wrap break-all border-b border-border bg-muted px-[14px] py-[10px] text-xs leading-[1.5]">{run.logs.trim() || "（没有输出）"}</pre>
             )}
           </div>
         );
@@ -203,18 +203,18 @@ function Data({ detail }: { detail: RoutineDetail }) {
       {detail.stats && (
         <section>
           <h2 className={H2}>每篇的数据 <small className={SUB}>发出后 2 小时、24 小时、72 小时各记一次</small></h2>
-          {detail.stats.rows.length === 0 ? <div className="text-[13px] text-muted-foreground">还没有数据（0 篇）。</div> : (
+          {detail.stats.rows.length === 0 ? <div className="text-sm text-muted-foreground">还没有数据（0 篇）。</div> : (
             <div className={CARD}>
-              <table className="w-full text-[13px]">
+              <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-line bg-soft text-left text-[12px] text-muted-foreground">
+                  <tr className="border-b border-border bg-muted text-left text-xs text-muted-foreground">
                     <th className="px-[14px] py-[7px] font-medium">文章</th>
                     {detail.stats.columns.map((column) => <th key={column} className="px-[8px] py-[7px] text-right font-medium">{column}</th>)}
                   </tr>
                 </thead>
                 <tbody>
                   {detail.stats.rows.map((row) => (
-                    <tr key={row.title} className="border-b border-line last:border-b-0">
+                    <tr key={row.title} className="border-b border-border last:border-b-0">
                       <td className="max-w-[320px] truncate px-[14px] py-[8px]">{row.url ? <a href={row.url} className="hover:underline">{row.title}</a> : row.title}</td>
                       {row.cells.map((cell, index) => <td key={index} className="px-[8px] py-[8px] text-right tabular-nums">{cell}</td>)}
                     </tr>
@@ -225,12 +225,12 @@ function Data({ detail }: { detail: RoutineDetail }) {
           )}
         </section>
       )}
-      {detail.statsNote && <div className="text-[13px] text-muted-foreground">{detail.statsNote}</div>}
+      {detail.statsNote && <div className="text-sm text-muted-foreground">{detail.statsNote}</div>}
 
       {detail.replies && (
         <section>
           <h2 className={H2}>微博回复 <small className={SUB}>每天挑的候选，你点了才发，一天最多 3 条</small></h2>
-          {detail.replies.length === 0 ? <div className="text-[13px] text-muted-foreground">还没有记录（0 天）。</div> : (
+          {detail.replies.length === 0 ? <div className="text-sm text-muted-foreground">还没有记录（0 天）。</div> : (
             <div className={CARD}>
               {detail.replies.map((day) => (
                 <div key={day.day} className={ROW}>
@@ -245,7 +245,7 @@ function Data({ detail }: { detail: RoutineDetail }) {
 
       <section>
         <h2 className={H2}>{detail.id === "kuaishou-backfill" ? "已补发" : "已发"} <small className={SUB}>{detail.published.length} 条</small></h2>
-        {detail.published.length === 0 ? <div className="text-[13px] text-muted-foreground">还没有（0 条）。</div> : <Entries entries={detail.published} />}
+        {detail.published.length === 0 ? <div className="text-sm text-muted-foreground">还没有（0 条）。</div> : <Entries entries={detail.published} />}
       </section>
 
       {detail.failed && detail.failed.length > 0 && (

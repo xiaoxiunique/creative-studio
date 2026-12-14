@@ -21,10 +21,10 @@ import { composeMessage } from "./rules";
 import { DEFAULT_SPEC, FALLBACK_VOICES, RATIOS, pickVoice, type CreationModel, type CreationSpec, type CreationStyle, type CreationVoice } from "./types";
 
 /** 选中的风格（按钮 aria-pressed）描蓝边、右上角打勾 */
-const STYLE_THUMB = "relative w-[96px] h-[128px] rounded-[10px] overflow-hidden border-[0.5px] border-line [&>img]:object-cover group-aria-pressed:border-[3px] group-aria-pressed:border-brand group-aria-pressed:after:content-['✓'] group-aria-pressed:after:absolute group-aria-pressed:after:top-[5px] group-aria-pressed:after:right-[5px] group-aria-pressed:after:w-[18px] group-aria-pressed:after:h-[18px] group-aria-pressed:after:rounded-full group-aria-pressed:after:bg-brand group-aria-pressed:after:text-white group-aria-pressed:after:text-[11px] group-aria-pressed:after:grid group-aria-pressed:after:place-items-center";
-const STYLE = "group flex-none w-[96px] p-0 whitespace-normal border-none bg-transparent flex flex-col gap-[6px] text-left text-[12px] min-h-0 font-normal";
+const STYLE_THUMB = "relative w-[96px] h-[128px] rounded-lg overflow-hidden border-[0.5px] border-border [&>img]:object-cover group-aria-pressed:border-[3px] group-aria-pressed:border-primary group-aria-pressed:after:content-['✓'] group-aria-pressed:after:absolute group-aria-pressed:after:top-[5px] group-aria-pressed:after:right-[5px] group-aria-pressed:after:w-[18px] group-aria-pressed:after:h-[18px] group-aria-pressed:after:rounded-full group-aria-pressed:after:bg-primary group-aria-pressed:after:text-primary-foreground group-aria-pressed:after:text-caption group-aria-pressed:after:grid group-aria-pressed:after:place-items-center";
+const STYLE = "group flex-none w-[96px] p-0 whitespace-normal border-none bg-transparent flex flex-col gap-[6px] text-left text-xs min-h-0 font-normal";
 const SECTION = "flex flex-col gap-[8px]";
-const SECTION_TITLE = "m-0 text-[13px] font-semibold text-fg-muted";
+const SECTION_TITLE = "m-0 text-sm font-semibold text-muted-foreground";
 
 function StyleThumb({ style, config }: { style: CreationStyle; config: AmuxConfig | null }) {
   if (config && !style.cover && style.output) {
@@ -118,7 +118,7 @@ export function NewProject({ creation, dropRef, onClose, onCreated }: {
           <h4 className={SECTION_TITLE}>风格</h4>
           <div className="flex gap-[10px] overflow-x-auto pb-[4px]">
             <button className={STYLE} aria-pressed={spec.style == null} onClick={() => setSpec((s) => ({ ...s, style: null }))}>
-              <div className={cn(STYLE_THUMB, "grid place-items-center text-[26px] text-fg-muted bg-[linear-gradient(135deg,color-mix(in_srgb,var(--text)_14%,transparent),color-mix(in_srgb,var(--text)_6%,transparent))]")}>✦</div>
+              <div className={cn(STYLE_THUMB, "grid place-items-center text-2xl text-muted-foreground bg-[linear-gradient(135deg,color-mix(in_srgb,var(--foreground)_14%,transparent),color-mix(in_srgb,var(--foreground)_6%,transparent))]")}>✦</div>
               <span className={cn("line-clamp-2", spec.style == null && "font-semibold")}>自由发挥</span>
             </button>
             {styles.map((style) => (
@@ -128,7 +128,7 @@ export function NewProject({ creation, dropRef, onClose, onCreated }: {
               </button>
             ))}
           </div>
-          <p className="text-fg-muted text-[12px]">{styleNote}</p>
+          <p className="text-muted-foreground text-xs">{styleNote}</p>
         </section>
 
         <section className={SECTION}>
@@ -146,7 +146,7 @@ export function NewProject({ creation, dropRef, onClose, onCreated }: {
             {voices.map((v) => (
               <ToggleGroupItem key={v.id} value={v.id} className="h-auto flex-col items-start gap-px py-1.5">
                 <span>{v.title}</span>
-                {v.summary && <small className="text-fg-muted text-[10.5px] font-normal">{v.summary}</small>}
+                {v.summary && <small className="text-muted-foreground text-[10.5px] font-normal">{v.summary}</small>}
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
@@ -162,7 +162,7 @@ export function NewProject({ creation, dropRef, onClose, onCreated }: {
                 <ToggleGroupItem key={m.id || "default"} value={m.id || "default"}>{m.label}</ToggleGroupItem>
               ))}
             </ToggleGroup>
-            <p className="text-fg-muted text-[12px]">项目以后每一轮修改都用这个模型。</p>
+            <p className="text-muted-foreground text-xs">项目以后每一轮修改都用这个模型。</p>
           </section>
         )}
 
@@ -186,7 +186,7 @@ export function NewProject({ creation, dropRef, onClose, onCreated }: {
               e.target.value = "";
             }}
           />
-          {error ? <span className="text-bad overflow-hidden text-ellipsis line-clamp-2 text-[12px]">{error}</span> : <span className="text-fg-muted text-[12px]">图片 / 视频也可以直接拖进来或粘贴</span>}
+          {error ? <span className="text-destructive overflow-hidden text-ellipsis line-clamp-2 text-xs">{error}</span> : <span className="text-muted-foreground text-xs">图片 / 视频也可以直接拖进来或粘贴</span>}
           <span className="flex-1" />
           <Button variant="outline" size="sm" disabled={submitting} onClick={onClose}>取消</Button>
           <Button size="sm" disabled={!ready} onClick={() => void submit()}>{submitting ? "正在建…" : "开始做"}</Button>

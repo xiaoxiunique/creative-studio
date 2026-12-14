@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Plus, TriangleAlert } from "lucide-react";
 import { formatCount, formatDateTime, formatRelative, formatSigned } from "@shared/health";
 import {
-  ACTIVE_PLATFORMS, ERROR_ALERT_THRESHOLD, HEALTH_COLOR, PLATFORMS, UPCOMING_PLATFORMS, platformInfo,
+  ACTIVE_PLATFORMS, ERROR_ALERT_THRESHOLD, PLATFORMS, platformInfo,
   type AccountSummary, type AppState, type MetricRow, type PlatformId,
 } from "@shared/types";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -14,7 +14,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 import { invoke, useNow, type Route } from "./api";
-import { Avatar, Badge, Card, Empty, IconButton, MoreMenu, PlatformBadge, StatusPill, TrendChart } from "./components";
+import { Avatar, HEALTH_COLOR, Card, Empty, IconButton, MoreMenu, PlatformMark, StatusPill, TrendChart } from "./components";
 import { Icon, type IconName } from "./icons";
 import { ImportFromShushu } from "./ImportFromShushu";
 import { LoginWechatDialog } from "./LoginWechatDialog";
@@ -24,10 +24,10 @@ import { SettingsPage } from "./SettingsPage";
 const openLogin = (platform: PlatformId, reloginId: string | null = null) => invoke("login:open", platform, reloginId);
 const check = (id: string) => invoke("account:check", id);
 const PAGE = "pt-[4px] px-[24px] pb-[30px] max-w-[1180px]";
-const SIDE_ITEM = "flex items-center gap-[8px] w-full min-h-[32px] bg-transparent py-[5px] px-[10px] rounded-[8px] text-left text-[13px] font-normal";
-const COUNT = "text-fg-muted text-[12px] tabular-nums";
-const ICON = "w-[18px] text-center text-fg-muted";
-const SECTION = "text-fg-muted text-[12px] font-normal pt-[14px] px-[8px] pb-[4px]";
+const SIDE_ITEM = "flex items-center gap-[8px] w-full min-h-[32px] bg-transparent py-[5px] px-[10px] rounded-lg text-left text-sm font-normal";
+const COUNT = "text-muted-foreground text-xs tabular-nums";
+const ICON = "w-[18px] text-center text-muted-foreground";
+const SECTION = "text-muted-foreground text-xs font-normal pt-[14px] px-[8px] pb-[4px]";
 
 export function MainWindow({ state, route, navigate }: { state: AppState; route: Route; navigate: (to: string) => void }) {
   const path = route.path;
@@ -42,7 +42,7 @@ export function MainWindow({ state, route, navigate }: { state: AppState; route:
   return (
     <div className="flex h-screen">
       <Sidebar state={state} path={path} navigate={navigate} />
-      <div className="flex-1 min-w-0 flex flex-col bg-bg">
+      <div className="flex-1 min-w-0 flex flex-col bg-background">
         <div className="flex-none h-[24px] [-webkit-app-region:drag]" />
         <main className="flex-1 overflow-y-auto">{content}</main>
       </div>
@@ -62,10 +62,10 @@ function Sidebar({ state, path, navigate }: { state: AppState; path: string; nav
     </button>
   );
   return (
-    <nav className="w-[232px] flex-none bg-side border-r-[0.5px] border-line pt-[14px] px-[10px] pb-[10px] flex flex-col gap-px overflow-y-auto [-webkit-app-region:drag] *:[-webkit-app-region:no-drag]">
+    <nav className="w-[232px] flex-none bg-side border-r-[0.5px] border-border pt-[14px] px-[10px] pb-[10px] flex flex-col gap-px overflow-y-auto [-webkit-app-region:drag] *:[-webkit-app-region:no-drag]">
       <div className="hidden">拾帧</div>
       {item("/", "全部账号", <span className={COUNT}>{state.summaries.length}</span>, <span className={ICON}>◎</span>)}
-      {item("/attention", "需要处理", <span className={cn(COUNT, attention > 0 && "text-bad")}>{attention}</span>, <span className={ICON}>!</span>)}
+      {item("/attention", "需要处理", <span className={cn(COUNT, attention > 0 && "text-destructive")}>{attention}</span>, <span className={ICON}>!</span>)}
       <div className={SECTION}>平台</div>
       {ACTIVE_PLATFORMS.map((p) => {
         const list = state.summaries.filter((s) => s.account.platform === p.id);
@@ -73,22 +73,15 @@ function Sidebar({ state, path, navigate }: { state: AppState; path: string; nav
         return (
           <div key={p.id}>
             {item(`/platform/${p.id}`, p.label, (
-              <span className={COUNT}>{bad > 0 && <b className="text-bad">{bad} · </b>}{list.length}</span>
-            ), <PlatformBadge platform={p.id} />)}
+              <span className={COUNT}>{bad > 0 && <b className="text-destructive">{bad} · </b>}{list.length}</span>
+            ), <PlatformMark platform={p.id} />)}
           </div>
         );
       })}
-      {UPCOMING_PLATFORMS.map((p) => (
-        <div key={p.label} className={cn(SIDE_ITEM, "opacity-50")}>
-          <Badge text={p.badge} color={p.color} dimmed />
-          <span className="flex-1">{p.label}</span>
-          <span className={COUNT}>暂不支持</span>
-        </div>
-      ))}
       <div className={SECTION}>Agent</div>
       {item("/mcp", "MCP 服务", <span className="inline-block size-[7px] rounded-full" style={{ background: running ? "#16a34a" : "#a1a1aa" }} />, <span className={ICON}>⌘</span>)}
       {item("/settings", "设置", undefined, <span className={ICON}>⚙</span>)}
-      <div className="mt-auto text-fg-muted text-[11px] p-[8px] flex items-center gap-[6px]">
+      <div className="mt-auto text-muted-foreground text-caption p-[8px] flex items-center gap-[6px]">
         <span className="inline-block size-[7px] rounded-full" style={{ background: running ? "#16a34a" : "#a1a1aa" }} />
         {running ? "MCP 运行中" : "MCP 未运行"}
         {next && ` · 下次检测 ${String(next.getHours()).padStart(2, "0")}:${String(next.getMinutes()).padStart(2, "0")}`}
@@ -102,7 +95,7 @@ function Toolbar({ title, subtitle, children }: { title: string; subtitle?: stri
     <div className="flex items-center gap-[6px] mb-[16px]">
       <div>
         <h1>{title}</h1>
-        {subtitle && <div className="text-fg-muted">{subtitle}</div>}
+        {subtitle && <div className="text-muted-foreground">{subtitle}</div>}
       </div>
       <span className="flex-1" />
       {children}
@@ -155,11 +148,11 @@ function Overview({ state, attentionOnly, navigate }: { state: AppState; attenti
       {groups.map(([platform, rows]) => (
         <div key={platform} className="mb-[18px]">
           <div className="flex items-center gap-[8px] mb-[6px]">
-            <PlatformBadge platform={platform} />
+            <PlatformMark platform={platform} />
             <h3>{platformInfo(platform).label}</h3>
-            <span className="text-fg-muted">{rows.length} 个账号</span>
+            <span className="text-muted-foreground">{rows.length} 个账号</span>
           </div>
-          <div className="bg-panel border border-line rounded-[12px] overflow-hidden">
+          <div className="bg-card border border-border rounded-xl overflow-hidden">
             {rows.map((summary) => (
               <OverviewRow key={summary.account.id} summary={summary} pages={pageCount(state, summary.account.id)}
                 onOpen={() => navigate(`/platform/${platform}?account=${encodeURIComponent(summary.account.id)}`)} />
@@ -173,9 +166,9 @@ function Overview({ state, attentionOnly, navigate }: { state: AppState; attenti
 
 function Tile({ title, value, note, color }: { title: string; value: number; note?: string; color?: string }) {
   return (
-    <div className="bg-soft rounded-[12px] p-[12px]">
-      <div className="text-fg-muted">{color && <span className="inline-block size-[7px] rounded-full" style={{ background: color }} />} {title}</div>
-      <div className="text-[26px] font-bold">{value}{note && <span className="text-fg-muted text-[12px]"> {note}</span>}</div>
+    <div className="bg-muted rounded-xl p-[12px]">
+      <div className="text-muted-foreground">{color && <span className="inline-block size-[7px] rounded-full" style={{ background: color }} />} {title}</div>
+      <div className="text-2xl font-bold">{value}{note && <span className="text-muted-foreground text-xs"> {note}</span>}</div>
     </div>
   );
 }
@@ -184,14 +177,14 @@ function OverviewRow({ summary, pages, onOpen }: { summary: AccountSummary; page
   const { account } = summary;
   const [key, title] = platformInfo(account.platform).tiles[0];
   return (
-    <div className="flex items-center gap-[12px] py-[8px] px-[12px] cursor-pointer border-t-[0.5px] border-line first:border-t-0 hover:bg-brand/5" role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => e.key === "Enter" && onOpen()}>
+    <div className="flex items-center gap-[12px] py-[8px] px-[12px] cursor-pointer border-t-[0.5px] border-border first:border-t-0 hover:bg-primary/5" role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => e.key === "Enter" && onOpen()}>
       <Avatar account={account} />
       <span className="font-semibold w-[140px] truncate">{account.nickname}</span>
-      <span className="font-mono text-[12px] text-fg-muted w-[120px] overflow-hidden text-ellipsis">{account.handle ?? "—"}</span>
+      <span className="font-mono text-xs text-muted-foreground w-[120px] overflow-hidden text-ellipsis">{account.handle ?? "—"}</span>
       <span className="w-[90px]"><StatusPill health={summary.health} /></span>
-      <span className="text-fg-muted w-[80px]">{summary.checking ? "检测中…" : formatRelative(summary.checks[0]?.checkedAt)}</span>
+      <span className="text-muted-foreground w-[80px]">{summary.checking ? "检测中…" : formatRelative(summary.checks[0]?.checkedAt)}</span>
       <span className="w-[120px]">{title} {formatCount(summary.metrics[key])}</span>
-      <span className="w-[90px] inline-flex items-center gap-[4px] text-fg-muted text-[12px]" title="这个账号开着的浏览器页面：后台页、平台页面窗口、AI 租用的页面">
+      <span className="w-[90px] inline-flex items-center gap-[4px] text-muted-foreground text-xs" title="这个账号开着的浏览器页面：后台页、平台页面窗口、AI 租用的页面">
         {pages.total > 0 && <><span className="inline-block size-[7px] rounded-full" style={{ background: pages.busy ? "#2563eb" : "#a1a1aa" }} /> {pages.total} 个页面</>}
       </span>
       <span className="flex-1" />
@@ -240,7 +233,7 @@ function PlatformPage({ state, platform, selected, navigate }: { state: AppState
       )}
       {current ? <AccountDetail key={current.account.id} summary={current} state={state} /> : (
         <div className="grid place-items-center gap-[12px] py-[80px]">
-          <PlatformBadge platform={platform} size={40} />
+          <PlatformMark platform={platform} size={40} />
           <h3>还没有{info.label}账号（0 个）</h3>
           <Button onClick={() => openLogin(platform)}>登录{info.label}账号</Button>
         </div>
@@ -257,18 +250,18 @@ function AccountDetail({ summary, state }: { summary: AccountSummary; state: App
   const [choosingWechat, setChoosingWechat] = useState(false);
   return (
     <div className="flex flex-col gap-[18px] max-w-[920px]">
-      <div className="flex items-start gap-[14px]">
+      <div className="flex items-start gap-4">
         <Avatar account={account} size={52} />
         <div className="flex flex-col gap-[4px] min-w-0">
-          <div className="flex items-center gap-[8px]"><h2>{account.nickname}</h2><PlatformBadge platform={account.platform} /></div>
+          <div className="flex items-center gap-[8px]"><h2>{account.nickname}</h2><PlatformMark platform={account.platform} /></div>
           <div className="flex items-center gap-[8px]">
             <StatusPill health={health} />
-            <span className="text-fg-muted truncate max-w-[520px]">
+            <span className="text-muted-foreground truncate max-w-[520px]">
               {summary.checking ? "检测中…" : last ? `${formatDateTime(last.checkedAt)} 检测 · ${last.detail}` : "还没检测"}
             </span>
             <IconButton icon="refresh" label="立即检测" spinning={summary.checking} disabled={summary.checking} onClick={() => check(account.id)} />
           </div>
-          <div className="text-fg-muted text-[12px]">{info.handleLabel} {account.handle ?? "—"} · uid <span className="font-mono text-[12px] select-text">{account.uid}</span></div>
+          <div className="text-muted-foreground text-xs">{info.handleLabel} {account.handle ?? "—"} · uid <span className="font-mono text-xs select-text">{account.uid}</span></div>
         </div>
         <span className="flex-1" />
         <MoreMenu items={[
@@ -377,21 +370,21 @@ function StatsCard({ summary }: { summary: AccountSummary }) {
         {info.tiles.map(([key, title]) => {
           const series = history.filter((row) => row.metric === key);
           return (
-            <div key={key} className="bg-soft rounded-[12px] p-[10px]">
-              <div className="text-fg-muted text-[12px]">{title}</div>
-              <div className="text-[18px] font-semibold">{formatCount(summary.metrics[key])}</div>
-              <div className="text-fg-muted text-[12px]">{delta(series)}</div>
+            <div key={key} className="bg-muted rounded-xl p-[10px]">
+              <div className="text-muted-foreground text-xs">{title}</div>
+              <div className="text-xl font-semibold">{formatCount(summary.metrics[key])}</div>
+              <div className="text-muted-foreground text-xs">{delta(series)}</div>
             </div>
           );
         })}
       </div>
       {points.length === 0 ? (
-        <div className="text-fg-muted min-h-[80px] grid place-items-center text-center">
+        <div className="text-muted-foreground min-h-[80px] grid place-items-center text-center">
           还没有「{trend.title}」的逐日数据：每次检测会记下当天的值，{summary.account.platform === "douyin" ? "抖音的播放 / 净增粉丝来自数据中心" : "过几天就能看到趋势"}
         </div>
       ) : (
         <>
-          <div className="text-fg-muted">
+          <div className="text-muted-foreground">
             {trend.daily
               ? <>近 30 天{trend.title}合计 <b>{trend.key === "net_followers" ? formatSigned(sum) : formatCount(sum)}</b>　日均 <b>{formatCount(Math.round(sum / values.length))}</b></>
               : <>最新 <b>{formatCount(values[values.length - 1])}</b>　共 {points.length} 天的记录</>}
@@ -453,7 +446,7 @@ function BrowserPagesCard({ summary, state }: { summary: AccountSummary; state: 
     <Card title="浏览器页面" subtitle={rows.length ? `${rows.length} 个开着` : undefined}
       accessory={!window && <Button variant="link" className="h-auto p-0" onClick={() => invoke("account:openPage", id)}>打开{label}页面</Button>}>
       {rows.length ? <div className="flex flex-col -my-[4px]">{rows}</div> : (
-        <div className="text-fg-muted text-[12px]">没有开着的页面。检测、发布时会自动开后台页；AI 用 browser_acquire_page 租的页面也会列在这里。</div>
+        <div className="text-muted-foreground text-xs">没有开着的页面。检测、发布时会自动开后台页；AI 用 browser_acquire_page 租的页面也会列在这里。</div>
       )}
     </Card>
   );
@@ -463,11 +456,11 @@ function PageRow({ icon, title, status, busy, url, hint, children }: {
   icon: IconName; title: string; status: string; busy?: boolean; url: string; hint: string; children: React.ReactNode;
 }) {
   return (
-    <div className="group flex items-center gap-[10px] h-[38px] border-t-[0.5px] border-line first:border-t-0" title={hint}>
-      <span className="text-fg-muted inline-grid"><Icon name={icon} /></span>
+    <div className="group flex items-center gap-[10px] h-[38px] border-t-[0.5px] border-border first:border-t-0" title={hint}>
+      <span className="text-muted-foreground inline-grid"><Icon name={icon} /></span>
       <span className="w-[96px] flex-none font-semibold truncate">{title}</span>
-      <span className={cn("w-[70px] flex-none inline-flex items-center gap-[6px] text-[12px]", busy ? "text-brand" : "text-fg-muted")}>{busy && <span className="w-[6px] h-[6px] rounded-full bg-brand animate-[pulse_1.2s_ease-in-out_infinite]" />}{status}</span>
-      <span className="font-mono text-[12px] text-fg-muted flex-1 truncate">{shortUrl(url)}</span>
+      <span className={cn("w-[70px] flex-none inline-flex items-center gap-[6px] text-xs", busy ? "text-primary" : "text-muted-foreground")}>{busy && <span className="w-[6px] h-[6px] rounded-full bg-primary animate-[pulse_1.2s_ease-in-out_infinite]" />}{status}</span>
+      <span className="font-mono text-xs text-muted-foreground flex-1 truncate">{shortUrl(url)}</span>
       <span className="inline-flex gap-[2px] opacity-0 [transition:opacity_0.12s] group-hover:opacity-100 group-focus-within:opacity-100">{children}</span>
     </div>
   );
