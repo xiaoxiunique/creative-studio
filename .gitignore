@@ -28,3 +28,6 @@ docs/review-2026-12-12.md
 docs/superpowers/
 experience.html
 assets/
+
+# 本机模型 key
+desktop/.env*
