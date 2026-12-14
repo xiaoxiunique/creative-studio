@@ -33,11 +33,12 @@ const chat = (conversationId: string, text: string, materialIds: string[] = []) 
   request(base + '/chat', { conversationId, text, materialIds, batchId: crypto.randomUUID() });
 
 test('想法只共享标题和项目素材，不串消息、提议或作品对话', async () => {
-  const a = await create(), b = await create();
+  const a = await create();
   const agent = fakeAgent({ answer: () => '{"action":"start","brief":"独有提议","reply":"独有回复"}' });
   setAgentOverride(agent);
   const m = saveMaterialText({ projectId, text: '潮水', kind: 'note', capturedAt: '', clientId: '1' }).material;
   const proposal = await chat(a.id, '帮我做一条拍摄日出的视频', [m.id]);
+  const b = await create();
   await chat(a.id, '独有消息？');
   expect(agent.prompts.at(-1)).toContain('独有回复');
   await chat(b.id, '开始', [m.id]);
@@ -254,4 +255,16 @@ test('作品标题不取制作要求，旧版按版本提取助手的剪辑决�
   const chat = await request('works/' + id + '/conversation');
   expect(JSON.stringify(chat)).not.toMatch(/steps|处理音画|正在操作作品文件|读取媒体信息/);
   expect((await list()).find((c: { id: string }) => c.id === id).title).toBe(film.title);
+});
+
+test('新对话不堆空会话：已有空对话就复用，列表不显示空对话', async () => {
+  setAgentOverride(fakeAgent({ answer: () => '{"action":"silent"}' }));
+  const first = await create();
+  expect((await create()).id).toBe(first.id);
+  expect((await list()).map((c: { id: string }) => c.id)).not.toContain(first.id);
+  await chat(first.id, '傍晚的海边，风停了');
+  expect((await list()).map((c: { id: string }) => c.id)).toContain(first.id);
+  const second = await create();
+  expect(second.id).not.toBe(first.id);
+  expect((await create()).id).toBe(second.id);
 });

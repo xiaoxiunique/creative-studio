@@ -15,8 +15,18 @@ export function requireIdea(projectId: string, id = projectId) {
   return id;
 }
 
+// 点「新对话」时，若已有一条还没说过话的想法对话就直接回到它，不再堆空会话。
+function emptyIdea(projectId: string) {
+  return database().query<{ id: string; created_at: string }, string[]>(`
+    SELECT id, created_at FROM idea_conversations c WHERE project_id=?
+      AND NOT EXISTS (SELECT 1 FROM project_replies r WHERE r.conversation_id=c.id)
+    ORDER BY created_at DESC LIMIT 1`).get(projectId);
+}
+
 export function createConversation(projectId: string): ConversationSummary {
   if (!creativeSpace(projectId)) throw new HttpError(404, '未找到项目');
+  const empty = emptyIdea(projectId);
+  if (empty) return { id: empty.id, title: '新对话', updatedAt: empty.created_at };
   const id = newId('cnv'), updatedAt = new Date().toISOString();
   database().query('INSERT INTO idea_conversations(id, project_id, created_at) VALUES (?,?,?)')
     .run(id, projectId, updatedAt);
@@ -48,7 +58,8 @@ export function listConversations(projectId: string, films: Work[] = stores.work
       (SELECT data FROM project_replies WHERE conversation_id=ideas.id ORDER BY seq LIMIT 1) AS first,
       (SELECT json_extract(data,'$.createdAt') FROM project_replies WHERE conversation_id=ideas.id ORDER BY seq DESC LIMIT 1) AS last
     FROM ideas`).all(projectId, project.createdAt, projectId);
-  const threads: ConversationSummary[] = ideas.map(({ id, created, first, last }) => {
+  // 没说过话的想法对话不进列表。
+  const threads: ConversationSummary[] = ideas.filter(i => i.first).map(({ id, created, first, last }) => {
     const r: ProjectReply | null = first && JSON.parse(first);
     const m = r?.materialIds?.[0] && stores.materials.get(r.materialIds[0]);
     const title = r ? shortTitle(withUnderstanding(r).userText || (m && m.projectId === projectId && (m.filename || m.understanding || m.text)) || r.brief || r.text) : '';

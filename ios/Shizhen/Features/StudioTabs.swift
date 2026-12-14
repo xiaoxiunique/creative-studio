@@ -242,7 +242,8 @@ struct Header: View {
           }
           VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
-              Text(studio.chatWork?.title ?? studio.activeConversation?.title ?? studio.current?.name ?? "拾帧").font(.headline).lineLimit(1)
+              Text(studio.chatWork?.title ?? studio.activeConversation?.title
+                ?? (studio.conversationID != studio.projectId ? "新对话" : nil) ?? studio.current?.name ?? "拾帧").font(.headline).lineLimit(1)
               if !studio.projects.isEmpty || studio.online {
                 Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(.secondary)
               }

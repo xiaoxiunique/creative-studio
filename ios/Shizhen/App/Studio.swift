@@ -145,7 +145,6 @@ private struct ProjectChatRequest: Encodable, Sendable {
     do {
       let chat: ConversationSummary = try await api.post("/api/projects/\(project)/conversations", [String: String]())
       guard self.api == api, projectId == project else { return }
-      if !conversations.contains(where: { $0.id == chat.id }) { conversations.insert(chat, at: 0) }
       activeSheet = nil
       openConversation(chat.id)
     } catch { report(error) }
