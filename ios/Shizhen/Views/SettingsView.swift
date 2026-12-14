@@ -4,6 +4,7 @@ import UIKit
 struct SettingsView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(ServerStore.self) private var store
+    @State private var askReset = false
     @State private var showingScanner = false
 
     var body: some View {
@@ -68,8 +69,16 @@ struct SettingsView: View {
 
                 Section {
                     Button("重置设置", role: .destructive) {
-                        settings.reset()
-                        store.start()
+                        askReset = true
+                    }
+                    .alert("重置设置？", isPresented: $askReset) {
+                        Button("取消", role: .cancel) {}
+                        Button("重置", role: .destructive) {
+                            settings.reset()
+                            store.start()
+                        }
+                    } message: {
+                        Text("会断开和 Mac 的连接，需要重新扫码。")
                     }
                 }
             }

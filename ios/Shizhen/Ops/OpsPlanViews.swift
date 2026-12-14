@@ -12,6 +12,7 @@ struct OpsPlanView: View {
     @State private var tab = Tab.overview
     @State private var open: String?
     @State private var showingSettings = false
+    @State private var askTick = false
     @State private var askAuto: Bool?
     /// 已发: what this topic posted, or everything on its accounts.
     @State private var allPosts = false
@@ -68,12 +69,13 @@ struct OpsPlanView: View {
         .toolbar {
             if detail != nil {
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button {
-                        Task { await act { try await creation.opsTick() } }
-                    } label: {
-                        Image(systemName: "arrow.trianglehead.2.clockwise")
-                    }
-                    .accessibilityLabel("立即检查运营队列")
+                    Button("现在跑一次") { askTick = true }
+                        .alert("现在运行运营任务？", isPresented: $askTick) {
+                            Button("取消", role: .cancel) {}
+                            Button("运行") { Task { await act { try await creation.opsTick() } } }
+                        } message: {
+                            Text("将检查所有选题，可能会制作视频或发布到期的作品。")
+                        }
                     Button { showingSettings = true } label: { Image(systemName: "slider.horizontal.3") }
                         .accessibilityLabel("设置")
                 }
@@ -490,6 +492,7 @@ struct OpsPostLine: View {
     let post: OpsPost
     var limited = false
     let retry: (() -> Void)?
+    @State private var askRetry = false
 
     var body: some View {
         HStack(spacing: 6) {
@@ -510,8 +513,16 @@ struct OpsPostLine: View {
                 Link("打开 ↗", destination: url).foregroundStyle(CreationTheme.accent)
             }
             if let retry {
-                Button("重发\(PublishPlatform.label(platform))", action: retry)
-                    .buttonStyle(.bordered).controlSize(.mini).tint(CreationTheme.accent)
+                Button { askRetry = true } label: {
+                    Text("重发\(PublishPlatform.label(platform))").frame(minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .alert("重新发布到\(PublishPlatform.label(platform))？", isPresented: $askRetry) {
+                    Button("取消", role: .cancel) {}
+                    Button("重发", action: retry)
+                } message: {
+                    Text("如果上次已经发出，会重复发布。")
+                }
             }
         }
         .font(.system(size: 12))

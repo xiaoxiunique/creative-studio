@@ -108,6 +108,7 @@ struct PublishLiveCard: View {
 
     @State private var title = ""
     @State private var desc = ""
+    @State private var confirming = false
     @State private var tagsText = ""
 
     var body: some View {
@@ -211,6 +212,11 @@ struct PublishLiveCard: View {
                 HStack(spacing: 8) {
                     button("重写", primary: false, action: onRedraft)
                     button(publication.status == .failed ? "重新发布" : "确认发布", primary: true) {
+                        confirming = true
+                    }
+                    .confirmPublication($confirming,
+                                        destination: "\(PublishPlatform.label(publication.platform)) · \(publication.nickname)",
+                                        when: "立即发布", audience: PublishPlatform.audience(publication)) {
                         onConfirm(title.trimmingCharacters(in: .whitespacesAndNewlines), desc, takesTags ? tags : nil)
                     }
                     .disabled(!titleOK)
@@ -350,7 +356,8 @@ struct PublishAccountSheet: View {
     @ViewBuilder
     private func section(_ p: String, _ list: [PublishAccount]) -> some View {
         HStack(spacing: 6) {
-            PublishCardHeader(platform: p, nickname: nil, state: "公开", tone: .plain)
+            OpsPlatformBadge(platform: p)
+            Text(PublishPlatform.label(p)).font(.headline)
         }
         .padding(.top, 6)
         ForEach(list) { a in
@@ -400,6 +407,18 @@ extension PublishPlatform {
         case "toutiao": Color(red: 0.941, green: 0.255, blue: 0.259)
         case "weibo": Color(red: 0.902, green: 0.086, blue: 0.176)
         default: Color(red: 1, green: 0.14, blue: 0.26)
+        }
+    }
+}
+
+extension View {
+    func confirmPublication(_ presented: Binding<Bool>, destination: String, when: String,
+                            audience: String = "公开", publish: @escaping () -> Void) -> some View {
+        alert("发布到\(destination)？", isPresented: presented) {
+            Button("取消", role: .cancel) {}
+            Button("发布", action: publish)
+        } message: {
+            Text("\(audience) · \(when)")
         }
     }
 }

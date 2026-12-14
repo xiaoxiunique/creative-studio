@@ -12,6 +12,7 @@ struct AccountsView: View {
     @State private var platform = "channels"
     @State private var comments: OpsCommentCounts?
     @State private var commentsError: String?
+    @State private var replyTarget: ShushuAccount?
     @State private var replying: Set<String> = []
     /// Account id → what is going on for it ("check", "renew").
     @State private var busy: [String: String] = [:]
@@ -97,6 +98,19 @@ struct AccountsView: View {
         .refreshable {
             await load()
             await loadComments()
+        }
+        .alert("让运营助手公开回复评论？", isPresented: Binding(
+            get: { replyTarget != nil }, set: { if !$0 { replyTarget = nil } }
+        ), presenting: replyTarget) { account in
+            Button("取消", role: .cancel) {}
+            Button("自动回复") {
+                if let plan = comments?.accounts[account.accountId]?.plan {
+                    Task { await reply(account, plan: plan) }
+                }
+            }
+        } message: { account in
+            let count = comments?.accounts[account.accountId]?.unreplied ?? 0
+            Text("用「\(account.nickname)」回复 \(count) 条评论中的最多 \(min(count, 20)) 条，政治、引战、广告不回。")
         }
         .sheet(item: $qrLogin) { target in
             if let client {
@@ -235,7 +249,7 @@ struct AccountsView: View {
                 }
                 Spacer()
                 Button(going ? "回复中" : "自动回复") {
-                    if let plan = c?.plan { Task { await reply(a, plan: plan) } }
+                    replyTarget = a
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(n == 0 || c?.plan == nil || going)

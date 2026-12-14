@@ -18,6 +18,7 @@ struct OpsItemSheet: View {
     @State private var tab = ""
     @State private var more: More?
     @State private var why = ""
+    @State private var confirming = false
     @State private var busy = false
 
     enum More { case redo, swap }
@@ -161,6 +162,13 @@ struct OpsItemSheet: View {
         }
     }
 
+    private var destinations: String {
+        copy.keys.sorted().map { platform in
+            let nickname = plan.accounts?.first { $0.platform == platform }?.nickname ?? plan.nickname
+            return [PublishPlatform.label(platform), nickname].filter { !$0.isEmpty }.joined(separator: " · ")
+        }.joined(separator: "、")
+    }
+
     private var bottomBar: some View {
         let bad = OpsBoard.badTitles(copy)
         let action = OpsBoard.nextAction(item, auto: auto)
@@ -189,37 +197,41 @@ struct OpsItemSheet: View {
                 Text(bad.isEmpty
                      ? "确认后 \(OpsCalendar.shortDate(OpsBoard.dayOf(item))) \(item.postTime ?? "") 发到 \(copy.keys.sorted().map(PublishPlatform.label).joined(separator: "、"))"
                      : "\(bad.map(PublishPlatform.label).joined(separator: "、"))的标题字数不对，改好再确认")
-                    .font(.system(size: 11.5)).foregroundStyle(bad.isEmpty ? CreationTheme.secondaryText : .red)
+                    .font(.body).foregroundStyle(bad.isEmpty ? CreationTheme.secondaryText : .red)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            HStack(spacing: 8) {
-                if OpsBoard.canRedo(item) {
-                    Button("重做视频") { more = more == .redo ? nil : .redo }.buttonStyle(.bordered)
-                }
-                if OpsBoard.canSwap(item, today: OpsCalendar.todayString()) {
-                    Button("换个题") { more = more == .swap ? nil : .swap }.buttonStyle(.bordered)
-                }
-                Spacer(minLength: 0)
-                if editable && item.status != .review {
-                    Button("保存文案") { let c = copy; run { try await creation.setOpsCopy(name, id: item.id, copy: c) } }
-                        .buttonStyle(.bordered)
-                }
-                if action == .confirm {
-                    Button {
-                        let c = copy
-                        let version = item.latestVersion ?? ""
-                        run { try await creation.confirmOpsItem(name, id: item.id, version: version, copy: c) }
-                    } label: {
-                        if busy { ProgressView() } else { Text("确认发布").bold() }
+            if OpsBoard.canRedo(item) || OpsBoard.canSwap(item, today: OpsCalendar.todayString()) || (editable && item.status != .review) {
+                Menu {
+                    if OpsBoard.canRedo(item) {
+                        Button("重做视频") { more = more == .redo ? nil : .redo }
                     }
-                    .buttonStyle(.borderedProminent).tint(CreationTheme.accent).foregroundStyle(.black)
-                    .disabled(!bad.isEmpty || item.latestVersion == nil)
-                    .accessibilityIdentifier("ops-item-confirm")
+                    if OpsBoard.canSwap(item, today: OpsCalendar.todayString()) {
+                        Button("换个题") { more = more == .swap ? nil : .swap }
+                    }
+                    if editable && item.status != .review {
+                        Button("保存文案") { let c = copy; run { try await creation.setOpsCopy(name, id: item.id, copy: c) } }
+                    }
+                } label: {
+                    Label("更多", systemImage: "ellipsis.circle").frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .disabled(busy)
+            }
+            if action == .confirm {
+                Button { confirming = true } label: {
+                    Group {
+                        if busy { ProgressView() } else { Text("确认发布").bold() }
+                    }.frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(busy || !bad.isEmpty || item.latestVersion == nil)
+                .accessibilityIdentifier("ops-item-confirm")
+                .confirmPublication($confirming, destination: destinations,
+                                    when: "\(OpsCalendar.shortDate(OpsBoard.dayOf(item))) \(item.postTime ?? plan.postAt)") {
+                    let c = copy
+                    let version = item.latestVersion ?? ""
+                    run { try await creation.confirmOpsItem(name, id: item.id, version: version, copy: c) }
                 }
             }
-            .font(.system(size: 13))
-            .tint(.white)
-            .disabled(busy)
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
         .background(CreationTheme.background)

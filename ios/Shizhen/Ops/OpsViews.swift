@@ -252,6 +252,22 @@ struct OpsConfirmCard: View {
     let latestVersion: String?
     let onConfirm: (String, String) async -> String?
 
+    @State private var confirming = false
+    // Match the copy edited by OpsDay.confirmCopy, including legacy days.
+    private var platform: String? {
+        ref.day.platforms.first { ref.day.copy[$0]?.title == ref.day.title }
+            ?? ref.day.platforms.first ?? ref.day.posts.keys.sorted().first
+    }
+
+    private var destination: String {
+        let labels = Set(ref.day.platforms).union(ref.day.posts.keys).sorted().map(PublishPlatform.label)
+        return [labels.joined(separator: "、"), ref.nickname].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    private var schedule: String {
+        "\(OpsCalendar.shortDate(OpsBoard.dayOf(ref.day))) \(ref.day.postTime ?? ref.postAt)"
+    }
+
     @State private var title = ""
     @State private var desc = ""
     @State private var busy = false
@@ -261,8 +277,8 @@ struct OpsConfirmCard: View {
         HStack {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
-                    XhsLogo().scaleEffect(0.82)
-                    Text("\(OpsCalendar.shortDate(ref.day.date)) \(ref.postAt) · \(ref.nickname) · 公开")
+                    if let platform { OpsPlatformBadge(platform: platform) }
+                    Text("\(schedule) · \(destination)")
                         .font(.system(size: 12)).foregroundStyle(CreationTheme.secondaryText)
                     Spacer(minLength: 4)
                     OpsPill(text: OpsCalendar.label(ref.day.status).0, tone: OpsCalendar.label(ref.day.status).1)
@@ -291,21 +307,21 @@ struct OpsConfirmCard: View {
         case .posting: "正在发布…"
         case .posted: "已发布"
         case .skipped: "这天没发（到 23:00 还没确认）"
-        case .unclear: "发布结果不明，不会自动重发；去小红书看一眼"
+        case .unclear: "发布结果不明，不会自动重发；去\(platform.map(PublishPlatform.label) ?? "平台")看一眼"
         default: "视频还在做"
         }
     }
 
     private var titleOK: Bool {
         let n = title.trimmingCharacters(in: .whitespacesAndNewlines).count
-        return (1...20).contains(n) && desc.count <= 1000
+        return PublishPlatform.titleRange(platform ?? "").contains(n) && desc.count <= PublishPlatform.descMax(platform ?? "")
     }
 
     @ViewBuilder
     private var editor: some View {
         HStack(alignment: .firstTextBaseline) {
             TextField("标题", text: $title, axis: .vertical).font(.system(size: 15, weight: .semibold)).lineLimit(1...3)
-            Text("\(title.trimmingCharacters(in: .whitespacesAndNewlines).count)/20")
+            Text("\(title.trimmingCharacters(in: .whitespacesAndNewlines).count)/\(PublishPlatform.titleRange(platform ?? "").upperBound)")
                 .font(.system(size: 11).monospacedDigit())
                 .foregroundStyle(titleOK ? CreationTheme.secondaryText : .red)
         }
@@ -315,13 +331,7 @@ struct OpsConfirmCard: View {
         queries
         TextField("正文", text: $desc, axis: .vertical).font(.system(size: 13)).foregroundStyle(CreationTheme.secondaryText).lineLimit(3...10)
         if let error { Text(error).font(.footnote).foregroundStyle(.red) }
-        Button {
-            Task {
-                busy = true
-                error = await onConfirm(title.trimmingCharacters(in: .whitespacesAndNewlines), desc)
-                busy = false
-            }
-        } label: {
+        Button { confirming = true } label: {
             Group {
                 if busy { ProgressView().tint(.black) } else { Text("确认 \(OpsCalendar.shortDate(ref.day.date)) 发布").bold() }
             }
@@ -331,6 +341,13 @@ struct OpsConfirmCard: View {
         .buttonStyle(.plain)
         .disabled(!titleOK || busy || latestVersion == nil)
         .accessibilityIdentifier("ops-confirm")
+        .confirmPublication($confirming, destination: destination, when: schedule) {
+            Task {
+                busy = true
+                error = await onConfirm(title.trimmingCharacters(in: .whitespacesAndNewlines), desc)
+                busy = false
+            }
+        }
     }
 
     @ViewBuilder
