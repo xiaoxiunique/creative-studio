@@ -5,6 +5,7 @@ import { sharedUrl } from './materialLinks';
 import { materialPath, saveMaterialText } from './materials';
 import { bpSession } from './agents/bpSession';
 import { directAgent, directConfigured } from './agents/direct';
+import { openAiLlm, runCreativeAgent } from './creativeAgent';
 import { chatAgent, getAgent } from './agents/registry';
 import type { AgentAdapter } from './agents/types';
 import { extractJson } from './agents/json';
@@ -248,6 +249,15 @@ async function respond(envelope: Envelope, input: Input, task: ReplyTask, existi
         proposalHistory(history, proposal), conversationId);
       return task.finish({ ...envelope, text: '已开始制作', proposalId: proposal.id, workId: job.workId, jobId: job.id });
     });
+  }
+  if (!input.agent && directConfigured()) {
+    const done = await runCreativeAgent({ projectId, conversationId, projectName: project.name, goal: project.settings.goal,
+      text, attachmentIds: ids.length ? ids : existingMaterialIds, history, forceReply: input.forceReply, tzOffset: input.tzOffset,
+      describe: m => [m.understanding, messageText(m)].filter(Boolean).join('\n') }, task, openAiLlm());
+    if (!creativeSpace(projectId)) throw new HttpError(409, '项目已删除');
+    if (!done.text && !done.script && !done.brief && !done.jobId) throw new HttpError(502, '助手没有给出回复，请重试');
+    return task.finish({ ...envelope, ...done, materialIds: [...new Set([...existingMaterialIds, ...(done.materialIds ?? [])])],
+      text: done.text || (done.jobId ? '已交给制作助手。' : '') });
   }
   const films = stores.works.forProject(projectId).reverse();
   const collected = quietReferences(history, text, input.tzOffset);
