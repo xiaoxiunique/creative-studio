@@ -30,16 +30,26 @@ struct RecordedClip {
 }
 
 struct ScriptTake: View {
+  nonisolated static let defaultMessage = "请把这段口播剪成视频，保留我的原声，配上字幕。"
+
   @Environment(Studio.self) private var studio
   let script: String
   let project: String
   let completion: (Take?) -> Void
   @State private var shooting = false
   @State private var clip = RecordedClip()
-  @State private var message = "请把这段口播剪成视频，保留我的原声，配上字幕。"
+  @State private var message = ScriptTake.defaultMessage
   @State private var saving = false
   @State private var problem = ""
   @State private var discarding = false
+
+  nonisolated static func mergeDraft(message: String, into existing: String) -> String? {
+    let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty, trimmed != defaultMessage else { return nil }
+    if existing.isEmpty { return trimmed }
+    if existing.hasSuffix(trimmed) { return existing }
+    return existing + "\n" + trimmed
+  }
 
   var body: some View {
     ZStack {
@@ -89,6 +99,11 @@ struct ScriptTake: View {
             Label("重录", systemImage: "arrow.counterclockwise")
           }.buttonStyle(Secondary(expand: true))
           Button {
+            let key = "ideaDraft." + studio.conversationID
+            let existing = UserDefaults.standard.string(forKey: key) ?? ""
+            if let merged = Self.mergeDraft(message: message, into: existing) {
+              UserDefaults.standard.set(merged, forKey: key)
+            }
             completion(clip.transfer())
           } label: {
             Label("只附加录像", systemImage: "plus.bubble")
@@ -111,6 +126,10 @@ struct ScriptTake: View {
       .disabled(saving)
       .confirmationDialog("丢弃这段录像？", isPresented: $discarding, titleVisibility: .visible) {
         Button("丢弃并返回口播稿", role: .destructive) { clip.discard() }
+        Button("丢弃并关闭", role: .destructive) {
+          clip.discard()
+          completion(nil)
+        }
         Button("继续查看", role: .cancel) {}
       }
     }

@@ -216,6 +216,12 @@ struct DrawerHost: ViewModifier {
           .opacity(shift > 0 ? 1 : 0)
           .accessibilityHidden(!studio.drawerOpen)
       }
+      .onChange(of: studio.drawerOpen) { _, open in
+        if open { dismissKeyboard() }
+      }
+      .onChange(of: studio.drawerDrag > 0) { _, dragging in
+        if dragging { dismissKeyboard() }
+      }
       .simultaneousGesture(
         DragGesture(minimumDistance: 10)
           .onChanged { value in
@@ -235,6 +241,10 @@ struct DrawerHost: ViewModifier {
   private func close() {
     withAnimation(.snappy(duration: 0.26)) { studio.drawerOpen = false }
   }
+}
+
+@MainActor private func dismissKeyboard() {
+  UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
 }
 
 struct Avatar: View {
@@ -257,7 +267,10 @@ struct Header: View {
   var body: some View {
     // 切换项目、新对话、设置都在左侧抽屉里；顶栏只留抽屉入口和标题。电脑连不上时下方另有横幅。
     HStack(spacing: 6) {
-      Button { withAnimation(.snappy(duration: 0.28)) { studio.drawerOpen = true } } label: {
+      Button {
+        dismissKeyboard()
+        withAnimation(.snappy(duration: 0.28)) { studio.drawerOpen = true }
+      } label: {
         Image(systemName: "line.3.horizontal").font(.title3.weight(.medium)).frame(width: 44, height: 44)
           .contentShape(Rectangle())
       }.accessibilityLabel("对话列表、项目和设置")

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Testing
 @testable import Shizhen
 
@@ -42,4 +43,22 @@ import Testing
   #expect(parsed.template == ["嗯"])
   #expect(ScriptAligner.advance(template: parsed.template, spoken: [], from: 0) == 0)
   #expect(ScriptAligner.advance(template: [], spoken: ["嗯", "嗯", "嗯"], from: 0) == 0)
+}
+
+@Test func prompterDragClampsOffsetAndMapsCharacterPosition() {
+  #expect(Prompter.clampOffset(-20, textHeight: 400, maxHeight: 150) == 0)
+  #expect(Prompter.clampOffset(120, textHeight: 400, maxHeight: 150) == 120)
+  #expect(Prompter.clampOffset(500, textHeight: 400, maxHeight: 150) == 250)
+  #expect(Prompter.clampOffset(30, textHeight: 100, maxHeight: 150) == 0)
+
+  let parsed = ParsedScript("第一句台词。第二句台词内容。第三句比较长的结尾台词。")
+  let frames: [Int: CGRect] = [
+    0: CGRect(x: 0, y: 0, width: 300, height: 60),
+    1: CGRect(x: 0, y: 70, width: 300, height: 60),
+    2: CGRect(x: 0, y: 140, width: 300, height: 260),
+  ]
+  #expect(Prompter.characterIndex(for: 0, maxHeight: 150, chunks: parsed.chunks, frames: frames) == 0)
+  #expect(Prompter.characterIndex(for: 65, maxHeight: 150, chunks: parsed.chunks, frames: frames) == parsed.chunks[1].range.lowerBound)
+  let insideLong = Prompter.characterIndex(for: 246, maxHeight: 150, chunks: parsed.chunks, frames: frames)
+  #expect(insideLong > parsed.chunks[2].range.lowerBound && insideLong < parsed.chunks[2].range.upperBound)
 }

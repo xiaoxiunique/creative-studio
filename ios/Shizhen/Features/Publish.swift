@@ -104,7 +104,7 @@ struct PublishView: View {
             }
         } else {
           Button("复制文案") {
-            UIPasteboard.general.string = [title, copy, tags].filter { !$0.isEmpty }.joined(separator: "\n\n")
+            UIPasteboard.general.string = package.caption
             message = "文案已复制"
           }
           Button(saving ? "保存中…" : "存到相册") { Task { await save(package) } }
@@ -125,12 +125,11 @@ struct PublishView: View {
 
   /// 封面先给看一眼：发出去的就是这一帧，标题和正文在它下面改。
   private func cover(_ pkg: PublishPackage) -> some View {
-    let aspect = CGFloat(pkg.coverAspect)
-    let height = min(300, 360 / max(aspect, 0.1))
-    let width = height * aspect
+    let aspect = max(CGFloat(pkg.coverAspect), 0.1)
     return VStack(alignment: .leading, spacing: 10) {
       RemoteImage(fit: true, path: pkg.coverUrl)
-        .frame(width: width, height: height)
+        .aspectRatio(aspect, contentMode: .fit)
+        .frame(maxHeight: 300)
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.hairline))
         .frame(maxWidth: .infinity)
@@ -154,7 +153,7 @@ struct PublishView: View {
 
   private var copySection: some View {
     VStack(alignment: .leading, spacing: 14) {
-      field("标题", $title)
+      field("标题", $title, lines: 1...3)
       field("正文", $copy, lines: 4...14)
       field("话题 · 用空格隔开", $tags)
       if dirty { Text("有改动，还没保存").font(.caption).foregroundStyle(.secondary) }
@@ -268,12 +267,16 @@ struct PublishView: View {
     }
     guard let api = studio.api else { return }
     saving = true
+    message = ""
     defer { saving = false }
     do {
       try await api.patch(work.path("publish"), Edit(title: title, body: copy,
         tags: tags.split { $0.isWhitespace || ",，#".contains($0) }.map(String.init),
         versionN: pkg.versionN, destination: pkg.destination, snapshot: pkg.snapshot))
-      await load()
+      let updated: PublishPackage = try await api.get(work.path("publish"))
+      package = updated
+      retry = nil
+      restore(updated)
     } catch { message = error.localizedDescription }
   }
 

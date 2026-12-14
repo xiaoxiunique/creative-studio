@@ -8,6 +8,7 @@ struct Prompter: View {
   var maxHeight: CGFloat = 150
   let follower: SpeechFollower
   let rolling: Bool
+  var resetTrigger = 0
 
   @AppStorage("prompter.rate") private var rate = 1.0
   @AppStorage("prompter.size") private var size = 24.0
@@ -19,18 +20,48 @@ struct Prompter: View {
   @State private var frames: [Int: CGRect] = [:]
   @State private var reached = 0
   @State private var parsed: ParsedScript
+  @State private var dragging = false
+  @State private var dragStartOffset = 0.0
+  @State private var resumeTask: Task<Void, Never>?
+  @GestureState private var gestureActive = false
 
-  init(script: String, maxHeight: CGFloat = 150, follower: SpeechFollower, rolling: Bool) {
+  init(script: String, maxHeight: CGFloat = 150, follower: SpeechFollower, rolling: Bool, resetTrigger: Int = 0) {
     self.script = script
     self.maxHeight = maxHeight
     self.follower = follower
     self.rolling = rolling
+    self.resetTrigger = resetTrigger
     _parsed = State(initialValue: ParsedScript(script))
   }
 
   private static let rates = [0.7, 1.0, 1.4, 1.9]
 
   var body: some View {
+    panel
+      .frame(maxWidth: .infinity, alignment: .top)
+      .foregroundStyle(.white)
+      .animation(.snappy(duration: 0.22), value: open)
+      .onChange(of: script) {
+        parsed = ParsedScript(script)
+        restart()
+      }
+      .onChange(of: resetTrigger) { restart() }
+      .onChange(of: gestureActive) { _, active in
+        if !active && dragging { endDrag() }
+      }
+      .onChange(of: rolling) { handleRollingChange() }
+      .onChange(of: open) { handleOpenChange() }
+      .onChange(of: follower.state) {
+        if open && rolling && !follower.following && !dragging {
+          playing = offset < max(0, textHeight - maxHeight)
+        }
+      }
+      .onChange(of: follower.spoken) { followSpoken() }
+      .onDisappear { stopAll() }
+      .task(id: playing) { await runAutoScroll() }
+  }
+
+  private var panel: some View {
     VStack(spacing: 0) {
       if open {
         VStack(spacing: 10) {
@@ -53,53 +84,62 @@ struct Prompter: View {
         .accessibilityLabel("展开提词")
       }
     }
-    .frame(maxWidth: .infinity, alignment: .top)
-    .foregroundStyle(.white)
-    .animation(.snappy(duration: 0.22), value: open)
-    .onChange(of: script) {
-      parsed = ParsedScript(script)
-      restart()
-    }
-    .onChange(of: rolling) {
-      if rolling && open {
+  }
+
+  private func handleRollingChange() {
+    resumeTask?.cancel()
+    resumeTask = nil
+    if rolling && open {
+      if !dragging {
         if fills {
-          Task { await follower.restart() }
+          resumeTask = Task {
+            await follower.restart()
+            if dragging || !rolling || !open || Task.isCancelled { follower.stop() }
+          }
         } else {
-          playing = true
+          playing = offset < max(0, textHeight - maxHeight)
+        }
+      }
+    } else {
+      playing = false
+      follower.stop()
+    }
+  }
+
+  private func handleOpenChange() {
+    resumeTask?.cancel()
+    resumeTask = nil
+    if !open {
+      dragging = false
+      playing = false
+      follower.stop()
+    } else if rolling && !dragging {
+      if fills {
+        resumeTask = Task {
+          await follower.start()
+          if dragging || !rolling || !open || Task.isCancelled { follower.stop() }
         }
       } else {
-        playing = false
-        follower.stop()
+        playing = offset < max(0, textHeight - maxHeight)
       }
     }
-    .onChange(of: open) {
-      if !open {
-        playing = false
-        follower.stop()
-      } else if rolling {
-        if fills {
-          Task { await follower.start() }
-        } else {
-          playing = true
-        }
-      }
-    }
-    .onChange(of: follower.state) {
-      if open && rolling && !follower.following { playing = true }
-    }
-    .onChange(of: follower.spoken) { followSpoken() }
-    .onDisappear {
-      follower.stop()
-      playing = false
-    }
-    .task(id: playing) {
-      while playing && !follower.listening && !Task.isCancelled {
-        try? await Task.sleep(for: .milliseconds(33))
-        guard !Task.isCancelled else { return }
-        let limit = max(0, textHeight - maxHeight)
-        // 一屏约一行，rate 1.0 时每秒滚一行。
-        if offset < limit { offset = min(limit, offset + 36 * rate / 30) } else { playing = false }
-      }
+  }
+
+  private func stopAll() {
+    resumeTask?.cancel()
+    resumeTask = nil
+    dragging = false
+    follower.stop()
+    playing = false
+  }
+
+  private func runAutoScroll() async {
+    while playing && !dragging && !follower.listening && !Task.isCancelled {
+      try? await Task.sleep(for: .milliseconds(33))
+      guard !Task.isCancelled, !dragging else { return }
+      let limit = max(0, textHeight - maxHeight)
+      // 一屏约一行，rate 1.0 时每秒滚一行。
+      if offset < limit { offset = min(limit, offset + 36 * rate / 30) } else { playing = false }
     }
   }
 
@@ -129,6 +169,19 @@ struct Prompter: View {
         .init(color: .black, location: 0.82),
         .init(color: offset + maxHeight < textHeight ? .clear : .black, location: 1),
       ], startPoint: .top, endPoint: .bottom)
+    )
+    .contentShape(Rectangle())
+    .gesture(
+      DragGesture(minimumDistance: 4)
+        .updating($gestureActive) { _, state, _ in state = true }
+        .onChanged { value in
+          if !dragging { beginDrag() }
+          applyDrag(translation: value.translation.height)
+        }
+        .onEnded { value in
+          applyDrag(translation: value.translation.height)
+          endDrag()
+        }
     )
     .accessibilityElement(children: .combine)
     .accessibilityLabel("台词")
@@ -204,26 +257,86 @@ struct Prompter: View {
   }
 
   private func restart() {
+    resumeTask?.cancel()
+    resumeTask = nil
+    dragging = false
     reached = 0
     withAnimation(.smooth(duration: 0.3)) { offset = 0 }
-    if rolling && fills {
-      Task { await follower.restart() }
-    } else if rolling && open {
+    if rolling && open {
+      if fills {
+        resumeTask = Task {
+          await follower.restart()
+          if dragging || !rolling || !open || Task.isCancelled { follower.stop() }
+        }
+      } else {
+        playing = textHeight > maxHeight
+      }
+    }
+  }
+
+  private func beginDrag() {
+    dragging = true
+    dragStartOffset = offset
+    resumeTask?.cancel()
+    resumeTask = nil
+    playing = false
+    if follower.listening { follower.stop() }
+  }
+
+  private func applyDrag(translation: CGFloat) {
+    let next = Self.clampOffset(dragStartOffset - translation, textHeight: textHeight, maxHeight: maxHeight)
+    offset = next
+    reached = Self.characterIndex(for: next, maxHeight: maxHeight, chunks: parsed.chunks, frames: frames)
+  }
+
+  private func endDrag() {
+    guard dragging else { return }
+    dragging = false
+    guard rolling && open else { return }
+    if fills {
+      resumeTask?.cancel()
+      resumeTask = Task {
+        await follower.restart()
+        if dragging || !rolling || !open || Task.isCancelled { follower.stop() }
+      }
+    } else if offset < max(0, textHeight - maxHeight) {
       playing = true
     }
   }
 
   private func followSpoken() {
+    guard !dragging else { return }
     let said = ScriptAligner.normalize(follower.spoken)
-    guard !said.isEmpty else {
-      reached = 0
-      withAnimation(.smooth(duration: 0.3)) { offset = 0 }
-      return
-    }
+    guard !said.isEmpty else { return }
     let next = ScriptAligner.advance(template: parsed.template, spoken: said, from: reached)
     guard next != reached else { return }
     reached = next
     scrollToCharacter(next)
+  }
+
+  nonisolated static func clampOffset(_ value: Double, textHeight: Double, maxHeight: Double) -> Double {
+    let limit = max(0, textHeight - maxHeight)
+    return min(max(0, value), limit)
+  }
+
+  /// 根据当前滚动偏移推算台词里的字符位置，供松手后从新位置继续跟读。
+  nonisolated static func characterIndex(
+    for offset: Double,
+    maxHeight: Double,
+    chunks: [ScriptChunk],
+    frames: [Int: CGRect]
+  ) -> Int {
+    guard offset > 1 else { return 0 }
+    let anchorY = offset + maxHeight * 0.16
+    for chunk in chunks {
+      guard let frame = frames[chunk.id], frame.maxY > anchorY else { continue }
+      if frame.height > maxHeight && anchorY > frame.minY && chunk.range.count > 0 {
+        let ratio = min(1, max(0, (anchorY - frame.minY) / frame.height))
+        return chunk.range.lowerBound + Int((Double(chunk.range.count) * ratio).rounded(.down))
+      }
+      return chunk.range.lowerBound
+    }
+    return chunks.last?.range.lowerBound ?? 0
   }
 
   private func scrollToCharacter(_ position: Int) {

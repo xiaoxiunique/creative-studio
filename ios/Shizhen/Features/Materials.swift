@@ -462,13 +462,32 @@ struct MaterialRow: View {
         VStack(alignment: .leading, spacing: 5) {
           Text(item.text ?? item.kind.label).lineLimit(2).font(.body.weight(.medium))
           if (item.text?.count ?? 0) > 60 { Text("已截取").font(.caption) }
-          Text(item.kind.label + " · " + item.capturedAt.prefix(10) + " · " + item.stageLabel).font(.caption).foregroundStyle(
-            .secondary)
+          let subtitle = [item.kind.label, Material.localTimestamp(item.capturedAt), item.stageLabel]
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
+          Text(subtitle).font(.caption).foregroundStyle(.secondary)
         }
         Spacer()
         Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
       }.card()
     }.buttonStyle(.plain).sheet(isPresented: $detail) { MaterialDetail(item: item) }
+  }
+}
+
+extension Material {
+  static func localTimestamp(_ raw: String, timeZone: TimeZone = .current) -> String {
+    let precise = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+    let basic = Date.ISO8601FormatStyle()
+    guard let date = (try? precise.parse(raw)) ?? (try? basic.parse(raw)) else {
+      return String(raw.prefix(16)).replacingOccurrences(of: "T", with: " ")
+    }
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = timeZone
+    let c = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+    guard let y = c.year, let m = c.month, let d = c.day, let h = c.hour, let min = c.minute else {
+      return date.formatted(date: .numeric, time: .shortened)
+    }
+    return String(format: "%04d-%02d-%02d %02d:%02d", y, m, d, h, min)
   }
 }
 @MainActor private enum RemoteImageCache {
