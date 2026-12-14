@@ -1,0 +1,209 @@
+import AVKit
+import SwiftUI
+
+/// Pick materials to quote, like choosing photos in WeChat: tap a tile to
+/// preview it, tap its circle to select (numbered in order).
+struct MaterialPickerSheet: View {
+    let name: String
+    let versions: [CreationVersion]
+    let version: String
+    @State var kind: QuoteKind
+    @Bindable var model: ComposerModel
+
+    @Environment(CreationStore.self) private var creation
+    @Environment(\.dismiss) private var dismiss
+    @State private var selected: [MaterialRef] = []
+    @State private var preview: URL?
+
+    private static let kinds: [QuoteKind] = [.segment, .output, .image, .doc]
+
+    private var current: CreationVersion? {
+        versions.first { $0.version == version } ?? versions.first
+    }
+
+    private var refs: [MaterialRef] {
+        guard let v = current else { return [] }
+        switch kind {
+        case .segment: return MaterialRef.segments(of: v)
+        case .output, .frame: return MaterialRef.outputs(of: v)
+        case .image: return MaterialRef.images(of: v)
+        case .doc: return MaterialRef.docs(of: v)
+        }
+    }
+
+    private func title(_ k: QuoteKind) -> String {
+        switch k {
+        case .segment: "片段"
+        case .output, .frame: "成片"
+        case .image: "图片"
+        case .doc: "文案"
+        }
+    }
+
+    private func media(_ path: String) -> URL? { creation.client?.mediaURL(name, path: path) }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 10) {
+                Picker("类型", selection: $kind) {
+                    ForEach(Self.kinds, id: \.self) { Text(title($0)).tag($0) }
+                }
+                .pickerStyle(.segmented)
+
+                if kind == .segment, let v = current {
+                    SegmentTimeline(
+                        segments: v.segments,
+                        highlighted: Set(selected.compactMap { $0.segment?.id })
+                    ) { s in
+                        if let ref = refs.first(where: { $0.segment?.id == s.id }) { toggle(ref) }
+                    }
+                }
+
+                ScrollView {
+                    if refs.isEmpty {
+                        ContentUnavailableView("这一版没有\(title(kind))", systemImage: "tray")
+                    }
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
+                        ForEach(refs) { ref in tile(ref) }
+                    }
+                }
+
+                Button(action: confirm) {
+                    Text(selected.isEmpty ? "选好了" : "引用 \(selected.count) 个\(title(kind))")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(CreationTheme.accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(12)
+            .navigationTitle("选择\(title(kind)) · \(current?.version ?? "")")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
+        }
+        .onAppear(perform: loadSelection)
+        .onChange(of: kind) { _, _ in loadSelection() }
+        .fullScreenCover(item: Binding(get: { preview.map(PreviewItem.init) }, set: { preview = $0?.url })) { item in
+            FullScreenPlayer(url: item.url)
+        }
+    }
+
+    private struct PreviewItem: Identifiable { let url: URL; var id: URL { url } }
+
+    private func tile(_ ref: MaterialRef) -> some View {
+        let index = selected.firstIndex(of: ref)
+        return VStack(alignment: .leading, spacing: 0) {
+            ZStack(alignment: .topTrailing) {
+                Group {
+                    switch ref.kind {
+                    case .image: CreationThumbnail(url: media(ref.path), name: ref.path)
+                    case .doc:
+                        ZStack {
+                            CreationTheme.mediaBackground
+                            Image(systemName: "doc.text").font(.system(size: 22)).foregroundStyle(.secondary)
+                        }
+                    default: VideoThumbnail(url: media(ref.path), name: ref.path, at: min(2, (ref.segment?.dur ?? 2) / 2))
+                    }
+                }
+                .frame(height: 104)
+                .clipped()
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    if ref.kind == .segment || ref.kind == .output, let u = media(ref.path) { preview = u } else { toggle(ref) }
+                }
+
+                Button { toggle(ref) } label: {
+                    ZStack {
+                        Circle().fill(index != nil ? CreationTheme.accent : Color.white.opacity(0.25))
+                        Circle().stroke(Color.white, lineWidth: 1.5)
+                        if let index { Text("\(index + 1)").font(.system(size: 11, weight: .bold)).foregroundStyle(.white) }
+                    }
+                    .frame(width: 22, height: 22)
+                    .padding(6)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(index != nil ? "取消选择 \(ref.label)" : "选择 \(ref.label)")
+            }
+            Text([ref.label, CreationFormat.seconds(ref.segment?.dur)].filter { !$0.isEmpty }.joined(separator: " · "))
+                .font(.system(size: 10))
+                .lineLimit(1)
+                .padding(.horizontal, 5).padding(.vertical, 4)
+        }
+        .background(CreationTheme.background)
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(index != nil ? CreationTheme.accent : .clear, lineWidth: 2))
+    }
+
+    private func toggle(_ ref: MaterialRef) {
+        if let i = selected.firstIndex(of: ref) { selected.remove(at: i) } else { selected.append(ref) }
+    }
+
+    /// Start from what's already quoted for this kind and version.
+    private func loadSelection() {
+        selected = refs.filter { model.isQuoted($0.quote()) }
+    }
+
+    private func confirm() {
+        for ref in refs where !selected.contains(ref) { model.remove(ref.quote()) }
+        for ref in selected { model.add(ref.quote()) }
+        dismiss()
+    }
+}
+
+/// 📍: play the output, pause where it matters, quote that frame.
+struct FrameQuoteView: View {
+    let url: URL
+    let path: String
+    let version: String
+    let onQuote: (CreationQuote) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var player = AVPlayer()
+    @State private var grabbing = false
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Color.black.ignoresSafeArea()
+            VideoPlayer(player: player).ignoresSafeArea(edges: .top)
+            HStack {
+                Button("取消") { dismiss() }
+                    .foregroundStyle(.white)
+                Spacer()
+                Button {
+                    grab()
+                } label: {
+                    Label(grabbing ? "截取中…" : "引用此刻", systemImage: "mappin.and.ellipse")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(CreationTheme.accent, in: Capsule())
+                }
+                .disabled(grabbing)
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 90)
+        }
+        .onAppear {
+            MediaAudio.activate()
+            player.replaceCurrentItem(with: AVPlayerItem(url: MediaCache.shared.playable(url)))
+            player.play()
+        }
+        .onDisappear { player.pause() }
+    }
+
+    private func grab() {
+        player.pause()
+        grabbing = true
+        let at = max(0, player.currentTime().seconds.isFinite ? player.currentTime().seconds : 0)
+        Task {
+            let image = await FrameGrab.image(from: url, at: at)
+            var quote = MaterialRef(kind: .output, version: version, path: path, segment: nil, label: "成片").quote(at: at)
+            quote.image = image.flatMap(FrameGrab.dataURL)
+            onQuote(quote)
+            grabbing = false
+            dismiss()
+        }
+    }
+}

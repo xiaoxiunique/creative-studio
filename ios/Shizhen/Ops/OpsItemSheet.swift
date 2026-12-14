@@ -1,0 +1,227 @@
+import SwiftUI
+
+/// One item opened: why it was picked, each platform's title and text
+/// (editable until it is confirmed), how each post went, and along the
+/// bottom 重做视频 / 换个题 / 保存文案 / 确认发布.
+struct OpsItemSheet: View {
+    let name: String
+    let item: OpsDay
+    let plan: OpsPlan
+    let auto: Bool
+    let act: @MainActor (@escaping @MainActor () async throws -> Void) async -> Void
+    /// Opens the item's creation project, where its video plays.
+    let openProject: (String) -> Void
+
+    @Environment(CreationStore.self) private var creation
+    @Environment(\.dismiss) private var dismiss
+    @State private var copy: [String: OpsCopy] = [:]
+    @State private var tab = ""
+    @State private var more: More?
+    @State private var why = ""
+    @State private var busy = false
+
+    enum More { case redo, swap }
+
+    private var editable: Bool { [.planned, .generating, .review, .failed].contains(item.status) }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 6) {
+                        OpsPill(text: OpsBoard.statusLabel(item, auto: auto), tone: OpsBoard.tone(item, auto: auto))
+                        if plan.isShort(item) {
+                            OpsPill(text: "短视频", tone: .blue)
+                        }
+                        Text("\(OpsCalendar.shortDate(OpsBoard.dayOf(item))) \(item.postTime ?? "") 发" + (item.category.isEmpty ? "" : " · \(item.category)"))
+                            .font(.system(size: 12)).foregroundStyle(CreationTheme.secondaryText)
+                    }
+                    if let project = item.project {
+                        Button { openProject(project) } label: {
+                            Label("看视频（创作项目 \(project)）", systemImage: "play.rectangle").font(.system(size: 13))
+                        }
+                        .tint(CreationTheme.accent)
+                    }
+                    let version = OpsBoard.versionLine(item)
+                    if !version.isEmpty { Text(version).font(.system(size: 12)).foregroundStyle(CreationTheme.secondaryText) }
+                    if !item.titleWhy.isEmpty { field("为什么选这个", item.titleWhy) }
+                    if let error = item.error { field("出了什么问题", error, color: .red) }
+                    platforms
+                    editor
+                    if !item.queries.isEmpty {
+                        DisclosureGroup("搜索词与 SEO 依据（\(item.queries.count)）") {
+                            VStack(alignment: .leading, spacing: 6) {
+                                ForEach(item.queries, id: \.q) { q in
+                                    HStack(spacing: 6) {
+                                        Text(q.q).font(.system(size: 13, weight: .medium)).foregroundStyle(.white)
+                                        Spacer()
+                                        if let rank = q.suggestRank {
+                                            Text("联想 #\(rank)").font(.system(size: 11)).foregroundStyle(CreationTheme.secondaryText)
+                                        }
+                                        if !q.competition.isEmpty {
+                                            Text(q.competition).font(.system(size: 11)).foregroundStyle(CreationTheme.secondaryText)
+                                        }
+                                        if q.inTitle {
+                                            Text("含标题").font(.system(size: 10)).foregroundStyle(CreationTheme.accent)
+                                        }
+                                    }
+                                }
+                            }
+                            .padding(.top, 4)
+                        }
+                        .font(.system(size: 12, weight: .semibold)).tint(CreationTheme.secondaryText)
+                    }
+                    if !item.brief.isEmpty {
+                        DisclosureGroup("给做视频的说明") {
+                            Text(item.brief).font(.system(size: 13)).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
+                        }
+                        .font(.system(size: 12, weight: .semibold)).tint(CreationTheme.secondaryText)
+                    }
+                }
+                .padding(16)
+            }
+            .safeAreaInset(edge: .bottom) { bottomBar }
+            .background(CreationTheme.background.ignoresSafeArea())
+            .navigationTitle(item.title.isEmpty ? item.topic : item.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("关闭") { dismiss() } }
+        }
+        .onAppear(perform: reset)
+        // Edited elsewhere (its agent, the desktop): take that in.
+        .onChange(of: item.copy) { _, _ in reset() }
+        .onChange(of: item.status) { _, _ in reset() }
+    }
+
+    private func reset() {
+        copy = OpsBoard.copyForm(item, accounts: plan.accounts ?? [])
+        if copy[tab] == nil { tab = copy.keys.sorted().first ?? "" }
+    }
+
+    private func field(_ label: String, _ text: String, color: Color = .white) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label).font(.system(size: 12, weight: .semibold)).foregroundStyle(CreationTheme.secondaryText)
+            Text(text).font(.system(size: 13)).foregroundStyle(color).textSelection(.enabled)
+        }
+    }
+
+    private var platforms: some View {
+        let bad = OpsBoard.badTitles(copy)
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(copy.keys.sorted(), id: \.self) { p in
+                    let status = item.posts[p].map { " · " + OpsCalendar.label($0.status).0 } ?? ""
+                    Button { tab = p } label: {
+                        Text(PublishPlatform.label(p) + status)
+                            .font(.system(size: 13, weight: p == tab ? .semibold : .regular))
+                            .foregroundStyle(p == tab ? .black : bad.contains(p) ? .red : .white)
+                            .padding(.horizontal, 12).padding(.vertical, 6)
+                            .background(p == tab ? Color.white : CreationTheme.fill, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var editor: some View {
+        if copy[tab] != nil {
+            let range = PublishPlatform.titleRange(tab)
+            let n = (copy[tab]?.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines).count
+            VStack(alignment: .leading, spacing: 6) {
+                Text(PublishPlatform.titleName(tab)).font(.system(size: 12, weight: .semibold)).foregroundStyle(CreationTheme.secondaryText)
+                TextField("标题", text: binding(\.title), axis: .vertical)
+                    .font(.system(size: 15, weight: .semibold)).lineLimit(1...3).disabled(!editable)
+                    .padding(10).background(CreationTheme.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                Text("\(n)/\(range.upperBound)" + (n < range.lowerBound ? " · 至少 \(range.lowerBound) 个字" : ""))
+                    .font(.system(size: 11).monospacedDigit()).foregroundStyle(range.contains(n) ? CreationTheme.secondaryText : .red)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                Text("文案").font(.system(size: 12, weight: .semibold)).foregroundStyle(CreationTheme.secondaryText)
+                TextField("文案", text: binding(\.desc), axis: .vertical)
+                    .font(.system(size: 14)).lineLimit(4...12).disabled(!editable)
+                    .padding(10).background(CreationTheme.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                if let post = item.posts[tab] {
+                    OpsPostLine(platform: tab, post: post, retry: OpsBoard.retryable(item).contains(tab)
+                        ? { run { try await creation.retryOps(name, id: item.id, platform: tab) } } : nil)
+                    if let e = post.error, post.status != .posted { Text(e).font(.footnote).foregroundStyle(.red) }
+                }
+            }
+        }
+    }
+
+    private func binding(_ key: WritableKeyPath<OpsCopy, String>) -> Binding<String> {
+        Binding(get: { copy[tab]?[keyPath: key] ?? "" }, set: { copy[tab]?[keyPath: key] = $0 })
+    }
+
+    private func run(_ change: @escaping @MainActor () async throws -> Void) {
+        Task {
+            busy = true
+            await act(change)
+            busy = false
+        }
+    }
+
+    private var bottomBar: some View {
+        let bad = OpsBoard.badTitles(copy)
+        let action = OpsBoard.nextAction(item, auto: auto)
+        return VStack(spacing: 8) {
+            if let more {
+                HStack(spacing: 8) {
+                    TextField(more == .redo ? "哪里不满意、要怎么改" : "为什么换（可不填）", text: $why)
+                        .font(.system(size: 14)).padding(.horizontal, 10).padding(.vertical, 8)
+                        .background(CreationTheme.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    Button(more == .redo ? "提交重做" : "换个题") {
+                        let reason = why
+                        run {
+                            if more == .redo {
+                                try await creation.redoOps(name, id: item.id, why: reason)
+                            } else {
+                                try await creation.swapOps(name, id: item.id, why: reason)
+                            }
+                        }
+                        why = ""
+                        self.more = nil
+                    }
+                    .buttonStyle(.borderedProminent).tint(CreationTheme.accent).foregroundStyle(.black)
+                }
+            }
+            if action == .confirm {
+                Text(bad.isEmpty
+                     ? "确认后 \(OpsCalendar.shortDate(OpsBoard.dayOf(item))) \(item.postTime ?? "") 发到 \(copy.keys.sorted().map(PublishPlatform.label).joined(separator: "、"))"
+                     : "\(bad.map(PublishPlatform.label).joined(separator: "、"))的标题字数不对，改好再确认")
+                    .font(.system(size: 11.5)).foregroundStyle(bad.isEmpty ? CreationTheme.secondaryText : .red)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            HStack(spacing: 8) {
+                if OpsBoard.canRedo(item) {
+                    Button("重做视频") { more = more == .redo ? nil : .redo }.buttonStyle(.bordered)
+                }
+                if OpsBoard.canSwap(item, today: OpsCalendar.todayString()) {
+                    Button("换个题") { more = more == .swap ? nil : .swap }.buttonStyle(.bordered)
+                }
+                Spacer(minLength: 0)
+                if editable && item.status != .review {
+                    Button("保存文案") { let c = copy; run { try await creation.setOpsCopy(name, id: item.id, copy: c) } }
+                        .buttonStyle(.bordered)
+                }
+                if action == .confirm {
+                    Button {
+                        let c = copy
+                        let version = item.latestVersion ?? ""
+                        run { try await creation.confirmOpsItem(name, id: item.id, version: version, copy: c) }
+                    } label: {
+                        if busy { ProgressView() } else { Text("确认发布").bold() }
+                    }
+                    .buttonStyle(.borderedProminent).tint(CreationTheme.accent).foregroundStyle(.black)
+                    .disabled(!bad.isEmpty || item.latestVersion == nil)
+                    .accessibilityIdentifier("ops-item-confirm")
+                }
+            }
+            .font(.system(size: 13))
+            .tint(.white)
+            .disabled(busy)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .background(CreationTheme.background)
+    }
+}
