@@ -84,8 +84,7 @@ pub struct PlanConfig {
     /// Shortest video, in minutes; 0 in a file means "not set" (10 for
     /// topics, no floor for older plans).
     pub min_minutes: u32,
-    /// How this topic's videos are made, in the user's words; empty means
-    /// the 夜航口播间 talk the first topic was set up with.
+    /// Optional production instructions, otherwise follow the topic's template.
     pub method: String,
     /// The model this topic's videos are made on (`provider/model`, one of
     /// `GET /api/creation/models`); empty means creation mode's default.
@@ -147,6 +146,34 @@ pub fn valid_name(name: &str) -> bool {
 }
 
 impl PlanConfig {
+    /// Only the original plan inherits its editorial rules. Display names
+    /// and account nicknames can be shared by unrelated plans.
+    fn is_quanzhanshuo(&self) -> bool {
+        self.name == "quanzhanshuo"
+    }
+
+    fn uses_night_talk(&self) -> bool {
+        self.is_quanzhanshuo() && self.method.is_empty()
+    }
+
+    /// Shared by the planner and the brief when no method was specified.
+    fn template_instructions(&self) -> String {
+        let mut text = if self.template.is_empty() {
+            "按选题定位和本期 brief 确定画面风格和节奏。".to_string()
+        } else {
+            format!(
+                "读 `{}` 项目的 brief，沿用它的画幅、版式和节奏，内容按本期 brief 调整。",
+                self.template
+            )
+        };
+        if !self.voice.is_empty() {
+            text.push_str(&format!("音色用「{}」。", self.voice));
+        } else if !self.template.is_empty() {
+            text.push_str("音色沿用模板。");
+        }
+        text
+    }
+
     /// The accounts it posts to; an older plan's one Xiaohongshu account.
     pub fn accounts(&self) -> Vec<TopicAccount> {
         if !self.accounts.is_empty() {

@@ -74,7 +74,7 @@ export interface Topic {
   diskMinGb: number;
   /** 最短几分钟，0 是没设（选题按 10） */
   minMinutes: number;
-  /** 用户写的做法，空的是夜航口播间 */
+  /** 用户写的做法，新选题不填就沿用所选项目的风格 */
   method: string;
   /** 老式计划（一个小红书号、每天一条）的字段，选题不用 */
   accountId: string;

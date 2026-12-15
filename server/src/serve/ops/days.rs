@@ -2027,7 +2027,7 @@ fn short_reason(plan: &PlanConfig, secs: f64) -> String {
 
 /// The follow-up asking a too-short video to be made to its length.
 fn lengthen_request(plan: &PlanConfig, secs: f64) -> String {
-    if !plan.method.is_empty() {
+    if !plan.uses_night_talk() {
         return format!(
             "{}。照 brief 的规格补到不少于 {} 分钟：补内容，不要放慢语速、拉长静帧或重复来凑时长，重新构建出新版本。这一轮里要等构建跑完、出了版本再回复。",
             short_reason(plan, secs),
@@ -2076,7 +2076,8 @@ fn video_spec(plan: &PlanConfig, day: &Item) -> String {
             .iter()
             .map(|(p, c)| format!("{}「{}」", platform_label(p), c.title))
             .collect();
-        if plan.is_short(&day.date, day.slot) {
+        let short = plan.is_short(&day.date, day.slot);
+        if short && plan.is_quanzhanshuo() {
             return format!(
                 "## 规格（运营选题「{product}」的早间短视频，必须照做）\n\n\
                  - 这一条是短视频：成片 1–3 分钟，单段一口气讲完一个点，不分章节、不做成长视频。开头 3 秒内抛出最抓人的问题或反常识的结论，结尾一句话引导去主页看完整版。\n\
@@ -2090,21 +2091,34 @@ fn video_spec(plan: &PlanConfig, day: &Item) -> String {
                 titles = titles.join("；"),
             );
         }
-        if !plan.method.is_empty() {
+        if !plan.uses_night_talk() {
+            let how = if plan.method.is_empty() {
+                format!("做法：{}", plan.template_instructions())
+            } else {
+                format!(
+                    "做法（用户定的）：{}\n\
+                     - 照着做的项目是 `{}`：读它的 brief，版式和代码从它拷来起步，这一期的内容按这条的 brief 换掉。",
+                    plan.method, plan.template
+                )
+            };
+            let duration = if short {
+                "短视频，成片 1–3 分钟，围绕一个重点展开。".to_string()
+            } else {
+                format!(
+                    "成片不少于 {} 分钟，这是硬要求；不够会被退回补长。",
+                    plan.min_video_minutes()
+                )
+            };
             return format!(
                 "## 规格（运营选题「{product}」，必须照做）\n\n\
-                 - 做法（用户定的）：{method}\n\
-                 - 照着做的项目是 `{template}`：读它的 brief，版式和代码从它拷来起步，这一期的内容按这条的 brief 换掉。\n\
-                 - 时长：成片不少于 {min} 分钟，这是硬要求；不够会被退回补长。\n\
+                 - {how}\n\
+                 - 时长：{duration}\n\
                  - {facts}。\n\
                  - 发布标题：{titles}\n\
                  - 这一轮里要等构建跑完、出了版本再回复，不要留着后台构建先结束。\n",
                 product = plan.product,
-                method = plan.method,
-                template = plan.template,
                 facts = plan.facts(),
                 titles = titles.join("；"),
-                min = plan.min_video_minutes(),
             );
         }
         return format!(
@@ -2973,9 +2987,54 @@ say '{{"type":"agent_end"}}'
         assert!(!e.contains("Bun v1.3.14"), "{e}");
     }
 
+    fn quanzhanshuo() -> super::PlanConfig {
+        let mut plan: super::PlanConfig = serde_json::from_value(topic_json()).unwrap();
+        plan.name = "quanzhanshuo".into();
+        plan
+    }
+
+    #[test]
+    fn ordinary_topics_follow_their_template_for_long_and_short_videos() {
+        let mut plan: crate::serve::ops::PlanConfig = serde_json::from_value(topic_json()).unwrap();
+        plan.voice = "清亮".into();
+        plan.min_minutes = 4;
+        plan.short_slots.weekday = vec!["17:30".into()];
+        let long = crate::serve::ops::Item::planned("2026-11-18", 1, "烘焙");
+        let short = crate::serve::ops::Item::planned("2026-11-18", 2, "早餐");
+        let spec = super::video_spec(&plan, &long);
+        let clip = super::video_spec(&plan, &short);
+        for text in [&spec, &clip] {
+            assert!(text.contains("p-x") && text.contains("清亮"), "{text}");
+            for rule in [
+                "夜航口播间",
+                "kits/quanzhanshuo",
+                "night-talk",
+                "10–20",
+                "3:4",
+                "场景冷开场",
+                "中国观众",
+                "早间",
+                "主页看完整版",
+            ] {
+                assert!(!text.contains(rule), "inherited {rule}");
+            }
+        }
+        assert!(spec.contains("不少于 4 分钟"), "{spec}");
+        assert!(
+            clip.contains("1–3 分钟") && !clip.contains("不少于"),
+            "{clip}"
+        );
+        let ask = super::lengthen_request(&plan, 30.0);
+        assert!(
+            ask.contains("不少于 4 分钟") && !ask.contains("章节"),
+            "{ask}"
+        );
+        assert!(super::lengthen_request(&quanzhanshuo(), 30.0).contains("10–20 分钟"));
+    }
+
     #[test]
     fn a_short_slot_video_is_a_short_with_no_ten_minute_floor() {
-        let mut plan: crate::serve::ops::PlanConfig = serde_json::from_value(topic_json()).unwrap();
+        let mut plan = quanzhanshuo();
         plan.per_day = 5;
         plan.slots.weekday.insert(0, "08:00".into());
         plan.slots.weekend.insert(0, "08:30".into());
@@ -2999,7 +3058,7 @@ say '{{"type":"agent_end"}}'
 
     #[test]
     fn a_long_video_takes_its_fixed_look_from_the_kit_not_the_last_episode() {
-        let plan: crate::serve::ops::PlanConfig = serde_json::from_value(topic_json()).unwrap();
+        let plan = quanzhanshuo();
         let long = crate::serve::ops::Item::planned("2026-11-18", 2, "柏林墙");
         let spec = super::video_spec(&plan, &long);
         assert!(
@@ -3011,7 +3070,7 @@ say '{{"type":"agent_end"}}'
 
     #[test]
     fn a_long_video_opens_cold_without_a_contents_list() {
-        let plan: crate::serve::ops::PlanConfig = serde_json::from_value(topic_json()).unwrap();
+        let plan = quanzhanshuo();
         let long = crate::serve::ops::Item::planned("2026-11-18", 2, "柏林墙");
         let spec = super::video_spec(&plan, &long);
         assert!(
@@ -3047,7 +3106,7 @@ say '{{"type":"agent_end"}}'
 
     #[test]
     fn a_topic_video_follows_its_template_s_length_and_finishes_its_build() {
-        let plan: crate::serve::ops::PlanConfig = serde_json::from_value(topic_json()).unwrap();
+        let plan = quanzhanshuo();
         let mut it = crate::serve::ops::Item::planned("2026-11-11", 1, "柏林墙");
         it.copy.insert(
             "douyin".into(),

@@ -55,17 +55,21 @@ fn platform_label(p: &str) -> &str {
     }
 }
 
-/// A topic: its positioning, accounts, categories, the rules for reading
-/// the numbers, and how its schedule is written.
-/// The prompt's lines on the videos: the topic's own method, or the
-/// 夜航口播间 talk and its titles the first topic was set up with.
+/// Tell the planner which production method and editorial rules to follow.
 fn how_videos_are_made(p: &PlanConfig) -> String {
     const NOT_YOURS: &str = "视频不用你做：App 会按你的排期把每一条建成独立项目、一条条做出来。";
-    if !p.method.is_empty() {
+    if !p.uses_night_talk() {
+        let how = if p.method.is_empty() {
+            format!("视频的做法：{}", p.template_instructions())
+        } else {
+            format!(
+                "视频的做法（用户定的，照着做的项目是 `{}`）：{}",
+                p.template, p.method
+            )
+        };
         return format!(
-            "- 视频的做法（用户定的，照着做的项目是 `{}`）：{} {NOT_YOURS}\n\
-             - 选题和标题照定位来，titleWhy 里写清楚为什么选这个、为什么这么起标题。",
-            p.template, p.method
+            "- {how} {NOT_YOURS}\n\
+             - 选题和标题照定位来，titleWhy 里写清楚为什么选这个、为什么这么起标题。"
         );
     }
     let voice = if p.voice.is_empty() {
@@ -88,12 +92,17 @@ fn comments_duty(p: &PlanConfig, today: &str) -> String {
         return String::new();
     }
     let dir = format!("operations/{}", p.name);
+    let examples = if p.is_quanzhanshuo() {
+        "例子：「土木堡读音是土木pu」→「哈哈对，读 pù，我念错了[捂脸]」；「讲得好」→「谢谢，喜欢就好」；「挖运河」→「也有人提过，就是绕不开伊朗那段，工程量太大了」；「[赞][赞]」→「[赞]」。"
+    } else {
+        "例子：「讲得好」→「谢谢，喜欢就好」；「[赞][赞]」→「[赞]」。"
+    };
     format!(
         "回评论（平台考核评论回复的积极性）：`{dir}/comments/{today}.json` 是最近 7 天作品下还没回过的一级评论（没有这个文件或是空的就跳过）。\
          普通的——夸奖、提问、补充、纠错、表情——每条回一句，贴着评论内容说：谢谢、补一个事实、认下指出的错、说一句下期讲什么。\
          要口语，像 up 主本人刷手机随手回的：短，一句为主，最多两句；可以用「哈哈」「确实」「好嘞」「是的」「没错」这类口头语，可以带一个表情（[赞][捂脸]）。\
          别用客服腔和书面腔：不写「感谢您的支持」「非常感谢您的反馈」「您」「我们会继续努力」「敬请期待」，不用破折号、不连着几个感叹号、不用「此外」「值得一提」。\
-         例子：「土木堡读音是土木pu」→「哈哈对，读 pù，我念错了[捂脸]」；「讲得好」→「谢谢，喜欢就好」；「挖运河」→「也有人提过，就是绕不开伊朗那段，工程量太大了」；「[赞][赞]」→「[赞]」。\
+         {examples}\
          不争论政治、不站队、不评价国家和人群、不承诺、不带链接和联系方式，每条措辞不一样，别都是「谢谢支持」。\
          政治时事、引战、骂人、广告、看不懂的不回，在 `journal.md` 今天这一节列出来让用户看。\
          回复写进 `{dir}/replies/{today}.json`：`[{{\"platform\":…,\"accountId\":…,\"postId\":…,\"commentId\":…,\"text\":\"…\"}}]`（前四个照 comments 里的 platform / accountId / postId / id 抄，text ≤ {REPLY_MAX} 字），最多 {REPLIES_PER_DAY} 条；App 会一条条间隔着发出去。\n"
@@ -113,6 +122,12 @@ fn shorts_rule(p: &PlanConfig) -> String {
     }
     if when.is_empty() {
         return String::new();
+    }
+    if !p.is_quanzhanshuo() {
+        return format!(
+            "- {} 发 1–3 分钟短视频，按选题定位选一个适合在短时间内讲清楚的主题。\n",
+            when.join("、")
+        );
     }
     format!(
         "- {} 那条是 1–3 分钟短视频（用户 2026-11-16 定的，早上发）：从最近表现好的长视频里挑一期，单独讲它最抓人的那一段（brief 里写明是哪个项目），或者一个一口气能讲完的小问题；类别照常从上面选，标题照常用问句加具体数字。\n",
@@ -135,6 +150,11 @@ fn topic_header(p: &PlanConfig) -> String {
         .collect();
     let slots = p.slots_or_post_at();
     let per_day = p.videos_a_day();
+    let evidence = if p.is_quanzhanshuo() {
+        "例如「近 30 天『真假之谜』6 条，抖音中位 2400，视频号中位 1400」"
+    } else {
+        "列出统计时段、题材类别、样本数和各平台的播放中位数"
+    };
     format!(
         "[运营选题 {name}] 你是选题「{product}」的运营，账号：{accounts}。每天发 {per_day} 条视频，时段：工作日 {weekday}，周末 {weekend}（一天里按时段先后编 slot 1–{per_day}）。\n\
          定位（用户定的，照这个出题）：{positioning}\n\
@@ -153,7 +173,7 @@ fn topic_header(p: &PlanConfig) -> String {
          2. 先判断是不是限流，再判断题好不好：被设成仅自己可见 / 好友可见，或者一个平台头 24 小时播放远低于这个号的中位数、另一个平台正常，是限流——只记一笔「这个平台对这类画面 / 说法敏感」，不要因此少做这一类题（限流 App 会单独提醒用户，由用户处理）。两个平台都低、收藏率和完播率也低，才是题不好。\n\
          3. 以最近 7 天和 30 天为主，按类别比平均表现；一个类别少于 {min_samples} 条时只记录，不据此改方向。\n\
          4. 每天留 {explore} 条做新类别或之前表现一般的类别，别越做越窄。\n\
-         5. 「今天的方向」必须写出依据，例如「近 30 天『真假之谜』6 条，抖音中位 2400，视频号中位 1400」。\n",
+         5. 「今天的方向」必须写出依据，{evidence}。\n",
         name = p.name,
         product = p.product,
         accounts = accounts.join("、"),
@@ -389,7 +409,7 @@ mod tests {
 
     fn topic() -> PlanConfig {
         serde_json::from_value(serde_json::json!({
-            "name": "qz", "product": "全占说", "template": "p-20261109-1555", "voice": "xuezhang",
+            "name": "quanzhanshuo", "product": "全占说", "template": "p-20261109-1555", "voice": "xuezhang",
             "positioning": "一口气讲清楚：历史大事件、国际局势、真假之谜",
             "accounts": [
                 {"platform": "douyin", "accountId": "douyin:1", "nickname": "全占说"},
@@ -399,6 +419,43 @@ mod tests {
             "slots": {"weekday": ["12:00", "17:30", "20:00", "21:45"],
                       "weekend": ["10:30", "15:00", "20:00", "22:00"]}}))
         .unwrap()
+    }
+
+    #[test]
+    fn only_quanzhanshuo_gets_its_editorial_rules_even_on_the_same_accounts() {
+        let mut t = topic();
+        t.short_slots.weekday = vec!["12:00".into()];
+        t.categories = vec!["生活".into()];
+        t.positioning = "厨房小技巧".into();
+        let duty = Ask::DailyDuty {
+            today: "2026-11-11".into(),
+        };
+        let original = agent_prompt(&t, &duty);
+        t.name = "quanzhanshuo-extra".into();
+        let other = agent_prompt(&t, &duty);
+        for rule in [
+            "夜航口播间",
+            "柏林墙",
+            "10–20 分钟",
+            "场景冷开场",
+            "表现好的长视频",
+            "土木堡",
+            "伊朗",
+            "真假之谜",
+        ] {
+            assert!(original.contains(rule), "missing {rule}");
+            assert!(!other.contains(rule), "inherited {rule}");
+        }
+        for want in [
+            "厨房小技巧",
+            "p-20261109-1555",
+            "xuezhang",
+            "工作日 12:00 发 1–3 分钟短视频",
+            "titleWhy",
+            "replies/2026-11-11.json",
+        ] {
+            assert!(other.contains(want), "missing {want}");
+        }
     }
 
     #[test]
