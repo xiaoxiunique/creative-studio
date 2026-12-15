@@ -298,6 +298,7 @@ printf '%s\n' '{{"type":"message_update","delta":{{"kind":"text","text":"好的"
     async fn call(s: &Srv, tool: &str, args: Value) -> Value {
         s.http
             .post(format!("{}/mcp/ops", s.base))
+            .bearer_auth("t")
             .json(&json!({"jsonrpc": "2.0", "id": 7, "method": "tools/call",
                           "params": {"name": tool, "arguments": args}}))
             .send()
@@ -366,12 +367,27 @@ printf '%s\n' '{{"type":"message_update","delta":{{"kind":"text","text":"好的"
     }
 
     #[tokio::test]
+    async fn the_tools_need_the_token() {
+        let tmp = tempfile::tempdir().unwrap();
+        let s = serve(tmp.path()).await;
+        let r = s
+            .http
+            .post(format!("{}/mcp/ops", s.base))
+            .json(&json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 401);
+    }
+
+    #[tokio::test]
     async fn the_tools_are_listed() {
         let tmp = tempfile::tempdir().unwrap();
         let s = serve(tmp.path()).await;
         let v: Value = s
             .http
             .post(format!("{}/mcp/ops", s.base))
+            .bearer_auth("t")
             .json(&json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}))
             .send()
             .await

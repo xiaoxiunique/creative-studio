@@ -721,6 +721,7 @@ impl StateStore {
 }
 
 pub mod agent;
+pub mod assistant;
 pub mod board;
 pub mod comments;
 pub mod days;
@@ -762,6 +763,8 @@ pub(crate) struct OpsInner {
     pub(crate) counting: std::sync::atomic::AtomicBool,
     /// The 运营 clock (`[ops] enabled`); off means no ticking, no agent, no posting.
     enabled: std::sync::atomic::AtomicBool,
+    /// The 运营助手 talk.
+    pub(crate) assistant: Mutex<assistant::Runtime>,
 }
 
 impl Ops {
@@ -779,6 +782,7 @@ impl Ops {
                 comment_counts: Mutex::new(None),
                 counting: std::sync::atomic::AtomicBool::new(false),
                 enabled: std::sync::atomic::AtomicBool::new(true),
+                assistant: Mutex::new(assistant::Runtime::default()),
             }),
         }
     }

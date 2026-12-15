@@ -247,6 +247,11 @@ impl RunManager {
         &self.inner.cfg.bp
     }
 
+    /// The codex binary set in `[creation] codex`, if any.
+    pub fn codex(&self) -> Option<&str> {
+        self.inner.cfg.codex.as_deref()
+    }
+
     pub fn model(&self) -> &str {
         &self.inner.cfg.model
     }

@@ -43,6 +43,9 @@ pub fn router_with(ops: Option<Ops>) -> Router<AppState> {
         .route("/api/ops/plans/{name}/auto", post(auto))
         .route("/api/ops/plans/{name}/messages", post(message))
         .route("/api/ops/tick", post(tick))
+        .route("/api/ops/assistant", get(assistant))
+        .route("/api/ops/assistant/messages", post(assistant_message))
+        .route("/api/ops/assistant/reset", post(assistant_reset))
         .route("/api/ops/plans/{name}/docs", get(docs))
         .route("/api/ops/plans/{name}/posts", get(posts))
         .route("/api/ops/comments", get(comments))
@@ -503,14 +506,84 @@ async fn message(
     }
 }
 
+/// `GET /api/ops/assistant`: the 运营助手 talk.
+async fn assistant(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Q,
+    Extension(ops): Extension<Option<Ops>>,
+) -> Response<Body> {
+    match guard(&state, &headers, &query, &ops) {
+        Ok(ops) => json_response(StatusCode::OK, ops.assistant_json()),
+        Err(r) => r,
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct AssistantBody {
+    text: String,
+    #[serde(default)]
+    agent: Option<String>,
+}
+
+/// `POST /api/ops/assistant/messages`: `{text, agent?}`; 409 while it answers.
+async fn assistant_message(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Q,
+    Extension(ops): Extension<Option<Ops>>,
+    Json(body): Json<AssistantBody>,
+) -> Response<Body> {
+    let ops = match guard(&state, &headers, &query, &ops) {
+        Ok(o) => o,
+        Err(r) => return r,
+    };
+    if body.text.trim().is_empty() {
+        return err(StatusCode::BAD_REQUEST, "消息是空的");
+    }
+    if let Some(a) = body
+        .agent
+        .as_deref()
+        .filter(|a| !super::assistant::AGENTS.contains(a))
+    {
+        return err(StatusCode::BAD_REQUEST, &format!("不认识的助手：{a}"));
+    }
+    match ops.assistant_say(&body.text, body.agent.as_deref()) {
+        Ok(()) => json_response(StatusCode::OK, json!({ "ok": true })),
+        Err(e) => err(StatusCode::CONFLICT, &e),
+    }
+}
+
+/// `POST /api/ops/assistant/reset`: a new talk; 409 while it answers.
+async fn assistant_reset(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Q,
+    Extension(ops): Extension<Option<Ops>>,
+) -> Response<Body> {
+    let ops = match guard(&state, &headers, &query, &ops) {
+        Ok(o) => o,
+        Err(r) => return r,
+    };
+    match ops.assistant_reset() {
+        Ok(()) => json_response(StatusCode::OK, json!({ "ok": true })),
+        Err(e) => err(StatusCode::CONFLICT, &e),
+    }
+}
+
 /// `POST /mcp/ops`: one JSON-RPC message for the ops tools; 202 for a
-/// notification.
+/// notification. Needs the token like every other route: the server listens
+/// on the LAN for the phone.
 async fn mcp(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Q,
     Extension(ops): Extension<Option<Ops>>,
     Json(body): Json<serde_json::Value>,
 ) -> Response<Body> {
-    let Some(ops) = ops else {
-        return err(StatusCode::SERVICE_UNAVAILABLE, "创作服务未配置");
+    let ops = match guard(&state, &headers, &query, &ops) {
+        Ok(o) => o,
+        Err(r) => return r,
     };
     match super::tools::handle(&ops, body).await {
         Some(v) => json_response(StatusCode::OK, v),
