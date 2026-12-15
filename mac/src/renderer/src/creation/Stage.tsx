@@ -20,6 +20,7 @@ import { SegmentBar, segmentTitle } from './SegmentBar';
 import { useFrameRate } from './useFrameRate';
 import { Switch } from "@/components/ui/switch";
 import { useChangePlayback } from "./useChangePlayback";
+import { comparisonPair, pauseForComparison } from './comparison';
 import { VersionCompare } from './VersionCompare';
 
 const AREA = "relative isolate flex-1 min-w-0 flex flex-col items-center gap-[10px] pt-[18px] px-6 pb-[14px] bg-background";
@@ -51,7 +52,7 @@ export function Stage({ project, versions, current, runs, loaded, media, onSelec
   onQuote: (quote: CreationQuote) => void;
 }) {
   const strip = useRef<HTMLDivElement>(null);
-  const [compare, setCompare] = useState(false);
+  const [compareAt, setCompareAt] = useState<number>();
   const [preview, setPreview] = useState<string | null>(null);
   const player = useRef<HTMLVideoElement>(null);
   /** 播到哪了（秒），「引用片段」按它找那一段 */
@@ -66,7 +67,7 @@ export function Stage({ project, versions, current, runs, loaded, media, onSelec
   // 换版本时保持选中的缩略图可见
   useEffect(() => {
     strip.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    setCompare(false);
+    setCompareAt(undefined);
   }, [current?.version]);
   useEffect(() => { setTime(0); }, [src]);
 
@@ -147,9 +148,11 @@ export function Stage({ project, versions, current, runs, loaded, media, onSelec
   }
 
   const previous = versions[versions.indexOf(current) + 1];
-  const alternative = previous ?? versions.find(v => v.version !== current.version);
+  const pair = comparisonPair(versions, current);
   const gapHint = versionGapHint(versions);
-  const compareLabel = previous ? (gapHint ? `和${versionTitle(previous.version)}对比` : '和上一版对比') : '选择要对比的版本';
+  const compareLabel = pair && current === pair.right
+    ? (gapHint ? `和${versionTitle(pair.left.version)}对比` : '和上一版对比')
+    : pair ? `和${versionTitle(pair.right.version)}对比` : undefined;
   const segment = segmentAt(current.segments, time);
   return (
     <section className={AREA}>
@@ -190,15 +193,15 @@ export function Stage({ project, versions, current, runs, loaded, media, onSelec
             只看改动<Switch aria-label="只看改动" checked={changes.enabled} onCheckedChange={changes.toggle} />
           </label>
         )}
-        {alternative && (
-          <Button variant="ghost" title={compareLabel} size="sm" onClick={() => { player.current?.pause(); setCompare(true); }}>
+        {pair && (
+          <Button variant="ghost" title={compareLabel} size="sm" onClick={() => setCompareAt(pauseForComparison(player.current, selection?.at))}>
             <Columns2 />版本对比
           </Button>
         )}
       </div>
-      {alternative && compare && (
-        <VersionCompare versions={versions} previous={alternative} current={current} media={media}
-          outputIndex={current.outputs.indexOf(outputPath ?? '')} onClose={() => setCompare(false)} />
+      {pair && compareAt != null && (
+        <VersionCompare versions={versions} pair={pair} source={current} at={compareAt} media={media}
+          outputIndex={current.outputs.indexOf(outputPath ?? '')} onClose={() => setCompareAt(undefined)} />
       )}
       {versions.length > 0 && (
         <div ref={strip} className="flex-none flex gap-[10px] overflow-x-auto max-w-full pt-[4px] px-[2px] pb-0">

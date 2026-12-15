@@ -16,6 +16,7 @@ import type { useProjectList } from "./ProjectList";
 import { frameQuote, platformLabel, seconds, segmentAt, segmentQuote, versionCover, versionTitle } from "./rules";
 import type { CreationQuote } from "./types";
 import { useChangePlayback } from "./useChangePlayback";
+import { comparisonPair, pauseForComparison } from "./comparison";
 import { VersionCompare } from "./VersionCompare";
 
 type Review = ReturnType<typeof useReview>;
@@ -68,7 +69,7 @@ function ReviewItem({ work, creation, onOpen, onInspect, reload, outdated }: {
   const project = creation.projects.find(p => p.name === name);
   const target = previewVersion(item);
   const [selected, setSelected] = useState(target);
-  const [compare, setCompare] = useState(false);
+  const [compareAt, setCompareAt] = useState<number>();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [grabbing, setGrabbing] = useState(false);
@@ -78,7 +79,7 @@ function ReviewItem({ work, creation, onOpen, onInspect, reload, outdated }: {
   const detail = creation.detail(name);
   const versions = detail?.versionList ?? [];
   const current = versions.find(v => v.version === selected);
-  const other = current && (versions[versions.indexOf(current) + 1] ?? versions.find(v => v !== current));
+  const pair = current && comparisonPair(versions, current);
   const media = (path: string) => creation.config ? mediaUrl(creation.config, name, path) : undefined;
   const output = current?.outputs[0];
   const src = output && media(output);
@@ -127,9 +128,9 @@ function ReviewItem({ work, creation, onOpen, onInspect, reload, outdated }: {
             {versions.map(v => <option key={v.version} value={v.version}>{versionTitle(v.version)}</option>)}
           </select>}
           <span className="flex-1" />
-          {other && <Button variant="outline" size="sm" onClick={() => { player.current?.pause(); setCompare(true); }}><Columns2 />版本对比</Button>}
+          {pair && <Button variant="outline" size="sm" onClick={() => setCompareAt(pauseForComparison(player.current))}><Columns2 />版本对比</Button>}
         </div>
-        {current && other && compare && <VersionCompare versions={versions} current={current} previous={other} media={media} outputIndex={0} onClose={() => setCompare(false)} />}
+        {current && pair && compareAt != null && <VersionCompare versions={versions} pair={pair} source={current} at={compareAt} media={media} outputIndex={0} onClose={() => setCompareAt(undefined)} />}
         {action !== "confirm" && <div className="rounded-xl bg-muted p-5 flex flex-col gap-2">
           <b>{groups[action]}</b>
           {item.error && <p className="text-sm text-destructive wrap-anywhere">{item.error}</p>}

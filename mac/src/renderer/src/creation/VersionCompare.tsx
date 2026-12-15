@@ -6,6 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Thumb } from './ProjectList';
 import { SegmentBar } from './SegmentBar';
+import { comparisonPoint } from './comparison';
 import { compareTime, frameStep, seconds, versionCover, versionTitle } from './rules';
 import type { CreationVersion } from './types';
 import { useFrameRate } from './useFrameRate';
@@ -13,15 +14,16 @@ import { useFrameRate } from './useFrameRate';
 type Side = 'left' | 'right';
 type Media = (path: string) => string | undefined;
 
-export function VersionCompare({ versions, previous, current, outputIndex, media, onClose }: {
+export function VersionCompare({ versions, pair, source, at, outputIndex, media, onClose }: {
   versions: CreationVersion[];
-  previous: CreationVersion;
-  current: CreationVersion;
+  pair: Record<Side, CreationVersion>;
+  source: CreationVersion;
+  at: number;
   outputIndex: number;
   media: Media;
   onClose: () => void;
 }) {
-  const [selected, setSelected] = useState({ left: previous.version, right: current.version });
+  const [selected, setSelected] = useState({ left: pair.left.version, right: pair.right.version });
   const [audio, setAudio] = useState<Side>('right');
   const pane = (side: Side, fallback: CreationVersion) => {
     const version = versions.find(v => v.version === selected[side]) ?? fallback;
@@ -29,14 +31,14 @@ export function VersionCompare({ versions, previous, current, outputIndex, media
     const cover = versionCover(version);
     return { version, src: output ? media(output) : undefined, cover: cover ? media(cover) : undefined };
   };
-  const left = pane('left', previous);
-  const right = pane('right', current);
+  const left = pane('left', pair.left);
+  const right = pane('right', pair.right);
 
   return (
     <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
       <DialogContent className="sm:max-w-[86vw] max-h-[96vh] overflow-y-auto" aria-describedby={undefined}>
         <DialogTitle>版本对比</DialogTitle>
-        <ComparePair key={JSON.stringify([left.src, right.src])} left={left} right={right} versions={versions}
+        <ComparePair key={JSON.stringify([left.src, right.src])} left={left} right={right} versions={versions} source={source} at={at}
           onSelect={(side, id) => setSelected({ ...selected, [side]: id })} audio={audio} onAudio={setAudio} />
       </DialogContent>
     </Dialog>
@@ -50,9 +52,11 @@ interface Pane {
 }
 
 /** 换片时一起卸载两个播放器，避免上一组的播放状态、时长和帧率串过来。 */
-function ComparePair({ left, right, versions, onSelect, audio, onAudio }: {
+function ComparePair({ left, right, versions, source, at, onSelect, audio, onAudio }: {
   left: Pane;
   right: Pane;
+  source: CreationVersion;
+  at: number;
   versions: CreationVersion[];
   onSelect: (side: Side, version: string) => void;
   audio: Side;
@@ -69,6 +73,8 @@ function ComparePair({ left, right, versions, onSelect, audio, onAudio }: {
   const ready = !error && (!left.src || lengths.left > 0) && (!right.src || lengths.right > 0);
   const clock = lengths.left > lengths.right ? 'left' : 'right';
   const duration = Math.max(lengths.left, lengths.right);
+  const masterVersion = clock === 'left' ? left.version : right.version;
+  const peerVersion = clock === 'left' ? right.version : left.version;
   const audible = left.src && right.src ? audio : left.src ? 'left' : 'right';
 
   useEffect(() => {
@@ -84,8 +90,8 @@ function ComparePair({ left, right, versions, onSelect, audio, onAudio }: {
   };
 
   // 拖动、逐帧和暂停时精确对齐，不把播放中的微小误差带到下一帧。
-  const sync = (at: number, play: boolean) => {
-    const time = compareTime(at, lengths.left, lengths.right);
+  const sync = (seconds: number, play: boolean, from = masterVersion) => {
+    const time = compareTime(comparisonPoint(from, seconds, masterVersion, duration), lengths.left, lengths.right);
     const advance = play && time.position < time.duration;
     const align = (video: HTMLVideoElement | null, target: number) => {
       if (!video) return;
@@ -97,11 +103,17 @@ function ComparePair({ left, right, versions, onSelect, audio, onAudio }: {
         if (e.name !== 'AbortError') failed();
       });
     };
-    align(leftRef.current, time.left);
-    align(rightRef.current, time.right);
+    align(leftRef.current, comparisonPoint(from, seconds, left.version, lengths.left));
+    align(rightRef.current, comparisonPoint(from, seconds, right.version, lengths.right));
     setPlaying(advance);
     setPosition(time.position);
   };
+  // 两边都收到元数据再定位。后台刷新版本清单或切换音轨不能把播放位置重置。
+  const initialSeek = useEffectEvent(() => sync(at, false, source));
+  useEffect(() => {
+    if (ready) initialSeek();
+  }, [ready]);
+
   // 用长片的媒体时间校准另一边。小偏差微调速度，避免频繁 seek 反而拖慢解码。
   useEffect(() => {
     const master = (clock === 'left' ? leftRef : rightRef).current;
@@ -109,19 +121,20 @@ function ComparePair({ left, right, versions, onSelect, audio, onAudio }: {
     if (!playing || !master || !peer) return;
     const timer = setInterval(() => {
       if (master.paused || peer.seeking) return;
-      if (master.currentTime >= peer.duration) {
+      const target = comparisonPoint(masterVersion, master.currentTime, peerVersion, peer.duration);
+      if (target >= peer.duration) {
         peer.pause();
         if (peer.currentTime !== peer.duration) peer.currentTime = peer.duration;
         return;
       }
-      if (peer.ended) return;
-      const drift = master.currentTime - peer.currentTime;
-      if (Math.abs(drift) > 0.2) peer.currentTime = master.currentTime;
+      const drift = target - peer.currentTime;
+      if (Math.abs(drift) > 0.2 || peer.paused) peer.currentTime = target;
+      if (peer.paused) void peer.play().catch(e => { if (e.name !== 'AbortError') failed(); });
       const rate = Math.abs(drift) < 0.02 ? 1 : 1 + Math.sign(drift) * 0.06;
       if (peer.playbackRate !== rate) peer.playbackRate = rate;
     }, 80);
     return () => clearInterval(timer);
-  }, [clock, playing]);
+  }, [clock, playing, masterVersion, peerVersion]);
 
   const currentTime = () => (clock === 'left' ? leftRef : rightRef).current?.currentTime ?? position;
   const step = useEffectEvent((e: KeyboardEvent) => {
@@ -163,7 +176,7 @@ function ComparePair({ left, right, versions, onSelect, audio, onAudio }: {
         <span className="truncate text-muted-foreground" title={version.note}>{version.note}</span>
         <span className="ml-auto text-xs tabular-nums text-muted-foreground">{seconds(lengths[side])}</span>
       </figcaption>
-      {side === 'right' && src && <SegmentBar version={version} onSeek={at => { if (ready) sync(at, playing); }} />}
+      {side === 'right' && src && <SegmentBar version={version} onSeek={at => { if (ready) sync(at, playing, version); }} />}
     </figure>
   );
 
