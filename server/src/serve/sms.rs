@@ -46,7 +46,7 @@ pub struct SmsRequest {
     pub id: String,
     /// Who asks, e.g. 薯薯桌面版.
     pub source: String,
-    /// Platform and account, e.g. 小蜜蜂 · 138****0000.
+    /// Platform and account, e.g. 抖音 · 示例账号.
     pub title: String,
     /// What the code is for, e.g. 登录 / 发布验证.
     pub purpose: String,
@@ -378,7 +378,7 @@ mod tests {
     #[test]
     fn a_request_goes_pending_then_sent_then_answered() {
         let mut s = SmsStore::default();
-        let r = s.create(new("小蜜蜂 · 138****0000", false), 100).unwrap();
+        let r = s.create(new("抖音 · 示例账号", false), 100).unwrap();
         assert_eq!(r.status, SmsStatus::Pending);
         let r = s.mark_sent(&r.id, Some("13800000000".into()), 110).unwrap();
         assert_eq!(

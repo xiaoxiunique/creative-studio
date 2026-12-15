@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { consecutiveErrors, dayString, deriveHealth, needsAttention } from "@shared/health";
 import {
-  platformInfo, type Account, type AccountSummary, type CheckResult, type CheckTrigger, type MetricRow,
+  isPlatformId, platformInfo, type Account, type AccountSummary, type CheckResult, type CheckTrigger, type MetricRow,
   type PlatformId, type SessionCheck, type Settings,
 } from "@shared/types";
 import { database, kvDelete, kvGet, kvSet } from "../db";
@@ -31,11 +31,15 @@ const ERROR_RETRY_MS = 10 * 60 * 1000;
 const renewOffKey = (id: string) => `auto_renew_off:${id}`;
 
 interface AccountRow {
-  id: string; platform: PlatformId; uid: string; nickname: string; handle: string | null; avatarUrl: string | null;
+  id: string; platform: string; uid: string; nickname: string; handle: string | null; avatarUrl: string | null;
   partition: string; extra: string; createdAt: number; updatedAt: number;
 }
 
-const toAccount = (row: AccountRow): Account => ({ ...row, extra: JSON.parse(row.extra || "{}") });
+function toAccount(row: AccountRow): Account | null {
+  // 旧库可能还存着已移除平台的账号，保留记录，但不再展示或检测。
+  if (!isPlatformId(row.platform)) return null;
+  return { ...row, platform: row.platform, extra: JSON.parse(row.extra || "{}") };
+}
 
 class AccountStore extends EventEmitter {
   private checking = new Set<string>();
@@ -51,7 +55,7 @@ class AccountStore extends EventEmitter {
 
   accounts(): Account[] {
     const rows = database().prepare("SELECT * FROM account ORDER BY platform, createdAt").all() as unknown as AccountRow[];
-    return rows.map(toAccount);
+    return rows.map(toAccount).filter((account) => account !== null);
   }
 
   account(id: string): Account | null {

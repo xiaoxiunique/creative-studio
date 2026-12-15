@@ -4,9 +4,24 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Account, SessionCheck } from "@shared/types";
+import { database } from "../src/main/db";
 import { store } from "../src/main/accounts/store";
 import { importFromShushu, listImportable } from "../src/main/accounts/import";
 import { fakeSystemPort } from "./fake-ports";
+
+test("旧库中已移除平台的账号不再加载，原始记录保留", () => {
+  const db = database();
+  const id = "legacy:9";
+  db.prepare(`INSERT INTO account (id, platform, uid, nickname, partition, createdAt, updatedAt)
+    VALUES (?, 'legacy', '9', '旧平台号', 'persist:legacy', 1, 2)`).run(id);
+  try {
+    expect(store.accounts().some((a) => a.id === id)).toBe(false);
+    expect(store.account(id)).toBeNull();
+    expect(db.prepare("SELECT id FROM account WHERE id = ?").get(id)).toEqual({ id });
+  } finally {
+    db.prepare("DELETE FROM account WHERE id = ?").run(id);
+  }
+});
 
 describe("从薯薯导入账号", () => {
   let root: string;

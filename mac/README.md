@@ -2,7 +2,7 @@
 
 拍板的 Mac 客户端：多平台账号登录态管理与 MCP、AI 创作、运营计划，内嵌真 Chromium（Electron）。创作和运营连 App 自带的拍板后端 `resources/bin/shizhen-server`（默认 `http://127.0.0.1:8821`，配置在 `~/.config/shizhen`）。
 
-当前平台：小红书、抖音、视频号、网易小蜜蜂、最右、Threads、微博、今日头条、微信公众号、快手、哔哩哔哩、YouTube。
+当前平台：小红书、抖音、视频号、最右、Threads、微博、今日头条、微信公众号、快手、哔哩哔哩、YouTube。
 
 窗口最左是模式栏（⌘1–3），依次为 **创作**、**账号**、**运营**。在「创作」里新建项目，或用搜索和标签找已有项目。「待我处理」汇总需要确认的成片、发布异常和制作失败的项目。
 
@@ -17,7 +17,7 @@ bun run build && bun run start          # 构建后运行
 bun run typecheck && bun test
 ```
 
-- 数据：`~/Library/Application Support/shizhen-mac/shizhen.sqlite`（账号、检测记录、逐日指标、MCP 调用、配置）；Cookie 和本地存储在各账号的 Electron 分区 `Partitions/` 里；网易小蜜蜂 / 最右的协议凭据在同目录 `credentials/`（0600，不进数据库）。
+- 数据：`~/Library/Application Support/shizhen-mac/shizhen.sqlite`（账号、检测记录、逐日指标、MCP 调用、配置）；Cookie 和本地存储在各账号的 Electron 分区 `Partitions/` 里；最右的协议凭据在同目录 `credentials/`（0600，不进数据库）。
 - MCP 默认地址为 `http://127.0.0.1:8811/mcp`，访问令牌在「设置 → 给 AI 用」里。
 - 调试端口（CDP）：`http://127.0.0.1:9251`，设置里可改。只监听本机、没有密码。
 - 关掉主窗口后留在菜单栏，定时检测和 MCP 继续工作。
@@ -43,7 +43,7 @@ src/main/
   accounts/store   账号状态唯一来源：检测、定时、通知、落库
   accounts/import  从薯薯只读列出并复制账号分区
   browser/         分区（UA、Cookie）、隐藏后台页 + 排队 + 页面租用、窗口工具
-  platforms/       小红书、抖音、视频号、微博、头条、公众号、Threads、快手、B站、YouTube、小蜜蜂、最右
+  platforms/       小红书、抖音、视频号、微博、头条、公众号、Threads、快手、B站、YouTube、最右
   login.ts         登录窗口（网页登录 / 粘贴 Cookie / 粘贴协议凭据，能用微信登录的平台启动微信授权助手）
   mcp/             JSON-RPC 服务、工具、写前确认
   backend.ts       拉起 / 停掉 resources/bin/shizhen-server，读配置目录里的令牌
@@ -61,8 +61,7 @@ resources/kuaishou/ 快手创作者中心 __NS_sig3 签名 VM
 
 - **用电脑上的微信登录**：视频号、快手、微博、今日头条、微信公众号都能点「微信快捷登录」，登录窗口同时启动授权助手（`native/wechat-auth-clicker.swift`），自动点微信弹出的「<应用名> 申请使用」的「允许」；这几个平台掉线后也会用同样的办法自动续登录（`platforms/*/renew.ts`，策略在 `channels/renewPolicy.ts`：视频号提前续，其它的掉线了才续）。
 - **网页登录**：微博、今日头条、Threads、快手、哔哩哔哩、YouTube、小红书、抖音在登录窗口里直接登录；也支持粘贴 Cookie / 从 Chrome 导入。
-- **小蜜蜂手机号登录**：登录窗口默认「手机号登录」，走 URS 协议：发短信验证码 → 验证码登录 → `update-urs-token` → `profile`。MCP 对应 `xiaomifeng_send_login_code` / `xiaomifeng_login_code`。
-- **协议凭据**：小蜜蜂也可以粘贴 SDK 导出的 `state.json`；最右没有网页登录，登录窗口默认「粘贴凭据」（`zuiyou_account.json`）。MCP 可以用 `import_cookie` 导入。
+- **协议凭据**：最右没有网页登录，登录窗口默认「粘贴凭据」（`zuiyou_account.json`）。MCP 可以用 `import_cookie` 导入。
 
 ## 账号的浏览器页面
 

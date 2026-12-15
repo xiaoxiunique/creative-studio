@@ -11,7 +11,7 @@ import { IconButton, PlatformMark } from "./components";
 
 interface LoginState {
   platform: (typeof PLATFORMS)[number]["id"];
-  mode: "web" | "paste" | "protocol" | "chrome";
+  mode: "web" | "paste" | "chrome";
   relogin: { id: string; nickname: string } | null;
   phase: "web" | "saving" | "failed";
   message: string | null;
@@ -27,27 +27,8 @@ const PASTE = "flex-1 p-[20px] flex flex-col gap-[10px] max-w-[900px]";
 export function LoginWindow() {
   const state = usePushed<LoginState>("login-state", () => invoke<LoginState | null>("login:state"));
   const [text, setText] = useState("");
-  const [phone, setPhone] = useState("");
-  const [code, setCode] = useState("");
-  const [busy, setBusy] = useState(false);
   if (!state) return <div className={BAR} />;
   const info = platformInfo(state.platform);
-  const sendCode = async () => {
-    setBusy(true);
-    try {
-      await invoke("login:xiaomifengSendCode", phone.trim());
-    } finally {
-      setBusy(false);
-    }
-  };
-  const protocolLogin = async () => {
-    setBusy(true);
-    try {
-      await invoke("login:xiaomifengLogin", phone.trim(), code.trim());
-    } finally {
-      setBusy(false);
-    }
-  };
   return (
     <div className="h-screen flex flex-col">
       <div className={BAR}>
@@ -56,29 +37,17 @@ export function LoginWindow() {
         <span className="flex-1" />
         {/* 网页是独立的 WebContentsView，原生选单才能浮在它上面。 */}
         <label className="relative inline-flex items-center gap-2 rounded-lg px-3 py-2 hover:bg-muted focus-within:ring-1">
-          {state.mode === 'web' ? '其他方式' : state.mode === 'protocol' ? '手机号登录' : state.mode === 'paste' ? '粘贴登录信息' : '从 Chrome 导入'}
+          {state.mode === 'web' ? '其他方式' : state.mode === 'paste' ? '粘贴登录信息' : '从 Chrome 导入'}
           <ChevronDown size={16} />
           <select aria-label="登录方式" className="absolute inset-0 opacity-0" value={state.mode}
             onChange={e => invoke('login:mode', e.target.value)}>
             {!CREDENTIAL_PLATFORMS.includes(state.platform) && <option value="web">网页登录</option>}
-            {state.platform === 'xiaomifeng' && <option value="protocol">手机号登录</option>}
             <option value="paste">粘贴登录信息</option>
             {!CREDENTIAL_PLATFORMS.includes(state.platform) && <option value="chrome">从 Chrome 导入</option>}
           </select>
         </label>
         {state.mode === "web" && <Button variant="outline" onClick={() => invoke("login:reload")}><RefreshCw />刷新</Button>}
       </div>
-      {state.mode === "protocol" && (
-        <div className={PASTE}>
-          <p className="text-muted-foreground">用小蜜蜂账号的手机号接收短信验证码。</p>
-          <Input className="flex-1 min-w-50" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="11 位手机号" inputMode="tel" />
-          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-            <Button variant="outline" className="self-start" disabled={busy || !/^1\d{10}$/.test(phone.trim())} onClick={() => void sendCode()}>发送验证码</Button>
-            <Input className="flex-1 min-w-50" value={code} onChange={(e) => setCode(e.target.value)} placeholder="短信验证码" inputMode="numeric" />
-            <Button className="self-start" disabled={busy || !/^1\d{10}$/.test(phone.trim()) || !code.trim()} onClick={() => void protocolLogin()}>登录</Button>
-          </div>
-        </div>
-      )}
       {state.mode === "chrome" && <ChromeImport label={info.label} />}
       {state.mode === "paste" && (
         <div className={PASTE}>
@@ -96,7 +65,7 @@ export function LoginWindow() {
       <div className={FOOTER}>
         <PlatformMark platform={state.platform} size={14} />
         <span className={state.phase === "failed" ? "text-destructive" : ""}>
-          {state.message && !/Cookie|JSON|URS|Agent Port|devchrome|127[.]0|Error:/.test(state.message)
+          {state.message && !/Cookie|JSON|devchrome|127[.]0|Error:/.test(state.message)
             ? state.message : state.phase === "failed" ? "登录失败" : state.mode === "web" ? "扫码或在下面登录" : info.label}
           {state.authorization && ` · ${state.authorization}`}
         </span>

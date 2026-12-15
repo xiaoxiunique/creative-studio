@@ -11,7 +11,7 @@ struct SmsRequest: Decodable, Identifiable, Equatable, Sendable {
 
     let id: String
     let source: String
-    /// Platform and account, e.g. 小蜜蜂 · 138****0000.
+    /// Platform and account, e.g. 抖音 · 示例账号.
     let title: String
     /// What the code is for, e.g. 登录.
     let purpose: String

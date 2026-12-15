@@ -215,7 +215,7 @@ enum PublishPlatform {
     static let labels = [
         "xiaohongshu": "小红书", "channels": "视频号", "douyin": "抖音", "bilibili": "哔哩哔哩",
         "youtube": "YouTube", "kuaishou": "快手", "toutiao": "今日头条", "weibo": "微博",
-        "wechat_mp": "微信公众号", "threads": "Threads", "xiaomifeng": "网易小蜜蜂", "zuiyou": "最右",
+        "wechat_mp": "微信公众号", "threads": "Threads", "zuiyou": "最右",
     ]
 
     static func label(_ platform: String) -> String {

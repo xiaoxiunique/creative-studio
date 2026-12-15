@@ -10,7 +10,6 @@ import * as toutiao from "./toutiao/client";
 import * as wechatMp from "./wechat_mp/client";
 import * as threads from "./threads/client";
 import * as kuaishou from "./kuaishou/client";
-import * as xiaomifeng from "./xiaomifeng/client";
 import * as zuiyou from "./zuiyou/client";
 import * as bilibili from "./bilibili/client";
 import * as youtube from "./youtube/client";
@@ -33,7 +32,6 @@ export const ADAPTERS: Record<PlatformId, Adapter> = {
     setVisibility: douyin.setVisibility, deletePost: douyin.deletePost,
   },
   channels: { fetchProfile: channels.overview, fetchPosts: channelsPublish.fetchPosts },
-  xiaomifeng: { fetchProfile: xiaomifeng.fetchProfile, fetchPosts: xiaomifeng.fetchPosts },
   zuiyou: {
     fetchProfile: zuiyou.fetchProfile, fetchPosts: zuiyou.fetchPosts,
     setVisibility: zuiyou.setVisibility, deletePost: zuiyou.deletePost,
@@ -74,7 +72,6 @@ export async function identify(platform: PlatformId, page: PageHandle | null, pa
     case "kuaishou": return kuaishou.identify(partition);
     case "bilibili": return bilibili.identify(partition);
     case "youtube": return youtube.identify(partition);
-    case "xiaomifeng":
     case "zuiyou": return null;
   }
 }

@@ -14,7 +14,6 @@ export const COOKIE_DOMAIN: Record<PlatformId, string> = {
   xiaohongshu: "xiaohongshu.com",
   douyin: "douyin.com",
   channels: "weixin.qq.com",
-  xiaomifeng: "mifengs.com",
   zuiyou: "izuiyou.com",
   threads: "threads.com",
   weibo: "weibo.com",
@@ -44,8 +43,7 @@ export const LOGIN_URL: Record<PlatformId, string> = {
   xiaohongshu: "https://www.xiaohongshu.com/explore",
   douyin: "https://creator.douyin.com/creator-micro/home",
   channels: "https://channels.weixin.qq.com/platform/home",
-  // 这两个平台没有网页登录，登录窗口默认走「粘贴凭据」，这里只作为打开平台页的地址
-  xiaomifeng: "https://api.mifengs.com/",
+  // 最右没有网页登录，登录窗口默认走「粘贴凭据」，这里只作为打开平台页的地址
   zuiyou: "https://www.izuiyou.com/",
   threads: "https://www.threads.com/",
   // 整页的登录页（不是弹窗），下面有「微信登录」（见 weibo/renew）
@@ -66,7 +64,6 @@ export const SESSION_COOKIES: Record<PlatformId, string[]> = {
   xiaohongshu: ["web_session"],
   douyin: ["sessionid", "sessionid_ss"],
   channels: ["sessionid"],
-  xiaomifeng: [],
   zuiyou: [],
   threads: ["sessionid"],
   weibo: ["SUB"],

@@ -2,7 +2,7 @@
 
 export type PlatformId =
   | "xiaohongshu" | "douyin" | "channels"
-  | "xiaomifeng" | "zuiyou" | "threads" | "weibo" | "kuaishou" | "bilibili" | "youtube" | "toutiao" | "wechat_mp";
+  | "zuiyou" | "threads" | "weibo" | "kuaishou" | "bilibili" | "youtube" | "toutiao" | "wechat_mp";
 
 export interface PlatformInfo {
   id: PlatformId;
@@ -36,11 +36,6 @@ export const PLATFORMS: PlatformInfo[] = [
     id: "channels", label: "视频号", badge: "视", color: "#21ab50", postNoun: "视频", handleLabel: "视频号 ID",
     tiles: [["followers", "关注者"], ["posts", "视频"]],
     trends: [{ key: "followers", title: "关注者", daily: false }, { key: "posts", title: "视频", daily: false }],
-  },
-  {
-    id: "xiaomifeng", label: "网易小蜜蜂", badge: "蜜", color: "#f7b500", postNoun: "笔记", handleLabel: "蜜蜂号",
-    tiles: [["followers", "粉丝"], ["following", "关注"], ["posts", "笔记"], ["likes_received", "获赞"]],
-    trends: [{ key: "followers", title: "粉丝", daily: false }, { key: "posts", title: "笔记", daily: false }],
   },
   {
     id: "zuiyou", label: "最右", badge: "右", color: "#ff5b3a", postNoun: "动态", handleLabel: "最右号",
@@ -88,7 +83,7 @@ export const platformInfo = (id: PlatformId): PlatformInfo => PLATFORMS.find((p)
 export const isPlatformId = (value: unknown): value is PlatformId => PLATFORMS.some((p) => p.id === value);
 
 /** 适配器还在、但先不开放的平台：侧栏置灰显示「暂不支持」，登录窗口不列 */
-export const PAUSED_PLATFORMS: PlatformId[] = ["xiaomifeng", "zuiyou"];
+export const PAUSED_PLATFORMS: PlatformId[] = ["zuiyou"];
 export const ACTIVE_PLATFORMS = PLATFORMS.filter((p) => !PAUSED_PLATFORMS.includes(p.id));
 
 /** 侧栏里置灰的「暂不支持」平台 */
@@ -99,7 +94,7 @@ export const UPCOMING_PLATFORMS = [
 ];
 
 /** 没有网页登录、用协议凭据导入的平台（登录窗口默认「粘贴凭据」） */
-export const CREDENTIAL_PLATFORMS: PlatformId[] = ["xiaomifeng", "zuiyou"];
+export const CREDENTIAL_PLATFORMS: PlatformId[] = ["zuiyou"];
 
 export type CheckResult = "ok" | "expired" | "verify" | "banned" | "error";
 export type CheckTrigger = "auto" | "manual" | "mcp" | "login";

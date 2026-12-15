@@ -4,7 +4,7 @@ import XCTest
 final class AccountsTests: XCTestCase {
     @MainActor
     func testBundledPlatformLogosIncludeAccountHistory() throws {
-        let allAccounts = Set(PublishPlatform.all).union(["threads", "wechat_mp", "xiaomifeng", "zuiyou"])
+        let allAccounts = Set(PublishPlatform.all).union(["threads", "wechat_mp", "zuiyou"])
         XCTAssertEqual(Set(PublishPlatform.labels.keys), allAccounts)
         for id in allAccounts {
             let image = try XCTUnwrap(PlatformBadge.logo(id), id)

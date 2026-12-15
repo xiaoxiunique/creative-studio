@@ -185,8 +185,6 @@ function registerIpc() {
   handle("login:chromes", () => listDebugChromes());
   handle("login:importChrome", (port: number) => login.importFromChrome(port));
   handle("login:paste", (text: string) => login.paste(text));
-  handle("login:xiaomifengSendCode", (phone: string) => login.sendXiaomifengCode(phone));
-  handle("login:xiaomifengLogin", (phone: string, code: string) => login.loginXiaomifeng(phone, code));
   handle("login:reload", () => login.reload());
   handle("browser:state", (id: string) => browserStateOf(id));
   handle("browser:command", (id: string, command: "back" | "forward" | "reload" | "load", url?: string) => browserCommand(id, command, url));

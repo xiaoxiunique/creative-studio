@@ -16,19 +16,17 @@ import { errorMessage, sleep, type PlatformProfile } from "./platforms/common";
 import * as channels from "./platforms/channels/adapter";
 import { CREATOR_HOME, backFromWechat } from "./platforms/kuaishou/renew";
 import * as toutiaoRenew from "./platforms/toutiao/renew";
-import * as xiaomifeng from "./platforms/xiaomifeng/client";
 import * as zuiyou from "./platforms/zuiyou/client";
 import { saveCredential } from "./platforms/credentials";
 import { startAuthClicker } from "./wechatClicker";
 import { routeNewLogin, routeQuickLogin } from "./wechatPorts";
-import { askSmsCode, maskPhone, type SmsCode } from "./smsRelay";
 
 /// 登录窗口（对照 Swift LoginWindow + PlatformLoginController）：独立窗口，主窗口关着、MCP open_login 也能弹。
 /// 新登录用新分区；给已有账号重新登录用它自己的分区（环境不变）。每 2 秒看一次登录态 Cookie，有了就认人，认出后落库并检测。
 
 export interface LoginState {
   platform: PlatformId;
-  mode: "web" | "paste" | "protocol" | "chrome";
+  mode: "web" | "paste" | "chrome";
   relogin: { id: string; nickname: string } | null;
   phase: "web" | "saving" | "failed";
   message: string | null;
@@ -57,8 +55,7 @@ export interface RemoteLogin {
   accountId: string | null;
 }
 
-function initialMode(platform: PlatformId): "web" | "paste" | "protocol" | "chrome" {
-  if (platform === "xiaomifeng") return "protocol";
+function initialMode(platform: PlatformId): LoginState["mode"] {
   return CREDENTIAL_PLATFORMS.includes(platform) ? "paste" : "web";
 }
 
@@ -72,8 +69,6 @@ class LoginController {
   private reloadedFor: string | null = null;
   private finished = false;
   private clicker: ChildProcess | null = null;
-  /** 小蜜蜂登录的验证码也请手机 App 填一份（短信验证码中转） */
-  private sms: SmsCode | null = null;
   private waiters: Array<(account: Account | null) => void> = [];
   /** 最近一次登录登上的账号（手机远程登录轮询用）；开新的登录时清掉 */
   private lastAccount: string | null = null;
@@ -187,7 +182,7 @@ class LoginController {
     view.webContents.on("did-navigate", (_e, url) => this.update({ url }));
     view.webContents.on("did-navigate-in-page", (_e, url) => this.update({ url }));
     if (CREDENTIAL_PLATFORMS.includes(this.state.platform)) {
-      this.update({ url: this.state.platform === "xiaomifeng" ? "手机号 + 短信验证码登录" : "粘贴协议凭据" });
+      this.update({ url: "粘贴协议凭据" });
     } else {
       const url = LOGIN_URL[this.state.platform];
       // 重新登录时先让页面只连这个账号对应的微信（开着几个微信时），再打开登录页：登录框一打开就去找微信
@@ -219,89 +214,12 @@ class LoginController {
     this.openWeb(null);
   }
 
-  setMode(mode: "web" | "paste" | "protocol" | "chrome") {
+  setMode(mode: LoginState["mode"]) {
     if (!this.state) return;
-    if (mode === "protocol" && this.state.platform !== "xiaomifeng") return;
     if (mode === "chrome" && CREDENTIAL_PLATFORMS.includes(this.state.platform)) return;
     if (CREDENTIAL_PLATFORMS.includes(this.state.platform) && mode === "web") return;
     this.update({ mode });
     this.view?.setVisible(mode === "web" && !CREDENTIAL_PLATFORMS.includes(this.state.platform));
-  }
-
-  /** 小蜜蜂手机号登录：发 URS 短信验证码 */
-  async sendXiaomifengCode(phone: string): Promise<{ ok: boolean; message: string }> {
-    if (!/^1\d{10}$/.test(phone)) {
-      const message = "手机号格式不对，应为 11 位国内手机号";
-      this.update({ phase: "failed", message });
-      return { ok: false, message };
-    }
-    try {
-      const result = await xiaomifeng.sendLoginCode(phone);
-      this.update({ phase: "web", message: result.ok ? `${result.message}；也可以在手机 Agent Port 上填` : result.message });
-      if (result.ok) void this.relayXiaomifengCode(phone);
-      return result;
-    } catch (error) {
-      const message = errorMessage(error);
-      this.update({ phase: "failed", message });
-      return { ok: false, message };
-    }
-  }
-
-  /** 验证码已发出：手机 App 收到推送，在那边填了就直接登录（这边填了就取消那一单） */
-  private async relayXiaomifengCode(phone: string) {
-    void this.sms?.cancel();
-    const sms = await askSmsCode({ title: `网易小蜜蜂 · ${maskPhone(phone)}`, purpose: "登录", phone: maskPhone(phone), sent: true })
-      .catch((error) => {
-        log.info("Login", `没能请手机填验证码：${errorMessage(error)}`);
-        return null;
-      });
-    if (!sms) return;
-    this.sms = sms;
-    try {
-      const code = await sms.wait();
-      if (this.sms === sms && this.state && !this.finished) await this.loginXiaomifeng(phone, code);
-    } catch (error) {
-      log.info("Login", `手机上的验证码没用上：${errorMessage(error)}`);
-    } finally {
-      if (this.sms === sms) this.sms = null;
-    }
-  }
-
-  private dropSms() {
-    void this.sms?.cancel();
-    this.sms = null;
-  }
-
-  /** 小蜜蜂手机号登录：验证码换 URS 登录态，再换社区态并落账号 */
-  async loginXiaomifeng(phone: string, code: string): Promise<{ ok: boolean; message: string }> {
-    if (!this.state) return { ok: false, message: "登录窗口已关闭" };
-    if (!/^1\d{10}$/.test(phone)) {
-      const message = "手机号格式不对，应为 11 位国内手机号";
-      this.update({ phase: "failed", message });
-      return { ok: false, message };
-    }
-    if (!code.trim()) {
-      const message = "请填写短信验证码";
-      this.update({ phase: "failed", message });
-      return { ok: false, message };
-    }
-    this.update({ phase: "saving", message: "正在验证并换取登录态…" });
-    try {
-      const { state, profile } = await xiaomifeng.loginByCode(phone, code.trim());
-      const relogin = this.state.relogin;
-      if (relogin && `xiaomifeng:${profile.uid}` !== relogin.id) {
-        const message = `登录的是「${profile.nickname}」，不是要重新登录的「${relogin.nickname}」`;
-        this.update({ phase: "failed", message });
-        return { ok: false, message };
-      }
-      saveCredential(`xiaomifeng:${profile.uid}`, state);
-      await this.finish(profile);
-      return { ok: true, message: "登录成功" };
-    } catch (error) {
-      const message = errorMessage(error);
-      this.update({ phase: "failed", message });
-      return { ok: false, message };
-    }
   }
 
   reload() {
@@ -345,14 +263,14 @@ class LoginController {
     await this.paste(json);
   }
 
-  /** 小蜜蜂 / 最右：粘贴 SDK 导出的 JSON 凭据，校验通过后落盘并保存账号 */
+  /** 最右：粘贴 SDK 导出的 JSON 凭据，校验通过后落盘并保存账号 */
   private async pasteCredential(text: string): Promise<void> {
     if (!this.state) return;
     let parsed: unknown;
     try {
       parsed = JSON.parse(text);
     } catch {
-      this.update({ phase: "failed", message: "凭据不是 JSON，请粘贴 state.json / zuiyou_account.json 的完整内容" });
+      this.update({ phase: "failed", message: "凭据不是 JSON，请粘贴 zuiyou_account.json 的完整内容" });
       return;
     }
     this.update({ phase: "saving", message: "正在校验凭据…" });
@@ -428,7 +346,6 @@ class LoginController {
       return;
     }
     this.finished = true;
-    this.dropSms();
     this.stopPolling();
     this.stopClicker();
     this.update({ phase: "saving", message: `已识别「${profile.nickname}」，正在保存并检测…` });
@@ -476,7 +393,6 @@ class LoginController {
   }
 
   private closed() {
-    this.dropSms();
     this.stopPolling();
     this.stopClicker();
     if (this.freshPartition && this.partition) void clearPartition(this.partition);
@@ -491,22 +407,8 @@ class LoginController {
 
 export const login = new LoginController();
 
-/** MCP：手机号 + 短信验证码登录小蜜蜂，保存账号并检测 */
-export async function importXiaomifengLogin(phone: string, code: string): Promise<Account> {
-  const { state, profile } = await xiaomifeng.loginByCode(phone, code);
-  saveCredential(`xiaomifeng:${profile.uid}`, state);
-  const partition = store.account(`xiaomifeng:${profile.uid}`)?.partition ?? newPartition();
-  return await store.saveLogin("xiaomifeng", profile, partition);
-}
-
 /** 解析并校验协议凭据；先按 `${platform}:${uid}` 落盘，saveLogin 检测时直接读 */
 export async function importCredential(platform: PlatformId, input: unknown): Promise<PlatformProfile> {
-  if (platform === "xiaomifeng") {
-    const profile = await xiaomifeng.identify(input);
-    if (!profile) throw new Error("小蜜蜂凭据没有认出账号，可能已失效");
-    saveCredential(`${platform}:${profile.uid}`, input);
-    return profile;
-  }
   if (platform === "zuiyou") {
     const { profile, account } = await zuiyou.identify(input);
     saveCredential(`${platform}:${profile.uid}`, account);

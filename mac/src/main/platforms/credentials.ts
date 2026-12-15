@@ -2,8 +2,8 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { join } from "node:path";
 import { ports } from "../../ports";
 
-/// 协议账号（网易小蜜蜂、最右）的登录凭据。这些平台没有可用的网页登录，
-/// 登录态只能从手机/现有 SDK 导出成 JSON 后导入；凭据写在用户数据目录，权限 0600，不进数据库、不进 MCP 返回。
+/// 最右没有网页登录，需导入从手机或 SDK 导出的 JSON 凭据。
+/// 凭据写在用户数据目录，权限 0600，不进数据库、不进 MCP 返回。
 /// 数据目录从 SystemPort 取，纯 Node 测试时这个模块也能被加载。
 const safeName = (accountId: string) => accountId.replace(/[^A-Za-z0-9._-]/g, "_") + ".json";
 

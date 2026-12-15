@@ -49,7 +49,6 @@ export const SHORTCUTS: Record<PlatformId, (account: Account) => Array<{ title: 
     { title: "内容", url: `https://studio.youtube.com/channel/${account.uid}/videos/upload` },
     { title: "频道主页", url: `https://www.youtube.com/channel/${account.uid}` },
   ],
-  xiaomifeng: () => [],
   zuiyou: () => [{ title: "首页", url: "https://www.izuiyou.com/" }],
 };
 

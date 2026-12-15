@@ -7,7 +7,7 @@ import { openAccountBrowser } from "../accountBrowser";
 import { cookies, COOKIE_DOMAIN, cookieHeader } from "../browser/partition";
 import { ports } from "../../ports";
 import { loadSettings } from "../settings";
-import { importCookieHeadless, importXiaomifengLogin, login } from "../login";
+import { importCookieHeadless, login } from "../login";
 import { ADAPTERS } from "../platforms";
 import { isPlatformError, sleep, type PlatformPost } from "../platforms/common";
 import * as channels from "../platforms/channels/adapter";
@@ -25,7 +25,6 @@ import * as channelsComments from "../platforms/channels/comments";
 import type { UnrepliedComment } from "../comments";
 import * as threads from "../platforms/threads/client";
 import * as kuaishou from "../platforms/kuaishou/client";
-import * as xiaomifeng from "../platforms/xiaomifeng/client";
 import * as zuiyou from "../platforms/zuiyou/client";
 import * as bilibili from "../platforms/bilibili/client";
 import * as youtubePublish from "../platforms/youtube/publish";
@@ -389,10 +388,10 @@ function common(): Tool[] {
     {
       name: "import_cookie",
       description: "添加或更新账号。网页平台传浏览器复制的 Cookie（写进新的浏览器环境后识别）；"
-        + "网易小蜜蜂传 SDK 导出的 state.json，最右传 zuiyou_account.json（整段 JSON 文本）。"
+        + "最右传 zuiyou_account.json（整段 JSON 文本）。"
         + "别的浏览器的 Cookie 换到这里，平台网页可能认成未登录（小红书 www 页实测如此），接口照常可用；要网页也登录请用 open_login。抖音不建议导入（写操作要的安全密钥不在 Cookie 里）",
       kind: "write", platform: null,
-      properties: { platform: strParam(`平台：${platformNames}`), cookie: strParam("Cookie（name=value; …）或小蜜蜂 / 最右的凭据 JSON 文本") },
+      properties: { platform: strParam(`平台：${platformNames}`), cookie: strParam("Cookie（name=value; …）或最右的凭据 JSON 文本") },
       required: ["platform", "cookie"],
       summary: (args) => `用一段 Cookie 添加 ${argString(args, "platform") ?? ""} 账号`,
       run: async (args, context) => {
@@ -1113,133 +1112,6 @@ function youtubeTools(): Tool[] {
   ];
 }
 
-// MARK: - 网易小蜜蜂
-
-function xiaomifengTools(): Tool[] {
-  return [
-    {
-      name: "xiaomifeng_send_login_code",
-      description: "给手机号发送网易小蜜蜂登录短信验证码（走 URS 协议，会真的发短信；同一号码频繁发送会触发频率限制）",
-      kind: "write", platform: "xiaomifeng",
-      properties: { phone: strParam("11 位手机号") }, required: ["phone"],
-      summary: (args) => `给小蜜蜂账号 ${argString(args, "phone") ?? ""} 发送登录验证码`,
-      run: async (args) => {
-        const phone = requireString(args, "phone");
-        if (!/^1\d{10}$/.test(phone)) throw new ToolError("手机号格式不对，应为 11 位国内手机号");
-        return xiaomifeng.sendLoginCode(phone);
-      },
-    },
-    {
-      name: "xiaomifeng_login_code",
-      description: "用手机号 + 短信验证码登录网易小蜜蜂：走 URS 协议换登录态，保存账号并立即检测。用户已经把验证码告诉你时用",
-      kind: "write", platform: "xiaomifeng",
-      properties: { phone: strParam("11 位手机号"), code: strParam("短信验证码") }, required: ["phone", "code"],
-      summary: (args) => `用小蜜蜂账号 ${argString(args, "phone") ?? ""} 的验证码登录`,
-      run: async (args) => {
-        const phone = requireString(args, "phone");
-        if (!/^1\d{10}$/.test(phone)) throw new ToolError("手机号格式不对，应为 11 位国内手机号");
-        const account = await importXiaomifengLogin(phone, requireString(args, "code"));
-        const summary = store.summary(account.id);
-        return summary ? accountJSON(summary) : { accountId: account.id };
-      },
-    },
-    listPosts("xiaomifeng", "xiaomifeng_list_posts", "自己的笔记（status 1）：正文、发布时间、点赞 / 评论 / 分享 / 收藏数"),
-    {
-      name: "xiaomifeng_feed",
-      description: "小蜜蜂首页信息流：kind 为 discover 推荐 / follow 关注；size 默认 20，offset 翻页",
-      kind: "read", platform: "xiaomifeng",
-      properties: {
-        ...accountParam, kind: { type: "string", enum: ["discover", "follow"], description: "discover 推荐 / follow 关注，默认 discover" },
-        size: intParam("每页条数，默认 20"), offset: intParam("偏移量，默认 0"),
-      },
-      required: [],
-      run: async (args, context) => {
-        const summary = resolve(args, "xiaomifeng", context);
-        const page = await withAccount(summary, "xiaomifeng_feed", () => xiaomifeng.feed(
-          summary.account, argString(args, "kind") === "follow" ? "follow" : "discover",
-          Math.min(50, Math.max(1, argInt(args, "size") ?? 20)), Math.max(0, argInt(args, "offset") ?? 0),
-        ));
-        return { posts: page.posts.map(postJSON), nextCursor: page.nextCursor };
-      },
-    },
-    {
-      name: "xiaomifeng_search",
-      description: "搜小蜜蜂笔记：正文、发布时间、点赞 / 评论数；offset 翻页",
-      kind: "read", platform: "xiaomifeng",
-      properties: { ...accountParam, keyword: strParam("关键词"), offset: intParam("偏移量，默认 0") }, required: ["keyword"],
-      run: async (args, context) => {
-        const summary = resolve(args, "xiaomifeng", context);
-        const page = await withAccount(summary, "xiaomifeng_search", () => xiaomifeng.search(
-          summary.account, requireString(args, "keyword"), Math.max(0, argInt(args, "offset") ?? 0),
-        ));
-        return { posts: page.posts.map(postJSON), nextCursor: page.nextCursor };
-      },
-    },
-    {
-      name: "xiaomifeng_publish",
-      description: "发小蜜蜂图文笔记：text 正文；images 本机图片绝对路径（按顺序，可空 = 纯文字）。"
-        + "匿名 anonymous 默认 false。dryRun 为 true 时只校验，不上传不发布",
-      kind: "write", platform: "xiaomifeng",
-      properties: {
-        ...accountParam, text: strParam("正文"),
-        images: { type: "array", items: { type: "string" }, description: "本机图片绝对路径，按顺序" },
-        anonymous: boolParam("true = 匿名发布"), dryRun: boolParam("true = 只校验"),
-      },
-      required: ["text"],
-      summary: (args) => `发小蜜蜂笔记「${(argString(args, "text") ?? "").slice(0, 24)}」（${args.anonymous ? "匿名" : "公开"}，${accountName(args, "xiaomifeng")}）`,
-      run: async (args, context) => {
-        const summary = resolve(args, "xiaomifeng", context);
-        const images = Array.isArray(args.images) ? args.images.filter((item: unknown) => typeof item === "string").map(localFile) : [];
-        const result = await withAccount(summary, "xiaomifeng_publish", () => xiaomifeng.publish(summary.account, {
-          text: requireString(args, "text"), images, anonymous: argBool(args, "anonymous") === true, dryRun: argBool(args, "dryRun") === true,
-        }));
-        return { ...result, images: images.length };
-      },
-    },
-    {
-      name: "xiaomifeng_comments",
-      description: "笔记评论列表：作者、正文、时间、点赞数；cursor 翻页",
-      kind: "read", platform: "xiaomifeng",
-      properties: { ...accountParam, noteId: strParam("笔记 id（list_posts 返回的 id）"), cursor: strParam("翻页游标") }, required: ["noteId"],
-      run: async (args, context) => {
-        const summary = resolve(args, "xiaomifeng", context);
-        return withAccount(summary, "xiaomifeng_comments", () => xiaomifeng.comments(
-          summary.account, requireString(args, "noteId"), argString(args, "cursor"),
-        ));
-      },
-    },
-    {
-      name: "xiaomifeng_comment",
-      description: "给笔记发评论（不可撤回的写操作）",
-      kind: "write", platform: "xiaomifeng",
-      properties: { ...accountParam, noteId: strParam("笔记 id"), text: strParam("评论正文") }, required: ["noteId", "text"],
-      summary: (args) => `给小蜜蜂笔记 ${argString(args, "noteId") ?? ""} 评论「${(argString(args, "text") ?? "").slice(0, 20)}」`,
-      run: async (args, context) => {
-        const summary = resolve(args, "xiaomifeng", context);
-        return withAccount(summary, "xiaomifeng_comment", () => xiaomifeng.comment(
-          summary.account, requireString(args, "noteId"), requireString(args, "text"),
-        ));
-      },
-    },
-    {
-      name: "xiaomifeng_like_note",
-      description: "给笔记点赞（liked: true）或取消点赞（false）",
-      kind: "write", platform: "xiaomifeng",
-      properties: { ...accountParam, noteId: strParam("笔记 id"), liked: boolParam("true 点赞 / false 取消") },
-      required: ["noteId", "liked"],
-      summary: (args) => `${args.liked === false ? "取消点赞" : "点赞"}小蜜蜂笔记 ${argString(args, "noteId") ?? ""}`,
-      run: async (args, context) => {
-        const summary = resolve(args, "xiaomifeng", context);
-        const liked = argBool(args, "liked");
-        if (liked === null) throw new ToolError("缺少参数 liked");
-        return withAccount(summary, "xiaomifeng_like_note", () => xiaomifeng.likeNote(
-          summary.account, requireString(args, "noteId"), liked,
-        ));
-      },
-    },
-  ];
-}
-
 // MARK: - 最右
 
 function zuiyouTools(): Tool[] {
@@ -1300,7 +1172,7 @@ function zuiyouTools(): Tool[] {
 
 export const TOOLS: Tool[] = [
   ...common(), ...xiaohongshu(), ...douyin(), ...channelsTools(),
-  ...weiboTools(), ...toutiaoTools(), toutiaoVideoTool(), ...wechatMpTools(), ...threadsTools(), ...kuaishouTools(), ...bilibiliTools(), ...youtubeTools(), ...xiaomifengTools(), ...zuiyouTools(),
+  ...weiboTools(), ...toutiaoTools(), toutiaoVideoTool(), ...wechatMpTools(), ...threadsTools(), ...kuaishouTools(), ...bilibiliTools(), ...youtubeTools(), ...zuiyouTools(),
 ];
 
 export const toolSchema = (tool: Tool) => ({

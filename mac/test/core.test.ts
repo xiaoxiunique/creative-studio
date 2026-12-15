@@ -16,8 +16,6 @@ import * as kuaishou from "../src/main/platforms/kuaishou/client";
 import * as bilibili from "../src/main/platforms/bilibili/client";
 import * as youtube from "../src/main/platforms/youtube/client";
 import * as youtubePublish from "../src/main/platforms/youtube/publish";
-import * as xiaomifeng from "../src/main/platforms/xiaomifeng/client";
-import * as urs from "../src/main/platforms/xiaomifeng/urs";
 import * as zuiyou from "../src/main/platforms/zuiyou/client";
 import { clientName, routeOf } from "../src/main/mcp/server";
 import { TOOLS, accountJSON, isVisible } from "../src/main/mcp/tools";
@@ -486,74 +484,6 @@ describe("YouTube", () => {
   });
 });
 
-describe("网易小蜜蜂", () => {
-  test("凭据归一化：兼容嵌套 state，缺字段报错", () => {
-    expect(xiaomifeng.normalizeState({ state: { token: "t", init_id: "i", main_account: "m" } })).toMatchObject({
-      token: "t", init_id: "i", main_account: "m", ssn: "m", home_discover_fn: 1,
-    });
-    expect(() => xiaomifeng.normalizeState({ token: "t" })).toThrow();
-  });
-  test("资料 / 笔记解析", () => {
-    const profile = xiaomifeng.profileFrom({
-      userId: "u1", beeId: "bee1", nick: "小蜜", head: "http://a.jpg",
-      followerCount: 10, followCount: 2, ugcCount: 3, praiseCount: 4,
-    });
-    expect(profile).toMatchObject({
-      uid: "u1", nickname: "小蜜", handle: "bee1",
-      metrics: { followers: 10, following: 2, posts: 3, likes_received: 4 },
-    });
-    const post = xiaomifeng.postFrom({
-      recommendId: "WFC1", content: "正文", createTime: 1793704978,
-      images: [{ url: "http://i/1.jpg" }], praiseCount: 5, commentCount: 2, shareCount: 1,
-    });
-    expect(post).toMatchObject({
-      id: "WFC1", text: "正文", type: "image", coverUrl: "http://i/1.jpg",
-      metrics: { likes: 5, comments: 2, shares: 1 },
-    });
-    expect(post.publishedAt).toBe(1793704978000);
-  });
-  test("账号头 AES-128-ECB 稳定", () => {
-    expect(xiaomifeng.encryptB64("hello")).toBe("ILxb0Z3ZE9CougfUfdwSqA==");
-  });
-  test("URS SM4-CBC 与 Python / gmssl 向量一致", () => {
-    const key = Buffer.from("0123456789abcdeffedcba9876543210", "hex");
-    const iv = Buffer.from("000102030405060708090a0b0c0d0e0f", "hex");
-    expect(urs.sm4CbcEncrypt(key, iv, Buffer.from("hello")).toString("hex")).toBe("1342ad943c12b3c9ceb95e227b901d0b");
-    expect(urs.sm4CbcEncrypt(key, iv, Buffer.from("")).toString("hex")).toBe("4b910651754b5553f10cfa0c8a09e9e5");
-  });
-  test("URS 外层：p1 小写 hex、p2 是 base64 的大写 hex、body 带 utid", () => {
-    const request = urs.buildUrsRequest({ username: "13800000000" });
-    expect(request.headers.p1).toMatch(/^[0-9a-f]+$/);
-    expect(request.headers.p2).toMatch(/^[0-9A-F]+$/);
-    expect(request.headers.p2.length).toBe(688);
-    expect(request.headers.p3).toBe("onlined13bd301aea279ce10b088a6575d9441");
-    expect(JSON.parse(request.body).utid).toBe(request.payload.appId);
-  });
-  test("URS 算力题：VDF 按题目 t 次平方并回报 t", async () => {
-    const answer = await urs.solvePuzzle({
-      hashFunc: "VDF_FUNCTION", sid: "sid", minTime: 0, maxTime: 100,
-      args: { puzzle: "p", mod: "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffc5", t: 3, x: "02" },
-    });
-    expect(JSON.parse(answer.compAns)).toMatchObject({ runTimes: 3, t: 3, x: "100" });
-    expect(answer.compId).toBe("sid");
-  });
-  test("URS 成功判定", () => {
-    expect(urs.ursOk({ result: "200" })).toBe(true);
-    expect(urs.ursOk({ success: true })).toBe(true);
-    expect(urs.ursOk({ result: "12037" })).toBe(false);
-  });
-  test("URS 加密响应可解密（真实 /sms/v1/login 样本）", () => {
-    const response = urs.decryptUrsResponse({
-      enc: true, success: true, result: "200",
-      data: "REMOVED",
-      key: "REMOVED",
-      iv: "REMOVED",
-    });
-    expect(response._decrypted).toBe(true);
-    expect(response.data).toMatchObject({ token: "yd_20000000ae34d04aafa96b149b304300b932de86", ssn: "yd.83b4e0224b00448d8" });
-  });
-});
-
 describe("最右", () => {
   test("自定义初始值 MD5 与 Python SDK 一致", () => {
     expect(zuiyou.md5Custom(Buffer.from(""))).toBe("9fca460d7528a3412513aef27ee1d09c");
@@ -586,7 +516,6 @@ describe("MCP", () => {
     expect(routeOf("/mcp/kuaishou")).toEqual({ matched: true, platform: "kuaishou" });
     expect(routeOf("/mcp/bilibili")).toEqual({ matched: true, platform: "bilibili" });
     expect(routeOf("/mcp/youtube")).toEqual({ matched: true, platform: "youtube" });
-    expect(routeOf("/mcp/xiaomifeng")).toEqual({ matched: true, platform: "xiaomifeng" });
     expect(routeOf("/mcp/zuiyou")).toEqual({ matched: true, platform: "zuiyou" });
     expect(routeOf("/other").matched).toBe(false);
     expect(clientName("claude-code/2.1.3 (external, cli)")).toBe("claude-code");
@@ -606,9 +535,6 @@ describe("MCP", () => {
       "kuaishou_list_posts", "kuaishou_publish",
       "bilibili_list_posts", "bilibili_publish",
       "youtube_list_posts", "youtube_publish",
-      "xiaomifeng_list_posts", "xiaomifeng_feed", "xiaomifeng_search", "xiaomifeng_publish",
-      "xiaomifeng_comments", "xiaomifeng_comment", "xiaomifeng_like_note",
-      "xiaomifeng_send_login_code", "xiaomifeng_login_code",
       "zuiyou_list_posts", "zuiyou_feed", "zuiyou_search", "zuiyou_publish",
       "zuiyou_set_visibility", "zuiyou_delete_post",
     ]) expect(names.has(name)).toBe(true);
