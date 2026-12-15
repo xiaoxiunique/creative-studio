@@ -82,7 +82,7 @@ export function Workbench({ state, route, navigate }: { state: AppState; route: 
     <div className="workbench flex h-screen">
       <nav className="w-[76px] flex-none bg-side border-r pt-10 px-[8px] pb-[10px] flex flex-col gap-[4px] [-webkit-app-region:drag] *:[-webkit-app-region:no-drag]">
         <div className="flex flex-col items-center gap-1 pb-5" title={`拍板 ${state.version}`}>
-          <Brand /><b className="text-xs tracking-widest">拍板</b>
+          <Brand />
         </div>
         {MODES.map((m) => {
           const badge = m.id === "creation" ? creating : 0;
