@@ -96,7 +96,7 @@ fn creation_error(e: CreationError) -> Response<Body> {
         CreationError::Shushu(m) => err(StatusCode::BAD_GATEWAY, &m),
         CreationError::NoShushu => err(
             StatusCode::SERVICE_UNAVAILABLE,
-            "还没配置薯薯（[creation] shushu_token）",
+            crate::serve::creation::shushu::MCP_SETUP,
         ),
     }
 }
@@ -2106,6 +2106,7 @@ printf '%s\n' '{"type":"message_update","delta":{"kind":"text","text":"好的"}}
             .await
             .unwrap();
         assert_eq!(r.status(), 503);
+        assert!(r.json::<Value>().await.unwrap()["error"].as_str().unwrap().contains("设置 → 给 AI 用"));
         let s = with_shushu().await;
         let v: Value = s
             .get("/api/creation/publish/accounts")

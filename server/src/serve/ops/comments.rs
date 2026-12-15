@@ -131,7 +131,7 @@ impl Ops {
         let shushu = self
             .mgr()
             .shushu()
-            .map_err(|_| "还没配置薯薯".to_string())?;
+            .map_err(|_| crate::serve::creation::shushu::MCP_SETUP.to_string())?;
         let (mut all, mut errors) = (Vec::new(), Vec::new());
         for platform in PLATFORMS {
             let answer = shushu
@@ -316,7 +316,7 @@ impl Ops {
             }
             let outcome = match (reply_problem(&plan, &r), &shushu) {
                 (Some(why), _) => Err(why),
-                (None, Err(_)) => Err("还没配置薯薯".to_string()),
+                (None, Err(_)) => Err(crate::serve::creation::shushu::MCP_SETUP.to_string()),
                 (None, Ok(s)) => {
                     if sent > 0 {
                         tokio::time::sleep(GAP).await;

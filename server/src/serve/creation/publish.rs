@@ -1473,7 +1473,7 @@ impl RunManager {
             Err(_) => {
                 return Outcome {
                     direct: true,
-                    direct_error: Some("还没配置薯薯（[creation] shushu_token）".into()),
+                    direct_error: Some(crate::serve::creation::shushu::MCP_SETUP.into()),
                     ..Outcome::default()
                 }
             }
@@ -1805,7 +1805,7 @@ impl RunManager {
                 .find_note(&pubn, since(&pubn))
                 .await
                 .map_err(|e| e.message()),
-            Err(_) => Err("还没配置薯薯".into()),
+            Err(_) => Err(crate::serve::creation::shushu::MCP_SETUP.into()),
         };
         let not_posted = if out.direct {
             None

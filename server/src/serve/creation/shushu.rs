@@ -7,6 +7,8 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::time::Duration;
 
+pub(crate) const MCP_SETUP: &str = "发布 MCP 未配置，请在 Mac 的「设置 → 给 AI 用」开启服务。手动配置作品库时请检查 shushu_token";
+
 /// shushu's per-platform endpoint: shared tools plus Xiaohongshu's.
 pub fn default_url() -> String {
     "http://127.0.0.1:8811/mcp/xiaohongshu".into()
@@ -30,9 +32,9 @@ pub enum ShushuError {
 impl ShushuError {
     pub fn message(&self) -> String {
         match self {
-            ShushuError::Unreachable => "连不上 Mac 上的薯薯，确认它开着".into(),
+            ShushuError::Unreachable => "连不上发布 MCP，请检查 Mac 上拍板的「设置 → 给 AI 用」和服务端口".into(),
             ShushuError::Tool(m) => m.clone(),
-            ShushuError::Bad(m) => format!("薯薯返回的内容看不懂：{m}"),
+            ShushuError::Bad(m) => format!("无法读取发布 MCP 的返回结果：{m}"),
         }
     }
 }
@@ -188,7 +190,7 @@ impl Shushu {
         let resp = req.send().await.map_err(|_| ShushuError::Unreachable)?;
         if resp.status() == reqwest::StatusCode::UNAUTHORIZED {
             return Err(ShushuError::Tool(
-                "薯薯的令牌不对（[creation] shushu_token）".into(),
+                "发布 MCP 令牌无效，请检查「设置 → 给 AI 用」或手动配置的 shushu_token".into(),
             ));
         }
         let body: Value = resp

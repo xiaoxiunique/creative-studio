@@ -249,12 +249,7 @@ impl Ops {
                 }
                 if let Some(m) = st.messages.iter_mut().rev().find(|m| m.role == "agent") {
                     m.status = Some(if out.ok { "done" } else { "failed" }.into());
-                    m.text = match (out.ok, out.text.trim()) {
-                        (false, _) if out.error.is_some() => out.error.unwrap(),
-                        (_, t) if !t.is_empty() => t.to_string(),
-                        (true, _) => "（做完了，没有说话）".into(),
-                        (false, _) => "这一轮没做成，再说一次试试".into(),
-                    };
+                    m.text = out.message();
                     m.at = crate::serve::server::now_iso();
                 }
                 let st = st.clone();

@@ -1679,7 +1679,7 @@ impl super::Ops {
                 .await
                 .map(|_| ())
                 .map_err(|e| format!("发布前检查没通过：{}", e.message())),
-            Err(_) => Err("还没配置薯薯".to_string()),
+            Err(_) => Err(crate::serve::creation::shushu::MCP_SETUP.to_string()),
         };
         if let Err(why) = up {
             // Nothing was uploaded yet, so trying again cannot post twice.
@@ -4452,7 +4452,7 @@ say '{{"type":"agent_end"}}'
                 .error
                 .as_deref()
                 .unwrap_or("")
-                .contains("薯薯"),
+                .contains("连不上发布 MCP"),
             "{:?}",
             it.posts["douyin"]
         );
@@ -4825,7 +4825,7 @@ say '{{"type":"agent_end"}}'
             .error
             .as_deref()
             .unwrap_or("")
-            .contains("薯薯"));
+            .contains("连不上发布 MCP"));
         fx.s.ops.tick(at(11, 12, 11)).await;
         assert_eq!(item(&fx, &id).posts["douyin"].retries, 2);
         fx.s.ops.tick(at(11, 12, 21)).await;
@@ -4839,7 +4839,7 @@ say '{{"type":"agent_end"}}'
             .error
             .as_deref()
             .unwrap_or("")
-            .contains("薯薯"));
+            .contains("连不上发布 MCP"));
         let _ = &fx.dir;
     }
 

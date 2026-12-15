@@ -96,6 +96,16 @@ impl Mcp {
     }
 
     fn failed(&self, event: &Value) -> bool {
+        if matches!(event["type"].as_str(), Some("turn.failed" | "error")) {
+            let message = event["error"]["message"]
+                .as_str()
+                .or_else(|| event["message"].as_str())
+                .or_else(|| event["error"].as_str())
+                .unwrap_or_default();
+            if message.to_lowercase().contains("mcp") {
+                return true;
+            }
+        }
         event["mcp_servers"].as_array().is_some_and(|servers| {
             !servers
                 .iter()
@@ -125,6 +135,17 @@ pub(crate) struct Reply {
 }
 
 impl Reply {
+    pub(crate) fn message(&self) -> String {
+        if let Some(error) = &self.error {
+            return error.clone();
+        }
+        match (self.ok, self.text.trim()) {
+            (_, t) if !t.is_empty() => t.to_string(),
+            (true, _) => "（做完了，没有说话）".into(),
+            (false, _) => "这一轮没做成，再说一次试试".into(),
+        }
+    }
+
     fn failed(error: String) -> Self {
         Self {
             error: Some(error),
@@ -219,4 +240,32 @@ pub(crate) async fn run(
         ));
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mcp_failures_and_permission_denials_override_an_apparent_reply() {
+        let server = Mcp {
+            name: "ops",
+            url: String::new(),
+            token: String::new(),
+            tools: vec!["ops_get_plan"],
+            timeout: Duration::from_secs(1),
+        };
+        assert!(server.failed(&json!({"type":"system","subtype":"init","mcp_servers":[{"name":"ops","status":"failed"}]})));
+        assert!(server.failed(
+            &json!({"type":"result","permission_denials":[{"tool_name":"mcp__ops__ops_get_plan"}]})
+        ));
+        assert!(server.failed(
+            &json!({"type":"turn.failed","error":{"message":"required MCP server failed"}})
+        ));
+        assert!(!server
+            .failed(&json!({"type":"system","mcp_servers":[{"name":"ops","status":"connected"}]})));
+        assert!(
+            !server.failed(&json!({"type":"result","permission_denials":[{"tool_name":"Bash"}]}))
+        );
+    }
 }

@@ -274,14 +274,9 @@ impl super::Ops {
         if self.enabled() || self.mgr().config().agent.is_none() || self.mgr().is_demo() {
             return self.say(&plan.name, Ask::Talk(text));
         }
-        let prompt = agent_prompt(plan, &Ask::Talk(text.clone()));
-        self.turn(
-            &plan.name,
-            Some(text),
-            format!(
-            "{prompt}\n运营时钟已关闭，仅回应用户本次请求。不要制作视频、发帖、回复评论或开启时钟。"
-        ),
-        )
+        let mut prompt = agent_prompt(plan, &Ask::Talk(text.clone()));
+        prompt.push_str("\n运营时钟已关闭，仅回应用户本次请求。不要制作视频、发帖、回复评论或开启时钟。");
+        self.turn(&plan.name, Some(text), prompt)
     }
 
     /// Wake the plan's agent. One run per plan at a time.
@@ -351,12 +346,7 @@ impl super::Ops {
                 }
                 if let Some(m) = st.messages.iter_mut().rev().find(|m| m.role == "agent") {
                     m.status = Some(if out.ok { "done" } else { "failed" }.into());
-                    m.text = match (out.ok, out.text.trim()) {
-                        (false, _) if out.error.is_some() => out.error.unwrap(),
-                        (_, t) if !t.is_empty() => t.to_string(),
-                        (true, _) => "（做完了，没有说话）".into(),
-                        (false, _) => "这一轮没做成，再说一次试试".into(),
-                    };
+                    m.text = out.message();
                     m.at = crate::serve::server::now_iso();
                 }
             });
@@ -365,7 +355,7 @@ impl super::Ops {
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .remove(&name);
-            if me.enabled() {
+            if me.enabled() && (out.ok || agent == Agent::Bp) {
                 me.after_agent(&name);
             }
         });

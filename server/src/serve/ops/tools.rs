@@ -49,7 +49,7 @@ fn tools() -> Value {
         {"name": "ops_accounts", "description": "薯薯里各平台（小红书、抖音、视频号、哔哩哔哩、YouTube）的账号，带 platform；selectable 为 true 的才能发。",
          "inputSchema": {"type": "object", "properties": {}}},
         {"name": "ops_create_plan",
-         "description": format!("新建运营计划或选题。建好后它自己的 agent 会开始排期。{FIELDS}。昵称从账号取。"),
+         "description": format!("新建运营计划或选题。运营时钟开启时，建好后会开始排期。{FIELDS}。昵称从账号取。"),
          "inputSchema": {"type": "object", "properties": plan_props,
                          "required": ["name", "product", "template"]}},
         {"name": "ops_tell_plan",
@@ -137,7 +137,7 @@ async fn accounts(ops: &Ops) -> Result<Vec<XhsAccount>, String> {
     let shushu = ops
         .mgr()
         .shushu()
-        .map_err(|_| "薯薯没配置，查不到账号".to_string())?;
+        .map_err(|_| crate::serve::creation::shushu::MCP_SETUP.to_string())?;
     let mut all = Vec::new();
     for p in PLATFORMS {
         if let Ok(list) = shushu.accounts_on(p).await {
@@ -197,7 +197,9 @@ async fn create(ops: &Ops, args: &Value) -> Result<Value, String> {
     } else {
         FIRST_DAY
     };
-    let _ = ops.say(&plan.name, super::agent::Ask::Talk(first.into()));
+    if ops.enabled() {
+        ops.say(&plan.name, super::agent::Ask::Talk(first.into()))?;
+    }
     Ok(ops.summary(&plan))
 }
 
