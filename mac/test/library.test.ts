@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { inspectLibrary } from "../src/main/library";
-import { canApply, canSelect, suggestedAgent } from "../src/renderer/src/workbench/library";
+import { agentGroups, canApply, canSelect, suggestedAgent, tools } from "../src/renderer/src/workbench/library";
 import type { AgentCheck, LibraryConfig } from "../src/shared/library";
 
 test("选择目录只预览，不改现有文件", async () => {
@@ -43,4 +43,18 @@ test("只保存有效的变更，非空普通目录不能初始化", () => {
   expect(canApply(config, { ...folder, root: "/new", kind: "occupied" }, "codex", agents)).toBe(false);
   expect(canApply(config, folder, "agy", agents)).toBe(false);
   expect(canApply(config, folder, "claude", agents)).toBe(false);
+});
+
+test("引导与设置只给常用工具提供安装说明，其他工具仅在已安装时显示", () => {
+  const missing = agents.map(a => ({ ...a, status: "missing" as const }));
+  const { primary, others } = agentGroups(missing);
+  expect(primary.map(a => a.id)).toEqual(["claude", "codex"]);
+  expect(others).toEqual([]);
+  expect(primary.map(a => new URL(tools[a.id].url!).hostname)).toEqual(["code.claude.com", "developers.openai.com"]);
+  expect(tools.bp.url).toBeUndefined();
+  expect(tools.agy.url).toBeUndefined();
+  expect(agentGroups(agents).others.map(a => a.id)).toEqual(["bp"]);
+  expect(agentGroups([{ id: "agy", status: "signedOut" }]).others).toHaveLength(1);
+  expect(suggestedAgent(agents.slice(2), null)).toBeNull();
+  expect(suggestedAgent(agents, "agy")).toBe("codex");
 });

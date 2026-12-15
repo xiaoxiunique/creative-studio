@@ -50,7 +50,7 @@ export function NewTopic({ onClose, onCreated, act }: { onClose: () => void; onC
       <DialogContent className="flex max-h-[min(760px,calc(100vh-48px))] w-[600px] max-w-[calc(100%-48px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[600px]">
         <DialogHeader className="shrink-0 border-b px-6 py-[18px]">
           <DialogTitle className="text-base font-semibold">新选题</DialogTitle>
-          <DialogDescription className="text-sm">一个选题 = 每个平台发到一个账号。建好后运营 AI 每天按定位排第二天的视频。</DialogDescription>
+          <DialogDescription className="text-sm">每个平台选一个账号。建好后可以先聊选题方向，打开运营时钟后才会自动排期。</DialogDescription>
         </DialogHeader>
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-[18px] text-sm">
           <Section title="选题">
@@ -82,7 +82,7 @@ export function NewTopic({ onClose, onCreated, act }: { onClose: () => void; onC
           <span className="text-xs text-muted-foreground">{ready ? "建好后自动发布是关着的：做好的视频等你确认才发" : "还差：" + missing.join("、")}</span>
           <div className="flex-1" />
           <Button variant="outline" className="h-[32px] px-[12px] text-sm" onClick={onClose}>取消</Button>
-          <Button className="h-[32px] px-[14px] text-sm" disabled={!ready} onClick={submit}>建好，开始排期</Button>
+          <Button className="h-[32px] px-[14px] text-sm" disabled={!ready} onClick={submit}>创建选题</Button>
         </div>
       </DialogContent>
     </Dialog>

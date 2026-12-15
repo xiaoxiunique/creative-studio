@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { bridge, invoke } from "../api";
 import { request } from "../creation/client";
 import { Brand, PlatformMark } from "../components";
-import { canApply, canSelect, suggestedAgent, tools } from "./library";
+import { agentGroups, canApply, canSelect, suggestedAgent, tools } from "./library";
 
 type Destination = "accounts" | "creation";
 type Done = (mode: Destination) => void;
@@ -99,32 +99,39 @@ function Dependencies({ form }: { form: Form }) {
 }
 
 function AgentPicker({ form }: { form: Form }) {
+  const { primary, others } = agentGroups(form.agents);
+  const option = (a: AgentCheck) => {
+    const tool = tools[a.id];
+    const enabled = canSelect(a);
+    return <div key={a.id} className="flex min-h-[66px] items-center gap-3 border-t px-5">
+      <label className={cn("flex flex-1 items-center gap-3 self-stretch", enabled ? "cursor-pointer" : "text-muted-foreground")}>
+        <input type="radio" className="size-4 accent-primary" name="agent" aria-label={tool.label}
+          checked={form.agent === a.id} disabled={!enabled || form.saving} onChange={() => form.setAgent(a.id)} />
+        <span className="flex flex-col gap-0.5">
+          <b className="font-medium">{tool.label}</b>
+          {a.id === "agy" && <span className="text-xs text-muted-foreground">手动发布需要切换到 Claude Code 或 Codex。</span>}
+          {a.status === "signedOut" && <span className="text-xs">请先运行 <code className="select-text">{tool.login}</code>，然后重新检测。</span>}
+          {a.status === "missing" && <span className="text-xs">{tool.install}</span>}
+        </span>
+      </label>
+      <span className={cn("text-xs text-muted-foreground", (a.status === "ready" || a.status === "configured") && "text-success")}>
+        {{ ready: "已安装 · 已登录", configured: "已安装 · 已配置模型", signedOut: "已安装 · 未登录", unknown: "已安装 · 登录状态未知", missing: "未安装" }[a.status]}
+      </span>
+      {a.status === "missing" && tool.url && <a className="flex items-center gap-0.5 text-xs hover:underline" href={tool.url} target="_blank" rel="noreferrer">安装说明<ArrowUpRight size={13} /></a>}
+    </div>;
+  };
   return <section className="overflow-hidden rounded-xl border bg-card">
     <div className="flex items-center justify-between gap-2 px-5 py-2.5">
-      <h3 className="font-medium">默认制作 Agent</h3>
+      <h3 className="font-medium">默认 Agent</h3>
       <Button size="sm" variant="ghost" disabled={form.checking || form.saving} onClick={form.detect}>
         <RefreshCw className={cn("size-3.5", form.checking && "animate-spin")} />{form.checking ? "正在检测…" : "重新检测"}
       </Button>
     </div>
-    {form.agents.map(a => {
-      const tool = tools[a.id];
-      const enabled = canSelect(a);
-      return <div key={a.id} className="flex min-h-[66px] items-center gap-3 border-t px-5">
-        <label className={cn("flex flex-1 items-center gap-3 self-stretch", enabled ? "cursor-pointer" : "text-muted-foreground")}>
-          <input type="radio" className="size-4 accent-primary" name="agent" aria-label={tool.label}
-            checked={form.agent === a.id} disabled={!enabled || form.saving} onChange={() => form.setAgent(a.id)} />
-          <span className="flex flex-col gap-0.5">
-            <b className="font-medium">{tool.label}</b>
-            {a.status === "signedOut" && <span className="text-xs">请先运行 <code className="select-text">{tool.login}</code>，然后重新检测。</span>}
-            {a.status === "missing" && <span className="text-xs">{tool.install}</span>}
-          </span>
-        </label>
-        <span className={cn("text-xs text-muted-foreground", (a.status === "ready" || a.status === "configured") && "text-success")}>
-          {{ ready: "已安装 · 已登录", configured: "已安装 · 已配置模型", signedOut: "已安装 · 未登录", unknown: "已安装 · 登录状态未知", missing: "未安装" }[a.status]}
-        </span>
-        {a.status === "missing" && <a className="flex items-center gap-0.5 text-xs hover:underline" href={tool.url} target="_blank" rel="noreferrer">安装说明<ArrowUpRight size={13} /></a>}
-      </div>;
-    })}
+    {primary.map(option)}
+    {others.length > 0 && <div role="group" aria-label="其他">
+      <h4 className="border-t bg-muted/50 px-5 py-2 text-xs font-medium text-muted-foreground">其他</h4>
+      {others.map(option)}
+    </div>}
   </section>;
 }
 
@@ -132,11 +139,11 @@ function ErrorLine({ form }: { form: Form }) {
   return form.error ? <p role="alert" className="text-sm text-destructive">{form.error}</p> : null;
 }
 
-const steps = ["作品库", "制作 Agent", "平台账号"];
+const steps = ["作品库", "默认 Agent", "平台账号"];
 const titles = ["选择作品库目录", "谁来做第一条片？", "登录平台账号"];
 const descriptions = [
   "脚本、素材和每一版成片都保存在这里。可以从空目录开始，也可以接着做已有项目。",
-  "拍板会把需求和素材交给你选的工具。新建项目时可以单独选择，后续修改沿用同一个 Agent。",
+  "默认 Agent 负责制片、计划对话、选题排期和发布。新项目可以单独指定制作工具。",
   "登录后可以核对账号、文案和时间再发布。只想先做片，可以跳过这一步。",
 ];
 
@@ -186,7 +193,7 @@ export function FirstRun({ config, onDone }: { config: LibraryConfig; onDone: Do
             </section>
             <dl className="grid grid-cols-[100px_minmax(0,1fr)] gap-y-3 px-1 py-2 text-sm">
               <dt className="text-muted-foreground">作品库</dt><dd className="break-all">{form.folder?.root}</dd>
-              <dt className="text-muted-foreground">制作 Agent</dt><dd>{form.agent && tools[form.agent].label}</dd>
+              <dt className="text-muted-foreground">默认 Agent</dt><dd>{form.agent && tools[form.agent].label}</dd>
             </dl>
           </>}
           {step < 2 && <Dependencies form={form} />}
@@ -214,7 +221,7 @@ function EditLibrary({ config, onDone }: { config: LibraryConfig; onDone: Done }
     <Directory form={form} />
     <AgentPicker form={form} />
     <Dependencies form={form} />
-    <p className="text-sm text-muted-foreground">更换目录会切换项目和运营计划，原目录的内容会保留。更换默认 Agent 只影响后续新建的项目。</p>
+    <p className="text-sm text-muted-foreground">更换目录会切换项目和运营计划，原目录的内容会保留。更换默认 Agent 后，新项目、运营计划和手动发布会使用新选择。已有项目的制作工具保持不变。</p>
     <ErrorLine form={form} />
     <div><Button disabled={!form.ready} onClick={() => form.save(onDone, "creation")}>{form.saving ? "正在保存…" : "保存并进入创作"}</Button></div>
   </div>;
