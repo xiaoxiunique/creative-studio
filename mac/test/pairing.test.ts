@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ensureServerToken, generateServerToken, readServerToken, serverTokenPath, writeServerToken } from "../src/main/backend";
-import { buildPairingLink, buildPhonePairingInfo } from "../src/main/pairing";
+import { buildPairingLink, buildPhonePairingInfo, tailnetAddress } from "../src/main/pairing";
 
 describe("手机扫码连接", () => {
   test("配对链接格式为 shizhen://pair?url=...&token=... 且 URL 已正确编码", () => {
@@ -78,4 +78,12 @@ describe("手机扫码连接", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+});
+
+test("Tailscale 地址是 100.64.0.0/10 里的 IPv4，别的网卡不算", () => {
+  expect(tailnetAddress({
+    en0: [{ address: "192.168.1.5", family: "IPv4", internal: false } as never],
+    utun4: [{ address: "100.92.130.20", family: "IPv4", internal: false } as never],
+  })).toBe("100.92.130.20");
+  expect(tailnetAddress({ en0: [{ address: "100.200.1.1", family: "IPv4", internal: false } as never] })).toBeNull();
 });

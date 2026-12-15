@@ -1,6 +1,18 @@
+import { networkInterfaces, type NetworkInterfaceInfo } from "node:os";
 import type { PhonePairingInfo, RegenerateTokenResult } from "@shared/types";
 import { ensureServerToken, isBackendPortOpen, regenerateServerToken, SERVER_PORT } from "./backend";
-import { tailnetAddress } from "./link";
+
+/** Tailscale 给的 IPv4（100.64.0.0/10）；没连 Tailscale 就是 null */
+export function tailnetAddress(interfaces: NodeJS.Dict<NetworkInterfaceInfo[]> = networkInterfaces()): string | null {
+  for (const list of Object.values(interfaces)) {
+    for (const i of list ?? []) {
+      if (i.family !== "IPv4" || i.internal) continue;
+      const [a, b] = i.address.split(".").map(Number);
+      if (a === 100 && b >= 64 && b <= 127) return i.address;
+    }
+  }
+  return null;
+}
 
 /// 手机扫码连接：把本机 Tailscale IPv4 + shizhen-server 端口和令牌拼成 `shizhen://pair?...`。
 

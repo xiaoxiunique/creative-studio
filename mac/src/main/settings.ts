@@ -11,7 +11,6 @@ export const DEFAULT_CDP_PORT = 9251;
 export const DEFAULT_SETTINGS: Settings = {
   checkIntervalHours: 6, notifyOnProblem: true, cdpPort: DEFAULT_CDP_PORT,
   amuxUrl: "http://127.0.0.1:8821", amuxToken: "",
-  linkListen: false, linkToken: "", linkTarget: "", linkTargetToken: "",
   lidAwake: false,
 };
 

@@ -10,7 +10,6 @@ import { Switch } from "@/components/ui/switch";
 import { invoke } from "./api";
 import { ScreenUnlockSection } from "./ScreenUnlockSection";
 import { WechatCopySection } from "./WechatCopySection";
-import { LinkSection } from "./LinkSection";
 import { PhonePairingSection } from "./PhonePairingSection";
 import { parseAmuxUrl } from "./workbench/amuxSettings";
 
@@ -82,7 +81,6 @@ export function SettingsPage({ state, group, onSelect }: {
           <div className="px-6">
             <h1 className="mb-5">{groups.find(([id]) => id === group)?.[1]}</h1>
             {group === 'general' && <>
-              <LinkSection state={state} />
               <ScreenUnlockSection settings={settings} />
               <WechatCopySection />
             </>}

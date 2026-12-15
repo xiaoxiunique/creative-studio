@@ -193,13 +193,6 @@ export interface Settings {
   amuxUrl: string;
   /** amux serve 的令牌，没开令牌就留空 */
   amuxToken: string;
-  /** 接收另一台电脑同步来的登录、给它发 App 更新（只监听 Tailscale 地址） */
-  linkListen: boolean;
-  /** 接收用的令牌，另一台电脑填它 */
-  linkToken: string;
-  /** 另一台电脑的地址（如 http://100.92.130.20:8812）：本机视频号登录 / 续登录成功后推过去，也从它取 App 更新；空就不推 */
-  linkTarget: string;
-  linkTargetToken: string;
   /** 合盖不休眠：插着电时禁止系统休眠（要存了 Mac 登录密码），拔电恢复 */
   lidAwake: boolean;
 }
@@ -316,11 +309,10 @@ export interface AppState {
   browserWindows: BrowserWindowInfo[];
   cdpUrl: string;
   dbPath: string;
-  /** 接收另一台电脑用的地址（没连 Tailscale 就是 null） */
-  linkAddress: string | null;
   /** 本机拾帧后端令牌版本：重新生成后递增，让创作模式重连 */
   backendRevision: number;
-  update: { version: string; feed: string | null; available: string | null; downloaded: string | null; lastCheck: number | null; error: string | null };
+  /** 本机拾帧的版本号 */
+  version: string;
 }
 
 export const INTERVAL_CHOICES = [1, 6, 12, 24];

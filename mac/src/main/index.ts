@@ -19,13 +19,10 @@ import { LidAwake } from "./lidAwake";
 import { log } from "./log";
 import { sleepControl } from "./shell/lid-awake";
 import { openWechatCopy, startWechatCopy, wechatCopyStatus } from "./shell/wechat-copy";
-import { ports } from "../ports";
 import { login } from "./login";
 import { pendingConfirmations, resolveConfirmation, setConfirmationListener } from "./mcp/confirm";
 import { mcp } from "./mcp/server";
 import { loadSettings, makeToken } from "./settings";
-import { applyLink, linkAddress, pushAccount, wireLinkPush } from "./link";
-import { checkForUpdates, onUpdateStatus, startUpdater, updateStatus } from "./updater";
 import { summarizeUsage } from "@shared/usage";
 
 /// 入口：主窗口 + 菜单栏常驻；关掉主窗口后定时检测和 MCP 继续工作。
@@ -60,9 +57,8 @@ function state(): AppState {
     browserWindows: listBrowserWindows(),
     cdpUrl: `http://127.0.0.1:${loadSettings().cdpPort}`,
     dbPath: dbPath(),
-    linkAddress: linkAddress(),
     backendRevision: backendRevision(),
-    update: updateStatus(),
+    version: app.getVersion(),
   };
 }
 
@@ -185,25 +181,6 @@ function registerIpc() {
     store.updateSettings(settings);
     syncLidAwake();
   });
-  // 另一台电脑：改了接收端设置立刻按新设置开 / 关；手动把一个账号的登录推过去
-  handle("link:apply", (settings: Settings) => {
-    store.updateSettings(settings);
-    applyLink();
-  });
-  handle("link:newToken", () => makeToken());
-  handle("link:push", async (id: string) => {
-    const account = store.account(id);
-    if (!account) return { ok: false, error: "没有这个账号" };
-    try {
-      const ok = await pushAccount(account);
-      // 没成的 pushAccount 自己发了通知
-      if (ok) ports().system.notify(`视频号 · ${account.nickname}`, "登录已同步到另一台电脑");
-      return { ok };
-    } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) };
-    }
-  });
-  handle("update:check", () => checkForUpdates());
   handle("mcp:apply", (config: McpConfig) => mcp.apply(config));
   handle("mcp:restart", () => mcp.restart());
   handle("mcp:regenerateToken", () => mcp.apply({ ...mcp.config, token: makeToken() }));
@@ -295,15 +272,10 @@ app.whenReady().then(async () => {
   updateTray(state());
   mcp.start();
   store.startScheduler();
-  applyLink();
-  wireLinkPush();
   syncLidAwake();
   powerMonitor.on("on-ac", syncLidAwake);
   powerMonitor.on("on-battery", syncLidAwake);
   setInterval(syncLidAwake, 5 * 60_000);
-  onUpdateStatus(broadcast);
-  startUpdater(() => store.busy() || mcp.busy() || login.getState() !== null)
-    .catch((error) => log.error("Update", `自动更新没启动：${error instanceof Error ? error.message : String(error)}`));
   showMain();
   log.info("App", `启动，数据库 ${dbPath()}，调试端口 ${loadSettings().cdpPort}`);
 });

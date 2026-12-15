@@ -271,10 +271,6 @@ function AccountDetail({ summary, state }: { summary: AccountSummary; state: App
           { label: `打开${info.label}页面`, icon: "external", onSelect: () => void invoke("account:openPage", account.id) },
           { label: "复制账号 ID", icon: "copy", onSelect: () => void invoke("shell:copy", account.handle || account.uid) },
           { label: "重新登录", icon: "login", onSelect: () => void openLogin(account.platform, account.id) },
-          ...(account.platform === "channels" && state.settings.linkTarget ? [{
-            label: "同步登录到另一台电脑", icon: "refresh" as const,
-            onSelect: () => void invoke("link:push", account.id),
-          }] : []),
           ...(summary.autoRenew === null ? [] : [{
             label: summary.autoRenew ? "关掉自动续登录" : "打开自动续登录", icon: "refresh" as const,
             onSelect: () => void invoke("account:autoRenew", account.id, !summary.autoRenew),

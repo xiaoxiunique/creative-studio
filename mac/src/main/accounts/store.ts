@@ -115,7 +115,7 @@ class AccountStore extends EventEmitter {
 
   /** 登录 / 导入得到账号：同平台同 uid 覆盖（换到新分区时清掉旧分区），否则新建。
    *  视频号按名字认，换个微信扫码登录同一个视频号也覆盖原账号 */
-  async saveLogin(platform: PlatformId, profile: PlatformProfile, partition: string, options: { fromLink?: boolean } = {}): Promise<Account> {
+  async saveLogin(platform: PlatformId, profile: PlatformProfile, partition: string): Promise<Account> {
     const sameChannels = platform === "channels"
       ? this.accounts().find((a) => a.platform === "channels" && a.nickname === profile.nickname) ?? null
       : null;
@@ -142,9 +142,7 @@ class AccountStore extends EventEmitter {
     this.changed();
     const account = this.account(id)!;
     this.renewFailures.delete(id);
-    const record = await this.check(account, "login");
-    // 另一台电脑同步来的不再往外推，免得两台来回推
-    if (record.result === "ok" && !options.fromLink) this.emit("login", this.account(id)!);
+    await this.check(account, "login");
     return this.account(id)!;
   }
 
@@ -161,12 +159,6 @@ class AccountStore extends EventEmitter {
     log.info("Store", `${input.id} 从薯薯导入`);
     this.changed();
     return this.account(input.id)!;
-  }
-
-  /** 记一笔登录成功（登录不是在本机完成的，比如另一台电脑同步来的） */
-  recordLogin(account: Account, detail: string): void {
-    this.saveCheck(account, "ok", detail, "page", Date.now(), "login");
-    this.changed();
   }
 
   /** 这个账号退出登录或快到期时要不要自动续登录 */
