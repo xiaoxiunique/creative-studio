@@ -29,6 +29,13 @@ pub(crate) fn init(
         .get_or_init(|| {
             let cfg = cfg?;
             let dir = store::Store::default_dir()?;
+            if let Some(hub) = dirs::home_dir().map(|h| h.join(".config/amux/creation")) {
+                match store::import_once(&hub, &dir) {
+                    Ok(0) => {}
+                    Ok(n) => eprintln!("creation: 从 hub 复制了 {n} 个项目记录"),
+                    Err(e) => eprintln!("creation: 复制 hub 的项目记录失败：{e}"),
+                }
+            }
             let (tx, _) = tokio::sync::broadcast::channel(256);
             Some(RunManager::new(cfg, store::Store::open(dir), tx, notifier))
         })

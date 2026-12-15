@@ -87,6 +87,41 @@ impl Store {
     }
 }
 
+/// First run: copy the hub's project records (tags, turns, posts) from
+/// `from` into `to`, read-only on the hub's side. Their process groups are
+/// the hub's, so they are dropped and whatever was running counts as cut
+/// short here. Does nothing once `to` exists. Returns how many were copied.
+pub fn import_once(from: &std::path::Path, to: &std::path::Path) -> io::Result<usize> {
+    if to.exists() || !from.is_dir() {
+        return Ok(0);
+    }
+    let mine = Store::open(to.to_path_buf());
+    fs::create_dir_all(to)?;
+    let mut copied = 0;
+    for entry in fs::read_dir(from)?.flatten() {
+        let path = entry.path();
+        let (Some(name), Some("json")) = (
+            path.file_stem().and_then(|n| n.to_str()),
+            path.extension().and_then(|e| e.to_str()),
+        ) else {
+            continue;
+        };
+        let Some(mut rec) = fs::read_to_string(&path)
+            .ok()
+            .and_then(|t| serde_json::from_str::<ProjectRecord>(&t).ok())
+        else {
+            continue;
+        };
+        for run in rec.runs.iter_mut() {
+            run.pgid = None;
+        }
+        recover_after_restart(&mut rec);
+        mine.save(name, &rec)?;
+        copied += 1;
+    }
+    Ok(copied)
+}
+
 /// A turn that was running when amux went down did not finish: say so and
 /// let the phone retry it. A post cut short may still have gone out, so it
 /// is never retryable, only checkable. Returns whether anything changed.
@@ -138,6 +173,33 @@ mod tests {
         store.forget("x");
         assert_eq!(store.load("x"), ProjectRecord::default());
         assert!(store.uploads_dir().starts_with(t.path()));
+    }
+
+    #[test]
+    fn the_hub_s_records_are_copied_once_without_its_processes() {
+        let t = tempfile::tempdir().unwrap();
+        let hub = Store::open(t.path().join("hub"));
+        let mut rec = ProjectRecord::default();
+        rec.tags = vec!["全占说".into()];
+        let mut working = Run::new("r1".into(), RunKind::Feedback, "a".into(), vec![]);
+        working.status = RunStatus::Working;
+        working.pgid = Some(4242);
+        rec.runs = vec![working];
+        hub.save("qz-1", &rec).unwrap();
+        std::fs::create_dir_all(t.path().join("hub/uploads")).unwrap();
+        std::fs::write(t.path().join("hub/notes.txt"), "x").unwrap();
+
+        let to = t.path().join("mine");
+        assert_eq!(import_once(&t.path().join("hub"), &to).unwrap(), 1);
+        let got = Store::open(to.clone()).load("qz-1");
+        assert_eq!(got.tags, ["全占说"]);
+        assert_eq!(got.runs[0].pgid, None);
+        assert_eq!(got.runs[0].status, RunStatus::Interrupted);
+        assert_eq!(hub.load("qz-1").runs[0].pgid, Some(4242), "the hub's own copy is not touched");
+
+        hub.save("qz-2", &rec).unwrap();
+        assert_eq!(import_once(&t.path().join("hub"), &to).unwrap(), 0, "only the first time");
+        assert_eq!(import_once(&t.path().join("none"), &t.path().join("other")).unwrap(), 0);
     }
 
     #[test]
