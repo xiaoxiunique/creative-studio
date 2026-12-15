@@ -9,6 +9,8 @@
 
 <p align="center"><a href="https://r2.bunjs.dev/paiban/paiban-promo-v005.mp4"><img src="https://r2.bunjs.dev/paiban/paiban-promo-v005-cover.png" width="720" alt="点击播放拍板 90 秒演示视频"></a><br>▶ 90 秒演示视频（点击播放）</p>
 
+Coding Agent 已经能自己写稿、做片、发布，制作不再是难点。剩下三件事只能人来做：**定方向**（做什么题材、发到哪、要不要自动发），**指出哪里不对**（具体到哪一版的哪一秒），**决定发不发**。拍板把这三件事做成界面，其余交给 Agent。
+
 ## 先做一条片子
 
 在「创作」点 **「新项目」**，写下要做的内容，附上素材。Agent 写稿、找素材、做片并检查画面。做过的项目可以用搜索和标签找回来。
