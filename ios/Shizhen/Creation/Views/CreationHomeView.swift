@@ -45,7 +45,7 @@ struct CreationHomeView: View {
         Group {
             if creation.notConfigured {
                 ContentUnavailableView("Mac 上的拍板还没准备好", systemImage: "film",
-                                       description: Text("打开 Mac 版看看"))
+                                       description: Text(CreationClientError.notConfigured.localizedDescription))
             } else if creation.state.projects.isEmpty && creation.review.pending.isEmpty {
                 if creation.loadError != nil {
                     LoadFailure(title: "连不上 Mac", retry: creation.refresh)

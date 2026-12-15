@@ -6,7 +6,7 @@ enum CreationClientError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .notConfigured: "创作服务未配置"
+        case .notConfigured: "请先在 Mac 上完成设置"
         case .server(let message): message
         }
     }
