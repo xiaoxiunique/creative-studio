@@ -78,11 +78,15 @@ Coding Agent 已经能自己写稿、做片、发布，制作不再是难点。�
 | `server/` | Rust 后端，管理创作项目、版本、发布记录和运营计划，通过 MCP 提供运营工具 |
 | `mac/` | Electron 桌面端，有创作、账号、运营三个模式。启动时若 8821 端口空闲，会拉起打包的后端 |
 | `ios/` | SwiftUI 手机端，有创作、运营、账号三个标签页，扫 Mac 上的二维码配对 |
-| `shared/PlatformLogos.xcassets/` | Mac 和 iPhone 共用的 12 个平台 SVG，构建时请保留相对路径。[图标来源](shared/PlatformLogos.md) |
+| `shared/PlatformLogos.xcassets/` | Mac 和 iPhone 共用的 11 个平台 SVG，构建时请保留相对路径。[图标来源](shared/PlatformLogos.md) |
+| `server/starter/` | 首次引导时复制进空作品库的起步模板：制作规则和用系统配音、ffmpeg 出片的脚本 |
+| `demo/` | `bun run demo` 用的只读样例：3 个原创短片项目、待办和运营数据 |
 
 后端默认监听所有 IPv4 网卡（`0.0.0.0:8821`），方便 iPhone 通过 Tailscale 连接 Mac。Mac 客户端默认连接 `127.0.0.1:8821`。除健康检查 `/api/health` 和网络探测 `/api/network/probe` 外，后端接口都需要令牌。
 
 `engine/`、`spikes/`、`experiments/` 是早期的动效引擎和交互原型，现在的产品不依赖它们。
+
+每次推送由 GitHub Actions 跑后端和 Mac 端测试（`.github/workflows/ci.yml`）。iOS 测试和无签名试打包手动触发（`package-check.yml`）。正式安装包在本机用开发者证书签名后发布（`mac/scripts/github-release.sh`）。
 
 ## 跑起来
 
