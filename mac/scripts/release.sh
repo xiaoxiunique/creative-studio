@@ -4,8 +4,12 @@
 # 用法：scripts/release.sh（在要发布的那个提交上跑；工作区要干净，版本号才对得上提交）
 set -euo pipefail
 cd "$(dirname "$0")/.."
-if [ -n "$(git status --porcelain -- src native package.json electron-builder.yml)" ]; then
-  echo "有没提交的改动，先提交再发布" >&2
+# 前端从仓库根目录加载平台图标，build:native 也会重新编译 Rust 后端。
+changes=$(git status --porcelain -- src native resources build/icon.icns package.json bun.lock \
+  electron-builder.yml electron.vite.config.ts tsconfig.json \
+  ../shared/PlatformLogos.xcassets ../server/src ../server/Cargo.toml ../server/Cargo.lock)
+if [ -n "$changes" ]; then
+  printf '以下构建文件有未提交的改动，请先提交再发布\n%s\n' "$changes" >&2
   exit 1
 fi
 VERSION="0.1.$(git rev-list --count HEAD)"
