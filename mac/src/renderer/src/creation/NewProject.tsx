@@ -154,7 +154,7 @@ export function NewProject({ creation, dropRef, onClose, onCreated }: {
             <Textarea
               id="new-project-request"
               className="min-h-[96px] resize-none leading-[1.5] field-sizing-content max-h-[200px]" rows={4} value={request} autoFocus
-              placeholder="比如：做一个 30 秒的搬小书宣传片，节奏轻快"
+              placeholder="比如：讲讲 1898 年左拉的《我控诉》，一分钟，竖屏"
               onChange={(e) => setRequest(e.target.value)}
               onPaste={(e) => { const files = pastedFiles(e); if (files) attachments.add(files); }}
             />

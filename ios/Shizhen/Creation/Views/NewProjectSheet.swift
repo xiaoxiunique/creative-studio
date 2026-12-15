@@ -64,7 +64,7 @@ struct NewProjectSheet: View {
                     }
 
                     section("想做什么") {
-                        TextField("比如：做一个 30 秒的搬小书宣传片，节奏轻快", text: $request, axis: .vertical)
+                        TextField("比如：讲讲 1898 年左拉的《我控诉》，一分钟，竖屏", text: $request, axis: .vertical)
                             .lineLimit(4...10)
                             .focused($focused)
                             .padding(12)
