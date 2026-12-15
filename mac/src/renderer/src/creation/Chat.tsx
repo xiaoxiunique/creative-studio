@@ -169,6 +169,7 @@ export function Chat({ project, detail, runs, creation, media, composerRef, drop
                   isFinal={row.run.version != null && project.finalVersion === row.run.version}
                   isLatestResult={latestId === row.run.id} media={media} onOpen={onOpenVersion}
                   onSatisfied={onSatisfied} onContinue={() => composerRef.current?.focus()}
+                  onStop={() => void act(() => creation.stopRun(name, row.run.id))}
                   onRetry={() => creation.retryRun(name, row.run.id).catch(() => onNotice("没重试成功，再试一次"))}
                   publications={row.run.version ? publications.filter((p) => p.version === row.run.version) : []}
                   onPublish={publishable(row.run) ? () => startPublish(row.run.version!, `发布${versionTitle(row.run.version!)}`) : undefined}

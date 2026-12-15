@@ -38,6 +38,7 @@ pub fn router_with(mgr: Mgr) -> Router<AppState> {
             "/api/creation/projects/{name}/messages",
             get(messages).post(send),
         )
+        .route("/api/creation/projects/{name}/stop", post(stop))
         .route("/api/creation/projects/{name}/runs/{id}/retry", post(retry))
         .route("/api/creation/projects/{name}/tags", post(set_tags))
         .route(
@@ -507,6 +508,34 @@ async fn create(
         Ok(r) => json_response(StatusCode::OK, json!({ "name": name, "runId": r.run_id })),
         Err(e) => creation_error(e),
     }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StopBody {
+    run_id: Option<String>,
+}
+
+async fn stop(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Q,
+    Extension(mgr): Extension<Mgr>,
+    Path(name): Path<String>,
+    body: Option<Json<StopBody>>,
+) -> Response<Body> {
+    let mgr = match guard(&state, &headers, &query, &mgr) {
+        Ok(m) => m,
+        Err(r) => return r,
+    };
+    if let Err(e) = mgr.project(&name) {
+        return creation_error(e);
+    }
+    let expected = body.and_then(|Json(b)| b.run_id);
+    if !mgr.stop_run(&name, expected.as_deref()) {
+        return err(StatusCode::CONFLICT, "这一轮已结束或正在停止");
+    }
+    json_response(StatusCode::OK, json!({"ok": true}))
 }
 
 async fn retry(
@@ -1103,6 +1132,7 @@ mod tests {
 m=""; prev=""; for a in "$@"; do [ "$prev" = "--model" ] && m="$a"; prev="$a"; done
 echo "model=$m" >> "$(dirname "$0")/argv.txt"
 case "$*" in
+*测试停止制作*) sleep 30;;
 *--no-tools*) printf '%s\n' '{"type":"message_update","delta":{"kind":"text","text":"@@draft {\"title\":\"标题\",\"desc\":\"正文\"}\n"}}' '{"type":"agent_end"}'; exit 0;;
 *xhs_publish_note*) sleep 30; exit 0;;
 esac
@@ -1454,6 +1484,66 @@ printf '%s\n' '{"type":"message_update","delta":{"kind":"text","text":"好的"}}
                 .status(),
             404
         );
+    }
+
+    #[tokio::test]
+    async fn stop_requires_auth_targets_one_turn_and_allows_retry() {
+        let s = serve_fixture().await;
+        let stop = "/api/creation/projects/x/stop";
+        let messages = "/api/creation/projects/x/messages";
+        assert_eq!(
+            s.http
+                .post(format!("{}{stop}", s.base))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            401
+        );
+        assert_eq!(s.post(stop, json!({})).send().await.unwrap().status(), 409);
+        let reply: Value = s
+            .post(messages, json!({"text":"测试停止制作","quotes":[]}))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        let id = reply["runId"].as_str().unwrap();
+        bp_calls(&s.root.parent().unwrap().join("argv.txt"), 1).await;
+        assert_eq!(
+            s.post(stop, json!({"runId":"stale"}))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            409
+        );
+        assert_eq!(
+            s.post(stop, json!({"runId":id}))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            200
+        );
+        for _ in 0..100 {
+            let data: Value = s.get(messages).send().await.unwrap().json().await.unwrap();
+            assert_eq!(data["runs"].as_array().unwrap().len(), 1);
+            let run = &data["runs"][0];
+            if run["status"] == "interrupted" {
+                assert_eq!(run["retryable"], true);
+                let retry = format!("/api/creation/projects/x/runs/{id}/retry");
+                assert_eq!(
+                    s.post(&retry, json!({})).send().await.unwrap().status(),
+                    200
+                );
+                assert_eq!(s.post(stop, json!({})).send().await.unwrap().status(), 200);
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        panic!("run never stopped");
     }
 
     #[tokio::test]

@@ -343,17 +343,14 @@ impl RunManager {
         let mut map = self.lock();
         let st = self.state(&mut map, name);
         if let Some(i) = st.rec.runs.iter().rposition(|r| r.status.is_active()) {
+            if st.rec.runs[i].status == RunStatus::Interrupting && st.pending.is_empty() {
+                return Err(CreationError::Busy); // Explicit stop: don't silently restart it.
+            }
             let active_id = st.rec.runs[i].id.clone();
             st.pending.push((text, quotes));
             let merged = st.merged_id.get_or_insert_with(new_id).clone();
             if st.rec.runs[i].status != RunStatus::Interrupting {
-                st.rec.runs[i].status = RunStatus::Interrupting;
-                let snapshot = st.rec.runs[i].clone();
-                self.save(name, st);
-                self.broadcast_run(name, &snapshot);
-                if let Some(pgid) = st.pgid {
-                    self.kill_group(name, pgid);
-                }
+                self.interrupt(name, st, i);
             }
             return Ok(SubmitResult {
                 run_id: merged,
@@ -412,17 +409,30 @@ impl RunManager {
         self.state(&mut map, name).rec.clone()
     }
 
-    /// Stop the project's running bp (the run ends as interrupted); false
-    /// when nothing runs.
-    pub fn stop_run(&self, name: &str) -> bool {
-        let pgid = self.lock().get(name).and_then(|s| s.pgid);
-        match pgid {
-            Some(pgid) => {
-                self.kill_group(name, pgid);
-                true
-            }
-            None => false,
+    fn interrupt(&self, name: &str, st: &mut ProjectState, i: usize) {
+        st.rec.runs[i].status = RunStatus::Interrupting;
+        self.save(name, st);
+        self.broadcast_run(name, &st.rec.runs[i]);
+        // If the process hasn't started yet, drive checks the status after spawn.
+        if let Some(pgid) = st.pgid {
+            self.kill_group(name, pgid);
         }
+    }
+
+    /// Stop without queuing a replacement. Check the confirmed id under the
+    /// same lock so an old dialog cannot stop a newer turn.
+    pub fn stop_run(&self, name: &str, expected: Option<&str>) -> bool {
+        let mut map = self.lock();
+        let Some(st) = map.get_mut(name) else { return false };
+        let Some(i) = st.rec.runs.iter().rposition(|r| r.status.is_active()) else {
+            return false;
+        };
+        let run = &st.rec.runs[i];
+        if run.status == RunStatus::Interrupting || expected.is_some_and(|id| id != run.id) {
+            return false;
+        }
+        self.interrupt(name, st, i);
+        true
     }
 
     /// Projects with a run going, of those this amux has loaded.
@@ -797,8 +807,15 @@ impl RunManager {
         if st.rec.runs[i].status == RunStatus::Interrupting {
             remove_partial_builds(p, before);
             let old = &mut st.rec.runs[i];
-            old.status = RunStatus::Superseded;
             old.ended_at = Some(now);
+            if st.pending.is_empty() {
+                old.status = RunStatus::Interrupted;
+                old.retryable = true;
+                self.save(name, st);
+                self.broadcast_run(name, &st.rec.runs[i]);
+                return;
+            }
+            old.status = RunStatus::Superseded;
             let old = old.clone();
             self.broadcast_run(name, &old);
             let pending = std::mem::take(&mut st.pending);

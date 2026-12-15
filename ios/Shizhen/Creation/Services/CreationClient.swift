@@ -142,6 +142,10 @@ struct CreationClient: Sendable {
         _ = try await request("POST", "/api/creation/projects/\(encoded(name))/tags", body: ["tags": tags])
     }
 
+    func stopRun(_ name: String, runId: String) async throws {
+        _ = try await request("POST", "/api/creation/projects/\(encoded(name))/stop", body: ["runId": runId])
+    }
+
     func retry(_ name: String, runId: String) async throws -> String {
         let data = try await request("POST", "/api/creation/projects/\(encoded(name))/runs/\(encoded(runId))/retry", body: [:])
         return try JSONDecoder().decode(RetryReply.self, from: data).runId

@@ -168,6 +168,7 @@ struct RunCard: View {
     let onSatisfied: () -> Void
     let onContinue: () -> Void
     let onRetry: () -> Void
+    let onStop: () -> Void
     let onLog: () -> Void
     /// 「发布」 under the newest result with a video.
     var onPublish: (() -> Void)?
@@ -180,12 +181,14 @@ struct RunCard: View {
     var body: some View {
         Group {
             switch run.status {
-            case .starting where run.ack.isEmpty:
-                TypingDots()
             case .starting, .acking:
-                EmptyView()
+                HStack {
+                    if run.ack.isEmpty { TypingDots() }
+                    Spacer()
+                    StopRunButton(onStop: onStop)
+                }
             case .working, .interrupting:
-                card { ProgressContent(run: run) }
+                card { ProgressContent(run: run, onStop: onStop) }
             case .done:
                 // The result on its own, then what changed in a bubble after
                 // it. The media's size never depends on the version details,
@@ -241,8 +244,25 @@ struct RunCard: View {
     }
 }
 
+private struct StopRunButton: View {
+    let onStop: () -> Void
+    @State private var confirming = false
+
+    var body: some View {
+        Button("停止") { confirming = true }
+            .font(.subheadline).buttonStyle(.bordered).controlSize(.small)
+            .alert("停止这一轮制作？", isPresented: $confirming) {
+                Button("取消", role: .cancel) {}
+                Button("停止制作", role: .destructive, action: onStop)
+            } message: {
+                Text("保留已有版本和对话。停止后，可以重试这一轮或提出新的修改要求。")
+            }
+    }
+}
+
 private struct ProgressContent: View {
     let run: CreationRun
+    let onStop: () -> Void
     @State private var interpolator: ProgressInterpolator?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -254,10 +274,13 @@ private struct ProgressContent: View {
                 Text(run.status == .interrupting ? "正在停下" : "正在改")
                     .font(.subheadline.weight(.semibold))
                 Spacer()
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    Text(CreationFormat.etaText(etaSeconds: run.etaSeconds, startedAt: startedAt, now: context.date))
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                if run.status != .interrupting {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        Text(CreationFormat.etaText(etaSeconds: run.etaSeconds, startedAt: startedAt, now: context.date))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    StopRunButton(onStop: onStop)
                 }
             }
 

@@ -141,6 +141,10 @@ final class CreationStore {
         }
     }
 
+    func stopRun(_ name: String, runId: String) async throws {
+        try await requireClient().stopRun(name, runId: runId)
+    }
+
     func retry(_ name: String, runId: String) async throws {
         _ = try await requireClient().retry(name, runId: runId)
     }

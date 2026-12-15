@@ -91,6 +91,10 @@ export async function models(): Promise<CreationModel[]> {
   return (await request<{ models: unknown[] }>("GET", "/api/creation/models")).models.map(toModel);
 }
 
+export async function stopRun(name: string, runId: string): Promise<void> {
+  await request("POST", `${projectPath(name)}/stop`, { runId });
+}
+
 export async function retry(name: string, runId: string): Promise<string> {
   return (await request<{ runId: string }>("POST", `${projectPath(name)}/runs/${seg(runId)}/retry`, {})).runId;
 }

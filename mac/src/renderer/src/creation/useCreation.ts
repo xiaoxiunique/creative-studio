@@ -112,6 +112,7 @@ export function useCreation(target: string) {
         await refresh();
         return reply.name;
       },
+      stopRun: client.stopRun,
       retryRun: (name: string, runId: string) => client.retry(name, runId),
       async setProjectTags(name: string, input: string[]) {
         const tags = await client.setProjectTags(name, input);

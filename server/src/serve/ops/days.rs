@@ -670,6 +670,9 @@ impl super::Ops {
                     .await
                     .is_ok()
                     && self.finish_run(&project, &day, before).await.is_ok();
+                if !fixed && self.interrupted(&project) {
+                    return self.fail_day(name, date, "已停止制作");
+                }
                 if fixed && self.latest_is_draft(&day) {
                     if let Err(e) = self.build_final(&project).await {
                         return self.fail_day(name, date, &format!("{FINAL_FAILED}{e}"));
@@ -705,6 +708,14 @@ impl super::Ops {
         }
     }
 
+    fn interrupted(&self, project: &str) -> bool {
+        self.mgr()
+            .record(project)
+            .runs
+            .last()
+            .is_some_and(|r| r.status == RunStatus::Interrupted)
+    }
+
     /// Wait for the project's run to end, and for a build it left rendering
     /// in the background (no version newer than `before` yet). Err when it
     /// ran over its time and was stopped.
@@ -720,7 +731,7 @@ impl super::Ops {
         }
         if self.mgr().active_run(project).is_some() {
             // Over its time: stop it, so two videos never render at once.
-            self.mgr().stop_run(project);
+            self.mgr().stop_run(project, None);
             let stopping = std::time::Instant::now();
             while self.mgr().active_run(project).is_some()
                 && stopping.elapsed() < Duration::from_secs(60)
@@ -728,6 +739,10 @@ impl super::Ops {
                 tokio::time::sleep(Duration::from_millis(200)).await;
             }
             return Err("做得太久，停掉了".into());
+        }
+        // A manual stop isn't a dropped build: don't submit the automatic retry.
+        if self.interrupted(project) {
+            return Err("已停止制作".into());
         }
         // The run may reply while its build still renders in the background:
         // wait for that build rather than call the video a failure.
@@ -1492,7 +1507,7 @@ impl super::Ops {
             });
             let project = d.project.as_deref().unwrap_or("");
             if !project.is_empty() {
-                self.mgr().stop_run(project);
+                self.mgr().stop_run(project, None);
             }
             self.mgr()
                 .notify(&plan.product, &format!("「{}」{WHY}", d.title()), project);
@@ -2802,6 +2817,26 @@ say '{{"type":"agent_end"}}'
         .unwrap();
         s.ops.sync_schedule("qz", "2026-11-10").unwrap();
         assert_eq!(s.ops.state("qz").items["2026-11-11#1"].title(), "旧题");
+    }
+
+    #[tokio::test]
+    async fn manual_stop_does_not_trigger_the_missing_build_retry() {
+        let (s, _t) = setup().await;
+        let e = entry("2026-11-11", "一").replace("讲导出收藏，展示导出页", "HANG");
+        write_schedule(&s.ops, &format!("[{e}]"));
+        s.ops.sync_schedule("bxs", "2026-11-10").unwrap();
+        s.ops.start_generating();
+        let project = "bxs-1111-1";
+        for _ in 0..200 {
+            if s.ops.mgr().stop_run(project, None) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        generated(&s.ops).await;
+        assert_eq!(s.ops.mgr().record(project).runs.len(), 1);
+        let item = &s.ops.state("bxs").items["2026-11-11#1"];
+        assert_eq!(item.error.as_deref(), Some("已停止制作"));
     }
 
     #[tokio::test]

@@ -295,6 +295,14 @@ struct CreationChatView: View {
                         } catch { composer.error = "重试没成功，请稍后再试" }
                     }
                 },
+                onStop: {
+                    Task {
+                        do {
+                            try await creation.stopRun(name, runId: run.id)
+                            composer.error = nil
+                        } catch { composer.error = "没能停止，请检查这一轮的状态" }
+                    }
+                },
                 onLog: { showingLog = true },
                 onPublish: ChatLayout.latestResultID(runs) == run.id
                     && detail?.opsDay == nil

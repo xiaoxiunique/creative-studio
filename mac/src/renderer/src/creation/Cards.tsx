@@ -6,6 +6,7 @@ import { Check, Play, TriangleAlert } from "lucide-react";
 import { createContext } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Md } from "@/components/Md";
+import { ConfirmAction } from "../components/ConfirmAction";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
@@ -43,12 +44,13 @@ function TypingDots() {
     </div>;
 }
 
-export function RunCard({ run, kind, version, isFinal, isLatestResult, media, onOpen, onSatisfied, onContinue, onRetry, publications, onPublish }: {
+export function RunCard({ run, kind, version, isFinal, isLatestResult, media, onOpen, onSatisfied, onContinue, onRetry, onStop, publications, onPublish }: {
   run: CreationRun; kind: CreationKind; version: CreationVersion | undefined;
   isFinal: boolean; isLatestResult: boolean; media: (path: string) => string | undefined;
   /** 点结果的封面：在舞台上播这一版 */
   onOpen: (version: string) => void;
   onSatisfied: (version: string) => void; onContinue: () => void; onRetry: () => void;
+  onStop: () => void;
   /** 这一版发到了哪些账号 */
   publications: CreationPublication[];
   /** 「发布」只在最新的、有视频的结果下面 */
@@ -56,12 +58,16 @@ export function RunCard({ run, kind, version, isFinal, isLatestResult, media, on
 }) {
   switch (run.status) {
     case "starting":
-      return run.ack === "" ? <TypingDots /> : null;
     case "acking":
-      return null;
+      return (
+        <div className="flex items-center justify-between">
+          {run.ack === "" ? <TypingDots /> : <span />}
+          <StopButton onStop={onStop} />
+        </div>
+      );
     case "working":
     case "interrupting":
-      return <ProgressCard run={run} />;
+      return <ProgressCard run={run} onStop={onStop} />;
     case "done":
       return (
         <div className="self-stretch flex flex-col gap-[8px]">
@@ -92,7 +98,7 @@ export function RunCard({ run, kind, version, isFinal, isLatestResult, media, on
     case "interrupted":
       return (
         <div className={CARD}>
-          <div className="wrap-anywhere"><TriangleAlert size={16} className="inline mr-2" />这一轮没做成
+          <div className="wrap-anywhere"><TriangleAlert size={16} className="inline mr-2" />{run.status === "interrupted" ? "制作已中断" : "这一轮没做成"}
             {run.error && <details className="mt-1"><summary>详情</summary>{run.error}</details>}</div>
           {run.retryable && <div className="flex gap-[8px] *:flex-1"><Button onClick={onRetry}>重试</Button></div>}
         </div>
@@ -112,7 +118,16 @@ export function Changes({ changes }: { changes: string[] }) {
   );
 }
 
-function ProgressCard({ run }: { run: CreationRun }) {
+function StopButton({ onStop }: { onStop: () => void }) {
+  return (
+    <ConfirmAction title="停止这一轮制作？" description="保留已有版本和对话。停止后，可以重试这一轮或提出新的修改要求。"
+      action="停止制作" danger onConfirm={onStop}>
+      <Button variant="outline" size="xs">停止</Button>
+    </ConfirmAction>
+  );
+}
+
+function ProgressCard({ run, onStop }: { run: CreationRun; onStop: () => void }) {
   const now = useNow(1000);
   const started = new Date(run.startedAt);
   const eta = etaText(run.etaSeconds, Number.isNaN(started.getTime()) ? new Date(now) : started, new Date(now));
@@ -121,7 +136,10 @@ function ProgressCard({ run }: { run: CreationRun }) {
       <div className="flex items-center gap-[6px] flex-wrap">
         <b>{run.status === "interrupting" ? "正在停下" : "正在改"}</b>
         <span className="flex-1" />
-        <span className="text-muted-foreground text-xs tabular-nums">{eta}</span>
+        {run.status !== "interrupting" && <>
+          <span className="text-muted-foreground text-xs tabular-nums">{eta}</span>
+          <StopButton onStop={onStop} />
+        </>}
       </div>
       <Progress value={Math.max(0.02, Math.min(1, run.progress)) * 100} />
       <div className="text-muted-foreground text-xs truncate">{stageText(run.stage, "正在理解你的要求")}</div>
