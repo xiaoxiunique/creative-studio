@@ -56,6 +56,10 @@ fn default_creation_model() -> String {
 pub struct OpsConfig {
     #[serde(default)]
     pub enabled: bool,
+    /// The plans in `operations/` that are this app's; the hub (薯薯's side)
+    /// runs the rest. Missing: every plan.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plans: Option<Vec<String>>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -98,6 +102,36 @@ pub fn ops_enabled() -> bool {
         .and_then(|cf| cf.ops)
         .map(|o| o.enabled)
         .unwrap_or(false)
+}
+
+/// `[ops] plans`; `None` when missing (every plan is this app's).
+pub fn ops_plans() -> Option<Vec<String>> {
+    config_path()
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .and_then(|text| toml::from_str::<ConfigFile>(&text).ok())
+        .and_then(|cf| cf.ops)
+        .and_then(|o| o.plans)
+}
+
+/// Add a plan made here to `[ops] plans` in the config file at `path`.
+pub fn add_ops_plan(path: &std::path::Path, name: &str) -> Result<()> {
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    let mut doc: toml::Table = toml::from_str(&text).context("invalid shizhen config")?;
+    let ops = doc
+        .entry("ops")
+        .or_insert_with(|| toml::Value::Table(toml::Table::new()))
+        .as_table_mut()
+        .context("[ops] is not a table")?;
+    let plans = ops
+        .entry("plans")
+        .or_insert_with(|| toml::Value::Array(Vec::new()))
+        .as_array_mut()
+        .context("[ops] plans is not a list")?;
+    if !plans.iter().any(|v| v.as_str() == Some(name)) {
+        plans.push(toml::Value::String(name.into()));
+    }
+    write_private(path, toml::to_string_pretty(&doc)?.as_bytes())?;
+    Ok(())
 }
 
 /// The 拾帧 config directory: `SHIZHEN_CONFIG_DIR` when set, else
@@ -217,7 +251,7 @@ pub fn ensure_config() -> Result<()> {
     }
     let text = toml::to_string_pretty(&Out {
         creation,
-        ops: OpsConfig { enabled: false },
+        ops: OpsConfig::default(),
     })
     .context("serializing config")?;
     write_private(&path, text.as_bytes()).with_context(|| format!("writing {}", path.display()))?;
@@ -323,5 +357,19 @@ mod tests {
         assert!(!toml.ops.unwrap().enabled);
         let toml: ConfigFile = toml::from_str("[ops]\nenabled = true\n").unwrap();
         assert!(toml.ops.unwrap().enabled);
+    }
+
+    #[test]
+    fn a_plan_made_here_joins_the_list_once_and_the_rest_stays() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("config.toml");
+        std::fs::write(&path, "[creation]\nroot = \"/v\"\nbp = \"bp\"\n\n[ops]\nenabled = false\nplans = [\"quanzhanshuo\"]\n").unwrap();
+        add_ops_plan(&path, "new-topic").unwrap();
+        add_ops_plan(&path, "new-topic").unwrap();
+        let cf: ConfigFile = toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let ops = cf.ops.unwrap();
+        assert_eq!(ops.plans.unwrap(), ["quanzhanshuo", "new-topic"]);
+        assert!(!ops.enabled);
+        assert_eq!(cf.creation.unwrap().bp, "bp");
     }
 }

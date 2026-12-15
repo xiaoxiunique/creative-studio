@@ -274,6 +274,21 @@ pub fn post_minutes(at: &str) -> Option<u32> {
 /// Writes `plan.toml`, and the agent's files when they are not there yet.
 pub fn save_plan(root: &Path, p: &PlanConfig) -> io::Result<()> {
     let dir = plan_dir(root, &p.name);
+    if !is_ours(&p.name) {
+        if dir.exists() {
+            return Err(io::Error::other(format!(
+                "{} 是薯薯那边的运营计划，换个名字",
+                p.name
+            )));
+        }
+        // Made here: from now on it is this app's.
+        if let Some(path) = crate::config::config_path() {
+            crate::config::add_ops_plan(&path, &p.name).map_err(io::Error::other)?;
+        }
+        if let Some(ours) = OURS.write().unwrap_or_else(|e| e.into_inner()).as_mut() {
+            ours.push(p.name.clone());
+        }
+    }
     fs::create_dir_all(dir.join("metrics"))?;
     fs::create_dir_all(dir.join("reports"))?;
     let text = toml::to_string(p).map_err(io::Error::other)?;
@@ -290,8 +305,25 @@ pub fn save_plan(root: &Path, p: &PlanConfig) -> io::Result<()> {
     Ok(())
 }
 
+/// `[ops] plans`: the plans this app runs; `None` is every plan. The video
+/// repo's `operations/` is shared with the hub, which runs the others, so to
+/// this app they do not exist: not listed, not ticked, not the assistant's.
+static OURS: std::sync::RwLock<Option<Vec<String>>> = std::sync::RwLock::new(None);
+
+pub fn set_ours(names: Option<Vec<String>>) {
+    *OURS.write().unwrap_or_else(|e| e.into_inner()) = names;
+}
+
+fn is_ours(name: &str) -> bool {
+    visible(OURS.read().unwrap_or_else(|e| e.into_inner()).as_deref(), name)
+}
+
+fn visible(ours: Option<&[String]>, name: &str) -> bool {
+    ours.is_none_or(|o| o.iter().any(|n| n == name))
+}
+
 pub fn load_plan(root: &Path, name: &str) -> Option<PlanConfig> {
-    if !valid_name(name) {
+    if !valid_name(name) || !is_ours(name) {
         return None;
     }
     let text = fs::read_to_string(plan_dir(root, name).join("plan.toml")).ok()?;
@@ -931,6 +963,14 @@ pub(crate) fn router() -> axum::Router<crate::serve::server::AppState> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_listed_plans_are_this_app_s() {
+        let ours = vec!["quanzhanshuo".to_string()];
+        assert!(visible(Some(&ours), "quanzhanshuo"));
+        assert!(!visible(Some(&ours), "kandong"));
+        assert!(visible(None, "kandong"));
+    }
 
     fn plan(name: &str) -> PlanConfig {
         PlanConfig {

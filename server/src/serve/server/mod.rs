@@ -72,6 +72,7 @@ pub async fn run_server(host: &str, port: u16, token: &str) {
     );
 
     crate::serve::ops::assistant::configure(port, token);
+    crate::serve::ops::set_ours(crate::config::ops_plans());
     let ops_enabled = crate::config::ops_enabled();
     if let Some(ops) = crate::serve::ops::init(creation.clone(), ops_enabled) {
         if ops.enabled() {

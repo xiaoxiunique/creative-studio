@@ -4,7 +4,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 /** 运营模式：顶上是选题切换（一个选题 = 每个平台一个账号，切账号就是切选题）、自动发布、设置；
  * 下面四个 tab：概览（账号数据、今天、接下来）、排期、已发、和运营聊。点任意一条弹出详情。
  * 照 2026-11-12 和用户一起定的 HTML 原型 v5 做 */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
@@ -28,27 +28,7 @@ import { TopicSettings } from "./TopicSettings";
 import type { Topic, TopicDetail } from "./types";
 import { useOps } from "./useOps";
 import { WeekCalendar } from "./WeekCalendar";
-import { RoutineView } from "./RoutineView";
 import { Assistant, AssistantButton, useAssistantOpen } from "./Assistant";
-import type { RoutineId } from "@shared/routines";
-import { invoke } from "../api";
-
-/** 选题下拉里的「日常任务」：名字和待处理条数，1 分钟刷新 */
-type RoutineItem = { id: RoutineId; name: string; task: string; attention: number };
-function useRoutines(active: boolean): RoutineItem[] {
-  const [list, setList] = useState<RoutineItem[]>([]);
-  useEffect(() => {
-    if (!active) return;
-    let alive = true;
-    const load = () => void invoke<RoutineItem[]>("routine:list").then((value) => { if (alive) setList(value); }).catch(() => {});
-    load();
-    const timer = setInterval(load, 60_000);
-    return () => { alive = false; clearInterval(timer); };
-  }, [active]);
-  return list;
-}
-const taskLabel = (task: string) => task.replace('（在 Peek 里预览）', '').replace('（你点了才发）', '');
-const ROUTINE_KEY = "ops.routine";
 
 type View = "overview" | "schedule" | "published" | "chat";
 
@@ -57,14 +37,6 @@ const COUNT = "ml-[4px] rounded-full px-[6px] text-caption font-semibold leading
 
 export function OpsMode({ active }: { active: boolean }) {
   const ops = useOps(active);
-  const routines = useRoutines(active);
-  // 选中的日常任务主题；null 是在看视频选题
-  const [routine, setRoutineState] = useState<RoutineId | null>(() => localStorage.getItem(ROUTINE_KEY) as RoutineId | null);
-  const setRoutine = (id: RoutineId | null) => {
-    setRoutineState(id);
-    if (id) localStorage.setItem(ROUTINE_KEY, id);
-    else localStorage.removeItem(ROUTINE_KEY);
-  };
   const [view, setView] = useState<View>("overview");
   const [open, setOpen] = useState<string | null>(null);
   const [redo, setRedo] = useState(false);
@@ -89,17 +61,7 @@ export function OpsMode({ active }: { active: boolean }) {
           <Button variant="outline" size="xs" onClick={ops.refresh}>重试</Button>
         </div>
       )}
-      {routine && topic && detail ? (
-        <>
-          <header className="flex shrink-0 items-center gap-4 px-6 pb-2 pt-4 [-webkit-app-region:drag] *:[-webkit-app-region:no-drag]">
-            <TopicSwitcher topics={ops.topics} current={topic} detail={detail} routines={routines} routine={routine}
-              onSelect={(n) => { setRoutine(null); ops.select(n); setOpen(null); }} onRoutine={setRoutine} onNew={() => setCreating(true)} />
-            <div className="flex-1" />
-            {assistantButton}
-          </header>
-          <RoutineView id={routine} />
-        </>
-      ) : !topic || !detail ? (
+      {!topic || !detail ? (
         <>
         <header className="flex shrink-0 items-center justify-end gap-4 px-6 pb-2 pt-4 [-webkit-app-region:drag] *:[-webkit-app-region:no-drag]">
           {assistantButton}
@@ -116,8 +78,8 @@ export function OpsMode({ active }: { active: boolean }) {
       ) : (
         <>
           <header className="flex shrink-0 items-center gap-4 px-6 pb-2 pt-4 [-webkit-app-region:drag] *:[-webkit-app-region:no-drag]">
-            <TopicSwitcher topics={ops.topics} current={topic} detail={detail} routines={routines} routine={null}
-              onSelect={(n) => { ops.select(n); setOpen(null); }} onRoutine={setRoutine} onNew={() => setCreating(true)} />
+            <TopicSwitcher topics={ops.topics} current={topic} detail={detail}
+              onSelect={(n) => { ops.select(n); setOpen(null); }} onNew={() => setCreating(true)} />
             <div className="flex-1" />
             <AutoPublish topic={topic} detail={detail} act={ops.act} />
             {assistantButton}
@@ -165,22 +127,20 @@ export function OpsMode({ active }: { active: boolean }) {
 }
 
 /** 左上角的选题名，点开列出所有选题和各自发到哪些账号 */
-function TopicSwitcher({ topics, current, detail, routines, routine, onSelect, onRoutine, onNew }: {
-  topics: Topic[]; current: Topic; detail: TopicDetail; routines: RoutineItem[]; routine: RoutineId | null;
-  onSelect: (name: string) => void; onRoutine: (id: RoutineId) => void; onNew: () => void;
+function TopicSwitcher({ topics, current, detail, onSelect, onNew }: {
+  topics: Topic[]; current: Topic; detail: TopicDetail; onSelect: (name: string) => void; onNew: () => void;
 }) {
   const platforms = [...new Set(current.accounts.map((a) => platformLabel(a.platform)))];
-  const chosen = routine ? routines.find((r) => r.id === routine) : null;
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <button type="button" className="-ml-[8px] flex min-w-0 items-center gap-2 rounded-lg px-3 py-2 text-left bg-muted hover:bg-select">
-          <span className="truncate text-xl font-semibold">{routine ? chosen?.name ?? "日常任务" : current.product}</span>
+          <span className="truncate text-xl font-semibold">{current.product}</span>
           <ChevronDown size={16} className="shrink-0" />
-          {routine ? <span className="truncate text-sm text-muted-foreground">{taskLabel(chosen?.task ?? "")}</span> : <span className="truncate text-sm text-muted-foreground">
+          <span className="truncate text-sm text-muted-foreground">
             {(platforms.length ? platforms : ["还没选账号"]).join(" · ")} · 每天 {current.perDay || 1} 条
             {detail.generating ? " · 正在做视频" : ""}{detail.agentBusy ? " · 运营 AI 在干活" : ""}
-          </span>}
+          </span>
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-[320px] p-[6px]">
@@ -188,7 +148,7 @@ function TopicSwitcher({ topics, current, detail, routines, routine, onSelect, o
           {topics.map((t) => (
             <DropdownMenuItem key={t.name} className="flex-col items-start gap-[6px] rounded-lg px-[10px] py-[8px]" onSelect={() => onSelect(t.name)}>
               <div className="text-sm font-semibold">
-                {!routine && t.name === current.name ? <Check className="inline mr-1" size={16} /> : null}{t.product}<span className="ml-[6px] text-xs font-normal text-muted-foreground">每天 {t.perDay || 1} 条</span>
+                {t.name === current.name ? <Check className="inline mr-1" size={16} /> : null}{t.product}<span className="ml-[6px] text-xs font-normal text-muted-foreground">每天 {t.perDay || 1} 条</span>
               </div>
               <div className="flex flex-wrap gap-[6px]">
                 {t.accounts.length === 0 && <span className="text-xs text-muted-foreground">还没选账号</span>}
@@ -197,23 +157,6 @@ function TopicSwitcher({ topics, current, detail, routines, routine, onSelect, o
             </DropdownMenuItem>
           ))}
         </DropdownMenuGroup>
-        {routines.length > 0 && (
-          <>
-            <DropdownMenuSeparator />
-            <div className="px-[10px] pb-[2px] pt-[6px] text-xs text-muted-foreground">日常任务</div>
-            <DropdownMenuGroup>
-              {routines.map((r) => (
-                <DropdownMenuItem key={r.id} className="flex-col items-start gap-[2px] rounded-lg px-[10px] py-[8px]" onSelect={() => onRoutine(r.id)}>
-                  <div className="text-sm font-semibold">
-                    {r.id === routine ? <Check className="inline mr-1" size={16} /> : null}{r.name}
-                    {r.attention > 0 && <span className="ml-[6px] rounded-full bg-fill-warning px-[6px] text-caption font-semibold text-warning">{r.attention} 待处理</span>}
-                  </div>
-                  <div className="line-clamp-2 text-xs text-muted-foreground">{taskLabel(r.task)}</div>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuGroup>
-          </>
-        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem className="rounded-lg px-[10px] py-[8px] text-sm" onSelect={onNew}><Plus />新选题</DropdownMenuItem>
       </DropdownMenuContent>

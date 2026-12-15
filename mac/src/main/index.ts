@@ -27,8 +27,6 @@ import { loadSettings, makeToken } from "./settings";
 import { applyLink, linkAddress, pushAccount, wireLinkPush } from "./link";
 import { checkForUpdates, onUpdateStatus, startUpdater, updateStatus } from "./updater";
 import { summarizeUsage } from "@shared/usage";
-import type { RoutineId } from "@shared/routines";
-import { routineDetail, routineList } from "./routines";
 
 /// 入口：主窗口 + 菜单栏常驻；关掉主窗口后定时检测和 MCP 继续工作。
 
@@ -214,8 +212,6 @@ function registerIpc() {
   handle("page:show", (pageId: string, visible: boolean) => setLeaseVisible(pageId, visible));
   handle("worker:show", (accountId: string, visible: boolean) => showWorker(accountId, visible));
   handle("browser:close", (accountId: string) => closeAccountBrowser(accountId));
-  handle("routine:list", () => routineList());
-  handle("routine:detail", (id: RoutineId) => routineDetail(id));
   handle("shell:copy", (text: string) => clipboard.writeText(text));
   handle("shell:revealDb", () => shell.showItemInFolder(dbPath()));
   handle("logs:recent", () => log.recent());
