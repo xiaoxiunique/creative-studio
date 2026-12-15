@@ -551,6 +551,13 @@ export function frameStep(fps: number | null | undefined): number {
   return 1 / (fps != null && fps > 0 ? fps : 30);
 }
 
+/** 共用较长成片的时间轴。短片停在片尾，不能再调 play()，否则会从头播放。 */
+export function compareTime(at: number, left: number, right: number) {
+  const duration = Math.max(left, right);
+  const position = Math.min(duration, Math.max(0, at));
+  return { duration, position, left: Math.min(position, left), right: Math.min(position, right) };
+}
+
 // MARK: 引用（MaterialRef.swift 的 quote(at:)）
 
 /** 引用一段：指向它的源文件（`segments/<id>.mjs`），AI 直接去改那一段 */

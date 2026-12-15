@@ -1,4 +1,3 @@
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 /**
  * 创作的舞台（中间最大的一块）：选中那一版的大播放器（暂停时 ← / → 逐帧）或图片，
@@ -14,18 +13,12 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 import { ImagePreview, Thumb } from "./ProjectList";
 import { grabFrame } from "./frameGrab";
-import { frameQuote, frameStep, quoteKey, seconds, segmentAt, segmentQuote, stageCover, stageText, versionCover, versionGapHint, versionTitle } from "./rules";
+import { frameQuote, frameStep, seconds, segmentAt, segmentQuote, stageCover, stageText, versionCover, versionGapHint, versionTitle } from "./rules";
 import { isActiveRun, type CreationProject, type CreationQuote, type CreationRun, type CreationSegment, type CreationVersion } from "./types";
 
-function segmentStyle(change: string) {
-  if (change === 'changed') return 'bg-primary';
-  if (change === 'new') return 'ring-1 ring-inset ring-primary';
-  return 'bg-fill-strong';
-}
-
-function segmentTitle(s: CreationSegment, index: number) {
-  return `第 ${index + 1} 段 · ${s.t0.toFixed(1)}–${(s.t0 + s.dur).toFixed(1)} 秒`;
-}
+import { SegmentBar, segmentTitle } from './SegmentBar';
+import { useFrameRate } from './useFrameRate';
+import { VersionCompare } from './VersionCompare';
 
 const AREA = "relative isolate flex-1 min-w-0 flex flex-col items-center gap-[10px] pt-[18px] px-6 pb-[14px] bg-background";
 const EMPTY = "m-auto flex flex-col items-center gap-[8px]";
@@ -74,10 +67,10 @@ export function Stage({ project, versions, current, runs, loaded, media, onSelec
     void v.play().catch(() => {});
   }, [playKey]);
 
-  const seek = (s: CreationSegment) => {
+  const seek = (at: number) => {
     const v = player.current;
     if (!v) return;
-    v.currentTime = s.t0;
+    v.currentTime = at;
     v.focus();
   };
 
@@ -124,8 +117,9 @@ export function Stage({ project, versions, current, runs, loaded, media, onSelec
   }
 
   const previous = versions[versions.indexOf(current) + 1];
+  const alternative = previous ?? versions.find(v => v.version !== current.version);
   const gapHint = versionGapHint(versions);
-  const compareLabel = previous && gapHint ? `和${versionTitle(previous.version)}对比` : '和上一版对比';
+  const compareLabel = previous ? (gapHint ? `和${versionTitle(previous.version)}对比` : '和上一版对比') : '版本对比';
   const segment = segmentAt(current.segments, time);
   return (
     <section className={AREA}>
@@ -156,56 +150,19 @@ export function Stage({ project, versions, current, runs, loaded, media, onSelec
         <span>{project.kind !== "image" && seconds(current.duration)}</span>
         {src && <StageQuotes segment={segment} index={segment ? current.segments.indexOf(segment) : -1} grabbing={grabbing} onMoment={() => void quoteMoment()} onSegment={(s) => onQuote(segmentQuote(current.version, s))} />}
       </div>
-      {current.segments.length > 0 && (
-        <div className="flex-none flex gap-1 h-2 w-[min(520px,100%)]">
-          {current.segments.map((s, index) => {
-            const quoted = quotes.some((q) => quoteKey(q) === quoteKey(segmentQuote(current.version, s)));
-            return (
-              <button
-                key={s.id} className={cn("min-w-1 basis-0 rounded-sm hover:scale-y-150", segmentStyle(s.change), quoted && "outline-1 outline-offset-2")}
-                title={segmentTitle(s, index) + "（右键引用）"} aria-label={segmentTitle(s, index)}
-                style={{ flexGrow: Math.max(0, s.dur) }}
-                onClick={() => seek(s)}
-                onContextMenu={(e) => { e.preventDefault(); onQuote(segmentQuote(current.version, s)); }}
-              />
-            );
-          })}
-        </div>
-      )}
-      {current.segments.length > 0 && (
-        <div className="flex items-center gap-3 text-caption leading-4 text-muted-foreground">
-          {Object.entries({ changed: '本版改动', new: '新增', same: '未变' }).map(([key, label]) =>
-            <span key={key} className="inline-flex items-center gap-1"><i className={cn('size-2 rounded-sm', segmentStyle(key))} />{label}</span>)}
-        </div>
-      )}
+      <SegmentBar version={current} onSeek={seek} quotes={quotes} onQuote={onQuote} />
       <div className="flex flex-wrap items-center gap-2 w-full border-t pt-2">
         <b className="leading-7">版本</b>
         {gapHint && <span className="text-xs text-muted-foreground">{gapHint}</span>}
-        {previous && (
+        {alternative && (
           <Button className="ml-auto" variant="ghost" size="sm" onClick={() => { player.current?.pause(); setCompare(true); }}>
             <Columns2 />{compareLabel}
           </Button>
         )}
       </div>
-      {previous && compare && (
-        <Dialog open onOpenChange={setCompare}>
-          <DialogContent className="sm:max-w-[86vw]">
-            <DialogTitle>{compareLabel}</DialogTitle>
-            <div className="grid grid-cols-2 gap-4">
-              {[previous, current].map(v => {
-                const output = v === current ? outputPath : v.outputs[current.outputs.indexOf(outputPath ?? "")] ?? v.outputs[0];
-                const cover = versionCover(v);
-                return (
-                  <figure key={v.version} className="min-w-0">
-                    {output ? <video src={media(output)} controls muted={v === previous} className="h-[62vh] w-full rounded-lg bg-black object-contain" />
-                      : <Thumb className="h-[62vh] rounded-lg overflow-hidden" name={v.version} url={cover ? media(cover) : undefined} />}
-                    <figcaption className="mt-2 truncate"><b>{versionTitle(v.version)}</b>　{v.note}</figcaption>
-                  </figure>
-                );
-              })}
-            </div>
-          </DialogContent>
-        </Dialog>
+      {alternative && compare && (
+        <VersionCompare versions={versions} previous={alternative} current={current} media={media}
+          outputIndex={current.outputs.indexOf(outputPath ?? '')} onClose={() => setCompare(false)} />
       )}
       {versions.length > 0 && (
         <div ref={strip} className="flex-none flex gap-[10px] overflow-x-auto max-w-full pt-[4px] px-[2px] pb-0">
@@ -249,33 +206,13 @@ function StageQuotes({ segment, index, grabbing, onMoment, onSegment }: {
 function BigPlayer({ src, cover, videoRef, onTime }: {
   src?: string; cover?: string; videoRef: RefObject<HTMLVideoElement | null>; onTime: (seconds: number) => void;
 }) {
-  const fps = useRef<number | null>(null);
+  const fps = useFrameRate(videoRef, src);
   // 首帧可见后露出视频；加载失败也交还原生控件，不让占位一直转。
   const [showVideo, setShowVideo] = useState(false);
   const [coverRatio, setCoverRatio] = useState<number>();
   const [videoRatio, setVideoRatio] = useState<number>();
   // 元数据到达前用封面的比例，避免 Chromium 先画一个 300×150 的播放器。
   const ratio = videoRatio ?? coverRatio ?? 3 / 4;
-
-  useEffect(() => {
-    fps.current = null;
-    const video = videoRef.current;
-    if (!video || !("requestVideoFrameCallback" in video)) return;
-    let lastTime: number | null = null;
-    let minGap = Infinity;
-    let handle = 0;
-    const onFrame = (_now: number, meta: VideoFrameCallbackMetadata) => {
-      if (lastTime != null && meta.mediaTime > lastTime) {
-        minGap = Math.min(minGap, meta.mediaTime - lastTime);
-        // 最小的间隔就是一帧（掉帧只会让间隔变大）
-        if (minGap > 1 / 241) fps.current = Math.round(1 / minGap);
-      }
-      lastTime = meta.mediaTime;
-      handle = video.requestVideoFrameCallback(onFrame);
-    };
-    handle = video.requestVideoFrameCallback(onFrame);
-    return () => video.cancelVideoFrameCallback(handle);
-  }, [src, videoRef]);
 
   // 捕获阶段先拦下，免得 Chromium 自带控件把方向键当成快进 / 快退
   const onKeyDownCapture = (e: KeyboardEvent) => {

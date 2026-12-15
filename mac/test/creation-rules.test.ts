@@ -3,7 +3,7 @@ import { draftProblem, parseTags, youtubeTagsLength } from "../src/renderer/src/
 import { describe, expect, test } from "bun:test";
 import {
   audience, builtElsewhere, finalState, previewAfterTitle, stageText, chatRows, composeMessage, dayGroup, deltaText, etaText, latestResultId, mergedRuns,
-  addQuote, frameQuote, frameStep, PAGE_SIZE, quoteKey, segmentAt, segmentQuote, platformBadge, projectPreview, platformColor, platformLabel, PLATFORMS, publishIntent, relativeTime, seconds,
+  addQuote, compareTime, frameQuote, frameStep, PAGE_SIZE, quoteKey, segmentAt, segmentQuote, platformBadge, projectPreview, platformColor, platformLabel, PLATFORMS, publishIntent, relativeTime, seconds,
   splitAttachments, titleName, titleRange, took, versionNumber, versionTitle, visibleRuns,
 } from "../src/renderer/src/creation/rules";
 import type { CreationPublication, CreationRun, CreationVersion, RunStatus } from "../src/renderer/src/creation/types";
@@ -284,6 +284,23 @@ test("逐帧按帧率走，取不到按 30fps", () => {
   expect(frameStep(25)).toBeCloseTo(0.04);
   expect(frameStep(null)).toBeCloseTo(1 / 30);
   expect(frameStep(0)).toBeCloseTo(1 / 30);
+});
+
+describe('版本对比', () => {
+  test('进度按长片算，左右任一短片停在最后一帧', () => {
+    expect(compareTime(8, 5, 10)).toEqual({ duration: 10, position: 8, left: 5, right: 8 });
+    expect(compareTime(8, 10, 5)).toEqual({ duration: 10, position: 8, left: 8, right: 5 });
+  });
+
+  test('跨过短片片尾再退一帧，重新对齐同一时刻', () => {
+    const at = 5 - frameStep(25);
+    expect(compareTime(at, 5, 10)).toEqual({ duration: 10, position: at, left: at, right: at });
+  });
+
+  test('越过首尾时截断，单边无视频也可定位', () => {
+    expect(compareTime(-1, 6, 6)).toEqual({ duration: 6, position: 0, left: 0, right: 0 });
+    expect(compareTime(8, 0, 6)).toEqual({ duration: 6, position: 6, left: 0, right: 6 });
+  });
 });
 
 describe("dayGroup", () => {
