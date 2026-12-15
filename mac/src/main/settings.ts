@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { McpConfig, Settings } from "@shared/types";
-import { demo, SERVER_URL } from "./backend";
+import { demo, isolated, SERVER_URL } from "./backend";
 import { kvGet, kvSet } from "./db";
 
 const SETTINGS_KEY = "settings";
@@ -10,7 +10,7 @@ export const DEFAULT_MCP_PORT = 8811;
 export const DEFAULT_CDP_PORT = 9251;
 
 export const DEFAULT_SETTINGS: Settings = {
-  checkIntervalHours: 6, notifyOnProblem: true, cdpPort: demo ? 0 : DEFAULT_CDP_PORT,
+  checkIntervalHours: 6, notifyOnProblem: true, cdpPort: isolated ? 0 : DEFAULT_CDP_PORT,
   amuxUrl: SERVER_URL, amuxToken: "",
   lidAwake: false,
 };
@@ -32,7 +32,8 @@ export function loadMcpConfig(): McpConfig {
   const saved = kvGet<McpConfig>(MCP_KEY);
   if (saved) return saved;
   const config: McpConfig = {
-    isEnabled: !demo, port: DEFAULT_MCP_PORT, requiresToken: true, token: makeToken(),
+    isEnabled: !demo && (!isolated || !!process.env.SHIZHEN_MCP_PORT),
+    port: isolated ? Number(process.env.SHIZHEN_MCP_PORT ?? 0) : DEFAULT_MCP_PORT, requiresToken: true, token: makeToken(),
     disabledTools: [], confirmedTools: [],
   };
   kvSet(MCP_KEY, config);

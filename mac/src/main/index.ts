@@ -1,13 +1,14 @@
 import "./bootstrap";
 import { join } from "node:path";
-import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, powerMonitor, shell, Tray, webContents } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, powerMonitor, shell, Tray, webContents } from "electron";
 import { HEALTH_LABEL, platformInfo, type AppState, type McpConfig, type PlatformId, type Settings } from "@shared/types";
 import { store } from "./accounts/store";
 import { importFromShushu, listImportable } from "./accounts/import";
 import { browserCommand, browserStateOf, closeAccountBrowser, listBrowserWindows, openAccountBrowser, setBrowserWindowsListener } from "./accountBrowser";
 import { listLeases, prepareQuit, releasePage, setLeaseVisible, setPagesListener, showWorker, workerInfos } from "./browser/pages";
+import { inspectLibrary } from "./library";
 import { registerAmuxIpc } from "./amux";
-import { backendRevision, demo, startBackend, stopBackend } from "./backend";
+import { backendRevision, demo, isolated, startBackend, stopBackend } from "./backend";
 import { getPhonePairingInfo, regeneratePhonePairing } from "./pairing";
 import { listDebugChromes } from "./chromeImport";
 import { registerClipboard } from "./clipboard";
@@ -144,6 +145,14 @@ function registerIpc() {
   registerClipboard();
   // 演示只暴露审片所需的接口，不注册登录、导入、改地址、配对或 MCP 等操作。
   if (demo) return;
+  handle("library:choose", async () => {
+    if (!mainWindow) return null;
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: "选择作品库", buttonLabel: "选择作品库", properties: ["openDirectory", "createDirectory"],
+    });
+    if (result.canceled || !result.filePaths[0]) return null;
+    return inspectLibrary(result.filePaths[0]);
+  });
   handle("account:check", async (id: string) => {
     const account = store.account(id);
     if (account) await store.check(account, "manual");
@@ -242,7 +251,7 @@ app.on("second-instance", () => showMain());
 app.on("activate", () => showMain());
 // 关掉主窗口后留在菜单栏
 app.on("window-all-closed", () => {
-  if (demo || quitting) app.quit();
+  if (isolated || quitting) app.quit();
 });
 app.on("before-quit", () => {
   quitting = true;

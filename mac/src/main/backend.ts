@@ -10,10 +10,13 @@ import { electron } from "./shell/electron";
 /// 拍板本机服务：创作、运营和账号桥。Mac 拉起打包在 resources/bin 里的它，
 /// 配置目录和令牌跟着服务端（默认 ~/.config/shizhen）。
 export const demo = process.env.SHIZHEN_DEMO_PORT !== undefined;
-export const SERVER_PORT = demo ? Number(process.env.SHIZHEN_DEMO_PORT) : 8821;
-if (demo && (!process.env.SHIZHEN_CONFIG_DIR || !Number.isInteger(SERVER_PORT)
+// 开发及演示可以在独立的数据和端口上与正式版并行。
+const portOverride = process.env.SHIZHEN_DEMO_PORT ?? process.env.SHIZHEN_SERVER_PORT;
+export const isolated = portOverride !== undefined;
+export const SERVER_PORT = isolated ? Number(portOverride) : 8821;
+if (isolated && (!process.env.SHIZHEN_CONFIG_DIR || !Number.isInteger(SERVER_PORT)
   || SERVER_PORT < 1 || SERVER_PORT > 65535 || SERVER_PORT === 8821)) {
-  throw new Error("演示需要独立的配置目录和服务端口");
+  throw new Error("需要独立的配置目录和服务端口");
 }
 export const SERVER_URL = `http://127.0.0.1:${SERVER_PORT}`;
 
@@ -94,9 +97,11 @@ export async function startBackend(): Promise<void> {
   }
   // 先确保令牌文件存在，避免前端首次读配对码时和 shizhen-server 首启写文件撞车
   ensureServerToken();
-  const child = spawn(binary, ["serve", "--port", String(SERVER_PORT)], {
+  const args = ["serve", "--port", String(SERVER_PORT)];
+  if (isolated) args.push("--host", "127.0.0.1");
+  const child = spawn(binary, args, {
     stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env },
+    env: { ...process.env, SHIZHEN_USER_DATA: electron().app.getPath("userData") },
   });
   backend = child;
   child.stdout?.on("data", (chunk: Buffer) => {

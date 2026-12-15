@@ -142,6 +142,11 @@ export function registerAmuxIpc() {
     ipcMain.handle("amux:upload", () => ({ ok: false, error: "演示环境不执行" }));
     return;
   }
+  ipcMain.handle("library:status", async () => {
+    // 远程后端的目录不在这台 Mac 上，不能用本机的目录选择框配置。
+    if (config().base !== SERVER_URL) return null;
+    return amuxRequest("GET", "/api/setup");
+  });
   ipcMain.handle("amux:test", (_event, base: string, token: string) => {
     const target = testTarget(base, token);
     if (!target) return { ok: false, status: 0, data: null, error: "地址要以 http:// 或 https:// 开头" };
