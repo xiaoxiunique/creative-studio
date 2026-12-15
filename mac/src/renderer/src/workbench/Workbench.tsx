@@ -1,6 +1,7 @@
 import { Activity, Settings, WifiOff } from 'lucide-react';
 import { Button } from "../components/ui/button";
 import { SettingsPage, type SettingsGroup } from '../SettingsPage';
+import { blockInDemo, DemoNotice } from "./DemoNotice";
 import { Brand } from '../components';
 import { OpsLibrary } from '../ops/Library';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -27,12 +28,13 @@ export function Workbench({ state, route, navigate }: { state: AppState; route: 
   const target = `${amuxTarget(state.settings)}\n${state.backendRevision}`;
   const creation = useCreation(target);
   const creating = creation.projects.filter((p) => p.run && isActiveRun(p.run.status)).length;
-  const [mode, setMode] = useState<Mode>(() => initialMode(loadMode(), route.path));
+  const [mode, setMode] = useState<Mode>(() => bridge.demo ? "creation" : initialMode(loadMode(), route.path));
   const [settings, setSettings] = useState<SettingsGroup | null>(
-    route.path === '/mcp' ? 'ai' : route.path === '/settings' ? 'general' : null
+    bridge.demo ? null : route.path === '/mcp' ? 'ai' : route.path === '/settings' ? 'general' : null
   );
   const [openRequest, openProject] = useState<{ name: string } | null>(null);
   const select = useCallback((m: Mode) => {
+    if (m === "accounts" && blockInDemo()) return;
     setSettings(null);
     setMode(m);
     saveMode(m);
@@ -41,7 +43,7 @@ export function Workbench({ state, route, navigate }: { state: AppState; route: 
   const routeKey = `${route.path}?${route.query}`;
   const lastRoute = useRef(routeKey);
   useEffect(() => {
-    if (lastRoute.current === routeKey) return;
+    if (bridge.demo || lastRoute.current === routeKey) return;
     lastRoute.current = routeKey;
     if (route.path === '/settings' || route.path === '/mcp') setSettings(route.path === '/mcp' ? 'ai' : 'general');
     else select("accounts");
@@ -53,7 +55,7 @@ export function Workbench({ state, route, navigate }: { state: AppState; route: 
       if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
       if (e.metaKey && e.key === ',') {
         e.preventDefault();
-        setSettings('general');
+        if (!blockInDemo()) setSettings('general');
         return;
       }
       const m = modeForShortcut(e);
@@ -71,7 +73,7 @@ export function Workbench({ state, route, navigate }: { state: AppState; route: 
     openProject: (name: string) => { openProject({ name }); select('creation'); },
   }), [creation.projects, creation.config, state.summaries, select]);
   const panes: Record<Mode, ReactNode> = {
-    accounts,
+    accounts: bridge.demo ? null : accounts,
     creation: (
       <OpsLibrary.Provider value={library}>
         <CreationMode creation={creation} active={!settings && mode === "creation"} openRequest={openRequest} />
@@ -85,9 +87,11 @@ export function Workbench({ state, route, navigate }: { state: AppState; route: 
   };
   return (
     <div className="workbench flex h-screen">
+      {bridge.demo && <DemoNotice />}
       <nav className="w-[76px] flex-none bg-rail border-r pt-10 px-[8px] pb-[10px] flex flex-col gap-[4px] [-webkit-app-region:drag] *:[-webkit-app-region:no-drag]">
         <div className="flex flex-col items-center gap-1 pb-5" title={`拍板 ${state.version}`}>
           <Brand />
+          {bridge.demo && <span className="rounded bg-select px-1.5 py-0.5 text-caption text-muted-foreground" title="使用示例项目和账号，关闭窗口后重置">演示模式</span>}
         </div>
         <div className="relative grid auto-rows-fr [--mode-gap:4px] gap-(--mode-gap)">
           <div aria-hidden="true" className={cn(
@@ -112,7 +116,7 @@ export function Workbench({ state, route, navigate }: { state: AppState; route: 
         <div className="mt-auto flex flex-col items-stretch gap-3">
           <UsageBadge />
           <button className={cn("flex flex-col items-center gap-1 rounded-lg py-2 text-caption hover:bg-select", settings && "bg-select")}
-            title="设置（⌘,）" onClick={() => setSettings(settings ? null : 'general')}>
+            title="设置（⌘,）" onClick={() => { if (!blockInDemo()) setSettings(settings ? null : 'general'); }}>
             <Settings size={20} />设置
           </button>
         </div>
@@ -123,7 +127,7 @@ export function Workbench({ state, route, navigate }: { state: AppState; route: 
           <div role="status" className="flex items-center justify-center gap-3 border-b bg-fill-warning py-2 text-warning">
             <WifiOff size={16} /><span title={creation.config?.httpBase}>连不上拍板服务</span>
             <Button size="xs" variant="outline" onClick={creation.retry}>重试</Button>
-            <Button size="xs" variant="ghost" onClick={() => setSettings('advanced')}>去设置</Button>
+            {!bridge.demo && <Button size="xs" variant="ghost" onClick={() => setSettings('advanced')}>去设置</Button>}
           </div>
         )}
         <div className="relative flex-1 min-h-0">

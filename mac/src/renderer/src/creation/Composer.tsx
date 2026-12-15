@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Plus, X } from 'lucide-react';
 import { MessageComposer } from '../components/MessageComposer';
+import { blockInDemo } from "../workbench/DemoNotice";
 import { localPathOf, pastedFiles } from "../files";
 import { IconButton } from "../components";
 import { attachmentKind, canSend, type AttachmentKind } from "./composing";
@@ -39,6 +40,7 @@ export function useAttachments(upload: (localPath: string, onProgress: (f: numbe
 
   /** 拖进来、点「素材」选的、粘贴的都走这里；粘贴的截图没有本机路径，先存成临时文件（localPathOf） */
   const add = (files: File[]) => {
+    if (blockInDemo()) return;
     for (const file of files) {
       const kind = attachmentKind(file.name);
       if (!kind) {

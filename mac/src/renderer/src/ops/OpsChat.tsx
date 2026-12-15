@@ -1,5 +1,6 @@
 /** 和选题的运营 AI 说话：它的回复（按 Markdown 排）、你的话；它在干活时先不能发。输入框固定在底下，打开就在最新一条 */
 import { useLayoutEffect, useRef, useState } from "react";
+import { bridge } from "../api";
 import { Md } from "@/components/Md";
 import { MessageComposer } from "../components/MessageComposer";
 import { cn } from "@/lib/utils";
@@ -17,7 +18,7 @@ export function OpsChat({ name, messages, busy, act }: { name: string; messages:
   const send = () => {
     const t = text.trim();
     if (!t || busy) return;
-    setText("");
+    if (!bridge.demo) setText("");
     void act(() => client.say(name, t));
   };
   return (

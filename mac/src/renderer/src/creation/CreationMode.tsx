@@ -13,6 +13,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
+import { bridge } from "../api";
+import { blockInDemo } from "../workbench/DemoNotice";
 import { cameBack } from "../amuxSocket";
 import { mediaUrl } from "./client";
 import { CreationActive } from "./Cards";
@@ -82,7 +84,7 @@ export function CreationMode({ active, ...props }: CreationProps & { active: boo
   }, [active, reviewing, list]);
 
   return (
-    <CreationActive.Provider value={active && !reviewing}>
+    <CreationActive.Provider value={active && (!reviewing || bridge.demo)}>
       <CreationPanel {...props} review={review} list={list} root={root} collapsed={collapsed} setCollapsed={setCollapsed} />
     </CreationActive.Provider>
   );
@@ -211,7 +213,7 @@ const CreationPanel = memo(function CreationPanel({ creation, openRequest, revie
   const [removing, setRemoving] = useState<string | null>(null);
   const [editingTags, setEditingTags] = useState<string | null>(null);
   const satisfied = (v: string) => {
-    creation.setFinal(name, v).catch(() => setNotice("没定稿成功，再试一次"));
+    if (!blockInDemo()) creation.setFinal(name, v).catch(() => setNotice("没定稿成功，再试一次"));
   };
   const focusComposer = () => {
     setTab("chat");
@@ -311,9 +313,9 @@ const CreationPanel = memo(function CreationPanel({ creation, openRequest, revie
             <Button variant={isFinal ? "default" : "outline"} onClick={() => { setTab("chat"); publishRef.current?.(current.version); }}><Send />发布…</Button>
           )}
           {project && <>
-            <Button variant="ghost" size="icon" aria-label="编辑项目标签" title="编辑项目标签" onClick={() => setEditingTags(project.name)}><Tag /></Button>
+            <Button variant="ghost" size="icon" aria-label="编辑项目标签" title="编辑项目标签" onClick={() => { if (!blockInDemo()) setEditingTags(project.name); }}><Tag /></Button>
             <MoreMenu items={[
-              { label: '删除项目', icon: 'trash', danger: true, onSelect: () => setRemoving(project.name) },
+              { label: '删除项目', icon: 'trash', danger: true, onSelect: () => { if (!blockInDemo()) setRemoving(project.name); } },
             ]} />
             {editingTags === project.name && (
               <ProjectTagsDialog project={project} onSave={creation.setProjectTags} onClose={() => setEditingTags(null)} />

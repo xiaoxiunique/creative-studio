@@ -1,4 +1,5 @@
 import { Check, ChevronDown, Plus } from 'lucide-react';
+import { blockInDemo } from "../workbench/DemoNotice";
 import { Empty } from '../components';
 import { Skeleton } from '@/components/ui/skeleton';
 /** 运营模式：顶上是选题切换（一个选题 = 每个平台一个账号，切账号就是切选题）、自动发布、设置；
@@ -178,7 +179,7 @@ function AutoPublish({ topic, detail, act }: { topic: Topic; detail: TopicDetail
     <>
     <label className="flex cursor-pointer items-center gap-[8px] rounded-full bg-muted px-[12px] py-[6px] text-sm" title={detail.autoPublish ? "开：做完按时自动发" : "关：做好后等你确认"}>
       自动发布
-      <Switch checked={detail.autoPublish} onCheckedChange={(on) => setAsk(on)} />
+      <Switch checked={detail.autoPublish} onCheckedChange={(on) => { if (!blockInDemo()) setAsk(on); }} />
     </label>
     <AlertDialog open={ask !== null} onOpenChange={(o) => !o && setAsk(null)}>
         <AlertDialogContent>

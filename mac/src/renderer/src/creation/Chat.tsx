@@ -10,7 +10,8 @@ import { quoteLabel } from "./quoteLabel";
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { uploadUrl } from "./client";
+import { blockInDemo } from "../workbench/DemoNotice";
+import { AmuxError, uploadUrl } from "./client";
 import { AgentBubble, MINE_BUBBLE, MINE_ROW, RunCard, SupersededLine } from "./Cards";
 import { Composer, useAttachments } from "./Composer";
 import type { Creation } from "./CreationMode";
@@ -98,6 +99,7 @@ export function Chat({ project, detail, managed, runs, creation, media, composer
   // 每次都问发到哪个账号，不记、不猜
   // 输入框里说的「发到抖音」：选了账号才清空输入框，关掉选账号的弹层话还在
   const startPublish = (version: string, request: string, platform: string | null = publishIntent(request), clear?: () => void) => {
+    if (blockInDemo()) return;
     if (managed) return onNotice("这条作品按运营排期发布，请在排期里核对");
     setPick({ kind: "start", version, request, platform, clear });
   };
@@ -141,6 +143,7 @@ export function Chat({ project, detail, managed, runs, creation, media, composer
       }
       return true;
     } catch (e) {
+      if (e instanceof AmuxError && e.status === 403 && blockInDemo()) return false;
       onNotice(route.kind === "redraft" ? errorText(e) : "没发出去，再试一次");
       return false;
     }
@@ -169,7 +172,7 @@ export function Chat({ project, detail, managed, runs, creation, media, composer
                   isLatestResult={latestId === row.run.id} media={media} onOpen={onOpenVersion}
                   onContinue={() => composerRef.current?.focus()}
                   onStop={() => void act(() => creation.stopRun(name, row.run.id))}
-                  onRetry={() => creation.retryRun(name, row.run.id).catch(() => onNotice("没重试成功，再试一次"))}
+                  onRetry={() => { if (!blockInDemo()) void creation.retryRun(name, row.run.id).catch(() => onNotice("没重试成功，再试一次")); }}
                   publications={row.run.version ? publications.filter((p) => p.version === row.run.version) : []}
                 />
               );

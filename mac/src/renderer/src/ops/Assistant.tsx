@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
+import { blockInDemo } from "../workbench/DemoNotice";
 import { ConfirmAction } from "../components/ConfirmAction";
 import { MessageComposer } from "../components/MessageComposer";
 import { AI_BUBBLE, MINE_BUBBLE } from "../creation/Cards";
@@ -77,7 +78,7 @@ export function Assistant({ onClose, onSettled }: { onClose: () => void; onSettl
 
   const send = async () => {
     const t = text.trim();
-    if (!t || busy || sending) return;
+    if (!t || busy || sending || blockInDemo()) return;
     setSending(true);
     try {
       await client.askAssistant(t, agent);

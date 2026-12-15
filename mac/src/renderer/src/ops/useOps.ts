@@ -1,5 +1,6 @@
 /** 运营模式的状态：选题列表、选中的选题和它的看板数据。进入模式时和每 30 秒拉一次，做完操作马上再拉 */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { blockInDemo } from "../workbench/DemoNotice";
 import * as client from "./client";
 import { withHistory } from "./board";
 import type { Topic, TopicDetail } from "./types";
@@ -49,6 +50,7 @@ export function useOps(active: boolean) {
   /** 做一件事，失败把原因留给界面，成功后立刻刷新 */
   const act = useCallback(
     async (f: () => Promise<unknown>) => {
+      if (blockInDemo()) return;
       try {
         await f();
         setError(null);

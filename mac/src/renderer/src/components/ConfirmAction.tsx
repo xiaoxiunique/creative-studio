@@ -1,3 +1,5 @@
+import { bridge } from "../api";
+import { blockInDemo } from "../workbench/DemoNotice";
 import type { ReactElement, ReactNode } from 'react';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
@@ -9,7 +11,7 @@ export function ConfirmAction({ children, title, description, action, danger, op
   danger?: boolean; open?: boolean; onOpenChange?: (value: boolean) => void; onConfirm: () => void;
 }) {
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
+    <AlertDialog open={bridge.demo ? false : open} onOpenChange={bridge.demo ? blockInDemo : onOpenChange}>
       {children && <AlertDialogTrigger asChild>{children}</AlertDialogTrigger>}
       <AlertDialogContent>
         <AlertDialogHeader>
