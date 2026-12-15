@@ -86,54 +86,63 @@ Coding Agent 已经能自己写稿、做片、发布，制作不再是难点。�
 
 ## 跑起来
 
+### 第一次打开拍板
+
+在 Mac 上打开拍板，跟着引导走三步。做第一条片需要一个已安装、已登录或已配置模型的制作 Agent。使用起步模板还需要 [ffmpeg 和 ffprobe](https://formulae.brew.sh/formula/ffmpeg)，用 Homebrew 可运行 `brew install ffmpeg`。
+
+1. **选作品库。** 在系统选择框里新建一个空目录，保存时拍板会写入起步模板。已有作品库就选包含 `projects/` 的那一层，拍板会保留里面的文件。
+2. **选制作 Agent。** 拍板检测 Claude Code、Codex、bp 和 agy。缺少工具时可打开安装说明，装好后点「重新检测」。新建项目时可以单独选 Agent，后续修改沿用本项目的选择。
+3. **选是否登录平台。** 点「跳过，进入创作」就能做片。要发布时再去「账号」登录，拍板会自动连接本机 MCP 服务。运营时钟默认关闭。
+
+在「创作」点「新项目」，试试「做一条 20 秒的短片，介绍泉州开元寺」。起步模板用插图和字幕做画面，配音用 macOS 系统语音，最后由 ffmpeg 合成。第一版做完后，暂停、点「引用此刻」，写下修改意见，再用「只看改动」复查。可以在「设置 → 作品库」更换目录和默认 Agent，保存后立即生效。
+
 ### 先看演示（不需要作品库和账号）
 
-在 Mac 上装好 Xcode、Rust、Bun 和 Node.js 22.12 及以上版本，从仓库根目录运行 `cd mac && bun install && node node_modules/electron/install.js && bun run demo`。
-首次启动会编译后端。打开《海边慢车》试试「引用此刻」和「版本对比」，再到「待我处理」核对发布。
-演示只读，使用独立的示例数据，关闭窗口后重置。
+只想体验审片、引用、版本对比、待办和核对发布，可在开发环境从仓库根目录运行下面的命令。首次启动会编译后端。演示使用独立的只读示例数据，关闭窗口后重置。
 
-**克隆仓库可以启动客户端，实际做片还需要单独的作品库和能调用模型的命令行 Agent。** 下面各组命令都从仓库根目录开始。
+```sh
+cd mac && bun install && node node_modules/electron/install.js && bun run demo
+```
 
-### 启动 Mac 端
+### 从源码启动 Mac 端
 
-当前原生工具按 Apple 芯片、macOS 14 及以上编译。准备好 Xcode、Rust、Bun 和 Node.js 22.12 及以上版本。
+当前原生工具按 Apple 芯片、macOS 14 及以上编译。准备好 Xcode、Rust、Bun 和 Node.js 22.12 及以上版本。下面各组命令都从仓库根目录开始。
 
 ```sh
 cd mac
 bun install
 node node_modules/electron/install.js
-bun run build:native  # 首次开发或修改后端、Swift 助手后执行
+bun run build:native  # 首次开发或修改后端、起步模板、Swift 助手后执行
 bun run dev
 ```
 
 `dev` 不编译后端。打包时在 `mac/` 运行 `bun run dist`，它会先执行 `build:native`，再生成 `release/mac-arm64/拍板.app`。[打包配置](mac/electron-builder.yml) 指定了作者的签名身份，换机器打包时需按本机证书调整。
 
+<details>
+<summary>高级用法：手写配置、接入已有作品库和设置各环节的 Agent</summary>
+
 ### 配置作品库和 Agent
 
-后端启动时读取 `~/.config/shizhen/config.toml`。首次启动若没有旧的 amux 创作配置可导入，需要自己添加 `[creation]`。缺少这一节时，创作和运营服务不可用，Mac 的账号模式仍可用。
+后端读取 `~/.config/shizhen/config.toml`。有 `[creation]` 时直接使用已有配置。手动编辑文件后需重启后端。
 
 ```toml
 [creation]
 root = "~/video"  # 换成你的作品库根目录
-# model = "provider/model"  # 可选，填本机 bp 能用的模型
-# models = ["agy/模型名"]   # 可选，供项目或选题单独选择
+agent = "codex"   # 可选 claude、codex、bp 或 agy
+# model = "provider/model"  # bp 的默认模型
+# models = ["agy/模型名", "agent:claude"]  # 项目或选题可单独选择
 ```
 
-作品库需自备制作规则（`AGENTS.md`）、依赖和构建脚本。拍板从 `projects/<层级>/<项目名>/` 读取项目，层级可以是 `demo`、`production` 或 `pipeline`。新建项目时，拍板先写好 `brief.md`，再让 Agent 补充分镜、编写 `project.mjs` 和 `segments/`，运行 `bun run registry` 和 `bun run build <项目名> --note "初版"`。构建要把成片和 `manifest.json` 放在项目的 `builds/v001/` 等版本目录里。本仓库没有附带这套制片工具。
+省略 `agent` 时沿用旧规则。模型名以 `agy/` 开头时调用 agy，其余交给 bp。配置了 `agent` 时，新项目默认使用所选工具。可以用 `claude`、`codex`、`bp`、`agy` 字段指定程序绝对路径。
 
-默认制作流程需要在 Mac 上安装 `bp`，登录或配置模型服务，用 `bp models` 查看可用模型。拍板用 `[creation] model` 指定默认模型，省略时沿用 bp 自身的配置。
+- [Claude Code](https://code.claude.com/docs/en/overview) 和 [Codex CLI](https://developers.openai.com/codex/cli/) 需要先完成各自的登录。[Antigravity CLI](https://antigravity.google/docs/cli/installation/) 的命令名是 `agy`。
+- bp 需要自行取得命令行程序，放到 PATH 中，运行 `bp init` 配置模型服务，用 `bp models` 检查可用模型。
+- 运营计划对话、每日选题、排期和手动发布时的文案起草仍需 bp。跨计划的「运营助手」可选 Claude Code 或 Codex，和制作 Agent 分开设置。热点雷达可用 `DEEPSEEK_API_KEY`，也可以把 `AGENT_MONITOR_LLM_VIA_BP` 设为 bp 可用的模型。
+- 通过引导配置的本机作品库会跟随「设置 → 给 AI 用」里的 MCP 端口和令牌。已手动指定的 `shushu_url`、`shushu_token` 保持原样。只有用户打开 `[ops] enabled`，计划才会自动排期、做片并按确认状态发布。
 
-| 环节 | Mac 上需要准备什么 |
-|---|---|
-| 新建、修改和按排期做片 | 项目或选题可从 `[creation] models` 中选一个模型覆盖默认值。模型名以 `agy/` 开头时调用已登录的 `agy`，其余都交给 `bp` |
-| 计划对话、每日选题和排期 | 始终调用 `bp`，使用默认模型。想用 agy 做片时，建议把 `agy/模型名` 放进 `models`，让 `model` 保持为 bp 能用的模型 |
-| 跨计划的「运营助手」 | 在界面选 Claude Code（默认）或 Codex，安装并登录对应的 `claude` 或 `codex` CLI。切换助手不影响制片模型 |
-| 热点雷达（可选） | 选题开启热点后，默认用 DeepSeek 评估热榜，需配置 `DEEPSEEK_API_KEY`。也可以把环境变量 `AGENT_MONITOR_LLM_VIA_BP` 设为 bp 可用的 `provider/model` |
-| 发布 | 创作里的发布文案由 `bp` 用默认模型起草，确认后由它调用发布工具。运营排期到点由后端直接调用 Mac 端的 MCP 发布工具 |
+[起步模板](server/starter/AGENTS.md) 从项目的 `story.json` 读取分镜。在作品库根目录运行 `./build <项目名> --note "初版"` 即可构建。接入原有制片工具时，拍板会让 Agent 按该库的 `AGENTS.md` 补充 `brief.md`、`project.mjs` 和 `segments/`，执行 `bun run registry` 和 `bun run build <项目名> --note "初版"`。两种方式都从 `projects/<层级>/<项目名>/builds/v001/` 等版本目录读取成片和 `manifest.json`，层级可以是 `demo`、`production` 或 `pipeline`。
 
-若后端找不到命令，可在 `[creation]` 中用 `bp`、`agy`、`codex` 指定相应程序的绝对路径。选账号和发布还需在 Mac 端登录平台账号，把「设置 → 给 AI 用」里的 MCP 访问令牌填入 `[creation] shushu_token`。配置改好后重启后端。
-
-运营时钟由 `[ops] enabled` 控制，默认关闭。只有打开时钟，计划才会自动排期、做片并按确认状态发布。
+</details>
 
 ### 验证后端和 iPhone 端
 
