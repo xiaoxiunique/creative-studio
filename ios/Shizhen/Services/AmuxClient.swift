@@ -47,20 +47,6 @@ struct AmuxClient: Sendable {
         return projects.count
     }
 
-    /// What agents pushed to the Mac's Peek.
-    func peekLibrary() async throws -> PeekLibrary {
-        try Self.decode(PeekLibrary.self, from: await data(path: "/api/peek/items", method: "GET"))
-    }
-
-    /// A request for a Peek snapshot file, with the token in its header.
-    func peekRequest(for url: URL) -> URLRequest? {
-        guard let target = PeekScheme.serverURL(for: url, base: baseURL) else { return nil }
-        var request = URLRequest(url: target)
-        request.timeoutInterval = 20
-        setAuthorizationHeader(on: &request)
-        return request
-    }
-
     /// This phone's APNs token, for amux's pushes (creation runs ending).
     func registerPush(deviceToken: String) async throws {
         let response: PushRegistrationResponse = try Self.decode(

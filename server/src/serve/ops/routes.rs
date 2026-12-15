@@ -133,8 +133,6 @@ async fn detail(
     }
 }
 
-/// `GET /api/ops/plans/{name}/docs`: the journal and the weekly reports,
-/// newest report first.
 /// Each platform's newest post list with categories, for the numbers page.
 async fn posts(
     State(state): State<AppState>,
@@ -188,6 +186,8 @@ async fn reply_comments(
     }
 }
 
+/// `GET /api/ops/plans/{name}/docs`: the journal and the weekly reports,
+/// newest report first.
 async fn docs(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -218,6 +218,25 @@ async fn docs(
     )
 }
 
+const MARKDOWN_STYLE: &str = "body{font:16px/1.65 -apple-system,'PingFang SC',sans-serif;max-width:760px;margin:0 auto;padding:20px 18px 48px;color:#1d1d1f;background:#fff}
+@media (prefers-color-scheme:dark){body{color:#e8e8ed;background:#1c1c1e}code,pre{background:#2c2c2e!important}th,td{border-color:#3a3a3c!important}a{color:#6ab0ff}}
+h1,h2,h3{line-height:1.3;margin:1.4em 0 .5em}h1{font-size:1.6em}h2{font-size:1.3em}
+code{font:13px ui-monospace,Menlo,monospace;background:#f2f2f5;border-radius:4px;padding:1px 4px}
+pre{background:#f2f2f5;border-radius:8px;padding:12px;overflow-x:auto}pre code{background:none;padding:0}
+table{border-collapse:collapse;display:block;overflow-x:auto;margin:1em 0}th,td{border:1px solid #d2d2d7;padding:6px 10px;text-align:left}
+img{max-width:100%}blockquote{margin:1em 0;padding-left:12px;border-left:3px solid #c7c7cc;color:#6e6e73}";
+
+/// Render the plan's journal and reports for the phone's web view.
+fn markdown_page(title: &str, source: &str) -> String {
+    use pulldown_cmark::{html, Options, Parser};
+    let mut body = String::new();
+    html::push_html(&mut body, Parser::new_ext(source, Options::all()));
+    let title = title.replace('&', "&amp;").replace('<', "&lt;");
+    format!(
+        "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{title}</title><style>{MARKDOWN_STYLE}</style></head><body>{body}</body></html>"
+    )
+}
+
 /// `GET /api/ops/plans/{name}/doc/{*path}`: one of the plan's Markdown files
 /// as a page; nothing outside the plan's folder.
 async fn doc(
@@ -244,7 +263,7 @@ async fn doc(
     let Ok(text) = std::fs::read_to_string(super::plan_dir(ops.root(), &name).join(rel)) else {
         return err(StatusCode::NOT_FOUND, "还没有这份文档");
     };
-    let page = crate::serve::peek::markdown_page(&path, &text);
+    let page = markdown_page(&path, &text);
     Response::builder()
         .status(StatusCode::OK)
         .header(axum::http::header::CONTENT_TYPE, "text/html; charset=utf-8")
@@ -1220,7 +1239,11 @@ pub(crate) mod tests {
         let s = serve_with("true".into()).await;
         s.post("/api/ops/plans", plan_json()).send().await.unwrap();
         let dir = s.ops.root().join("operations/bxs");
-        std::fs::write(dir.join("reports/2026-11-07.md"), "# 第一周").unwrap();
+        std::fs::write(
+            dir.join("reports/2026-11-07.md"),
+            "# 第一周\n\n| 平台 | 播放 |\n|---|---|\n| 抖音 | 42 |\n",
+        )
+        .unwrap();
         std::fs::write(dir.join("reports/2026-11-14.md"), "# 第二周").unwrap();
         let v: Value = s
             .get("/api/ops/plans/bxs/docs")
@@ -1240,7 +1263,12 @@ pub(crate) mod tests {
             .await
             .unwrap();
         assert_eq!(r.status(), 200);
-        assert!(r.text().await.unwrap().contains("<h1>第一周</h1>"));
+        assert_eq!(r.headers()["content-type"], "text/html; charset=utf-8");
+        let html = r.text().await.unwrap();
+        assert!(html.contains("<meta name=\"viewport\""));
+        assert!(html.contains("<title>reports/2026-11-07.md</title>"));
+        assert!(html.contains("<h1>第一周</h1>"));
+        assert!(html.contains("<table>"));
         let r = s
             .get("/api/ops/plans/bxs/doc/journal.md")
             .send()

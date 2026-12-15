@@ -1,4 +1,4 @@
-//! Small file helpers shared by media responses and Peek snapshots.
+//! Byte ranges and content types for media responses.
 
 /// The byte span a `Range: bytes=…` header asks of a `len`-byte file, as an
 /// inclusive `(start, end)`. Only a single range is honoured — all a media

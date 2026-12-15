@@ -140,11 +140,6 @@ pub async fn run_server(host: &str, port: u16, token: &str) {
         .route("/api/health", get(api_health))
         .route("/api/network", get(network::api_network))
         .route("/api/network/probe", get(network::api_network_probe))
-        .route("/api/peek/items", get(crate::serve::peek::api_items))
-        .route(
-            "/api/peek/items/{id}/v/{n}/{*path}",
-            get(crate::serve::peek::api_file),
-        )
         .route(
             "/api/sms/requests",
             get(crate::serve::sms::api_list).post(crate::serve::sms::api_create),

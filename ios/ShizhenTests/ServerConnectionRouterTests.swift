@@ -180,10 +180,6 @@ final class ServerConnectionRouterTests: XCTestCase {
         XCTAssertEqual(store.makeClient()?.baseURL.host, "192.168.55.10")
         XCTAssertEqual(store.connectionIdentity, identity)
         XCTAssertEqual(settings.serverURL, "http://mac.test:8787")
-        XCTAssertEqual(
-            store.makeClient()?.peekRequest(for: PeekScheme.documentURL(id: "1", version: 1, file: "a.md"))?.url?.host,
-            "192.168.55.10"
-        )
     }
 }
 
