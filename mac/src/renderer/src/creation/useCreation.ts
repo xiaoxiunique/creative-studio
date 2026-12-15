@@ -113,6 +113,11 @@ export function useCreation(target: string) {
         return reply.name;
       },
       retryRun: (name: string, runId: string) => client.retry(name, runId),
+      async setProjectTags(name: string, input: string[]) {
+        const tags = await client.setProjectTags(name, input);
+        commit(s => ({ ...s, projects: s.projects.map(p => p.name === name ? { ...p, tags } : p) }));
+        updateDetail(name, d => ({ ...d, tags }));
+      },
       async setFinal(name: string, version: string) {
         await client.setFinal(name, version);
         commit((s) => ({ ...s, projects: s.projects.map((p) => (p.name === name ? { ...p, finalVersion: version } : p)) }));

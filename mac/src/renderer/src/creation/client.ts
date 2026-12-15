@@ -99,6 +99,11 @@ export async function setFinal(name: string, version: string): Promise<void> {
   await request("POST", `${projectPath(name)}/versions/${seg(version)}/final`, {});
 }
 
+export async function setProjectTags(name: string, tags: string[]): Promise<string[]> {
+  const saved = await request<{ tags: string[] }>('POST', `${projectPath(name)}/tags`, { tags });
+  return saved.tags;
+}
+
 export async function styles(): Promise<CreationStyle[]> {
   return (await request<{ styles: CreationStyle[] }>("GET", "/api/creation/styles")).styles;
 }

@@ -21,6 +21,7 @@ import { Details } from "./Details";
 import { NewProject } from "./NewProject";
 import { carriesFiles } from "./composing";
 import { ProjectList } from "./ProjectList";
+import { ProjectTagsDialog } from './ProjectTagsDialog';
 import { Stage } from "./Stage";
 import { addQuote, builtElsewhere, finalState, mergedRuns, versionTitle } from "./rules";
 import { isActiveRun, type CreationQuote } from "./types";
@@ -129,6 +130,7 @@ export function CreationMode({ creation, active, selected, setSelected }: {
   const canPublish = current != null && current.outputs.length > 0 && !detail?.opsDay;
   /** 整个项目移到 Mac 的废纸篓（amux 那边做），可以从访达里放回；在做视频 / 在发布的删不了 */
   const [removing, setRemoving] = useState<string | null>(null);
+  const [editingTags, setEditingTags] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   useEffect(() => {
     if (!active) return;
@@ -208,7 +210,13 @@ export function CreationMode({ creation, active, selected, setSelected }: {
             <Button variant={isFinal ? "default" : "outline"} onClick={() => { setTab("chat"); publishRef.current?.(current.version); }}>发布…</Button>
           )}
           {project && <>
-            <MoreMenu items={[{ label: '删除项目', icon: 'trash', danger: true, onSelect: () => setRemoving(project.name) }]} />
+            <MoreMenu items={[
+              { label: '编辑项目标签', icon: 'tags', onSelect: () => setEditingTags(project.name) },
+              { label: '删除项目', icon: 'trash', danger: true, onSelect: () => setRemoving(project.name) },
+            ]} />
+            {editingTags === project.name && (
+              <ProjectTagsDialog project={project} onSave={creation.setProjectTags} onClose={() => setEditingTags(null)} />
+            )}
             <ConfirmAction open={removing === project.name} onOpenChange={() => setRemoving(null)} danger action="移到废纸篓"
               title={`把「${project.title || '未命名项目'}」移到废纸篓？`} description="整个项目会移到 Mac 的废纸篓，可以从访达里放回。"
               onConfirm={() => void creation.remove(project.name)

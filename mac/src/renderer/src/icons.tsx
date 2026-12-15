@@ -1,6 +1,6 @@
 import {
   AppWindow, Copy, Bot, BriefcaseBusiness, ChartNoAxesColumn, Clapperboard, Clock, Cpu, Ellipsis, ExternalLink, Eye, EyeOff, Fish, LogIn, Plus, RefreshCw, Shield, SquareTerminal, Trash2, User, X,
-  type LucideIcon,
+  Tags, type LucideIcon,
 } from "lucide-react";
 
 // 线条图标（lucide，跟随文字颜色）。按名字取，调用处不用各自 import
@@ -15,6 +15,7 @@ const ICONS = {
   close: X,
   login: LogIn,
   trash: Trash2,
+  tags: Tags,
   shield: Shield,
   window: AppWindow,
   cpu: Cpu,

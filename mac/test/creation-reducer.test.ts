@@ -1,4 +1,6 @@
 import { describe, expect, mock, test } from "bun:test";
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { applyEvent, emptyState, projectsToReload, replaceRuns, sortedProjects, upsertPublication } from "../src/renderer/src/creation/reducer";
 import {
   isActiveRun, parseEvent, toDetail, toPublishAccount, toVoice,
@@ -192,8 +194,20 @@ describe("client 的地址", () => {
   mock.module("../src/renderer/src/api", () => ({
     invoke: async (...args: unknown[]) => { calls.push(args); return reply; },
     bridge: { on: () => () => {} },
+    useNow: () => Date.now(),
   }));
   const load = () => import("../src/renderer/src/creation/client");
+
+  test('项目标签保存到对应项目，使用服务端清理后的标签，支持清空', async () => {
+    const { setProjectTags } = await load();
+    const tags = [' 日常 ', '日常', ''];
+    reply = { ok: true, status: 200, data: { tags: ['日常'] } };
+    expect(await setProjectTags('a/b', tags)).toEqual(['日常']);
+    expect(calls.at(-1)).toEqual(['amux:request', 'POST', '/api/creation/projects/a%2Fb/tags', { tags }]);
+    reply = { ok: true, status: 200, data: { tags: [] } };
+    expect(await setProjectTags('a/b', [])).toEqual([]);
+    expect(calls.at(-1)?.at(-1)).toEqual({ tags: [] });
+  });
 
   test("媒体地址：每段编码，令牌放 query", async () => {
     const { mediaUrl, uploadUrl, eventsUrl } = await load();
@@ -221,5 +235,64 @@ describe("client 的地址", () => {
     const err = await messages("x").catch((e: unknown) => e);
     expect(err).toBeInstanceOf(AmuxError);
     expect(err).toMatchObject({ status: 0, message: "连不上 amux" });
+  });
+});
+
+describe('创作项目列表和版本条', () => {
+  test('恢复标签筛选；标签消失回到全部，无标签时隐藏筛选栏', async () => {
+    const { ProjectList } = await import('../src/renderer/src/creation/ProjectList');
+    const render = (projects: CreationProject[]) => renderToStaticMarkup(createElement(ProjectList, {
+      projects, selected: null, collapsed: false, config: null, connection: 'live', error: null,
+      onNew() {}, onSelect() {}, onRetry() {},
+    }));
+    const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true, value: { getItem: (key: string) => key === 'creation.tab' ? '日常' : null },
+    });
+    try {
+      const filtered = render([{ ...p('作品甲'), tags: ['日常', '出行'] }, p('作品乙')]);
+      expect(filtered).toContain('aria-label="按项目标签筛选"');
+      expect(filtered).toMatch(/aria-pressed="true"[^>]*>日常/);
+      expect(filtered).toContain('其他');
+      expect(filtered).toContain('作品甲');
+      expect(filtered).not.toContain('作品乙');
+      const fallback = render([{ ...p('作品乙'), tags: ['出行'] }]);
+      expect(fallback).toMatch(/aria-pressed="true"[^>]*>全部/);
+      expect(fallback).toContain('作品乙');
+      const plain = render([{ ...p('作品乙'), tags: [] }]);
+      expect(plain).not.toContain('按项目标签筛选');
+      expect(plain).toContain('作品乙');
+    } finally {
+      if (original) Object.defineProperty(globalThis, 'localStorage', original);
+      else Reflect.deleteProperty(globalThis, 'localStorage');
+    }
+  });
+
+  test('缺版时保留真实编号并提示，不伪造可点击的旧版；无封面的旧版仍可对比', async () => {
+    const { Stage } = await import('../src/renderer/src/creation/Stage');
+    const render = (...ids: string[]) => {
+      const versions = ids.map(version => ({
+        version, created: '', note: '', outputs: ['out.mp4'], images: [], docs: [], segments: [], final: false,
+      }));
+      return renderToStaticMarkup(createElement(Stage, {
+        project: p('作品'), versions, current: versions[0], runs: [], loaded: true,
+        media: path => path, onSelectVersion() {}, playKey: 0, quotes: [], onQuote() {},
+      }));
+    };
+    const single = render('v002');
+    expect(single).toContain('第 1 版暂不可用');
+    expect(single).toContain('第 2 版');
+    expect(single.match(/aria-pressed=/g)).toHaveLength(1);
+    expect(single).not.toContain('对比');
+    const skipped = render('v003', 'v001');
+    expect(skipped).toContain('第 2 版暂不可用');
+    expect(skipped).toContain('和第 1 版对比');
+    const complete = render('v002', 'v001');
+    expect(complete).not.toContain('暂不可用');
+    expect(complete.match(/aria-pressed=/g)).toHaveLength(2);
+    expect(complete).toContain('和上一版对比');
+    expect(render('v005', 'v002')).toContain('有 3 个版本暂不可用');
+    expect(render('v001')).not.toContain('暂不可用');
+    expect(render('preview')).not.toContain('暂不可用');
   });
 });

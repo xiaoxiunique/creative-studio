@@ -207,6 +207,21 @@ export function versionTitle(version: string): string {
   return n == null ? version : `第 ${n} 版`;
 }
 
+/** 服务端只列有清单的版本（新的在前）。编号有空档不代表文件一定被删除了。 */
+export function versionGapHint(versions: Pick<CreationVersion, 'version'>[]): string {
+  let last = 0;
+  let firstGap = 0;
+  for (let i = versions.length - 1; i >= 0; i--) {
+    const n = versionNumber(versions[i].version);
+    if (n == null || !Number.isSafeInteger(n) || n <= last) return '';
+    if (n > last + 1 && !firstGap) firstGap = last + 1;
+    last = n;
+  }
+  if (!firstGap) return '';
+  const missing = last - versions.length;
+  return missing === 1 ? `第 ${firstGap} 版暂不可用` : `有 ${missing} 个版本暂不可用`;
+}
+
 /** 时长按钟表写：`12:14`，满一小时 `1:02:05`；没有就空 */
 export function seconds(value: number | null | undefined): string {
   if (value == null || value <= 0) return "";

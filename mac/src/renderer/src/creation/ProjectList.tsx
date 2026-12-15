@@ -93,9 +93,9 @@ export function ProjectList({ collapsed, onNew, projects, selected, onSelect, co
       )}
       <Input className="mx-3 mb-1 w-auto" placeholder="搜索项目" value={query} onChange={(e) => setQuery(e.target.value)} />
       {tabs.length > 0 && (
-        <div className="mx-3 mt-[6px] mb-[2px] flex overflow-x-auto gap-1 pb-1">
+        <div role="group" aria-label="按项目标签筛选" className="mx-3 mt-[6px] mb-[2px] flex flex-wrap max-h-[30%] overflow-y-auto gap-1 pb-1">
           {tabs.map((t) => (
-            <button key={t.id} className={cn("shrink-0 h-[24px] px-[9px] rounded-full text-xs font-normal min-h-0", t.id === current ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground")} onClick={() => pick(t.id)}>
+            <button key={t.id} aria-pressed={t.id === current} className={cn("min-h-6 max-w-full wrap-anywhere px-[9px] rounded-full text-xs font-normal", t.id === current ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground")} onClick={() => pick(t.id)}>
               {t.label}<span className="ml-[4px] opacity-70">{t.count}</span>
             </button>
           ))}

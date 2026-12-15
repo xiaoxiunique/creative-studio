@@ -14,7 +14,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 import { ImagePreview, Thumb } from "./ProjectList";
 import { grabFrame } from "./frameGrab";
-import { frameQuote, frameStep, quoteKey, seconds, segmentAt, segmentQuote, stageText, versionCover, versionTitle } from "./rules";
+import { frameQuote, frameStep, quoteKey, seconds, segmentAt, segmentQuote, stageText, versionCover, versionGapHint, versionTitle } from "./rules";
 import { isActiveRun, type CreationProject, type CreationQuote, type CreationRun, type CreationSegment, type CreationVersion } from "./types";
 
 function segmentStyle(change: string) {
@@ -110,6 +110,8 @@ export function Stage({ project, versions, current, runs, loaded, media, onSelec
   }
 
   const previous = versions[versions.indexOf(current) + 1];
+  const gapHint = versionGapHint(versions);
+  const compareLabel = previous && gapHint ? `和${versionTitle(previous.version)}对比` : '和上一版对比';
   const segment = segmentAt(current.segments, time);
   return (
     <section className={AREA}>
@@ -162,18 +164,19 @@ export function Stage({ project, versions, current, runs, loaded, media, onSelec
             <span key={key} className="inline-flex items-center gap-1"><i className={cn('size-2 rounded-sm', segmentStyle(key))} />{label}</span>)}
         </div>
       )}
-      <div className="flex items-center justify-between w-full border-t pt-2">
+      <div className="flex flex-wrap items-center gap-2 w-full border-t pt-2">
         <b>版本</b>
+        {gapHint && <span className="text-xs text-muted-foreground">{gapHint}</span>}
         {previous && (
-          <Button variant="ghost" size="sm" onClick={() => { player.current?.pause(); setCompare(true); }}>
-            <Columns2 />和上一版对比
+          <Button className="ml-auto" variant="ghost" size="sm" onClick={() => { player.current?.pause(); setCompare(true); }}>
+            <Columns2 />{compareLabel}
           </Button>
         )}
       </div>
       {previous && compare && (
         <Dialog open onOpenChange={setCompare}>
           <DialogContent className="sm:max-w-[86vw]">
-            <DialogTitle>和上一版对比</DialogTitle>
+            <DialogTitle>{compareLabel}</DialogTitle>
             <div className="grid grid-cols-2 gap-4">
               {[previous, current].map(v => {
                 const output = v === current ? outputPath : v.outputs[current.outputs.indexOf(outputPath ?? "")] ?? v.outputs[0];
