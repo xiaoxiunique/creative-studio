@@ -113,7 +113,8 @@ export function Workbench({ state, route, navigate }: { state: AppState; route: 
           </button>
         </div>
       </nav>
-      <div className="flex flex-1 min-w-0 flex-col">
+      {/* 右边整块铺底色：只有模式栏透出毛玻璃，切模式时也不会露出上一帧 */}
+      <div className="flex flex-1 min-w-0 flex-col bg-background">
         {creation.connection === 'offline' && (
           <div role="status" className="flex items-center justify-center gap-3 border-b bg-fill-warning py-2 text-warning">
             <WifiOff size={16} /><span title={creation.config?.httpBase}>连不上拍板服务</span>
@@ -124,7 +125,8 @@ export function Workbench({ state, route, navigate }: { state: AppState; route: 
         <div className="relative flex-1 min-h-0">
           {MODES.map(m => {
             const hidden = !!settings || m.id !== mode;
-            return <div key={m.id} inert={hidden} className={cn('absolute inset-0', hidden && 'invisible')}>{panes[m.id]}</div>;
+            // 藏起来时关掉里面的过渡：按钮、开关的 transition 带着 visibility，会让上一个模式的控件多停留一两百毫秒
+            return <div key={m.id} inert={hidden} className={cn('absolute inset-0', hidden && 'invisible [&_*]:transition-none')}>{panes[m.id]}</div>;
           })}
           {settings && <div className="absolute inset-0 flex"><SettingsPage group={settings} onSelect={setSettings} state={state} /></div>}
         </div>
