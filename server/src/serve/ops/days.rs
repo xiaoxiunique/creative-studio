@@ -5,7 +5,7 @@ use super::{
     load_plan, Item, ItemStatus, OpsMessage, PlanConfig, PlatformCopy, PlatformPost, Query,
 };
 use crate::serve::creation::index;
-use crate::serve::creation::model::{RunKind, RunStatus};
+use crate::serve::creation::model::{RunKind, RunOrigin, RunStatus};
 use crate::serve::creation::runner::CreationError;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -608,8 +608,7 @@ impl super::Ops {
             let ask = "上一轮你回复的时候构建还没跑完，它跟着这一轮一起被停掉了，没出版本。现在重新构建，在这一轮里等构建跑完、出了版本再回复，不要放到后台。".to_string();
             if let Err(e) = self
                 .mgr()
-                .submit(&project, RunKind::Feedback, ask, vec![])
-                .await
+                .submit_automatic(&project, ask, RunOrigin::Rebuild)
             {
                 return self.fail_day(name, date, &format!("没能让它重新构建：{e:?}"));
             }
@@ -626,8 +625,7 @@ impl super::Ops {
             let before = self.latest_version(&day);
             if let Err(e) = self
                 .mgr()
-                .submit(&project, RunKind::Feedback, ask, vec![])
-                .await
+                .submit_automatic(&project, ask, RunOrigin::Lengthen)
             {
                 return self.fail_day(name, date, &format!("没能让它补长：{e:?}"));
             }
@@ -666,8 +664,7 @@ impl super::Ops {
                 let ask = picture_request(&project, &flaws);
                 let fixed = self
                     .mgr()
-                    .submit(&project, RunKind::Feedback, ask, vec![])
-                    .await
+                    .submit_automatic(&project, ask, RunOrigin::PictureFix)
                     .is_ok()
                     && self.finish_run(&project, &day, before).await.is_ok();
                 if !fixed && self.interrupted(&project) {
@@ -2890,6 +2887,9 @@ say '{{"type":"agent_end"}}'
             s.ops.state("bxs").items["2026-11-11#1"].status,
             ItemStatus::Review
         );
+        let project = "bxs-1111-1";
+        let runs = s.ops.mgr().record(project).runs;
+        assert_eq!(runs.last().unwrap().api_json()["systemNotice"], "上一轮未出片，已自动重试");
         let calls = std::fs::read_to_string(t.path().join("calls.txt")).unwrap();
         assert_eq!(calls.matches("[App 发来的意见]").count(), 1, "{calls}");
     }

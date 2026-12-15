@@ -43,6 +43,7 @@ function fromZoned(p: ZonedParts, timeZone?: string): Date {
 
 /** 项目聊天里的一行；`id` 和手机 App 一样 */
 export type ChatRow =
+  | { kind: "system"; id: string; text: string }
   /** `collapsed`：同一项目第二次起的 create，带的还是那份说明，只露第一行 */
   | { kind: "mine"; id: string; run: CreationRun; collapsed?: boolean }
   | { kind: "ack"; id: string; run: CreationRun }
@@ -65,9 +66,12 @@ export function chatRows(runs: CreationRun[], publications: CreationPublication[
   let created = false;
   runs.forEach((run, i) => {
     // 电脑上做的版本没有用户的话
-    const rows: ChatRow[] = run.text === "" && run.quotes.length === 0
-      ? []
-      : [{ kind: "mine", id: `mine-${run.id}`, run, ...(run.kind === "create" && created ? { collapsed: true } : {}) }];
+    const rows: ChatRow[] = [];
+    if (run.systemNotice) {
+      rows.push({ kind: "system", id: `system-${run.id}`, text: run.systemNotice });
+    } else if (run.text || run.quotes.length) {
+      rows.push({ kind: "mine", id: `mine-${run.id}`, run, ...(run.kind === "create" && created ? { collapsed: true } : {}) });
+    }
     if (run.kind === "create") created = true;
     // bp 偶尔把英文原话当复述交回来（"Waiting for the scheduled check."），不显示
     if (stageText(run.ack, "") !== "") rows.push({ kind: "ack", id: `ack-${run.id}`, run });
@@ -120,7 +124,7 @@ export function mergedRuns(runs: CreationRun[], built: CreationRun[]): CreationR
   return [...runs, ...built].sort(byTime((r) => r.startedAt));
 }
 
-/** 还给「继续改 / 满意」的结果卡：只有最新那张 */
+/** 还给「继续改」的结果卡：只有最新那张 */
 export function latestResultId(runs: CreationRun[]): string | null {
   for (let i = runs.length - 1; i >= 0; i--) if (runs[i].status === "done") return runs[i].id;
   return null;

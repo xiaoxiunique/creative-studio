@@ -1,5 +1,5 @@
 /**
- * 右栏的「详情」页：舞台上那一版改了什么（「继续改 / 满意」）、分段颜色的意思、这一版的发布记录、图片和文案文件。
+ * 右栏的「详情」页：舞台上那一版改了什么（「继续改」）、分段颜色的意思、这一版的发布记录、图片和文案文件。
  * 播放器和换版本在舞台上（Stage）。
  */
 import { Badge } from "@/components/ui/badge";
@@ -17,12 +17,12 @@ const BODY = "flex-1 overflow-y-auto p-[14px] flex flex-col gap-[16px]";
 const GROUP = "flex flex-col gap-[8px]";
 const GROUP_TITLE = "flex items-baseline gap-[8px] flex-wrap";
 
-export function Details({ project, detail, runs, current, media, onContinue, onSatisfied }: {
+export function Details({ project, detail, runs, current, media, onContinue }: {
   project: CreationProject; detail: CreationProjectDetail | undefined; runs: CreationRun[];
   /** 舞台上的那一版 */
   current: CreationVersion | undefined;
   media: (path: string) => string | undefined;
-  onContinue: () => void; onSatisfied: (version: string) => void;
+  onContinue: () => void;
 }) {
   const [preview, setPreview] = useState<string | null>(null);
   if (!detail) return <div className={BODY}><Skeleton className="h-20" /><Skeleton className="h-8" /></div>;
@@ -44,12 +44,7 @@ export function Details({ project, detail, runs, current, media, onContinue, onS
           {isFinal && <Badge variant="secondary" className="bg-success/15 text-success">已定稿</Badge>}
         </div>
         {changes.length > 0 ? <Changes changes={changes} /> : <div className="text-muted-foreground text-xs">没有记下改动</div>}
-        {!isFinal && (
-          <div className="flex gap-[8px] *:flex-1">
-            <Button variant="outline" onClick={onContinue}>继续改</Button>
-            <Button onClick={() => onSatisfied(current.version)}>满意</Button>
-          </div>
-        )}
+        {!isFinal && <Button variant="outline" onClick={onContinue}>继续改</Button>}
       </section>
       {publications.length > 0 && (
         <section className={GROUP}>

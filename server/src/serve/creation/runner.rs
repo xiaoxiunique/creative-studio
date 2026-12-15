@@ -7,7 +7,7 @@
 
 use super::events::{RunParser, Update};
 use super::index::{self, ProjectRef};
-use super::model::{Quote, Run, RunKind, RunStatus};
+use super::model::{Quote, Run, RunKind, RunOrigin, RunStatus};
 use super::prompt;
 use super::store::{recover_after_restart, ProjectRecord, Store};
 use crate::config::CreationConfig;
@@ -339,11 +339,33 @@ impl RunManager {
         text: String,
         quotes: Vec<Quote>,
     ) -> Result<SubmitResult, CreationError> {
+        self.submit_from(name, kind, text, quotes, RunOrigin::Request)
+    }
+
+    pub fn submit_automatic(
+        &self,
+        name: &str,
+        text: String,
+        origin: RunOrigin,
+    ) -> Result<SubmitResult, CreationError> {
+        self.submit_from(name, RunKind::Feedback, text, vec![], origin)
+    }
+
+    fn submit_from(
+        &self,
+        name: &str,
+        kind: RunKind,
+        text: String,
+        quotes: Vec<Quote>,
+        origin: RunOrigin,
+    ) -> Result<SubmitResult, CreationError> {
         let p = self.project(name)?;
         let mut map = self.lock();
         let st = self.state(&mut map, name);
         if let Some(i) = st.rec.runs.iter().rposition(|r| r.status.is_active()) {
-            if st.rec.runs[i].status == RunStatus::Interrupting && st.pending.is_empty() {
+            if origin != RunOrigin::Request
+                || (st.rec.runs[i].status == RunStatus::Interrupting && st.pending.is_empty())
+            {
                 return Err(CreationError::Busy); // Explicit stop: don't silently restart it.
             }
             let active_id = st.rec.runs[i].id.clone();
@@ -359,6 +381,7 @@ impl RunManager {
         }
         let root = &self.inner.cfg.root;
         let mut run = Run::new(new_id(), kind, text.clone(), quotes.clone());
+        run.origin = origin;
         run.prompt = match kind {
             RunKind::Create => prompt::create_prompt(&p, root, &quotes, &[], false),
             RunKind::Feedback => prompt::feedback_prompt(&p, root, &[text], &quotes, false),
@@ -393,6 +416,7 @@ impl RunManager {
         let old = old.clone();
         self.broadcast_run(name, &old);
         let mut run = Run::new(new_id(), old.kind, old.text, old.quotes);
+        run.origin = old.origin;
         run.request_texts = old.request_texts;
         run.prompt = if old.prompt.starts_with(prompt::retry_prefix()) {
             old.prompt
@@ -849,6 +873,7 @@ impl RunManager {
             st.rec.session = None;
             let old = st.rec.runs.remove(i);
             let mut run = Run::new(old.id, old.kind, old.text, old.quotes);
+            run.origin = old.origin;
             run.prompt = old.prompt;
             run.request_texts = old.request_texts;
             run.merged_from = old.merged_from;

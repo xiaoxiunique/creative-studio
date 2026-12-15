@@ -177,12 +177,14 @@ export function PublishLiveCard({ publication: p, cover, actions }: {
             </div>
           </div>
           {problem && <div className="text-xs text-destructive">{problem}</div>}
-          <div className="text-muted-foreground text-xs flex gap-1 items-center">{audienceNote}</div>
-          <div className="flex gap-[8px] *:flex-1">
-            <Button variant="outline" disabled={busy} onClick={run(actions.redraft)}>重写</Button>
+          <div className="text-muted-foreground text-xs flex gap-1 items-center">
+            {audienceNote}
+            <Button variant="ghost" size="sm" className="ml-auto" disabled={busy} onClick={run(actions.redraft)}>重写</Button>
             <ConfirmAction title={`发布到${platformLabel(p.platform)} · ${p.nickname}？`} description={`${title.trim()}（${audience(p)}）`}
               action="确认发布" onConfirm={run(() => actions.confirm(title.trim(), desc, tagged ? tags : undefined))}>
-              <Button disabled={busy || problem != null}>{p.status === "failed" ? "重新发布" : "发布"}</Button>
+              <Button variant={p.status === "failed" ? "default" : "outline"} size="sm" disabled={busy || problem != null}>
+                {p.status === "failed" ? "重新发布" : "核对并发布…"}
+              </Button>
             </ConfirmAction>
           </div>
         </>

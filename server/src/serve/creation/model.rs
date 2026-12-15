@@ -37,6 +37,18 @@ impl RunStatus {
     }
 }
 
+/// Old records predate explicit attribution. Only those need template matching.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RunOrigin {
+    #[default]
+    Legacy,
+    Request,
+    Rebuild,
+    Lengthen,
+    PictureFix,
+}
+
 /// A piece of the project the user pointed at. `image` is the inline frame
 /// grab the phone posts; the server swaps it for `image_path` on arrival.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -68,7 +80,9 @@ pub struct Quote {
 pub struct Run {
     pub id: String,
     pub kind: RunKind,
-    /// What the user said in this turn (shown as their bubble).
+    #[serde(default)]
+    pub origin: RunOrigin,
+    /// Original request, including any automatic instructions needed on retry.
     pub text: String,
     #[serde(default)]
     pub quotes: Vec<Quote>,
@@ -116,7 +130,8 @@ pub struct Run {
     pub pgid: Option<i32>,
 }
 
-const SERVER_ONLY: [&str; 5] = [
+const SERVER_ONLY: [&str; 6] = [
+    "origin",
     "prompt",
     "requestTexts",
     "baseVersion",
@@ -129,6 +144,7 @@ impl Run {
         Run {
             id,
             kind,
+            origin: RunOrigin::Request,
             request_texts: vec![text.clone()],
             text,
             quotes,
@@ -153,12 +169,41 @@ impl Run {
         }
     }
 
+    pub fn system_notice(&self) -> Option<&'static str> {
+        let mut origin = self.origin;
+        if origin == RunOrigin::Legacy && self.kind == RunKind::Feedback && self.quotes.is_empty() {
+            let text = self.text.trim();
+            if text.starts_with("上一轮你回复的时候构建还没跑完")
+                && text.ends_with("不要放到后台。")
+            {
+                origin = RunOrigin::Rebuild;
+            } else if text.starts_with("成片只有") && text.contains("。照 brief 的规格补")
+                && text.ends_with("出了版本再回复。")
+            {
+                origin = RunOrigin::Lengthen;
+            } else if text.starts_with("画面体检（bun tools/qc.mjs）没过")
+                && text.ends_with("出了版本再回复。")
+            {
+                origin = RunOrigin::PictureFix;
+            }
+        }
+        match origin {
+            RunOrigin::Rebuild => Some("上一轮未出片，已自动重试"),
+            RunOrigin::Lengthen => Some("成片时长不足，已自动补做"),
+            RunOrigin::PictureFix => Some("画面检查未通过，已自动重试"),
+            _ => None,
+        }
+    }
+
     /// The phone's view: no prompt, no inline images.
     pub fn api_json(&self) -> serde_json::Value {
         let mut v = serde_json::to_value(self).expect("run serializes");
         if let Some(o) = v.as_object_mut() {
             for k in SERVER_ONLY {
                 o.remove(k);
+            }
+            if let Some(notice) = self.system_notice() {
+                o.insert("systemNotice".into(), notice.into());
             }
             if let Some(qs) = o.get_mut("quotes").and_then(|q| q.as_array_mut()) {
                 for q in qs {
@@ -358,6 +403,18 @@ mod tests {
             "superseded"
         );
         assert_eq!(serde_json::to_value(RunKind::Feedback).unwrap(), "feedback");
+    }
+
+    #[test]
+    fn legacy_automatic_prompts_are_not_confused_with_new_user_requests() {
+        let text = "上一轮你回复的时候构建还没跑完，它跟着这一轮一起被停掉了，没出版本。现在重新构建，在这一轮里等构建跑完、出了版本再回复，不要放到后台。";
+        let user = Run::new("r".into(), RunKind::Feedback, text.into(), vec![]);
+        assert!(user.system_notice().is_none());
+        let mut legacy = serde_json::to_value(&user).unwrap();
+        legacy.as_object_mut().unwrap().remove("origin");
+        let run: Run = serde_json::from_value(legacy).unwrap();
+        assert_eq!(run.api_json()["systemNotice"], "上一轮未出片，已自动重试");
+        assert_eq!(run.text, text);
     }
 
     #[test]

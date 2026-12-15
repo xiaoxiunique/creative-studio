@@ -151,7 +151,7 @@ fn summary(mgr: &RunManager, p: &ProjectRef) -> Value {
         })),
         "finalVersion": rec.final_version,
         "run": rec.runs.iter().rev().find(|r| r.status.is_active()).map(|r| r.api_json()),
-        "lastMessage": last_run.map(|r| r.text.clone()),
+        "lastMessage": rec.runs.iter().rev().find(|r| r.system_notice().is_none()).map(|r| &r.text),
         "published": published_platforms(&rec.publications),
         "tags": rec.tags,
         "updatedAt": updated,

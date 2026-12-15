@@ -31,7 +31,7 @@ const errorText = (e: unknown) => {
   return /[一-龥]/.test(message) && !/amux|127[.]0|Error:|https?:/.test(message) ? message : '操作失败，请重试';
 };
 
-export function Chat({ project, detail, runs, creation, media, composerRef, dropRef, publishRef, onOpenVersion, onOpenQuote, onSatisfied, onNotice, quotes, onQuotes }: {
+export function Chat({ project, detail, runs, creation, media, composerRef, dropRef, publishRef, onOpenVersion, onOpenQuote, onNotice, quotes, onQuotes }: {
   project: CreationProject; detail: CreationProjectDetail | undefined;
   /** App 的轮次和电脑上做的版本，旧的在前 */
   runs: CreationRun[];
@@ -42,7 +42,6 @@ export function Chat({ project, detail, runs, creation, media, composerRef, drop
   dropRef: RefObject<((files: File[]) => void) | null>;
   onOpenVersion: (version: string) => void;
   onOpenQuote: (quote: CreationQuote) => void;
-  onSatisfied: (version: string) => void;
   onNotice: (text: string) => void;
   /** 工具栏的「发布…」：从这里开始发布某一版（先选账号） */
   publishRef: RefObject<((version: string) => void) | null>;
@@ -144,17 +143,14 @@ export function Chat({ project, detail, runs, creation, media, composerRef, drop
     }
   };
 
-  /** 「发布」只在最新的、有视频的结果下面；运营计划的项目由计划发 */
-  const publishable = (run: CreationRun) =>
-    latestId === run.id && run.version != null && !detail?.opsDay
-    && (versions.find((v) => v.version === run.version)?.outputs.length ?? 0) > 0;
-
   return (
     <div className="flex-1 min-h-0 flex flex-col relative">
       <div className="flex-1 overflow-y-auto pt-[16px] px-[16px] pb-[8px] flex flex-col gap-4" ref={scroller}>
         {runs.length > limit && <Button variant="link" className="h-auto self-center py-1" onClick={showEarlier}>查看更早的消息</Button>}
         {rows.map((row) => {
           switch (row.kind) {
+            case "system":
+              return <div key={row.id} className="self-center max-w-full truncate text-xs text-muted-foreground">{row.text}</div>;
             case "mine":
               return <MyMessage versions={versions} key={row.id} run={row.run} creation={creation} collapsed={row.collapsed} onOpenQuote={onOpenQuote} />;
             case "ack":
@@ -168,11 +164,10 @@ export function Chat({ project, detail, runs, creation, media, composerRef, drop
                   version={detail?.versionList.find((v) => v.version === row.run.version)}
                   isFinal={row.run.version != null && project.finalVersion === row.run.version}
                   isLatestResult={latestId === row.run.id} media={media} onOpen={onOpenVersion}
-                  onSatisfied={onSatisfied} onContinue={() => composerRef.current?.focus()}
+                  onContinue={() => composerRef.current?.focus()}
                   onStop={() => void act(() => creation.stopRun(name, row.run.id))}
                   onRetry={() => creation.retryRun(name, row.run.id).catch(() => onNotice("没重试成功，再试一次"))}
                   publications={row.run.version ? publications.filter((p) => p.version === row.run.version) : []}
-                  onPublish={publishable(row.run) ? () => startPublish(row.run.version!, `发布${versionTitle(row.run.version!)}`) : undefined}
                 />
               );
             case "pubRequest":

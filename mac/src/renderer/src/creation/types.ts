@@ -32,6 +32,7 @@ export interface CreationQuote {
 }
 
 export interface CreationRun {
+  systemNotice?: string;
   id: string;
   kind: "create" | "feedback";
   text: string;

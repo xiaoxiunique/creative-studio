@@ -267,14 +267,14 @@ const CreationPanel = memo(function CreationPanel({ creation, selected, setSelec
                   key={project.name} project={project} detail={detail} runs={runs} creation={creation}
                   media={media} composerRef={composerRef} dropRef={dropRef} publishRef={publishRef} onOpenQuote={openQuote}
                   onOpenVersion={version => selectVersion({ version, play: true })}
-                  onSatisfied={satisfied} onNotice={setNotice} quotes={projectQuotes} onQuotes={setProjectQuotes}
+                  onNotice={setNotice} quotes={projectQuotes} onQuotes={setProjectQuotes}
                 />
               </div>
               {tab === "details" && (
                 <div className="flex-1 min-h-0 flex flex-col">
                   <Details
                     project={project} detail={detail} runs={runs} current={current} media={media}
-                    onContinue={focusComposer} onSatisfied={satisfied}
+                    onContinue={focusComposer}
                   />
                 </div>
               )}

@@ -296,3 +296,12 @@ describe('创作项目列表和版本条', () => {
     expect(render('preview')).not.toContain('暂不可用');
   });
 });
+
+test("自动重试的实时事件不替换项目列表的最后一句", () => {
+  const project = { ...p("x"), lastMessage: "保留海浪声" };
+  const next = applyEvent({ ...empty, projects: [project] }, {
+    type: "run", project: "x", run: run("a", "working", { systemNotice: "已自动重试", text: "内部重试指令" }),
+  });
+  expect(next.projects[0].lastMessage).toBe("保留海浪声");
+  expect(next.projects[0].run?.id).toBe("a");
+});

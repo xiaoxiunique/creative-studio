@@ -473,3 +473,10 @@ describe("项目列表按标签分 tab", () => {
     expect(list.filter((x) => inTab(x, OTHER_TAB)).map((x: { name: string }) => x.name)).toEqual(["d", "e"]);
   });
 });
+
+test("自动补做只增加系统行，保留进度卡和后续用户要求", () => {
+  const auto = { ...run("a", "working"), systemNotice: "上一轮未出片，已自动重试" };
+  const rows = chatRows([auto, run("b", "starting")]);
+  expect(ids(rows)).toEqual(["system-a", "card-a", "mine-b", "card-b"]);
+  expect(rows[0]).toEqual({ kind: "system", id: "system-a", text: auto.systemNotice });
+});

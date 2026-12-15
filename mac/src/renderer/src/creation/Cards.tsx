@@ -1,7 +1,7 @@
 import { Check, Play, TriangleAlert } from "lucide-react";
 /**
  * 对话里 AI 那边的一轮（照 ChatItems.swift 的 RunCard）：同一张卡从「正在改」长成结果；
- * 进度卡（阶段、进度条、预计时间）、结果卡（视频、改了什么、继续改 / 满意、发布、这一版的发布记录）、失败卡（重试）。
+ * 进度卡（阶段、进度条、预计时间）、结果卡（视频、改了什么、继续改、这一版的发布记录）、失败卡（重试）。
  */
 import { createContext } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -44,17 +44,15 @@ function TypingDots() {
     </div>;
 }
 
-export function RunCard({ run, kind, version, isFinal, isLatestResult, media, onOpen, onSatisfied, onContinue, onRetry, onStop, publications, onPublish }: {
+export function RunCard({ run, kind, version, isFinal, isLatestResult, media, onOpen, onContinue, onRetry, onStop, publications }: {
   run: CreationRun; kind: CreationKind; version: CreationVersion | undefined;
   isFinal: boolean; isLatestResult: boolean; media: (path: string) => string | undefined;
   /** 点结果的封面：在舞台上播这一版 */
   onOpen: (version: string) => void;
-  onSatisfied: (version: string) => void; onContinue: () => void; onRetry: () => void;
+  onContinue: () => void; onRetry: () => void;
   onStop: () => void;
   /** 这一版发到了哪些账号 */
   publications: CreationPublication[];
-  /** 「发布」只在最新的、有视频的结果下面 */
-  onPublish?: () => void;
 }) {
   switch (run.status) {
     case "starting":
@@ -82,13 +80,9 @@ export function RunCard({ run, kind, version, isFinal, isLatestResult, media, on
             </div>
             <Changes changes={run.changes} />
             {isLatestResult && !isFinal && run.version && (
-              <div className="flex gap-[8px] *:flex-1">
-                <Button variant="outline" onClick={onContinue}>继续改</Button>
-                <Button onClick={() => onSatisfied(run.version!)}>满意</Button>
-              </div>
+              <Button variant="outline" onClick={onContinue}>继续改</Button>
             )}
           </div>
-          {onPublish && isFinal && <Button className="w-full" onClick={onPublish}>发布</Button>}
           <PublicationList publications={publications} />
         </div>
       );

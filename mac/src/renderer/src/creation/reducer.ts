@@ -24,7 +24,10 @@ export function applyEvent(state: CreationState, event: CreationEvent): Creation
       const next = upsert(state, event.project, event.run);
       if (!next.projects.some((p) => p.name === event.project)) return next;
       const projects = next.projects.map((p) =>
-        p.name === event.project ? { ...p, run: isActiveRun(event.run.status) ? event.run : null, lastMessage: event.run.text } : p);
+        p.name === event.project ? {
+          ...p, run: isActiveRun(event.run.status) ? event.run : null,
+          lastMessage: event.run.systemNotice ? p.lastMessage : event.run.text,
+        } : p);
       return { ...next, projects: sortedProjects(projects) };
     }
     case "ack": {
