@@ -15,7 +15,7 @@ Coding Agent 已经能自己写稿、做片、发布，制作不再是难点。�
 
 在「创作」点 **「新项目」**，写下要做的内容，附上素材。Agent 写稿、找素材、做片并检查画面。做过的项目可以用搜索和标签找回来。
 
-比如，一部十多分钟的片子里，古书右边多了一条色卡。停在第 376.5 秒，点 **「引用此刻」**，再说一句「把右边的色卡裁掉」。意见会带上第 2 版的画面和时间。第 3 版做好后，打开 **「只看改动」** 复查第六段，或进「版本对比」让两版停在同一秒。
+比如，一部十多分钟的片子里，古书右边多了一条色卡。停在第 376.5 秒，点 **「引用此刻」**，再说一句「把右边的色卡裁掉」。意见会带上第 2 版的画面和时间。第 3 版做好后，打开 **「只看改动」** 复查第六段。在 Mac 上点对话里的引用，再点「版本对比」，就能看到第 2 版和第 3 版的对应画面。段落变长或缩短时，拍板会按同一段的相对进度对齐，找不到对应段就按原来的秒数定位。从「待我处理」打开对比也会保留当前播放位置。
 
 | 引用画面，说明要改哪里 | 两版同步播放，核对修改 |
 |---|---|
@@ -88,13 +88,25 @@ Coding Agent 已经能自己写稿、做片、发布，制作不再是难点。�
 
 ### 第一次打开拍板
 
-在 Mac 上打开拍板，跟着引导走三步。做第一条片需要一个已安装、已登录或已配置模型的制作 Agent。使用起步模板还需要 [ffmpeg 和 ffprobe](https://formulae.brew.sh/formula/ffmpeg)，用 Homebrew 可运行 `brew install ffmpeg`。
+安装并登录 [Claude Code](https://code.claude.com/docs/en/setup) 或 [Codex CLI](https://developers.openai.com/codex/cli/)，任选一个就能从制片用到发布。首次打开 Mac 版拍板，跟着引导走三步。
 
 1. **选作品库。** 在系统选择框里新建一个空目录，保存时拍板会写入起步模板。已有作品库就选包含 `projects/` 的那一层，拍板会保留里面的文件。
-2. **选制作 Agent。** 拍板检测 Claude Code、Codex、bp 和 agy。缺少工具时可打开安装说明，装好后点「重新检测」。新建项目时可以单独选 Agent，后续修改沿用本项目的选择。
+2. **选默认 Agent。** 选择 Claude Code 或 Codex。还没安装时可以点「安装说明」，装好并登录后点「重新检测」。新项目可以单独选制作工具，后续修改沿用项目的选择。
 3. **选是否登录平台。** 点「跳过，进入创作」就能做片。要发布时再去「账号」登录，拍板会自动连接本机 MCP 服务。运营时钟默认关闭。
 
 在「创作」点「新项目」，试试「做一条 20 秒的短片，介绍泉州开元寺」。起步模板用插图和字幕做画面，配音用 macOS 系统语音，最后由 ffmpeg 合成。第一版做完后，暂停、点「引用此刻」，写下修改意见，再用「只看改动」复查。可以在「设置 → 作品库」更换目录和默认 Agent，保存后立即生效。
+
+### 各环节的准备工作
+
+| 环节 | 需要准备什么 |
+|---|---|
+| 制片和修改 | 作品库和默认 Agent。起步模板还需要 [ffmpeg 和 ffprobe](https://formulae.brew.sh/formula/ffmpeg)，用 Homebrew 可运行 `brew install ffmpeg`。 |
+| 新建选题、和运营聊 | 选一个已有项目当模板，选好发布账号。运营时钟关闭时也能主动发消息，默认 Agent 会回复。 |
+| 每日选题、排期和做片 | 在配置文件中自行开启 `[ops] enabled = true` 并重启后端。选题和排期用默认 Agent，制作工具可按选题单独指定。 |
+| 运营助手 | 可跨计划查看和调整选题。首次默认跟随 Claude Code 或 Codex 的选择，也能在助手里单独切换。 |
+| 手动发布 | 在「账号」登录目标平台，在「设置 → 给 AI 用」开启本机 MCP 和对应平台的发布工具。默认 Agent 起草文案，等你核对并确认后才调用发布工具。 |
+| 计划发布 | 同样需要平台账号和本机 MCP。时钟开启后，拍板按排期直接调用发布工具。自动发布默认关闭，未开启时请先核对并确认。 |
+| 热点雷达 | 开启运营时钟和选题的热点选项。默认 Agent 可以判断热点，已配置 `DEEPSEEK_API_KEY` 时也能直接使用 DeepSeek。 |
 
 ### 先看演示（不需要作品库和账号）
 
@@ -128,17 +140,14 @@ bun run dev
 ```toml
 [creation]
 root = "~/video"  # 换成你的作品库根目录
-agent = "codex"   # 可选 claude、codex、bp 或 agy
-# model = "provider/model"  # bp 的默认模型
-# models = ["agy/模型名", "agent:claude"]  # 项目或选题可单独选择
+agent = "codex"   # 或 "claude"
+# codex = "/绝对路径/codex"
+# claude = "/绝对路径/claude"
 ```
 
-省略 `agent` 时沿用旧规则。模型名以 `agy/` 开头时调用 agy，其余交给 bp。配置了 `agent` 时，新项目默认使用所选工具。可以用 `claude`、`codex`、`bp`、`agy` 字段指定程序绝对路径。
+通过引导配置的本机作品库会跟随「设置 → 给 AI 用」里的 MCP 端口和令牌。手动指定的 `shushu_url`、`shushu_token` 保持原样。更换默认 Agent 后，计划的后续对话使用新工具，之前的消息仍可查看。
 
-- [Claude Code](https://code.claude.com/docs/en/overview) 和 [Codex CLI](https://developers.openai.com/codex/cli/) 需要先完成各自的登录。[Antigravity CLI](https://antigravity.google/docs/cli/installation/) 的命令名是 `agy`。
-- bp 需要自行取得命令行程序，放到 PATH 中，运行 `bp init` 配置模型服务，用 `bp models` 检查可用模型。
-- 运营计划对话、每日选题、排期和手动发布时的文案起草仍需 bp。跨计划的「运营助手」可选 Claude Code 或 Codex，和制作 Agent 分开设置。热点雷达可用 `DEEPSEEK_API_KEY`，也可以把 `AGENT_MONITOR_LLM_VIA_BP` 设为 bp 可用的模型。
-- 通过引导配置的本机作品库会跟随「设置 → 给 AI 用」里的 MCP 端口和令牌。已手动指定的 `shushu_url`、`shushu_token` 保持原样。只有用户打开 `[ops] enabled`，计划才会自动排期、做片并按确认状态发布。
+旧配置省略 `agent` 时沿用原来的模型和会话规则，bp 是作者自用的另一种选择。
 
 [起步模板](server/starter/AGENTS.md) 从项目的 `story.json` 读取分镜。在作品库根目录运行 `./build <项目名> --note "初版"` 即可构建。接入原有制片工具时，拍板会让 Agent 按该库的 `AGENTS.md` 补充 `brief.md`、`project.mjs` 和 `segments/`，执行 `bun run registry` 和 `bun run build <项目名> --note "初版"`。两种方式都从 `projects/<层级>/<项目名>/builds/v001/` 等版本目录读取成片和 `manifest.json`，层级可以是 `demo`、`production` 或 `pipeline`。
 
