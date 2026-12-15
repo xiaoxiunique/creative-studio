@@ -1,0 +1,479 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "text": "下周多安排一些车站和海岸的选题。",
+      "at": "2026-12-14T15:20:00+08:00"
+    },
+    {
+      "role": "agent",
+      "text": "先从《海边慢车》开始，接下来是雨后的车站和傍晚的渔船。每天 19:30 发布，成片等你确认。",
+      "at": "2026-12-14T15:21:00+08:00",
+      "status": "done"
+    }
+  ],
+  "items": {
+    "2026-12-07#1": {
+      "id": "2026-12-07#1",
+      "date": "2026-12-07",
+      "slot": 1,
+      "postAt": "2026-12-07T19:30",
+      "category": "海岸",
+      "topic": "错过末班车的海鸥",
+      "status": "posted",
+      "confirmedVersion": "v001",
+      "copy": {
+        "douyin": {
+          "title": "错过末班车的海鸥",
+          "desc": "留一张会动的明信片。 #小岛放映室"
+        },
+        "channels": {
+          "title": "错过末班车的海鸥",
+          "desc": "留一张会动的明信片。 #小岛放映室"
+        },
+        "xiaohongshu": {
+          "title": "错过末班车的海鸥",
+          "desc": "留一张会动的明信片。 #小岛放映室"
+        }
+      },
+      "posts": {
+        "douyin": {
+          "due": "2026-12-07T19:30",
+          "status": "posted",
+          "accountId": "demo-gull",
+          "nickname": "纸鸥号（演示）"
+        },
+        "channels": {
+          "due": "2026-12-07T19:30",
+          "status": "posted",
+          "accountId": "demo-whale",
+          "nickname": "云鲸号（演示）"
+        },
+        "xiaohongshu": {
+          "due": "2026-12-07T19:30",
+          "status": "posted",
+          "accountId": "demo-shell",
+          "nickname": "贝壳号（演示）"
+        }
+      }
+    },
+    "2026-12-08#1": {
+      "id": "2026-12-08#1",
+      "date": "2026-12-08",
+      "slot": 1,
+      "postAt": "2026-12-08T19:30",
+      "category": "山湖",
+      "topic": "山脚下的第一班船",
+      "status": "posted",
+      "confirmedVersion": "v001",
+      "copy": {
+        "douyin": {
+          "title": "山脚下的第一班船",
+          "desc": "沿路的风景，想和你一起看。 #小岛放映室"
+        },
+        "channels": {
+          "title": "山脚下的第一班船",
+          "desc": "沿路的风景，想和你一起看。 #小岛放映室"
+        },
+        "xiaohongshu": {
+          "title": "山脚下的第一班船",
+          "desc": "沿路的风景，想和你一起看。 #小岛放映室"
+        }
+      },
+      "posts": {
+        "douyin": {
+          "due": "2026-12-08T19:30",
+          "status": "posted",
+          "accountId": "demo-gull",
+          "nickname": "纸鸥号（演示）"
+        },
+        "channels": {
+          "due": "2026-12-08T19:30",
+          "status": "posted",
+          "accountId": "demo-whale",
+          "nickname": "云鲸号（演示）"
+        },
+        "xiaohongshu": {
+          "due": "2026-12-08T19:30",
+          "status": "posted",
+          "accountId": "demo-shell",
+          "nickname": "贝壳号（演示）"
+        }
+      }
+    },
+    "2026-12-09#1": {
+      "id": "2026-12-09#1",
+      "date": "2026-12-09",
+      "slot": 1,
+      "postAt": "2026-12-09T19:30",
+      "category": "车站",
+      "topic": "把夏天装进旧车票",
+      "status": "posted",
+      "confirmedVersion": "v001",
+      "copy": {
+        "douyin": {
+          "title": "把夏天装进旧车票",
+          "desc": "把路上的片刻寄给你。 #小岛放映室"
+        },
+        "channels": {
+          "title": "把夏天装进旧车票",
+          "desc": "把路上的片刻寄给你。 #小岛放映室"
+        },
+        "xiaohongshu": {
+          "title": "把夏天装进旧车票",
+          "desc": "把路上的片刻寄给你。 #小岛放映室"
+        }
+      },
+      "posts": {
+        "douyin": {
+          "due": "2026-12-09T19:30",
+          "status": "posted",
+          "accountId": "demo-gull",
+          "nickname": "纸鸥号（演示）"
+        },
+        "channels": {
+          "due": "2026-12-09T19:30",
+          "status": "posted",
+          "accountId": "demo-whale",
+          "nickname": "云鲸号（演示）"
+        },
+        "xiaohongshu": {
+          "due": "2026-12-09T19:30",
+          "status": "posted",
+          "accountId": "demo-shell",
+          "nickname": "贝壳号（演示）"
+        }
+      }
+    },
+    "2026-12-10#1": {
+      "id": "2026-12-10#1",
+      "date": "2026-12-10",
+      "slot": 1,
+      "postAt": "2026-12-10T19:30",
+      "category": "海岸",
+      "topic": "下一站是薄荷色的海",
+      "status": "posted",
+      "confirmedVersion": "v001",
+      "copy": {
+        "douyin": {
+          "title": "下一站是薄荷色的海",
+          "desc": "留一张会动的明信片。 #小岛放映室"
+        },
+        "channels": {
+          "title": "下一站是薄荷色的海",
+          "desc": "留一张会动的明信片。 #小岛放映室"
+        },
+        "xiaohongshu": {
+          "title": "下一站是薄荷色的海",
+          "desc": "留一张会动的明信片。 #小岛放映室"
+        }
+      },
+      "posts": {
+        "douyin": {
+          "due": "2026-12-10T19:30",
+          "status": "posted",
+          "accountId": "demo-gull",
+          "nickname": "纸鸥号（演示）"
+        },
+        "channels": {
+          "due": "2026-12-10T19:30",
+          "status": "posted",
+          "accountId": "demo-whale",
+          "nickname": "云鲸号（演示）"
+        },
+        "xiaohongshu": {
+          "due": "2026-12-10T19:30",
+          "status": "posted",
+          "accountId": "demo-shell",
+          "nickname": "贝壳号（演示）"
+        }
+      }
+    },
+    "2026-12-11#1": {
+      "id": "2026-12-11#1",
+      "date": "2026-12-11",
+      "slot": 1,
+      "postAt": "2026-12-11T19:30",
+      "category": "海岸",
+      "topic": "沿着白沙滩去看风车",
+      "status": "posted",
+      "confirmedVersion": "v001",
+      "copy": {
+        "douyin": {
+          "title": "沿着白沙滩去看风车",
+          "desc": "沿路的风景，想和你一起看。 #小岛放映室"
+        },
+        "channels": {
+          "title": "沿着白沙滩去看风车",
+          "desc": "沿路的风景，想和你一起看。 #小岛放映室"
+        },
+        "xiaohongshu": {
+          "title": "沿着白沙滩去看风车",
+          "desc": "沿路的风景，想和你一起看。 #小岛放映室"
+        }
+      },
+      "posts": {
+        "douyin": {
+          "due": "2026-12-11T19:30",
+          "status": "posted",
+          "accountId": "demo-gull",
+          "nickname": "纸鸥号（演示）"
+        },
+        "channels": {
+          "due": "2026-12-11T19:30",
+          "status": "posted",
+          "accountId": "demo-whale",
+          "nickname": "云鲸号（演示）"
+        },
+        "xiaohongshu": {
+          "due": "2026-12-11T19:30",
+          "status": "posted",
+          "accountId": "demo-shell",
+          "nickname": "贝壳号（演示）"
+        }
+      }
+    },
+    "2026-12-12#1": {
+      "id": "2026-12-12#1",
+      "date": "2026-12-12",
+      "slot": 1,
+      "postAt": "2026-12-12T19:30",
+      "category": "山湖",
+      "topic": "藏在山谷里的小火车",
+      "status": "posted",
+      "confirmedVersion": "v001",
+      "copy": {
+        "douyin": {
+          "title": "藏在山谷里的小火车",
+          "desc": "把路上的片刻寄给你。 #小岛放映室"
+        },
+        "channels": {
+          "title": "藏在山谷里的小火车",
+          "desc": "把路上的片刻寄给你。 #小岛放映室"
+        },
+        "xiaohongshu": {
+          "title": "藏在山谷里的小火车",
+          "desc": "把路上的片刻寄给你。 #小岛放映室"
+        }
+      },
+      "posts": {
+        "douyin": {
+          "due": "2026-12-12T19:30",
+          "status": "posted",
+          "accountId": "demo-gull",
+          "nickname": "纸鸥号（演示）"
+        },
+        "channels": {
+          "due": "2026-12-12T19:30",
+          "status": "posted",
+          "accountId": "demo-whale",
+          "nickname": "云鲸号（演示）"
+        },
+        "xiaohongshu": {
+          "due": "2026-12-12T19:30",
+          "status": "posted",
+          "accountId": "demo-shell",
+          "nickname": "贝壳号（演示）"
+        }
+      }
+    },
+    "2026-12-13#1": {
+      "id": "2026-12-13#1",
+      "date": "2026-12-13",
+      "slot": 1,
+      "postAt": "2026-12-13T19:30",
+      "category": "车站",
+      "topic": "海面升起一轮月亮",
+      "status": "posted",
+      "confirmedVersion": "v001",
+      "copy": {
+        "douyin": {
+          "title": "海面升起一轮月亮",
+          "desc": "留一张会动的明信片。 #小岛放映室"
+        },
+        "channels": {
+          "title": "海面升起一轮月亮",
+          "desc": "留一张会动的明信片。 #小岛放映室"
+        },
+        "xiaohongshu": {
+          "title": "海面升起一轮月亮",
+          "desc": "留一张会动的明信片。 #小岛放映室"
+        }
+      },
+      "posts": {
+        "douyin": {
+          "due": "2026-12-13T19:30",
+          "status": "posted",
+          "accountId": "demo-gull",
+          "nickname": "纸鸥号（演示）"
+        },
+        "channels": {
+          "due": "2026-12-13T19:30",
+          "status": "posted",
+          "accountId": "demo-whale",
+          "nickname": "云鲸号（演示）"
+        },
+        "xiaohongshu": {
+          "due": "2026-12-13T19:30",
+          "status": "posted",
+          "accountId": "demo-shell",
+          "nickname": "贝壳号（演示）"
+        }
+      }
+    },
+    "2026-12-14#1": {
+      "id": "2026-12-14#1",
+      "date": "2026-12-14",
+      "slot": 1,
+      "postAt": "2026-12-14T19:30",
+      "category": "海岸",
+      "topic": "守夜灯塔，等一艘船",
+      "status": "unclear",
+      "confirmedVersion": "v001",
+      "copy": {
+        "douyin": {
+          "title": "守夜灯塔，等一艘船",
+          "desc": "沿路的风景，想和你一起看。 #小岛放映室"
+        },
+        "channels": {
+          "title": "守夜灯塔，等一艘船",
+          "desc": "沿路的风景，想和你一起看。 #小岛放映室"
+        },
+        "xiaohongshu": {
+          "title": "守夜灯塔，等一艘船",
+          "desc": "沿路的风景，想和你一起看。 #小岛放映室"
+        }
+      },
+      "posts": {
+        "douyin": {
+          "due": "2026-12-14T19:30",
+          "status": "posted",
+          "accountId": "demo-gull",
+          "nickname": "纸鸥号（演示）"
+        },
+        "channels": {
+          "due": "2026-12-14T19:30",
+          "status": "posted",
+          "accountId": "demo-whale",
+          "nickname": "云鲸号（演示）"
+        },
+        "xiaohongshu": {
+          "due": "2026-12-14T19:30",
+          "status": "unclear",
+          "accountId": "demo-shell",
+          "nickname": "贝壳号（演示）",
+          "error": "提交后没有收到回执，暂不重发。"
+        }
+      },
+      "project": "beacon"
+    },
+    "2026-12-15#1": {
+      "id": "2026-12-15#1",
+      "date": "2026-12-15",
+      "slot": 1,
+      "postAt": "2026-12-15T19:30",
+      "category": "车站",
+      "topic": "海边慢车，开进晚霞",
+      "status": "review",
+      "project": "coastal-rail",
+      "titleWhy": "车窗外的海湾从午后变成傍晚，适合下班路上看。",
+      "copy": {
+        "douyin": {
+          "title": "坐上这趟海边慢车，开进晚霞",
+          "desc": "从蓝天到落日，只隔了一节车厢。你会在哪一站下车？ #海边慢车 #小岛放映室"
+        },
+        "channels": {
+          "title": "海边慢车，开进晚霞",
+          "desc": "留出十六秒，坐在靠窗的位置，看最后一束光落在海面。"
+        },
+        "xiaohongshu": {
+          "title": "送你一张会动的海边车票",
+          "desc": "靠窗坐好，等红色列车穿过海湾。最喜欢第二段，太阳把整片海都染成了橘子色。 #旅行插画"
+        }
+      }
+    },
+    "2026-12-16#1": {
+      "id": "2026-12-16#1",
+      "date": "2026-12-16",
+      "slot": 1,
+      "postAt": "2026-12-16T19:30",
+      "category": "车站",
+      "topic": "雨后的玻璃车站",
+      "status": "failed",
+      "error": "第二段缺少雨声素材，合成中断。",
+      "brief": "给候车亭加上雨滴，镜头跟着一滴水滑过玻璃。"
+    },
+    "2026-12-17#1": {
+      "id": "2026-12-17#1",
+      "date": "2026-12-17",
+      "slot": 1,
+      "postAt": "2026-12-17T19:30",
+      "category": "车站",
+      "topic": "跟着渔船回家",
+      "status": "planned"
+    },
+    "2026-12-18#1": {
+      "id": "2026-12-18#1",
+      "date": "2026-12-18",
+      "slot": 1,
+      "postAt": "2026-12-18T19:30",
+      "category": "海岸",
+      "topic": "山谷里的蓝色邮筒",
+      "status": "planned"
+    },
+    "2026-12-19#1": {
+      "id": "2026-12-19#1",
+      "date": "2026-12-19",
+      "slot": 1,
+      "postAt": "2026-12-19T19:30",
+      "category": "海岸",
+      "topic": "清晨五点的海上日出",
+      "status": "planned"
+    },
+    "2026-12-20#1": {
+      "id": "2026-12-20#1",
+      "date": "2026-12-20",
+      "slot": 1,
+      "postAt": "2026-12-20T19:30",
+      "category": "山湖",
+      "topic": "穿过森林去赶集",
+      "status": "planned"
+    },
+    "2026-12-21#1": {
+      "id": "2026-12-21#1",
+      "date": "2026-12-21",
+      "slot": 1,
+      "postAt": "2026-12-21T19:30",
+      "category": "车站",
+      "topic": "码头边的冰淇淋车",
+      "status": "planned"
+    },
+    "2026-12-22#1": {
+      "id": "2026-12-22#1",
+      "date": "2026-12-22",
+      "slot": 1,
+      "postAt": "2026-12-22T19:30",
+      "category": "海岸",
+      "topic": "山里来了第一场雪",
+      "status": "planned"
+    },
+    "2026-12-23#1": {
+      "id": "2026-12-23#1",
+      "date": "2026-12-23",
+      "slot": 1,
+      "postAt": "2026-12-23T19:30",
+      "category": "海岸",
+      "topic": "候鸟飞过芦苇荡",
+      "status": "planned"
+    },
+    "2026-12-24#1": {
+      "id": "2026-12-24#1",
+      "date": "2026-12-24",
+      "slot": 1,
+      "postAt": "2026-12-24T19:30",
+      "category": "山湖",
+      "topic": "下雪天的环湖列车",
+      "status": "planned"
+    }
+  }
+}

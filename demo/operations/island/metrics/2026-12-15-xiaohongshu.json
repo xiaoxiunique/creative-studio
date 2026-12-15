@@ -1,0 +1,82 @@
+[
+  {
+    "id": "demo-shell-post-8",
+    "title": "海岸线上的第一缕光",
+    "publishedAt": "2026-12-15T07:00:00+08:00",
+    "visibility": "public",
+    "metrics": {
+      "views": 2896,
+      "collects": 122
+    }
+  },
+  {
+    "id": "demo-shell-post-6",
+    "title": "海面升起一轮月亮",
+    "publishedAt": "2026-12-13T19:30:00+08:00",
+    "visibility": "public",
+    "metrics": {
+      "views": 16076,
+      "collects": 547
+    }
+  },
+  {
+    "id": "demo-shell-post-5",
+    "title": "藏在山谷里的小火车",
+    "publishedAt": "2026-12-12T19:30:00+08:00",
+    "visibility": "public",
+    "metrics": {
+      "views": 9711,
+      "collects": 408
+    }
+  },
+  {
+    "id": "demo-shell-post-4",
+    "title": "沿着白沙滩去看风车",
+    "publishedAt": "2026-12-11T19:30:00+08:00",
+    "visibility": "public",
+    "metrics": {
+      "views": 5063,
+      "collects": 192
+    }
+  },
+  {
+    "id": "demo-shell-post-3",
+    "title": "下一站是薄荷色的海",
+    "publishedAt": "2026-12-10T19:30:00+08:00",
+    "visibility": "public",
+    "metrics": {
+      "views": 8712,
+      "collects": 296
+    }
+  },
+  {
+    "id": "demo-shell-post-2",
+    "title": "把夏天装进旧车票",
+    "publishedAt": "2026-12-09T19:30:00+08:00",
+    "visibility": "public",
+    "metrics": {
+      "views": 3907,
+      "collects": 164
+    }
+  },
+  {
+    "id": "demo-shell-post-1",
+    "title": "山脚下的第一班船",
+    "publishedAt": "2026-12-08T19:30:00+08:00",
+    "visibility": "public",
+    "metrics": {
+      "views": 4731,
+      "collects": 180
+    }
+  },
+  {
+    "id": "demo-shell-post-0",
+    "title": "错过末班车的海鸥",
+    "publishedAt": "2026-12-07T19:30:00+08:00",
+    "visibility": "public",
+    "metrics": {
+      "views": 5832,
+      "collects": 198
+    }
+  }
+]

@@ -1,0 +1,15 @@
+[creation]
+# 演示服务的工作目录是每次启动时复制的样例库。
+root = "."
+
+[ops]
+enabled = false
+
+[demo]
+enabled = true
+
+# 30 天前和今天的粉丝数
+[demo.followers]
+demo-gull = [1240, 2237]
+demo-whale = [2315, 3751]
+demo-shell = [697, 1386]

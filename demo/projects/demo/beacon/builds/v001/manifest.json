@@ -1,0 +1,31 @@
+{
+  "created": "2026-12-14 08:20:00",
+  "duration": 16,
+  "note": "从暮色到入夜",
+  "segments": [
+    {
+      "id": "s1",
+      "t0": 0,
+      "dur": 4,
+      "change": "new"
+    },
+    {
+      "id": "s2",
+      "t0": 4,
+      "dur": 4,
+      "change": "new"
+    },
+    {
+      "id": "s3",
+      "t0": 8,
+      "dur": 4,
+      "change": "new"
+    },
+    {
+      "id": "s4",
+      "t0": 12,
+      "dur": 4,
+      "change": "new"
+    }
+  ]
+}

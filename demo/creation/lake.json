@@ -1,0 +1,23 @@
+{
+  "tags": [
+    "山湖"
+  ],
+  "runs": [
+    {
+      "id": "lake-v001",
+      "kind": "create",
+      "origin": "request",
+      "text": "画一艘红白帆船，慢慢穿过清晨的湖面。",
+      "quotes": [],
+      "status": "done",
+      "progress": 1,
+      "version": "v001",
+      "changes": [
+        "帆船缓缓驶入山谷",
+        "用水面的倒影收尾"
+      ],
+      "startedAt": "2026-12-12T08:15:00+08:00",
+      "endedAt": "2026-12-12T08:20:00+08:00"
+    }
+  ]
+}

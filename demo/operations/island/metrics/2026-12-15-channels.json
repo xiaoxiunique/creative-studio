@@ -1,0 +1,92 @@
+[
+  {
+    "id": "demo-whale-post-8",
+    "title": "海岸线上的第一缕光",
+    "publishedAt": "2026-12-15T07:00:00+08:00",
+    "visibility": "public",
+    "metrics": {
+      "views": 5162,
+      "collects": 103
+    }
+  },
+  {
+    "id": "demo-whale-post-7",
+    "title": "守夜灯塔，等一艘船",
+    "publishedAt": "2026-12-14T19:30:00+08:00",
+    "visibility": "public",
+    "metrics": {
+      "views": 17931,
+      "collects": 287
+    }
+  },
+  {
+    "id": "demo-whale-post-6",
+    "title": "海面升起一轮月亮",
+    "publishedAt": "2026-12-13T19:30:00+08:00",
+    "visibility": "public",
+    "metrics": {
+      "views": 10971,
+      "collects": 132
+    }
+  },
+  {
+    "id": "demo-whale-post-5",
+    "title": "藏在山谷里的小火车",
+    "publishedAt": "2026-12-12T19:30:00+08:00",
+    "visibility": "public",
+    "metrics": {
+      "views": 13632,
+      "collects": 273
+    }
+  },
+  {
+    "id": "demo-whale-post-4",
+    "title": "沿着白沙滩去看风车",
+    "publishedAt": "2026-12-11T19:30:00+08:00",
+    "visibility": "public",
+    "metrics": {
+      "views": 24861,
+      "collects": 398
+    }
+  },
+  {
+    "id": "demo-whale-post-3",
+    "title": "下一站是薄荷色的海",
+    "publishedAt": "2026-12-10T19:30:00+08:00",
+    "visibility": "public",
+    "metrics": {
+      "views": 12172,
+      "collects": 146
+    }
+  },
+  {
+    "id": "demo-whale-post-2",
+    "title": "把夏天装进旧车票",
+    "publishedAt": "2026-12-09T19:30:00+08:00",
+    "visibility": "public",
+    "metrics": {
+      "views": 18192,
+      "collects": 364
+    }
+  },
+  {
+    "id": "demo-whale-post-1",
+    "title": "山脚下的第一班船",
+    "publishedAt": "2026-12-08T19:30:00+08:00",
+    "visibility": "public",
+    "metrics": {
+      "views": 12561,
+      "collects": 201
+    }
+  },
+  {
+    "id": "demo-whale-post-0",
+    "title": "错过末班车的海鸥",
+    "publishedAt": "2026-12-07T19:30:00+08:00",
+    "visibility": "public",
+    "metrics": {
+      "views": 8315,
+      "collects": 100
+    }
+  }
+]

@@ -1,0 +1,31 @@
+{
+  "created": "2026-12-15 09:20:00",
+  "duration": 16,
+  "note": "开场和第三段改用红色车身",
+  "segments": [
+    {
+      "id": "s1",
+      "t0": 0,
+      "dur": 4,
+      "change": "changed"
+    },
+    {
+      "id": "s2",
+      "t0": 4,
+      "dur": 4,
+      "change": "same"
+    },
+    {
+      "id": "s3",
+      "t0": 8,
+      "dur": 4,
+      "change": "changed"
+    },
+    {
+      "id": "s4",
+      "t0": 12,
+      "dur": 4,
+      "change": "same"
+    }
+  ]
+}

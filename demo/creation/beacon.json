@@ -1,0 +1,23 @@
+{
+  "tags": [
+    "海岸"
+  ],
+  "runs": [
+    {
+      "id": "beacon-v001",
+      "kind": "create",
+      "origin": "request",
+      "text": "用四个镜头拍下傍晚的灯塔，最后让灯光扫过海面。",
+      "quotes": [],
+      "status": "done",
+      "progress": 1,
+      "version": "v001",
+      "changes": [
+        "塔灯从左侧海面扫过",
+        "后半段切到夜景"
+      ],
+      "startedAt": "2026-12-14T08:15:00+08:00",
+      "endedAt": "2026-12-14T08:20:00+08:00"
+    }
+  ]
+}

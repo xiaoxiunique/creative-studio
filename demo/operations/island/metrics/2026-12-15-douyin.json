@@ -1,0 +1,92 @@
+[
+  {
+    "id": "demo-gull-post-8",
+    "title": "海岸线上的第一缕光",
+    "publishedAt": "2026-12-15T07:00:00+08:00",
+    "visibility": "public",
+    "metrics": {
+      "views": 4273,
+      "collects": 85
+    }
+  },
+  {
+    "id": "demo-gull-post-7",
+    "title": "守夜灯塔，等一艘船",
+    "publishedAt": "2026-12-14T19:30:00+08:00",
+    "visibility": "public",
+    "metrics": {
+      "views": 8461,
+      "collects": 135
+    }
+  },
+  {
+    "id": "demo-gull-post-6",
+    "title": "海面升起一轮月亮",
+    "publishedAt": "2026-12-13T19:30:00+08:00",
+    "visibility": "public",
+    "metrics": {
+      "views": 12536,
+      "collects": 150
+    }
+  },
+  {
+    "id": "demo-gull-post-5",
+    "title": "藏在山谷里的小火车",
+    "publishedAt": "2026-12-12T19:30:00+08:00",
+    "visibility": "public",
+    "metrics": {
+      "views": 18520,
+      "collects": 370
+    }
+  },
+  {
+    "id": "demo-gull-post-4",
+    "title": "沿着白沙滩去看风车",
+    "publishedAt": "2026-12-11T19:30:00+08:00",
+    "visibility": "public",
+    "metrics": {
+      "views": 6718,
+      "collects": 107
+    }
+  },
+  {
+    "id": "demo-gull-post-3",
+    "title": "下一站是薄荷色的海",
+    "publishedAt": "2026-12-10T19:30:00+08:00",
+    "visibility": "public",
+    "metrics": {
+      "views": 12170,
+      "collects": 146
+    }
+  },
+  {
+    "id": "demo-gull-post-2",
+    "title": "把夏天装进旧车票",
+    "publishedAt": "2026-12-09T19:30:00+08:00",
+    "visibility": "public",
+    "metrics": {
+      "views": 6812,
+      "collects": 136
+    }
+  },
+  {
+    "id": "demo-gull-post-1",
+    "title": "山脚下的第一班船",
+    "publishedAt": "2026-12-08T19:30:00+08:00",
+    "visibility": "public",
+    "metrics": {
+      "views": 3850,
+      "collects": 62
+    }
+  },
+  {
+    "id": "demo-gull-post-0",
+    "title": "错过末班车的海鸥",
+    "publishedAt": "2026-12-07T19:30:00+08:00",
+    "visibility": "public",
+    "metrics": {
+      "views": 4200,
+      "collects": 50
+    }
+  }
+]

@@ -1,0 +1,19 @@
+name = "island"
+product = "小岛放映室"
+template = "coastal-rail"
+positioning = "每天一张会动的旅行明信片，记录海岸、山湖和沿途的小站。"
+method = "用四个镜头讲完一段旅程。竖版插画，保留环境声或轻音乐。"
+categories = ["海岸", "山湖", "车站"]
+perDay = 1
+planAhead = 7
+planAt = "17:00"
+autoPublish = false
+accounts = [
+  { platform = "douyin", accountId = "demo-gull", nickname = "纸鸥号（演示）" },
+  { platform = "channels", accountId = "demo-whale", nickname = "云鲸号（演示）" },
+  { platform = "xiaohongshu", accountId = "demo-shell", nickname = "贝壳号（演示）" }
+]
+
+[slots]
+weekday = ["19:30"]
+weekend = ["19:30"]
