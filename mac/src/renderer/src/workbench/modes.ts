@@ -1,9 +1,9 @@
-/** 工作台的三个模式：账号（原来的主界面）/ 创作 / 运营。纯逻辑，不碰 DOM 和 React，bun 测试里可直接引入 */
+/** 工作台的三个模式：创作 / 账号（原来的主界面）/ 运营。纯逻辑，不碰 DOM 和 React，bun 测试里可直接引入 */
 export type Mode = "accounts" | "creation" | "ops";
 
 export const MODES: { id: Mode; label: string; key: "1" | "2" | "3" }[] = [
-  { id: "accounts", label: "账号", key: "1" },
-  { id: "creation", label: "创作", key: "2" },
+  { id: "creation", label: "创作", key: "1" },
+  { id: "accounts", label: "账号", key: "2" },
   { id: "ops", label: "运营", key: "3" },
 ];
 
@@ -15,10 +15,10 @@ export function modeForShortcut(e: { metaKey: boolean; ctrlKey: boolean; key: st
   return MODES.find((m) => m.key === e.key)?.id ?? null;
 }
 
-/** 上次停留的模式；没存过或不认识就回到账号 */
+/** 上次停留的模式；没存过或不认识就回到创作 */
 export function loadMode(): Mode {
   const saved = localStorage.getItem(STORAGE_KEY);
-  return MODES.find((m) => m.id === saved)?.id ?? "accounts";
+  return MODES.find((m) => m.id === saved)?.id ?? "creation";
 }
 
 export function saveMode(mode: Mode): void {
