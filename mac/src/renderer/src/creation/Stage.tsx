@@ -27,7 +27,7 @@ function segmentTitle(s: CreationSegment, index: number) {
   return `第 ${index + 1} 段 · ${s.t0.toFixed(1)}–${(s.t0 + s.dur).toFixed(1)} 秒`;
 }
 
-const AREA = "flex-1 min-w-0 flex flex-col items-center gap-[10px] pt-[18px] px-6 pb-[14px] bg-background";
+const AREA = "relative isolate flex-1 min-w-0 flex flex-col items-center gap-[10px] pt-[18px] px-6 pb-[14px] bg-background";
 const EMPTY = "m-auto flex flex-col items-center gap-[8px]";
 
 export function Stage({ project, versions, current, runs, loaded, media, onSelectVersion, playKey, quotes, onQuote }: {
@@ -287,19 +287,14 @@ function BigPlayer({ src, cover, videoRef, onTime }: {
     video.currentTime = Math.min(Math.max(0, video.currentTime + step), Number.isFinite(video.duration) ? video.duration : Infinity);
   };
 
-  return (
+  const screen = (
     <div className="size-full [container-type:size] grid place-items-center outline-none" tabIndex={-1} onKeyDownCapture={onKeyDownCapture}>
       <div aria-busy={!showVideo}
         className={cn('relative overflow-hidden rounded-xl bg-muted shadow-lg ring-1 ring-border',
           videoRatio && 'transition-[width,height] duration-200 ease-out motion-reduce:transition-none')}
         style={{ width: `min(100cqw, 100cqh * ${ratio})`, height: `min(100cqh, 100cqw / ${ratio})` }}
       >
-        {!showVideo && !coverRatio && (
-          <div className="absolute inset-0 grid place-items-center">
-            <Skeleton className="absolute inset-0 bg-fill motion-reduce:animate-none" />
-            <Spinner className="text-muted-foreground motion-reduce:animate-none" />
-          </div>
-        )}
+        {!showVideo && !coverRatio && <Skeleton className="absolute inset-0 bg-fill motion-reduce:animate-none" />}
         {cover && <img src={cover} alt="" className={cn('absolute inset-0 size-full object-contain', !coverRatio && 'opacity-0')}
           onLoad={e => setCoverRatio(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)}
           onError={() => setCoverRatio(undefined)} />}
@@ -317,5 +312,22 @@ function BigPlayer({ src, cover, videoRef, onTime }: {
         />}
       </div>
     </div>
+  );
+
+  // 蒙版和播放器同一把 key，但放在尺寸容器外，覆盖整个舞台。连点换版也不拦截点击。
+  return (
+    <>
+      {screen}
+      <div className={cn(
+        'pointer-events-none absolute inset-0 z-10 grid place-items-center bg-background/60 backdrop-blur-[10px]',
+        showVideo && 'opacity-0 motion-safe:animate-[stage-reveal_360ms_ease-in-out]',
+      )}>
+        {!showVideo && (
+          <span className="motion-safe:animate-in fade-in delay-150 fill-mode-backwards">
+            <Spinner className="text-muted-foreground motion-reduce:animate-none" />
+          </span>
+        )}
+      </div>
+    </>
   );
 }

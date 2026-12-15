@@ -7,6 +7,7 @@ h3 { font-size: 13px; font-weight: 600; margin: 0; }
 
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes pulse { 50% { opacity: 0.3; } }
+@keyframes stage-reveal { from { opacity: 1; } to { opacity: 0; } }
 
 /* 创作对话的动画：正在输入、进度条的光、发布中来回扫 */
 @keyframes cr-typing { 0%, 100% { opacity: 0.35; transform: none; } 40% { opacity: 1; transform: translateY(-3px); } }
