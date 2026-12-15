@@ -317,8 +317,24 @@ fn store_images(mgr: &RunManager, quotes: &mut [Quote]) -> Result<(), String> {
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(b64)
             .map_err(|_| "截图格式不对")?;
-        let dir = mgr.store().uploads_dir();
+        // Non-interactive Claude/Codex can read the library, but cannot
+        // ask for access to the server's config folder. Keep new grabs
+        // beside other user-supplied media, with the legacy path unchanged.
+        let cfg = &mgr.inner.cfg;
+        let in_library = cfg.agent.is_some()
+            || cfg.models.iter().any(|m| super::agent::Agent::from_id(m).is_some());
+        let dir = if in_library {
+            mgr.root().join(".cr/uploads")
+        } else {
+            mgr.store().uploads_dir()
+        };
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        if in_library {
+            let real = dir.canonicalize().map_err(|e| e.to_string())?;
+            if !real.starts_with(mgr.root().canonicalize().map_err(|e| e.to_string())?) {
+                return Err("作品库素材目录越界".into());
+            }
+        }
         let file = dir.join(format!(
             "{}-{}.{ext}",
             chrono::Utc::now().timestamp_millis(),

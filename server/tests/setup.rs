@@ -21,7 +21,7 @@ fn wizard_requires_auth_preserves_settings_and_switches_libraries_live() {
     let home = tmp.path();
     let bin = home.join("bin");
     let empty = home.join("新作品 库");
-    let other = home.join("existing");
+    let other = home.join("existing library");
     let config = home.join("config.toml");
     for dir in [&bin, &empty, &other] {
         fs::create_dir(dir).unwrap();
@@ -159,6 +159,26 @@ fn wizard_requires_auth_preserves_settings_and_switches_libraries_live() {
         json!([])
     );
     assert_eq!(get("/api/ops/plans")["plans"][0]["plan"]["name"], "test");
+    // The new agents only need access within the library. The fake Claude
+    // can read the requested grab from there, including a path with spaces.
+    fs::write(bin.join("claude"), r#"#!/bin/sh
+for file in "$PWD"/.cr/uploads/*.jpg; do
+  case "$*" in
+    *"$file"*) test -s "$file" && printf '%s\n' '{"type":"result","is_error":false,"result":"读到了引用画面"}';;
+  esac
+done
+"#).unwrap();
+    let messages = "/api/creation/projects/same/messages";
+    client.post(format!("{url}{messages}")).bearer_auth(&token)
+        .json(&json!({"text":"改标题","quotes":[{"kind":"frame","at":12.3,"image":"data:image/jpeg;base64,/9j/4AAQ"}]}))
+        .send().unwrap().error_for_status().unwrap();
+    for _ in 0..100 {
+        if get(messages)["runs"][0]["status"] == "replied" {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(40));
+    }
+    assert_eq!(get(messages)["runs"][0]["reply"], "读到了引用画面");
     tags("second");
     assert_eq!(save(&empty, "codex").status(), 200);
     assert_eq!(
