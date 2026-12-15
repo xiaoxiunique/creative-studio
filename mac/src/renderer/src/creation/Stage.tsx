@@ -3,7 +3,7 @@ import { Skeleton } from "@/components/ui/skeleton";
  * 创作的舞台（中间最大的一块）：选中那一版的大播放器（暂停时 ← / → 逐帧）或图片，
  * 下面是分段条（点一段跳过去，右键引用这一段）和各版缩略图（点一张换版本）。还没有版本时显示正在做到哪。
  * 播放器下面「引用此刻」截下这一帧、「引用片段」引用播到的那一段，都放进对话输入框（照 FrameQuoteView / MaterialRef.swift）。
- * `playKey` 每加一就从头带声音播一次（在对话里点了某一版的结果）。
+ * 点对话里的结果从头播，点已发引用则停在对应画面。
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { Check, Columns2, MapPin, Quote } from "lucide-react";
@@ -23,7 +23,15 @@ import { VersionCompare } from './VersionCompare';
 const AREA = "relative isolate flex-1 min-w-0 flex flex-col items-center gap-[10px] pt-[18px] px-6 pb-[14px] bg-background";
 const EMPTY = "m-auto flex flex-col items-center gap-[8px]";
 
-export function Stage({ project, versions, current, runs, loaded, media, onSelectVersion, playKey, quotes, onQuote }: {
+export interface StageSelection {
+  project: string;
+  version: string;
+  output?: string;
+  at?: number;
+  play?: boolean;
+}
+
+export function Stage({ project, versions, current, runs, loaded, media, onSelectVersion, selection, onSelectOutput, onNotice, quotes, onQuote }: {
   project: CreationProject;
   /** 新的在前 */
   versions: CreationVersion[];
@@ -33,39 +41,58 @@ export function Stage({ project, versions, current, runs, loaded, media, onSelec
   loaded: boolean;
   media: (path: string) => string | undefined;
   onSelectVersion: (version: string) => void;
-  playKey: number;
+  selection?: StageSelection;
+  onSelectOutput: (output: string) => void;
+  onNotice: (message: string) => void;
   /** 输入框里已经引用的（分段条上描出来） */
   quotes: CreationQuote[];
   onQuote: (quote: CreationQuote) => void;
 }) {
   const strip = useRef<HTMLDivElement>(null);
   const [compare, setCompare] = useState(false);
-  const [output, setOutput] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const player = useRef<HTMLVideoElement>(null);
   /** 播到哪了（秒），「引用片段」按它找那一段 */
   const [time, setTime] = useState(0);
   const [grabbing, setGrabbing] = useState(false);
-  const outputPath = current && (current.outputs.find((o) => o === output) ?? current.outputs[0]);
+  const outputPath = current && (current.outputs.find(o => o === selection?.output) ?? current.outputs[0]);
   const src = outputPath ? media(outputPath) : undefined;
   const coverPath = stageCover(current, project.latest);
   const cover = coverPath ? media(coverPath) : undefined;
 
-  // 换版本就回到这一版的第一个成片
+  // 换版本时保持选中的缩略图可见
   useEffect(() => {
     strip.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     setCompare(false);
-    setOutput(null);
-    setTime(0);
   }, [current?.version]);
-  // 对话里点了结果：带声音从头播
+  useEffect(() => { setTime(0); }, [src]);
+
+  // 等新成片读到时长再定位；连点时撤掉上一次的回调，避免把新画面拉回旧时间。
   useEffect(() => {
-    if (playKey === 0) return;
     const v = player.current;
-    if (!v) return;
-    v.currentTime = 0;
-    void v.play().catch(() => {});
-  }, [playKey]);
+    if (!v || !selection) return;
+    if (selection.play) {
+      v.currentTime = 0;
+      void v.play().catch(() => {});
+      return;
+    }
+    const at = selection.at;
+    if (at == null) return;
+    v.pause();
+    const seekQuote = () => {
+      v.currentTime = Math.min(at, v.duration);
+      v.focus({ preventScroll: true });
+    };
+    const unavailable = () => onNotice('这条引用对应的视频已不可用');
+    if (v.error) return unavailable();
+    v.addEventListener('error', unavailable, { once: true });
+    if (v.readyState >= HTMLMediaElement.HAVE_METADATA) seekQuote();
+    else v.addEventListener('loadedmetadata', seekQuote, { once: true });
+    return () => {
+      v.removeEventListener('loadedmetadata', seekQuote);
+      v.removeEventListener('error', unavailable);
+    };
+  }, [selection, onNotice]);
 
   const seek = (at: number) => {
     const v = player.current;
@@ -126,7 +153,7 @@ export function Stage({ project, versions, current, runs, loaded, media, onSelec
       <ImagePreview url={preview} onClose={() => setPreview(null)} />
       {current.outputs.length > 1 && (
         <div className="flex-none">
-          <ToggleGroup type="single" variant="outline" size="sm" value={outputPath} onValueChange={(o) => o && setOutput(o)}>
+          <ToggleGroup type="single" variant="outline" size="sm" value={outputPath} onValueChange={(o) => o && onSelectOutput(o)}>
             {current.outputs.map((o, index) => (
               <ToggleGroupItem key={o} value={o}>成片 {index + 1}</ToggleGroupItem>
             ))}

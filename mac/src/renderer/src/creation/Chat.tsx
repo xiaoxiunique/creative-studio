@@ -31,7 +31,7 @@ const errorText = (e: unknown) => {
   return /[一-龥]/.test(message) && !/amux|127[.]0|Error:|https?:/.test(message) ? message : '操作失败，请重试';
 };
 
-export function Chat({ project, detail, runs, creation, media, composerRef, dropRef, publishRef, onOpenVersion, onSatisfied, onNotice, quotes, onQuotes }: {
+export function Chat({ project, detail, runs, creation, media, composerRef, dropRef, publishRef, onOpenVersion, onOpenQuote, onSatisfied, onNotice, quotes, onQuotes }: {
   project: CreationProject; detail: CreationProjectDetail | undefined;
   /** App 的轮次和电脑上做的版本，旧的在前 */
   runs: CreationRun[];
@@ -41,6 +41,7 @@ export function Chat({ project, detail, runs, creation, media, composerRef, drop
   /** 拖进创作模式的文件交给这里的附件 */
   dropRef: RefObject<((files: File[]) => void) | null>;
   onOpenVersion: (version: string) => void;
+  onOpenQuote: (quote: CreationQuote) => void;
   onSatisfied: (version: string) => void;
   onNotice: (text: string) => void;
   /** 工具栏的「发布…」：从这里开始发布某一版（先选账号） */
@@ -155,7 +156,7 @@ export function Chat({ project, detail, runs, creation, media, composerRef, drop
         {rows.map((row) => {
           switch (row.kind) {
             case "mine":
-              return <MyMessage versions={versions} key={row.id} run={row.run} creation={creation} collapsed={row.collapsed} />;
+              return <MyMessage versions={versions} key={row.id} run={row.run} creation={creation} collapsed={row.collapsed} onOpenQuote={onOpenQuote} />;
             case "ack":
               return <AgentBubble key={row.id} text={row.run.ack} />;
             case "superseded":
@@ -228,7 +229,10 @@ export function subtitle(project: CreationProject, runs: CreationRun[], connecti
 }
 
 /** 我说的话：带的照片 / 视频在上，文字和引用在气泡里 */
-function MyMessage({ versions, run, creation, collapsed = false }: { versions: CreationProjectDetail["versionList"]; run: CreationRun; creation: Creation; collapsed?: boolean }) {
+function MyMessage({ versions, run, creation, collapsed = false, onOpenQuote }: {
+  versions: CreationProjectDetail['versionList']; run: CreationRun; creation: Creation; collapsed?: boolean;
+  onOpenQuote: (quote: CreationQuote) => void;
+}) {
   const [open, setOpen] = useState(false);
   const { text: full, files } = splitAttachments(run.text);
   // 又发了一次同一份说明：只露第一行，点开看全文
@@ -251,7 +255,14 @@ function MyMessage({ versions, run, creation, collapsed = false }: { versions: C
             <span className="text-primary-foreground/80"> · 同一份说明，重新开始做 <Button variant="link" className="h-auto p-0 align-baseline text-inherit" onClick={() => setOpen(true)}>展开</Button></span>
           )}
           {run.quotes.length > 0 && (
-            <div className="flex flex-wrap gap-[4px] mt-[6px]">{run.quotes.map((q, i) => <span key={i} className="text-caption py-[1px] px-[7px] rounded-full bg-primary-foreground/15">{quoteLabel(q, versions)}</span>)}</div>
+            <div className="flex flex-wrap gap-[4px] mt-[6px]">
+              {run.quotes.map((q, i) => (
+                <button key={i} type="button" title="在舞台上查看引用" onClick={() => onOpenQuote(q)}
+                  className="text-caption py-[1px] px-[7px] rounded-full bg-primary-foreground/15 hover:bg-primary-foreground/30 hover:underline">
+                  {quoteLabel(q, versions)}
+                </button>
+              ))}
+            </div>
           )}
         </div>
       )}

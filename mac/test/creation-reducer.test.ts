@@ -276,7 +276,7 @@ describe('创作项目列表和版本条', () => {
       }));
       return renderToStaticMarkup(createElement(Stage, {
         project: p('作品'), versions, current: versions[0], runs: [], loaded: true,
-        media: path => path, onSelectVersion() {}, playKey: 0, quotes: [], onQuote() {},
+        media: path => path, onSelectVersion() {}, onSelectOutput() {}, onNotice() {}, quotes: [], onQuote() {},
       }));
     };
     const single = render('v002');

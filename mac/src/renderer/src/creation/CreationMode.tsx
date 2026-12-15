@@ -22,8 +22,8 @@ import { NewProject } from "./NewProject";
 import { carriesFiles } from "./composing";
 import { ProjectList } from "./ProjectList";
 import { ProjectTagsDialog } from './ProjectTagsDialog';
-import { Stage } from "./Stage";
-import { addQuote, builtElsewhere, finalState, mergedRuns, versionTitle } from "./rules";
+import { Stage, type StageSelection } from './Stage';
+import { addQuote, builtElsewhere, finalState, mergedRuns, quoteTarget, versionTitle } from "./rules";
 import { isActiveRun, type CreationQuote } from "./types";
 import type { useCreation } from "./useCreation";
 
@@ -75,8 +75,7 @@ const CreationPanel = memo(function CreationPanel({ creation, selected, setSelec
   const [tab, setTab] = useState<"chat" | "details">("chat");
   /** 输入框里引用了、还没发的，按项目记 */
   const [quotes, setQuotes] = useState<Record<string, CreationQuote[]>>({});
-  /** 每加一，舞台从头带声音播一次 */
-  const [playKey, setPlayKey] = useState(0);
+  const [selection, setSelection] = useState<StageSelection>();
   const publishRef = useRef<((version: string) => void) | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
@@ -98,6 +97,7 @@ const CreationPanel = memo(function CreationPanel({ creation, selected, setSelec
   // 打开一个项目：拉它的对话和详情
   useEffect(() => {
     let current = true;
+    setSelection(undefined);
     setFailed(null);
     if (selected) void creation.load(selected).catch(() => { if (current) setFailed(selected); });
     return () => { current = false; };
@@ -145,11 +145,14 @@ const CreationPanel = memo(function CreationPanel({ creation, selected, setSelec
     [detail?.versionList, fin.version],
   );
   const current = versionList.find((v) => v.version === versions[name]) ?? versionList[0];
-  const selectVersion = (v: string) => setVersions((all) => ({ ...all, [name]: v }));
-  // 对话里点了某一版的结果：舞台换到这一版并带声音播
-  const openVersion = (v: string) => {
-    selectVersion(v);
-    setPlayKey((k) => k + 1);
+  const selectVersion = (next: Omit<StageSelection, 'project'>) => {
+    setVersions(all => ({ ...all, [name]: next.version }));
+    setSelection({ ...next, project: name });
+  };
+  const openQuote = (quote: CreationQuote) => {
+    const target = quoteTarget(quote, versionList);
+    if (!target) return setNotice('这条引用对应的版本或片段已不可用');
+    selectVersion(target);
   };
   const isFinal = current != null && current.version === fin.version;
   const canPublish = current != null && current.outputs.length > 0 && !detail?.opsDay;
@@ -244,7 +247,10 @@ const CreationPanel = memo(function CreationPanel({ creation, selected, setSelec
               </div>
             ) : <Stage
               key={project.name} project={project} versions={versionList} current={current} runs={runs} loaded={detail != null}
-              media={media} onSelectVersion={selectVersion} playKey={playKey} quotes={projectQuotes} onQuote={quote}
+              media={media} onSelectVersion={version => selectVersion({ version })} quotes={projectQuotes} onQuote={quote}
+              selection={selection?.project === name && selection.version === current?.version ? selection : undefined}
+              onSelectOutput={output => current && setSelection({ project: name, version: current.version, output })}
+              onNotice={setNotice}
             />}
             <aside className="w-[clamp(320px,28vw,380px)] flex-none border-l-[0.5px] border-border flex flex-col min-h-0 bg-background">
               <div className="h-[44px] flex-none flex items-center justify-start px-[16px] border-b-[0.5px] border-border">
@@ -259,7 +265,8 @@ const CreationPanel = memo(function CreationPanel({ creation, selected, setSelec
               <div className="flex-1 min-h-0 flex flex-col" style={tab === "chat" ? undefined : { display: "none" }}>
                 <Chat
                   key={project.name} project={project} detail={detail} runs={runs} creation={creation}
-                  media={media} composerRef={composerRef} dropRef={dropRef} publishRef={publishRef} onOpenVersion={openVersion}
+                  media={media} composerRef={composerRef} dropRef={dropRef} publishRef={publishRef} onOpenQuote={openQuote}
+                  onOpenVersion={version => selectVersion({ version, play: true })}
                   onSatisfied={satisfied} onNotice={setNotice} quotes={projectQuotes} onQuotes={setProjectQuotes}
                 />
               </div>

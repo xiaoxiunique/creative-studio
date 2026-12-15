@@ -3,7 +3,7 @@ import { draftProblem, parseTags, youtubeTagsLength } from "../src/renderer/src/
 import { describe, expect, test } from "bun:test";
 import {
   audience, builtElsewhere, finalState, previewAfterTitle, stageText, chatRows, composeMessage, dayGroup, deltaText, etaText, latestResultId, mergedRuns,
-  addQuote, compareTime, frameQuote, frameStep, PAGE_SIZE, quoteKey, segmentAt, segmentQuote, platformBadge, projectPreview, platformColor, platformLabel, PLATFORMS, publishIntent, relativeTime, seconds,
+  addQuote, compareTime, frameQuote, frameStep, PAGE_SIZE, quoteKey, quoteTarget, segmentAt, segmentQuote, platformBadge, projectPreview, platformColor, platformLabel, PLATFORMS, publishIntent, relativeTime, seconds,
   splitAttachments, titleName, titleRange, took, versionNumber, versionTitle, visibleRuns,
 } from "../src/renderer/src/creation/rules";
 import type { CreationPublication, CreationRun, CreationVersion, RunStatus } from "../src/renderer/src/creation/types";
@@ -352,6 +352,31 @@ describe("YouTube 的标签和字数", () => {
 // 照 MaterialRef.swift 的 quote(at:)：片段指向它的源文件，此刻是成片里的一帧
 describe("引用", () => {
   const s3 = { id: "s03", t0: 4, dur: 2.5, change: "changed", file: "segments/s03.mp4" };
+  const version: CreationVersion = {
+    version: 'v003', created: '', note: '', outputs: ['a.mp4', 'b.mp4'], images: [], docs: [], segments: [s3], final: false,
+  };
+
+  test('点时刻定位到被引用的成片和原始时间，不用四舍五入的标签', () => {
+    const q = frameQuote('v003', 'b.mp4', 7.26);
+    expect(quoteTarget(q, [{ ...version, version: 'v004' }, version])).toEqual({ version: 'v003', output: 'b.mp4', at: 7.26 });
+    expect(quoteTarget({ ...q, at: 0, file: null }, [version])).toEqual({ version: 'v003', output: 'a.mp4', at: 0 });
+  });
+
+  test('点片段定位到段首，不把源码当成片；缺时间时按段 ID 查', () => {
+    const q = segmentQuote('v003', s3);
+    const target = { version: 'v003', output: 'a.mp4', at: 4 };
+    expect(quoteTarget(q, [version])).toEqual(target);
+    expect(quoteTarget({ ...q, t0: null }, [version])).toEqual(target);
+  });
+
+  test('版本、成片或定位信息失效时不跳转到别处', () => {
+    const q = frameQuote('v003', 'b.mp4', 4);
+    expect(quoteTarget(q, [])).toBeNull();
+    expect(quoteTarget(q, [{ ...version, outputs: ['a.mp4'] }])).toBeNull();
+    expect(quoteTarget({ ...q, at: null }, [version])).toBeNull();
+    expect(quoteTarget({ ...segmentQuote('v003', s3), t0: null, segment: 'gone' }, [version])).toBeNull();
+    expect(quoteTarget(segmentQuote('v003', s3), [{ ...version, outputs: [] }])).toBeNull();
+  });
   test("片段带起止时间和源文件，此刻带时间和成片", () => {
     expect(segmentQuote("v003", s3)).toEqual({
       kind: "segment", version: "v003", label: "s03 · v003", segment: "s03", t0: 4, t1: 6.5, file: "segments/s03.mjs",

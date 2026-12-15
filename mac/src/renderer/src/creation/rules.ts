@@ -570,6 +570,20 @@ export function frameQuote(version: string, output: string, at: number): Creatio
   return { kind: "frame", version, label: `成片 ${at.toFixed(1)}s · ${version}`, at, file: output };
 }
 
+/** 时刻引用指向具体成片；分段的 file 是源码，不能拿它当视频地址。 */
+export function quoteTarget(q: CreationQuote, versions: CreationVersion[]) {
+  const version = versions.find(v => v.version === q.version);
+  if (!version) return null;
+  const output = (q.kind === 'frame' || q.kind === 'output') && q.file ? q.file : version.outputs[0];
+  if (output && !version.outputs.includes(output)) return null;
+  const timed = q.kind === 'frame' || q.kind === 'segment';
+  if (timed && !output) return null;
+  const at = q.kind === 'frame' ? q.at
+    : q.kind === 'segment' ? q.t0 ?? version.segments.find(s => s.id === q.segment)?.t0 : 0;
+  if (at == null || !Number.isFinite(at) || at < 0) return null;
+  return { version: version.version, output, at };
+}
+
 /** 认同一处引用：种类、版本、哪段或哪个文件、哪一刻（ComposerModel 的 key） */
 export function quoteKey(q: CreationQuote): string {
   return [q.kind, q.version, q.segment ?? q.file ?? "", q.at ?? ""].join("|");
