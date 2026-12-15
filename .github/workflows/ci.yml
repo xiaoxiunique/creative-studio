@@ -22,6 +22,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: server
+      # 成片相关的测试会真调 ffmpeg 合成小视频，也会跑 bun 脚本
+      - uses: oven-sh/setup-bun@v2
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - run: cargo test --locked
 
   mac:
