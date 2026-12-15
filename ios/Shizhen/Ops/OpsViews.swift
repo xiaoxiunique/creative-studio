@@ -103,7 +103,7 @@ private struct OpsPlanCard: View {
         let auto = plan.autoPublish == true
         let today = OpsBoard.itemsOn(summary.days, date: OpsCalendar.todayString())
         let needs = OpsBoard.needsYou(summary.days, auto: auto)
-        let accounts = plan.accounts ?? []
+        let accounts = plan.postingAccounts
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 if accounts.isEmpty { Image(systemName: "calendar") }
@@ -112,7 +112,7 @@ private struct OpsPlanCard: View {
                 Spacer()
                 Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(CreationTheme.secondaryText)
             }
-            Text(accounts.isEmpty
+            Text(plan.accounts?.isEmpty != false
                  ? "\(plan.nickname) · 每天 \(plan.postAt)"
                  : "每天 \(max(plan.perDay ?? 1, 1)) 条 · 自动发布\(auto ? "开" : "关")")
                 .font(.caption).foregroundStyle(CreationTheme.secondaryText)

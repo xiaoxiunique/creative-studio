@@ -13,7 +13,7 @@ enum OpsBoard {
         case .confirmed: "已确认"
         case .posting: "发布中"
         case .posted: "已发"
-        case .failed: d.posts.isEmpty ? "没做出来" : "没发成"
+        case .failed: canRedo(d) ? "没做出来" : "没发成"
         case .unclear: "结果不明"
         case .skipped: "没发"
         }
@@ -38,8 +38,8 @@ enum OpsBoard {
     static func nextAction(_ d: OpsDay, auto: Bool) -> Action {
         if d.status == .review && !auto { return .confirm }
         if (d.status == .failed || d.status == .unclear) && !retryable(d).isEmpty { return .retry }
-        // The video was never made: nothing went out.
-        if d.status == .failed && d.posts.isEmpty { return .redo }
+        // A failed remake may still have planned slots from the earlier confirmation.
+        if d.status == .failed && canRedo(d) { return .redo }
         return .none
     }
 
@@ -76,8 +76,8 @@ enum OpsBoard {
 
     /// Items with at least one platform out, newest first.
     static func posted(_ days: [OpsDay]) -> [OpsDay] {
-        days.filter { $0.posts.values.contains { $0.status == .posted } }
-            .sorted { ($0.postAt ?? $0.date) > ($1.postAt ?? $1.date) }
+        days.filter { $0.status == .posted || $0.posts.values.contains { $0.status == .posted } }
+            .sorted { (dayOf($0), $0.postTime ?? "") > (dayOf($1), $1.postTime ?? "") }
     }
 
     static func versionLine(_ d: OpsDay) -> String {

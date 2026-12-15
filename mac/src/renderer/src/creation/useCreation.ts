@@ -95,6 +95,7 @@ export function useCreation(target: string) {
     return {
       connect,
       refresh,
+      loadDetail,
       /** 立刻重连并刷新列表（「重试」按钮） */
       retry() {
         stopRef.current?.();

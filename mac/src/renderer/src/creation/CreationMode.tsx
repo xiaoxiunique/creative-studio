@@ -6,7 +6,7 @@
  * 切到别的模式时这一栏只是隐藏：把里面的视频全停下，回来时只续播自动播放的那个（最新结果）。
  */
 import { memo, useEffect, useMemo, useRef, useState, type DragEvent, type RefObject } from 'react';
-import { PanelLeft, Plus } from "lucide-react";
+import { Check, PanelLeft, Plus, Send, Tag } from "lucide-react";
 import { Empty, MoreMenu } from "../components";
 import { ConfirmAction } from "../components/ConfirmAction";
 import { Badge } from "@/components/ui/badge";
@@ -20,7 +20,11 @@ import { Chat, subtitle } from "./Chat";
 import { Details } from "./Details";
 import { NewProject } from "./NewProject";
 import { carriesFiles } from "./composing";
-import { ProjectList } from "./ProjectList";
+import { ProjectList, useProjectList } from "./ProjectList";
+import { ReviewDialog, ReviewPanel } from "./ReviewPanel";
+import { useReview } from "../ops/useReview";
+import { nextAction, statusLabel } from "../ops/board";
+import { isWorking, type Work } from "../ops/review";
 import { ProjectTagsDialog } from './ProjectTagsDialog';
 import { Stage, type StageSelection } from './Stage';
 import { addQuote, builtElsewhere, finalState, mergedRuns, quoteTarget, versionTitle } from "./rules";
@@ -31,13 +35,16 @@ export type Creation = ReturnType<typeof useCreation>;
 
 interface CreationProps {
   creation: Creation;
-  selected: string | null;
-  setSelected: (name: string | null) => void;
+  openRequest: { name: string } | null;
 }
 
 export function CreationMode({ active, ...props }: CreationProps & { active: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   const [collapsed, setCollapsed] = useState(false);
+  const { creation } = props;
+  const review = useReview(active && creation.connection === "live", creation.projects, creation.config);
+  const list = useProjectList(creation.projects, review.pending);
+  const reviewing = list.scope === "pending";
 
   // 切模式只处理播放、快捷键和弹层，不让项目列表、舞台和对话一起重画。
   useEffect(() => {
@@ -45,32 +52,56 @@ export function CreationMode({ active, ...props }: CreationProps & { active: boo
       root.current?.querySelectorAll('video').forEach(v => v.pause());
       return;
     }
-    root.current?.querySelectorAll<HTMLVideoElement>('video[data-autoplay]').forEach(v => void v.play().catch(() => {}));
+    if (reviewing) root.current?.querySelectorAll("video").forEach(v => v.pause());
+    else root.current?.querySelectorAll<HTMLVideoElement>('video[data-autoplay]').forEach(v => void v.play().catch(() => {}));
+  }, [active, reviewing]);
+
+  useEffect(() => {
+    if (!active) return;
     const toggle = (e: KeyboardEvent) => {
+      if (e.isComposing || e.defaultPrevented || document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
       if (e.metaKey && e.key === '0') {
         e.preventDefault();
         setCollapsed(value => !value);
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey || e.target instanceof Element && e.target.closest("input,textarea,select,[contenteditable=true]")) return;
+      if (e.key === "/") {
+        e.preventDefault();
+        setCollapsed(false);
+        requestAnimationFrame(() => root.current?.querySelector<HTMLInputElement>('input[aria-label="搜索项目"]')?.focus());
+      }
+      if (reviewing && list.queue.length && (e.key === "j" || e.key === "k")) {
+        e.preventDefault();
+        const index = list.queue.indexOf(list.focus);
+        list.select(list.queue[(index + (e.key === "j" ? 1 : -1) + list.queue.length) % list.queue.length].key);
       }
     };
     window.addEventListener('keydown', toggle);
     return () => window.removeEventListener('keydown', toggle);
-  }, [active]);
+  }, [active, reviewing, list]);
 
   return (
-    <CreationActive.Provider value={active}>
-      <CreationPanel {...props} root={root} collapsed={collapsed} setCollapsed={setCollapsed} />
+    <CreationActive.Provider value={active && !reviewing}>
+      <CreationPanel {...props} review={review} list={list} root={root} collapsed={collapsed} setCollapsed={setCollapsed} />
     </CreationActive.Provider>
   );
 }
 
-const CreationPanel = memo(function CreationPanel({ creation, selected, setSelected, root, collapsed, setCollapsed }: CreationProps & {
+const CreationPanel = memo(function CreationPanel({ creation, openRequest, review, list, root, collapsed, setCollapsed }: CreationProps & {
+  list: ReturnType<typeof useProjectList>;
+  review: ReturnType<typeof useReview>;
   root: RefObject<HTMLDivElement | null>;
   collapsed: boolean;
   setCollapsed: (value: boolean) => void;
 }) {
   const { projects, config } = creation;
+  const [selected, setSelected] = useState<string | null>(null);
+  const [inspecting, inspect] = useState<Work | null>(null);
+  const inspected = inspecting && review.byKey.get(inspecting.key);
+  const reviewing = list.scope === "pending";
   /** 舞台上的版本，按项目记；没选过就是最新版 */
-  const [versions, setVersions] = useState<Record<string, string>>({});
+  const [versions, setVersions] = useState<Record<string, string | undefined>>({});
   /** 右栏看对话还是详情 */
   const [tab, setTab] = useState<"chat" | "details">("chat");
   /** 输入框里引用了、还没发的，按项目记 */
@@ -86,18 +117,33 @@ const CreationPanel = memo(function CreationPanel({ creation, selected, setSelec
   const newDropRef = useRef<((files: File[]) => void) | null>(null);
   const [dragging, setDragging] = useState(0);
 
-  // 没选或选中的项目没了（被删），就选列表第一个
   useEffect(() => {
-    if (selected && projects.some((p) => p.name === selected)) return;
-    setSelected(projects[0]?.name ?? null);
-  }, [projects, selected]);
+    if (inspecting && !inspected) {
+      inspect(null);
+      setNotice("排期已更新，请重新查看");
+    }
+  }, [inspecting, inspected]);
+
+  // 运营和待办都可以回到同一个项目，即使先前在看另一个筛选范围。
+  useEffect(() => {
+    if (!openRequest) return;
+    list.change("all");
+    setSelected(openRequest.name);
+    setTab("chat");
+  }, [openRequest]);
+  useEffect(() => {
+    if (reviewing) return;
+    const pool = list.shown.length ? list.shown : projects;
+    if (selected && pool.some(p => p.name === selected)) return;
+    setSelected(pool[0]?.name ?? null);
+  }, [projects, selected, reviewing, list.shown]);
 
   const [failed, setFailed] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   // 打开一个项目：拉它的对话和详情
   useEffect(() => {
     let current = true;
-    setSelection(undefined);
+    setSelection(prev => prev?.project === selected ? prev : undefined);
     setFailed(null);
     if (selected) void creation.load(selected).catch(() => { if (current) setFailed(selected); });
     return () => { current = false; };
@@ -129,8 +175,13 @@ const CreationPanel = memo(function CreationPanel({ creation, selected, setSelec
 
   const listed = projects.find((p) => p.name === selected);
   const detail = selected ? creation.detail(selected) : undefined;
+  const work = selected ? review.byProject.get(selected) : undefined;
+  const linked = work || detail?.opsDay;
+  const origin = work ? work.plan.product || work.plan.name : detail?.opsDay?.plan || (detail ? "手动创作" : "");
+  const opsDay = work ? { ...work.item, plan: work.plan.name, nickname: work.plan.accounts[0]?.nickname ?? work.plan.nickname } : detail?.opsDay;
+  const action = work && nextAction(work.item, work.plan.autoPublish);
   // 定稿只认一处：运营的条目跟运营确认的版本走，下面各处的 ✓ / 已定稿都按它
-  const fin = finalState(listed ?? { finalVersion: null }, detail?.versionList ?? [], detail?.opsDay ?? null);
+  const fin = finalState(listed ?? { finalVersion: null }, detail?.versionList ?? [], opsDay ?? null);
   const project = useMemo(() => listed && { ...listed, finalVersion: fin.version }, [listed, fin.version]);
   const rawRuns = selected ? creation.runs(selected) : [];
   const runs = useMemo(
@@ -146,7 +197,7 @@ const CreationPanel = memo(function CreationPanel({ creation, selected, setSelec
   );
   const current = versionList.find((v) => v.version === versions[name]) ?? versionList[0];
   const selectVersion = (next: Omit<StageSelection, 'project'>) => {
-    setVersions(all => ({ ...all, [name]: next.version }));
+    setVersions(all => ({ ...all, [name]: next.version === versionList[0]?.version ? undefined : next.version }));
     setSelection({ ...next, project: name });
   };
   const openQuote = (quote: CreationQuote) => {
@@ -155,7 +206,7 @@ const CreationPanel = memo(function CreationPanel({ creation, selected, setSelec
     selectVersion(target);
   };
   const isFinal = current != null && current.version === fin.version;
-  const canPublish = current != null && current.outputs.length > 0 && !detail?.opsDay;
+  const canPublish = current != null && current.outputs.length > 0 && !linked;
   /** 整个项目移到 Mac 的废纸篓（amux 那边做），可以从访达里放回；在做视频 / 在发布的删不了 */
   const [removing, setRemoving] = useState<string | null>(null);
   const [editingTags, setEditingTags] = useState<string | null>(null);
@@ -173,8 +224,24 @@ const CreationPanel = memo(function CreationPanel({ creation, selected, setSelec
     focusComposer();
   };
 
+  const openFromReview = (project: string, quote?: CreationQuote) => {
+    list.change("all");
+    setSelected(project);
+    setTab("chat");
+    const versions = creation.detail(project)?.versionList ?? [];
+    const target = quote && quoteTarget(quote, versions);
+    // 对最新版本提意见后继续跟着新版走。明确回看旧版时才固定版本。
+    const pinned = target && target.version !== versions[0]?.version ? target.version : undefined;
+    setVersions(all => ({ ...all, [project]: pinned }));
+    setSelection(target ? { project, ...target } : undefined);
+    if (quote) {
+      setQuotes(all => ({ ...all, [project]: addQuote(all[project] ?? [], quote) }));
+      focusComposer();
+    }
+  };
+
   // 文件拖到这一栏任何地方都交给打开的项目（「＋ 新项目」开着时交给它）；都没有就什么也不做（也不让窗口跳到那个文件）
-  const takesFiles = (e: DragEvent) => carriesFiles(Array.from(e.dataTransfer.types));
+  const takesFiles = (e: DragEvent) => (!reviewing || creating) && carriesFiles(Array.from(e.dataTransfer.types));
   const onDrop = (e: DragEvent) => {
     if (!takesFiles(e)) return;
     e.preventDefault();
@@ -195,38 +262,57 @@ const CreationPanel = memo(function CreationPanel({ creation, selected, setSelec
       onDrop={onDrop}
     >
       <ProjectList collapsed={collapsed} onNew={() => setCreating(true)}
-        projects={projects} selected={selected} onSelect={setSelected} config={config}
+        list={list} review={review} selected={selected} onSelect={setSelected} config={config}
         connection={creation.connection} error={creation.error} onRetry={creation.retry}
       />
-      <div className="flex-1 min-w-0 flex flex-col relative bg-background">
+      {reviewing && <ReviewPanel list={list} creation={creation} review={review}
+        onOpen={openFromReview} onInspect={inspect} onToggle={() => setCollapsed(!collapsed)} />}
+      {inspected && <ReviewDialog key={inspected.key} work={inspected}
+        creation={creation} reload={review.reload} onClose={() => inspect(null)} />}
+      {/* 审片时保留原项目的输入、附件和滚动位置。 */}
+      <div className={cn("flex-1 min-w-0 flex flex-col relative bg-background", reviewing && "hidden")} inert={reviewing}>
         <header className="h-16 flex-none flex items-center gap-2 px-4 border-b [-webkit-app-region:drag] [&>button]:[-webkit-app-region:no-drag]">
           <Button variant="ghost" size="icon" aria-label="切换项目列表" title="切换项目列表（⌘0）" onClick={() => setCollapsed(!collapsed)}><PanelLeft /></Button>
           <div className="flex flex-col min-w-0 leading-[1.25]">
             <h3 className="text-xl font-semibold truncate">{project ? project.title || "未命名项目" : "创作"}</h3>
             {project && (
-              <span className={cn("text-xs truncate", runs.some((r) => r.status === "working") ? "text-primary" : "text-muted-foreground")}>{subtitle(project, runs, creation.connection)}</span>
+              <span className={cn("text-xs truncate", runs.some((r) => r.status === "working") ? "text-primary" : "text-muted-foreground")}>
+                {[origin, subtitle(project, runs, creation.connection, current?.version)].filter(Boolean).join(" · ")}
+              </span>
             )}
           </div>
           <span className="flex-1" />
           {project && current && (isFinal
-            ? <Badge variant="secondary" className="bg-success/15 text-success">{detail?.opsDay ? "运营已确认" : "已定稿"}</Badge>
+            ? <Badge variant="secondary" className="bg-success/15 text-success">{linked ? "运营已确认" : "已定稿"}</Badge>
             : <>
               {fin.version && fin.stale && (
-                <Badge variant="secondary">{versionTitle(fin.version)}{detail?.opsDay ? "运营已确认" : "已定稿"} · 有更新</Badge>
+                <Badge variant="secondary">{versionTitle(fin.version)}{linked ? "运营已确认" : "已定稿"} · 有更新</Badge>
               )}
-              {/* 运营的条目在运营里确认，这里定稿不改它要发的版本 */}
-              {!detail?.opsDay && (
-                <Button onClick={() => satisfied(current.version)}>
-                  {fin.version ? "定这一版" : "满意"}（{versionTitle(current.version)}）
+              {!linked && (
+                <Button variant="outline" onClick={() => satisfied(current.version)} title={`将${versionTitle(current.version)}标记为定稿`}>
+                  <Check />{fin.version ? "定这一版" : "满意，定稿"}
                 </Button>
               )}
             </>)}
+          {project && work && (
+            action === "confirm" && work.item.latestVersion !== current?.version
+              ? <Button variant="outline" onClick={() => {
+                list.change("pending");
+                list.select(work.key);
+              }}>查看最新成片</Button>
+              : <Button variant={action === "none" ? "outline" : "default"}
+                disabled={!!review.error || creation.connection !== "live" || (action === "confirm" && isWorking(project))}
+                onClick={() => { root.current?.querySelectorAll("video").forEach(v => v.pause()); inspect(work); }}>
+                {action === "confirm" ? "核对发布" : action === "retry" ? "核对结果" : action === "redo" ? "重做视频"
+                  : statusLabel(work.item, work.plan.autoPublish) + " · 排期"}
+              </Button>
+          )}
           {project && canPublish && (
-            <Button variant={isFinal ? "default" : "outline"} onClick={() => { setTab("chat"); publishRef.current?.(current.version); }}>发布…</Button>
+            <Button variant={isFinal ? "default" : "outline"} onClick={() => { setTab("chat"); publishRef.current?.(current.version); }}><Send />发布…</Button>
           )}
           {project && <>
+            <Button variant="ghost" size="icon" aria-label="编辑项目标签" title="编辑项目标签" onClick={() => setEditingTags(project.name)}><Tag /></Button>
             <MoreMenu items={[
-              { label: '编辑项目标签', icon: 'tags', onSelect: () => setEditingTags(project.name) },
               { label: '删除项目', icon: 'trash', danger: true, onSelect: () => setRemoving(project.name) },
             ]} />
             {editingTags === project.name && (
@@ -264,7 +350,7 @@ const CreationPanel = memo(function CreationPanel({ creation, selected, setSelec
               {/* 对话一直挂着（输入框里的字、附件、滚动位置不丢），看详情时只是藏起来 */}
               <div className="flex-1 min-h-0 flex flex-col" style={tab === "chat" ? undefined : { display: "none" }}>
                 <Chat
-                  key={project.name} project={project} detail={detail} runs={runs} creation={creation}
+                  key={project.name} project={project} detail={detail} managed={!!linked} runs={runs} creation={creation}
                   media={media} composerRef={composerRef} dropRef={dropRef} publishRef={publishRef} onOpenQuote={openQuote}
                   onOpenVersion={version => selectVersion({ version, play: true })}
                   onNotice={setNotice} quotes={projectQuotes} onQuotes={setProjectQuotes}
@@ -294,6 +380,7 @@ const CreationPanel = memo(function CreationPanel({ creation, selected, setSelec
           creation={creation} dropRef={newDropRef} onClose={() => setCreating(false)}
           onCreated={(name) => {
             setCreating(false);
+            list.change("all");
             setSelected(name);
             setTab("chat");
           }}

@@ -11,6 +11,7 @@ struct OpsPlanView: View {
     @State private var error: String?
     @State private var tab = Tab.overview
     @State private var open: String?
+    @State private var selectedDay: String?
     @State private var showingSettings = false
     @State private var askTick = false
     @State private var askAuto: Bool?
@@ -28,7 +29,7 @@ struct OpsPlanView: View {
                     header(detail)
                     let n = OpsBoard.needsYou(detail.days, auto: detail.autoPublish)
                     StudioTabs(selection: $tab, choices: [
-                        (.overview, "概览"), (.schedule, n > 0 ? "\(n) 待处理" : "排期"),
+                        (.overview, "概览"), (.schedule, n > 0 ? "排期 \(n)" : "排期"),
                         (.published, "已发"), (.chat, detail.agentBusy ? "和运营聊 •" : "和运营聊")
                     ])
                     .padding(.horizontal, 12).padding(.bottom, 6)
@@ -151,7 +152,7 @@ struct OpsPlanView: View {
 
     private func header(_ detail: OpsPlanDetail) -> some View {
         let plan = detail.plan
-        let platforms = (plan.accounts ?? []).map { PublishPlatform.label($0.platform) }
+        let platforms = plan.postingAccounts.map { PublishPlatform.label($0.platform) }
         var line = (platforms.isEmpty ? ["还没选账号"] : platforms).joined(separator: " · ") + " · 每天 \(max(plan.perDay ?? 1, 1)) 条"
         if detail.generating { line += " · 正在做视频" }
         if detail.agentBusy { line += " · 运营助手 在干活" }
@@ -169,10 +170,12 @@ struct OpsPlanView: View {
 
     @ViewBuilder
     private func schedule(_ detail: OpsPlanDetail) -> some View {
-        // From yesterday: what went out then still shows how it did.
-        let yesterday = OpsCalendar.todayString(Date().addingTimeInterval(-86_400))
-        let days = OpsBoard.schedule(detail.days, from: yesterday)
-        if days.isEmpty {
+        OpsWeekPicker(items: detail.days, auto: detail.autoPublish, selected: $selectedDay)
+        let yesterday = OpsBoard.week(now: Date(), page: 0).first ?? OpsCalendar.todayString()
+        let days = OpsBoard.schedule(detail.days, from: selectedDay ?? yesterday).filter { selectedDay == nil || $0.date == selectedDay }
+        if days.isEmpty, let selectedDay {
+            Text("\(OpsCalendar.shortDate(selectedDay)) 没有排期").font(.footnote).foregroundStyle(.secondary).padding(.top, 20)
+        } else if days.isEmpty {
             Text("还没有排期（运营助手 每天 \(detail.plan.planAt ?? "18:00") 排第二天）").font(.footnote).foregroundStyle(CreationTheme.secondaryText).padding(.top, 20)
         }
         ForEach(days, id: \.date) { day in
@@ -206,31 +209,36 @@ struct OpsPlanView: View {
         let items = OpsBoard.posted(detail.days)
         let limited = Set(detail.limits.map { "\($0.itemId)|\($0.platform)" })
         if items.isEmpty {
-            Text("当前排期内还没有发布记录").font(.footnote).foregroundStyle(CreationTheme.secondaryText).padding(.top, 20)
+            Text("这个选题还没有发布记录").font(.footnote).foregroundStyle(CreationTheme.secondaryText).padding(.top, 20)
         }
-        ForEach(items) { item in
-            VStack(alignment: .leading, spacing: 6) {
-                Button { open = item.id } label: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(item.title.isEmpty ? item.topic : item.title).font(.subheadline.weight(.semibold)).lineLimit(2)
-                        Text([OpsCalendar.shortDate(OpsBoard.dayOf(item)), item.category].filter { !$0.isEmpty }.joined(separator: " · "))
-                            .font(.caption).foregroundStyle(CreationTheme.secondaryText)
+        LazyVStack(alignment: .leading, spacing: 12) {
+            ForEach(items) { item in
+                VStack(alignment: .leading, spacing: 6) {
+                    Button { open = item.id } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(item.title.isEmpty ? item.topic : item.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+                            Text([OpsCalendar.shortDate(OpsBoard.dayOf(item)), item.category].filter { !$0.isEmpty }.joined(separator: " · "))
+                                .font(.caption).foregroundStyle(CreationTheme.secondaryText)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                ForEach(item.posts.keys.sorted(), id: \.self) { p in
-                    if let post = item.posts[p] {
-                        OpsPostLine(platform: p, post: post, limited: limited.contains("\(item.id)|\(p)"),
-                                    retry: OpsBoard.retryable(item).contains(p)
-                                        ? { Task { await act { try await creation.retryOps(name, id: item.id, platform: p) } } } : nil)
+                    .buttonStyle(.plain)
+                    if item.posts.isEmpty {
+                        Text("已发").font(.footnote).foregroundStyle(.secondary)
+                    }
+                    ForEach(item.posts.keys.sorted(), id: \.self) { p in
+                        if let post = item.posts[p] {
+                            OpsPostLine(platform: p, post: post, limited: limited.contains("\(item.id)|\(p)"),
+                                        retry: OpsBoard.retryable(item).contains(p)
+                                            ? { Task { await act { try await creation.retryOps(name, id: item.id, platform: p) } } } : nil)
+                        }
                     }
                 }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(CreationTheme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(CreationTheme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
     }
 }
@@ -315,7 +323,7 @@ private struct OpsOverview: View {
             }
             .buttonStyle(.plain)
         }
-        ForEach(detail.plan.accounts ?? [], id: \.accountId) { a in
+        ForEach(detail.plan.postingAccounts, id: \.accountId) { a in
             OpsAccountCard(account: a, stats: detail.stats[a.platform])
         }
         Text("今天 · \(todays.count) 条").font(.subheadline.weight(.semibold)).padding(.top, 6)

@@ -31,8 +31,8 @@ const errorText = (e: unknown) => {
   return /[一-龥]/.test(message) && !/amux|127[.]0|Error:|https?:/.test(message) ? message : '操作失败，请重试';
 };
 
-export function Chat({ project, detail, runs, creation, media, composerRef, dropRef, publishRef, onOpenVersion, onOpenQuote, onNotice, quotes, onQuotes }: {
-  project: CreationProject; detail: CreationProjectDetail | undefined;
+export function Chat({ project, detail, managed, runs, creation, media, composerRef, dropRef, publishRef, onOpenVersion, onOpenQuote, onNotice, quotes, onQuotes }: {
+  project: CreationProject; detail: CreationProjectDetail | undefined; managed: boolean;
   /** App 的轮次和电脑上做的版本，旧的在前 */
   runs: CreationRun[];
   creation: Creation;
@@ -97,12 +97,15 @@ export function Chat({ project, detail, runs, creation, media, composerRef, drop
   };
   // 每次都问发到哪个账号，不记、不猜
   // 输入框里说的「发到抖音」：选了账号才清空输入框，关掉选账号的弹层话还在
-  const startPublish = (version: string, request: string, platform: string | null = publishIntent(request), clear?: () => void) =>
+  const startPublish = (version: string, request: string, platform: string | null = publishIntent(request), clear?: () => void) => {
+    if (managed) return onNotice("这条作品按运营排期发布，请在排期里核对");
     setPick({ kind: "start", version, request, platform, clear });
+  };
   const picked = (account: PublishAccount) => {
     const p = pick;
     setPick(null);
     if (p?.kind === "start") {
+      if (managed) return onNotice("这条作品已加入运营排期，请在排期里核对");
       p.clear?.();
       setLeftDraft(null);
       void act(() => creation.startDraft(name, p.version, account, p.request));
@@ -209,7 +212,7 @@ export function Chat({ project, detail, runs, creation, media, composerRef, drop
 }
 
 /** 标题下的一行：在做什么，或最新版本 */
-export function subtitle(project: CreationProject, runs: CreationRun[], connection: Creation["connection"]): string {
+export function subtitle(project: CreationProject, runs: CreationRun[], connection: Creation["connection"], showing?: string): string {
   if (connection === "offline") return "连接中…";
   const run = runs.findLast((r) => isActiveRun(r.status));
   if (run) {
@@ -221,6 +224,7 @@ export function subtitle(project: CreationProject, runs: CreationRun[], connecti
   }
   const latest = project.latest;
   if (!latest) return "还没有版本";
+  if (showing && showing !== latest.version) return `正在查看${versionTitle(showing)} · 最新${versionTitle(latest.version)}`;
   return [versionTitle(latest.version), seconds(latest.duration)].filter((s) => s !== "").join(" · ");
 }
 

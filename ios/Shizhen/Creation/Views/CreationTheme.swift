@@ -21,6 +21,39 @@ extension ShapeStyle where Self == Color {
     static var warning: Color { Color("StudioWarning") }
 }
 
+
+/// Project tags and account platforms use the same independently sized filters.
+struct StudioFilters: View {
+    @Binding var selection: String
+    let choices: [(id: String, title: String, count: Int?)]
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(choices, id: \.id) { choice in
+                    let selected = selection == choice.id
+                    Button { selection = choice.id } label: {
+                        HStack(spacing: 4) {
+                            Text(choice.title)
+                            if let count = choice.count {
+                                Text("\(count)").foregroundStyle(selected ? CreationTheme.onAccent.opacity(0.8) : .secondary)
+                            }
+                        }
+                        .font(.subheadline.weight(selected ? .semibold : .regular))
+                        .fixedSize()
+                        .padding(.horizontal, 12)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .foregroundStyle(selected ? CreationTheme.onAccent : .primary)
+                        .background(selected ? CreationTheme.accent : CreationTheme.fill, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+        }
+    }
+}
+
 /// Keep each choice tappable, even when the system text size no longer fits one row.
 struct StudioTabs<Value: Hashable>: View {
     @Binding var selection: Value

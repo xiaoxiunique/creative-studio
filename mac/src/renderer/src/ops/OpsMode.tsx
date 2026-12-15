@@ -18,6 +18,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { platformLabel } from "../creation/rules";
 import * as client from "./client";
 import { needsYou, postedItems } from "./board";
+import { postingAccounts } from "./settings";
 import { ItemDialog } from "./ItemDialog";
 import { NewTopic } from "./NewTopic";
 import { OpsChat } from "./OpsChat";
@@ -106,12 +107,12 @@ const OpsPanel = memo(function OpsPanel(ops: ReturnType<typeof useOps>) {
           <div className={view === "chat" ? "flex min-h-0 flex-1 flex-col" : "min-h-0 flex-1 overflow-auto px-6 pb-[40px] pt-[22px]"}>
             {view === "overview" && <Overview detail={detail} refreshing={ops.refreshing} onRefresh={() => void ops.refresh("refresh")} onOpen={(id, startRedo = false) => { setRedo(startRedo); setOpen(id); }} onSchedule={() => setView("schedule")} />}
             {view === "schedule" && <WeekCalendar items={detail.items} autoPublish={detail.autoPublish} planAt={topic.planAt} onOpen={setOpen} />}
-            {view === "published" && <Published detail={detail} onOpen={setOpen} onSchedule={() => setView("schedule")} />}
+            {view === "published" && <Published key={topic.name} detail={detail} onOpen={setOpen} onSchedule={() => setView("schedule")} />}
             {view === "chat" && <OpsChat name={topic.name} messages={detail.messages} busy={detail.agentBusy} act={ops.act} />}
           </div>
           {openItem && (
             <ItemDialog
-              key={openItem.id /* 换一条就重新来过：上一条写的原因、文案不带过去 */}
+              key={JSON.stringify([topic.name, openItem.id]) /* 换一条就重新来过：上一条写的原因、文案不带过去 */}
               topic={topic} item={openItem} media={openMedia[openItem.id]} autoPublish={detail.autoPublish}
               startRedo={redo} onClose={() => { setOpen(null); setRedo(false); }} act={ops.act}
             />
@@ -135,7 +136,7 @@ const OpsPanel = memo(function OpsPanel(ops: ReturnType<typeof useOps>) {
 function TopicSwitcher({ topics, current, detail, onSelect, onNew }: {
   topics: Topic[]; current: Topic; detail: TopicDetail; onSelect: (name: string) => void; onNew: () => void;
 }) {
-  const platforms = [...new Set(current.accounts.map((a) => platformLabel(a.platform)))];
+  const platforms = [...new Set(postingAccounts(current).map((a) => platformLabel(a.platform)))];
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
@@ -156,8 +157,8 @@ function TopicSwitcher({ topics, current, detail, onSelect, onNew }: {
                 {t.name === current.name ? <Check className="inline mr-1" size={16} /> : null}{t.product}<span className="ml-[6px] text-xs font-normal text-muted-foreground">每天 {t.perDay || 1} 条</span>
               </div>
               <div className="flex flex-wrap gap-[6px]">
-                {t.accounts.length === 0 && <span className="text-xs text-muted-foreground">还没选账号</span>}
-                {t.accounts.map((a) => <PlatformBadge key={a.accountId} platform={a.platform}>{platformLabel(a.platform)} · {a.nickname}</PlatformBadge>)}
+                {postingAccounts(t).length === 0 && <span className="text-xs text-muted-foreground">还没选账号</span>}
+                {postingAccounts(t).map((a) => <PlatformBadge key={a.accountId} platform={a.platform}>{platformLabel(a.platform)} · {a.nickname}</PlatformBadge>)}
               </div>
             </DropdownMenuItem>
           ))}

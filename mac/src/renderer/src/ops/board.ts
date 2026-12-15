@@ -1,6 +1,6 @@
 /** 运营看板的纯逻辑：一条走到哪一步、显示什么状态、要用户做什么。不碰 DOM，bun 测试直接引入 */
 import { versionTitle } from "../creation/rules";
-import type { OpsItem } from "./types";
+import type { OpsItem, PlanSummary, TopicDetail } from "./types";
 
 export const STEPS = ["定题", "写稿", "做视频", "待发", "已发"];
 
@@ -14,7 +14,7 @@ export function stepIndex(item: OpsItem): number {
       return 4;
     case "failed":
       // 视频没做出来（什么都还没排到平台上）停在「做视频」
-      return Object.keys(item.posts).length === 0 ? 2 : 3;
+      return canRedo(item) ? 2 : 3;
     default:
       return 3;
   }
@@ -31,7 +31,7 @@ export function statusLabel(item: OpsItem, autoPublish: boolean): string {
     case "confirmed": return "已确认";
     case "posting": return "发布中";
     case "posted": return "已发";
-    case "failed": return Object.keys(item.posts).length === 0 ? "没做出来" : "没发成";
+    case "failed": return canRedo(item) ? "没做出来" : "没发成";
     case "unclear": return "结果不明";
     case "skipped": return "没发";
   }
@@ -47,8 +47,8 @@ export function retryable(item: OpsItem): string[] {
 export function nextAction(item: OpsItem, autoPublish: boolean): Action {
   if (item.status === "review" && !autoPublish) return "confirm";
   if ((item.status === "failed" || item.status === "unclear") && retryable(item).length > 0) return "retry";
-  // 视频没做出来，什么都还没发
-  if (item.status === "failed" && Object.keys(item.posts).length === 0) return "redo";
+  // 重做以前确认过的作品时，服务端保留了 planned 占位；仍属于制作失败。
+  if (item.status === "failed" && canRedo(item)) return "redo";
   return "none";
 }
 
@@ -87,9 +87,19 @@ export function needsYou(items: OpsItem[], autoPublish: boolean): number {
   return items.filter((i) => nextAction(i, autoPublish) !== "none").length;
 }
 
-/** 已发：至少一个平台发出去了的，新的在前 */
+/** 详情只含昨天以来和未结项的条目。复用列表里的归档，不让旧快照覆盖刚取到的详情。 */
+export function withHistory(detail: TopicDetail, summaries: PlanSummary[]): TopicDetail {
+  const summary = summaries.find(s => s.plan.name === detail.plan.name);
+  if (!summary) return detail;
+  const seen = new Set(detail.items.map(i => i.id));
+  const archived = summary.items.filter(i => (i.status === "posted" || i.status === "skipped") && !seen.has(i.id));
+  return archived.length ? { ...detail, items: [...detail.items, ...archived] } : detail;
+}
+
+/** 已发：至少一个平台发出去了的，新的在前。旧计划可能只有整条的发布结果。 */
 export function postedItems(items: OpsItem[]): OpsItem[] {
-  return items.filter((i) => Object.values(i.posts).some((p) => p.status === "posted")).sort((a, b) => b.postAt.localeCompare(a.postAt));
+  return items.filter((i) => i.status === "posted" || Object.values(i.posts).some((p) => p.status === "posted"))
+    .sort((a, b) => (b.postAt || b.date).localeCompare(a.postAt || a.date));
 }
 
 const WEEKDAY = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];

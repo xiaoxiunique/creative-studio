@@ -52,11 +52,11 @@ struct AccountsView: View {
     var body: some View {
         List {
             Section {
-                StudioTabs(selection: $platform, choices: platforms.map { p in
+                StudioFilters(selection: $platform, choices: platforms.map { p in
                     let n = (accounts ?? []).filter { $0.platform == p }.count
-                    return (p, n > 0 ? "\(PublishPlatform.label(p)) \(n)" : PublishPlatform.label(p))
+                    return (p, PublishPlatform.label(p), n > 0 ? n : nil)
                 })
-                .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                 .listRowBackground(Color.clear)
             }
             if let failure {
@@ -91,7 +91,7 @@ struct AccountsView: View {
         .contentMargins(.top, 0, for: .scrollContent)
         .scrollContentBackground(.hidden)
         .background(CreationTheme.background)
-        .navigationBarTitleDisplayMode(.inline)
+        .listSectionSpacing(8)
         .task { await load() }
         .task { await loadComments() }
         .refreshable {

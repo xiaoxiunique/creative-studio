@@ -1,14 +1,16 @@
 /** amux 的运营接口（`/api/ops/*`），走和创作一样的 `amux:request` 转发 */
 import { request } from "../creation/client";
-import { toAssistant, toDetail, toOpsItem, toTopic, type AssistantAgent, type AssistantState, type OpsItem, type PlatformCopy, type Topic, type TopicDetail } from "./types";
+import { toAssistant, toDetail, toOpsItem, toTopic, type AssistantAgent, type AssistantState, type OpsItem, type PlanSummary, type PlatformCopy, type Topic, type TopicDetail } from "./types";
 
 const seg = encodeURIComponent;
 const plan = (name: string) => `/api/ops/plans/${seg(name)}`;
 const item = (name: string, id: string) => `${plan(name)}/items/${seg(id)}`;
 
-export async function topics(): Promise<Topic[]> {
-  const r = await request<{ plans: { plan: unknown }[] }>("GET", "/api/ops/plans");
-  return r.plans.map((p) => toTopic(p.plan));
+export async function planSummaries(): Promise<PlanSummary[]> {
+  const { plans } = await request<{ plans: { plan: unknown; items?: unknown[] }[] }>("GET", "/api/ops/plans");
+  return plans.map(({ plan, items }) => ({
+    plan: toTopic(plan), items: Array.isArray(items) ? items.map(toOpsItem) : [],
+  }));
 }
 
 export async function detail(name: string, metrics?: "open" | "refresh"): Promise<TopicDetail> {

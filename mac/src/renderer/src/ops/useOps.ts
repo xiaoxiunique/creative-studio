@@ -1,6 +1,7 @@
 /** 运营模式的状态：选题列表、选中的选题和它的看板数据。进入模式时和每 30 秒拉一次，做完操作马上再拉 */
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as client from "./client";
+import { withHistory } from "./board";
 import type { Topic, TopicDetail } from "./types";
 
 const POLL_MS = 30_000;
@@ -17,15 +18,16 @@ export function useOps(active: boolean) {
   const refresh = useCallback(async (metrics?: "open" | "refresh") => {
     const id = ++requestId.current;
     try {
-      const list = await client.topics();
+      const summaries = await client.planSummaries();
+      const list = summaries.map(({ plan }) => plan);
       if (id !== requestId.current) return;
       setTopics(list);
       setLoaded(true);
-      const name = selected ?? list[0]?.name ?? null;
+      const name = list.find(p => p.name === selected)?.name ?? list[0]?.name ?? null;
       if (name !== selected) setSelected(name);
       const next = name ? await client.detail(name, metrics) : null;
       if (id !== requestId.current) return;
-      setDetail(next);
+      setDetail(next ? withHistory(next, summaries) : null);
       setError(null);
     } catch (e) {
       if (id !== requestId.current) return;

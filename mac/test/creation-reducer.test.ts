@@ -240,10 +240,15 @@ describe("client 的地址", () => {
 
 describe('创作项目列表和版本条', () => {
   test('恢复标签筛选；标签消失回到全部，无标签时隐藏筛选栏', async () => {
-    const { ProjectList } = await import('../src/renderer/src/creation/ProjectList');
-    const render = (projects: CreationProject[]) => renderToStaticMarkup(createElement(ProjectList, {
-      projects, selected: null, collapsed: false, config: null, connection: 'live', error: null,
-      onNew() {}, onSelect() {}, onRetry() {},
+    const { ProjectList, useProjectList } = await import('../src/renderer/src/creation/ProjectList');
+    const { useReview } = await import('../src/renderer/src/ops/useReview');
+    const render = (projects: CreationProject[]) => renderToStaticMarkup(createElement(function List() {
+      const review = useReview(false, projects, null);
+      return createElement(ProjectList, {
+        list: useProjectList(projects, review.pending), review,
+        selected: null, collapsed: false, config: null, connection: 'live', error: null,
+        onNew() {}, onSelect() {}, onRetry() {},
+      });
     }));
     const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
     Object.defineProperty(globalThis, 'localStorage', {

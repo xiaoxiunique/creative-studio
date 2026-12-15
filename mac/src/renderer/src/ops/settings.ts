@@ -1,6 +1,15 @@
 /** 选题设置页的纯逻辑：选题 ↔ 表单，以及一条该填哪些平台的文案。不碰 DOM，bun 测试直接引入 */
 import type { PublishAccount } from "../creation/types";
-import type { OpsItem, Topic } from "./types";
+import { PLATFORMS } from "../creation/rules";
+import type { OpsItem, Topic, TopicAccount } from "./types";
+
+/** 与 PlanConfig::accounts 一致。仅展示时补齐旧计划的单一账号，保留原配置。 */
+export function postingAccounts(t: Topic): TopicAccount[] {
+  if (t.accounts.length || !t.accountId) return t.accounts;
+  const prefix = t.accountId.split(":")[0];
+  const platform = t.accountId.includes(":") && PLATFORMS.includes(prefix) ? prefix : "xiaohongshu";
+  return [{ platform, accountId: t.accountId, nickname: t.nickname }];
+}
 
 export interface TopicForm {
   product: string;
@@ -43,5 +52,5 @@ export function applyForm(t: Topic, f: TopicForm, all: PublishAccount[]): Topic 
 
 /** 抽屉里给哪些平台填文案：选题现在的账号（确认时照它发），加上已经发过或在发的 */
 export function copyPlatforms(item: OpsItem, t: Topic): string[] {
-  return [...new Set([...t.accounts.map((a) => a.platform), ...Object.keys(item.posts)])];
+  return [...new Set([...postingAccounts(t).map((a) => a.platform), ...Object.keys(item.posts)])];
 }

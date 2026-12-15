@@ -7,6 +7,7 @@ import { platformLabel } from "../creation/rules";
 import { itemsOn, localDate, nextAction, nextDays, timeOf } from "./board";
 import { BTN, Cover, PlatformBadge, StatusChip, useMedia } from "./parts";
 import type { OpsItem, PlatformStats, TopicDetail } from "./types";
+import { postingAccounts } from "./settings";
 import { DayColumns } from "./WeekCalendar";
 
 const H2 = "mb-[12px] flex items-baseline gap-[10px] text-base font-semibold";
@@ -51,7 +52,7 @@ export function Overview({ detail, onOpen, onSchedule, refreshing, onRefresh }: 
           </Button>
         </div>
         <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(330px, 1fr))" }}>
-          {detail.plan.accounts.map((a) => <AccountCard key={a.accountId} platform={a.platform} nickname={a.nickname} stats={detail.stats[a.platform]} />)}
+          {postingAccounts(detail.plan).map((a) => <AccountCard key={a.accountId} platform={a.platform} nickname={a.nickname} stats={detail.stats[a.platform]} />)}
         </div>
       </section>
 

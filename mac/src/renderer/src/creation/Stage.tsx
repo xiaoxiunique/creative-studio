@@ -18,6 +18,8 @@ import { isActiveRun, type CreationProject, type CreationQuote, type CreationRun
 
 import { SegmentBar, segmentTitle } from './SegmentBar';
 import { useFrameRate } from './useFrameRate';
+import { Switch } from "@/components/ui/switch";
+import { useChangePlayback } from "./useChangePlayback";
 import { VersionCompare } from './VersionCompare';
 
 const AREA = "relative isolate flex-1 min-w-0 flex flex-col items-center gap-[10px] pt-[18px] px-6 pb-[14px] bg-background";
@@ -57,6 +59,7 @@ export function Stage({ project, versions, current, runs, loaded, media, onSelec
   const [grabbing, setGrabbing] = useState(false);
   const outputPath = current && (current.outputs.find(o => o === selection?.output) ?? current.outputs[0]);
   const src = outputPath ? media(outputPath) : undefined;
+  const changes = useChangePlayback(player, current, src);
   const coverPath = stageCover(current, project.latest);
   const cover = coverPath ? media(coverPath) : undefined;
 
@@ -146,7 +149,7 @@ export function Stage({ project, versions, current, runs, loaded, media, onSelec
   const previous = versions[versions.indexOf(current) + 1];
   const alternative = previous ?? versions.find(v => v.version !== current.version);
   const gapHint = versionGapHint(versions);
-  const compareLabel = previous ? (gapHint ? `和${versionTitle(previous.version)}对比` : '和上一版对比') : '版本对比';
+  const compareLabel = previous ? (gapHint ? `和${versionTitle(previous.version)}对比` : '和上一版对比') : '选择要对比的版本';
   const segment = segmentAt(current.segments, time);
   return (
     <section className={AREA}>
@@ -179,11 +182,17 @@ export function Stage({ project, versions, current, runs, loaded, media, onSelec
       </div>
       <SegmentBar version={current} onSeek={seek} quotes={quotes} onQuote={onQuote} />
       <div className="flex flex-wrap items-center gap-2 w-full border-t pt-2">
-        <b className="leading-7">版本</b>
+        <b className="leading-7">版本</b><span className="text-muted-foreground text-xs">{versions.length} 版</span>
         {gapHint && <span className="text-xs text-muted-foreground">{gapHint}</span>}
+        <span className="flex-1" />
+        {src && previous && changes.changes.length > 0 && (
+          <label className="flex items-center gap-2 text-xs cursor-pointer">
+            只看改动<Switch aria-label="只看改动" checked={changes.enabled} onCheckedChange={changes.toggle} />
+          </label>
+        )}
         {alternative && (
-          <Button className="ml-auto" variant="ghost" size="sm" onClick={() => { player.current?.pause(); setCompare(true); }}>
-            <Columns2 />{compareLabel}
+          <Button variant="ghost" title={compareLabel} size="sm" onClick={() => { player.current?.pause(); setCompare(true); }}>
+            <Columns2 />版本对比
           </Button>
         )}
       </div>

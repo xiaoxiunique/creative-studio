@@ -46,6 +46,16 @@ struct OpsPlan: Codable, Equatable, Hashable, Sendable {
 }
 
 extension OpsPlan {
+    /// Use the same legacy single-account fallback as PlanConfig::accounts.
+    /// Keep the stored fields intact when displaying older plans.
+    var postingAccounts: [OpsAccount] {
+        if let accounts, !accounts.isEmpty { return accounts }
+        guard !accountId.isEmpty else { return [] }
+        let prefix = accountId.split(separator: ":", maxSplits: 1).first.map(String.init) ?? ""
+        let platform = accountId.contains(":") && PublishPlatform.all.contains(prefix) ? prefix : "xiaohongshu"
+        return [OpsAccount(platform: platform, accountId: accountId, nickname: nickname)]
+    }
+
     /// Whether the item is a short (1–3 minutes): its slot's time that day
     /// is one of `shortSlots`, as amux decides it.
     func isShort(_ item: OpsDay) -> Bool {

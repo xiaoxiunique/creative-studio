@@ -160,12 +160,14 @@ struct RunCard: View {
     let projectName: String
     let kind: CreationKind
     let version: CreationVersion?
+    let previous: CreationVersion?
+    let onQuote: (CreationQuote) -> Void
     let isFinal: Bool
     let isLatestResult: Bool
     /// Where this turn's version has been sent.
     var publications: [CreationPublication] = []
     let mediaURL: (String) -> URL?
-    let onSatisfied: () -> Void
+    let onSatisfied: (() -> Void)?
     let onContinue: () -> Void
     let onRetry: () -> Void
     let onStop: () -> Void
@@ -173,6 +175,10 @@ struct RunCard: View {
     /// 「发布」 under the newest result with a video.
     var onPublish: (() -> Void)?
 
+    private var reviewTools: VersionTools? {
+        guard let version, let previous, let path = version.outputs.first, let url = mediaURL(path) else { return nil }
+        return VersionTools(project: projectName, current: version, previous: previous, url: url, onQuote: onQuote)
+    }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// This card was on screen while the turn was still running, so its
     /// result is news and plays in. Opening the chat later shows it whole.
@@ -202,7 +208,7 @@ struct RunCard: View {
                     card {
                         ResultContent(
                             run: run, isFinal: isFinal, offersActions: isLatestResult,
-                            animate: watchedLive, onSatisfied: onSatisfied, onContinue: onContinue
+                            tools: reviewTools, animate: watchedLive, onSatisfied: onSatisfied, onContinue: onContinue
                         )
                     }
                     if let onPublish {
@@ -399,8 +405,9 @@ private struct ResultContent: View {
     let run: CreationRun
     let isFinal: Bool
     let offersActions: Bool
+    let tools: VersionTools?
     let animate: Bool
-    let onSatisfied: () -> Void
+    let onSatisfied: (() -> Void)?
     let onContinue: () -> Void
 
     @State private var revealed: Int
@@ -408,12 +415,13 @@ private struct ResultContent: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(
-        run: CreationRun, isFinal: Bool, offersActions: Bool, animate: Bool,
-        onSatisfied: @escaping () -> Void, onContinue: @escaping () -> Void
+        run: CreationRun, isFinal: Bool, offersActions: Bool, tools: VersionTools?, animate: Bool,
+        onSatisfied: (() -> Void)?, onContinue: @escaping () -> Void
     ) {
         self.run = run
         self.isFinal = isFinal
         self.offersActions = offersActions
+        self.tools = tools
         self.animate = animate
         self.onSatisfied = onSatisfied
         self.onContinue = onContinue
@@ -452,10 +460,11 @@ private struct ResultContent: View {
                     }
                 }
             }
+            if showActions, let tools { tools }
             if showActions && offersActions && !isFinal {
                 HStack(spacing: 8) {
                     actionButton("继续改", primary: false, action: onContinue)
-                    actionButton("满意", primary: true, action: onSatisfied)
+                    if let onSatisfied { actionButton("满意", primary: true, action: onSatisfied) }
                 }
                 .padding(.top, 2)
                 .transition(.opacity.combined(with: .move(edge: .bottom)))

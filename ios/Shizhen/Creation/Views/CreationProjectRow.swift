@@ -5,6 +5,7 @@ struct CreationProjectRow: View {
     let project: CreationProject
     let coverURL: URL?
     let unseen: Bool
+    var opsStatus: String? = nil
 
     var body: some View {
         HStack(spacing: 12) {
@@ -70,6 +71,8 @@ struct CreationProjectRow: View {
                 Circle().fill(CreationTheme.accent).frame(width: 7, height: 7)
                 Text(run.stage ?? "正在理解你的要求")
             }
+        } else if let opsStatus {
+            Text([project.latest.map { CreationFormat.versionTitle($0.version) }, opsStatus].compactMap { $0 }.joined(separator: " · "))
         } else if let latest = project.latest {
             Text([CreationFormat.versionTitle(latest.version), CreationFormat.durationText(latest.duration)]
                 .filter { !$0.isEmpty }.joined(separator: " · "))

@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { amuxConfig, mediaUrl, project as creationProject } from "../creation/client";
 import { platformLabel, versionCover } from "../creation/rules";
 import { statusLabel } from "./board";
+import { previewVersion } from "./review";
 import type { OpsItem } from "./types";
 
 export const BTN = "h-8 px-3 text-sm";
@@ -45,24 +46,29 @@ export interface ItemMedia { cover?: string; video?: string }
 /** 每条的封面和视频：项目里确认的（或最新的）那一版，每个项目版本只取一次 */
 export function useMedia(items: OpsItem[]): Record<string, ItemMedia> {
   const [media, setMedia] = useState<Record<string, ItemMedia>>({});
-  const wanted = items.filter((i) => i.project).map((i) => `${i.id}|${i.project}|${i.confirmedVersion ?? i.latestVersion ?? ""}`).join(",");
+  const keys = items.flatMap(i => i.project ? [JSON.stringify([i.project, previewVersion(i)])] : []);
+  const wanted = JSON.stringify([...new Set(keys)]);
   useEffect(() => {
     let live = true;
+    const keys: string[] = JSON.parse(wanted);
+    if (!keys.length) return;
     void (async () => {
       const cfg = await amuxConfig().catch(() => null);
-      if (!cfg) return;
+      if (!cfg || !live) return;
       const projects = new Map<string, Awaited<ReturnType<typeof creationProject>> | null>();
-      for (const key of wanted.split(",").filter(Boolean)) {
-        const [id, name, version] = key.split("|");
+      for (const key of keys) {
+        const [name, version]: [string, string | null] = JSON.parse(key);
         if (!projects.has(name)) projects.set(name, await creationProject(name).catch(() => null));
+        if (!live) return;
         const d = projects.get(name);
-        const v = d?.versionList.find((x) => x.version === version) ?? d?.versionList[0];
+        const v = version ? d?.versionList.find(x => x.version === version) : d?.versionList[0];
         const cover = versionCover(v);
-        const video = v?.outputs.find((p) => /\.(mp4|mov|webm)$/i.test(p));
-        if (live) setMedia((all) => ({ ...all, [id]: { cover: cover ? mediaUrl(cfg, name, cover) : undefined, video: video ? mediaUrl(cfg, name, video) : undefined } }));
+        const video = v?.outputs.find(p => /\.(mp4|mov|webm)$/i.test(p));
+        setMedia(all => ({ ...all, [key]: { cover: cover ? mediaUrl(cfg, name, cover) : undefined, video: video ? mediaUrl(cfg, name, video) : undefined } }));
       }
     })();
     return () => { live = false; };
   }, [wanted]);
-  return media;
+  // 切计划时 id 可能完全相同。只返回这个项目、这个版本已经加载好的媒体。
+  return Object.fromEntries(items.map(i => [i.id, media[JSON.stringify([i.project, previewVersion(i)])]]));
 }

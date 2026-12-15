@@ -19,6 +19,12 @@ struct CreationRootView: View {
         UIDevice.current.userInterfaceIdiom == .pad && sizeClass == .regular
     }
 
+    private var needsReviewUpdates: Bool {
+        guard scenePhase == .active, creation.state.connection == .live else { return false }
+        if tab == .ops, case .project = opsPath.last { return true }
+        return tab == .projects
+    }
+
     var body: some View {
         @Bindable var creation = creation
         TabView(selection: $tab) {
@@ -76,6 +82,13 @@ struct CreationRootView: View {
             default: break
             }
         }
+        .task(id: needsReviewUpdates) {
+            guard needsReviewUpdates else { return }
+            while !Task.isCancelled {
+                await creation.refreshReview()
+                try? await Task.sleep(for: .seconds(30))
+            }
+        }
         .onDisappear { creation.stop() }
     }
 
@@ -100,7 +113,9 @@ struct CreationRootView: View {
                             settingsButton
                         }
                     }
-                    .navigationDestination(for: CreationRoute.self) { destination($0, path: $creation.path) }
+                    .navigationDestination(for: CreationRoute.self) {
+                        destination($0, path: $creation.path).toolbar(.hidden, for: .tabBar)
+                    }
             }
         }
     }
@@ -115,7 +130,9 @@ struct CreationRootView: View {
                         settingsButton
                     }
                 }
-                .navigationDestination(for: CreationRoute.self) { destination($0, path: $opsPath) }
+                .navigationDestination(for: CreationRoute.self) {
+                    destination($0, path: $opsPath).toolbar(.hidden, for: .tabBar)
+                }
         }
     }
 
@@ -135,6 +152,8 @@ struct CreationRootView: View {
     @ViewBuilder
     private func destination(_ route: CreationRoute, path: Binding<[CreationRoute]>) -> some View {
         switch route {
+        case .pending:
+            OpsReviewList(path: path)
         case .project(let name):
             CreationChatView(name: name).id(name)
         case .materials(let name):
@@ -172,7 +191,7 @@ struct CreationRootView: View {
 }
 
 private extension View {
-    /// A tab's first page: large title, the shared background, and a banner
+    /// The root title shares a row with its actions. Keep the connection banner
     /// when the Mac is not connected.
     func rootPage(_ title: String, status: (title: String, color: Color)?) -> some View {
         self
@@ -193,6 +212,6 @@ private extension View {
                 }
             }
             .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.large)
+            .toolbarTitleDisplayMode(.inlineLarge)
     }
 }

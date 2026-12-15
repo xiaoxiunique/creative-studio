@@ -21,6 +21,14 @@ struct CreationChatView: View {
     @State private var pickerKind: PickerRequest?
     @State private var frameSource: FrameRequest?
     @State private var accountPick: AccountPick?
+    @State private var inspecting: OpsWork?
+    private var work: OpsWork? { creation.review.byProject[name] }
+    private var managed: Bool { work != nil || detail?.opsDay != nil }
+    private var finalVersion: String? {
+        if let work { return work.item.confirmedVersion }
+        if let ref = detail?.opsDay { return ref.day.confirmedVersion }
+        return project?.finalVersion
+    }
     /// A draft the user closed the 「正在改」 chip on: messages go back to the video.
     @State private var leftDraft: String?
     @FocusState private var composerFocused: Bool
@@ -71,12 +79,19 @@ struct CreationChatView: View {
                                 removal: .opacity
                             ))
                     }
-                    if let ref = detail?.opsDay, ref.day.status != .planned, ref.day.status != .generating {
+                    if let work, !work.plan.postingAccounts.isEmpty || work.auto || work.action == .retry || work.action == .redo {
+                        OpsReviewCard(work: work, latest: detail?.versionList.first?.version, busy: activeRun != nil) {
+                            inspecting = work
+                        }
+                        .id("ops-card")
+                    } else if let ref = detail?.opsDay, work != nil, ref.day.status != .planned, ref.day.status != .generating {
+                        // Older single-account plans have the original one-pair copy form.
                         OpsConfirmCard(ref: ref, latestVersion: detail?.versionList.first?.version) { title, desc in
                             guard let v = detail?.versionList.first?.version else { return "还没有视频" }
                             do {
                                 try await creation.confirmOpsDay(ref.plan, day: ref.day, version: v, title: title, desc: desc)
                                 await loadDetail()
+                                await creation.refreshReview()
                                 return nil
                             } catch {
                                 return "未能确认发布，请核对排期"
@@ -95,6 +110,11 @@ struct CreationChatView: View {
             // Opens at the newest message and stays there while cards settle.
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
+            // An operations card can already be present before lazy video cards
+            // arrive. Once the first batch is laid out, anchor the newest one.
+            .onChange(of: settled) { _, ready in
+                if ready { proxy.scrollTo("bottom", anchor: .bottom) }
+            }
             .onChange(of: runs) { _, _ in
                 guard settled else { return }
                 withAnimation(reduceMotion ? nil : CreationTheme.change) { proxy.scrollTo("bottom", anchor: .bottom) }
@@ -113,7 +133,7 @@ struct CreationChatView: View {
             .task {
                 await creation.loadMessages(name)
                 await loadDetail()
-                settled = true
+                if !Task.isCancelled { settled = true }
             }
         }
         .background(CreationTheme.background.ignoresSafeArea())
@@ -222,6 +242,12 @@ struct CreationChatView: View {
         .fullScreenCover(item: $frameSource) { source in
             FrameQuoteView(url: source.url, path: source.path, version: source.version) { composer.add($0) }
         }
+        .sheet(item: $inspecting, onDismiss: { Task { await loadDetail() } }) { work in
+            OpsReviewSheet(work: work) { _ in inspecting = nil }
+        }
+        .onChange(of: work?.item.latestVersion) { _, version in
+            if let version, version != detail?.versionList.first?.version { Task { await loadDetail() } }
+        }
         .sheet(item: $accountPick) { pick in
             PublishAccountSheet(platform: pick.platform) { picked($0, for: pick) }
         }
@@ -281,11 +307,13 @@ struct CreationChatView: View {
                 projectName: name,
                 kind: project?.kind ?? .video,
                 version: detail?.versionList.first { $0.version == run.version },
-                isFinal: run.version != nil && project?.finalVersion == run.version,
+                previous: previousVideo(before: run.version),
+                onQuote: { composer.add($0); composerFocused = true },
+                isFinal: run.version != nil && finalVersion == run.version,
                 isLatestResult: ChatLayout.latestResultID(runs) == run.id,
                 publications: detail?.publications.filter { $0.version == run.version && run.version != nil } ?? [],
                 mediaURL: { creation.client?.mediaURL(name, path: $0) },
-                onSatisfied: { satisfied(run) },
+                onSatisfied: managed ? nil : { satisfied(run) },
                 onContinue: { composerFocused = true },
                 onRetry: {
                     Task {
@@ -305,7 +333,7 @@ struct CreationChatView: View {
                 },
                 onLog: { showingLog = true },
                 onPublish: ChatLayout.latestResultID(runs) == run.id
-                    && detail?.opsDay == nil
+                    && !managed
                     && detail?.versionList.first(where: { $0.version == run.version })?.outputs.isEmpty == false
                     ? { if let v = run.version { startPublish(version: v, request: "发布\(CreationFormat.versionTitle(v))") } }
                     : nil
@@ -333,6 +361,10 @@ struct CreationChatView: View {
     }
 
     private func send() {
+        if managed, editingDraft == nil, composer.quotes.isEmpty, composer.attachments.isEmpty, PublishIntent.matches(composer.text) {
+            composer.error = "这条作品按运营排期发布，请在排期里核对"
+            return
+        }
         composerFocused = false
         CreationNotifications.shared.requestIfNeeded()
         let draft = editingDraft
@@ -368,6 +400,11 @@ struct CreationChatView: View {
         }
     }
 
+    private func previousVideo(before version: String?) -> CreationVersion? {
+        guard let versions = detail?.versionList, let index = versions.firstIndex(where: { $0.version == version }) else { return nil }
+        return versions.dropFirst(index + 1).first { !$0.outputs.isEmpty }
+    }
+
     private var latestVideoVersion: String? {
         detail?.versionList.first(where: { !$0.outputs.isEmpty })?.version
     }
@@ -381,11 +418,13 @@ struct CreationChatView: View {
     /// Straight to a draft when the last account (on the platform the user
     /// named, if any) is still usable, or it is the only one; otherwise ask.
     private func startPublish(version: String, request: String) {
+        guard !managed else { return }
         // Every post asks which account: none is remembered or assumed.
         accountPick = .start(version: version, request: request, platform: PublishIntent.platform(in: request))
     }
 
     private func begin(version: String, request: String, account: PublishAccount) {
+        guard !managed else { return }
         leftDraft = nil
         act { try await creation.startDraft(name, version: version, account: account, request: request) }
     }
@@ -436,7 +475,7 @@ struct CreationChatView: View {
     }
 
     private func satisfied(_ run: CreationRun) {
-        guard let version = run.version else { return }
+        guard !managed, let version = run.version else { return }
         Task {
             do {
                 try await creation.setFinal(name, version: version)

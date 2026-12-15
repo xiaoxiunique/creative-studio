@@ -31,7 +31,7 @@ export function Workbench({ state, route, navigate }: { state: AppState; route: 
   const [settings, setSettings] = useState<SettingsGroup | null>(
     route.path === '/mcp' ? 'ai' : route.path === '/settings' ? 'general' : null
   );
-  const [project, setProject] = useState<string | null>(null);
+  const [openRequest, openProject] = useState<{ name: string } | null>(null);
   const select = useCallback((m: Mode) => {
     setSettings(null);
     setMode(m);
@@ -68,11 +68,15 @@ export function Workbench({ state, route, navigate }: { state: AppState; route: 
   const accounts = useMemo(() => <MainWindow state={state} route={route} navigate={navigate} />, [state, route, navigate]);
   const library = useMemo(() => ({
     projects: creation.projects, config: creation.config, summaries: state.summaries,
-    openProject: (name: string) => { setProject(name); select('creation'); },
+    openProject: (name: string) => { openProject({ name }); select('creation'); },
   }), [creation.projects, creation.config, state.summaries, select]);
   const panes: Record<Mode, ReactNode> = {
     accounts,
-    creation: <CreationMode creation={creation} active={!settings && mode === "creation"} selected={project} setSelected={setProject} />,
+    creation: (
+      <OpsLibrary.Provider value={library}>
+        <CreationMode creation={creation} active={!settings && mode === "creation"} openRequest={openRequest} />
+      </OpsLibrary.Provider>
+    ),
     ops: (
       <OpsLibrary.Provider value={library}>
         <OpsMode active={!settings && mode === "ops"} />

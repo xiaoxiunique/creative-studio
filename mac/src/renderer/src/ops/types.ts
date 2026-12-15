@@ -104,9 +104,13 @@ export interface OpsMessage {
   status: string | null;
 }
 
-export interface TopicDetail {
+/** 列表带回各计划的全部条目，不含概览的统计和对话。 */
+export interface PlanSummary {
   plan: Topic;
   items: OpsItem[];
+}
+
+export interface TopicDetail extends PlanSummary {
   direction: { text: string };
   stats: Record<string, PlatformStats>;
   best: BestPost[];

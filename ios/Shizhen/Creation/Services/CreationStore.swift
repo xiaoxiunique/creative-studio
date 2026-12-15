@@ -26,6 +26,10 @@ final class CreationStore {
     /// cards at full size at once instead of growing them after a fetch.
     var details: [String: CreationProjectDetail] = [:]
 
+    private(set) var review = OpsReview()
+    private(set) var reviewError: String?
+    @ObservationIgnored private var reviewRequest = 0
+
     @ObservationIgnored let seen: SeenVersions
     @ObservationIgnored private(set) var client: CreationClient?
     @ObservationIgnored private var socket: CreationEventSocket?
@@ -39,6 +43,9 @@ final class CreationStore {
         Task.detached(priority: .background) { MediaCache.shared.trim() }
         if self.client?.baseURL != baseURL || self.client?.token != token {
             stop()
+            reviewRequest += 1
+            review = OpsReview()
+            reviewError = nil
         }
         self.client = client
         Task { await refresh() }
@@ -71,7 +78,10 @@ final class CreationStore {
         // A finished turn may have built a version: the list's summary (latest
         // version, duration, cover) comes from the server.
         if case .run(_, let run) = event, !run.status.isActive, run.status != .superseded {
-            Task { await refresh() }
+            Task {
+                await refresh()
+                await refreshReview()
+            }
         }
     }
 
@@ -157,8 +167,33 @@ final class CreationStore {
         try await requireClient().voices()
     }
 
-    func opsPlans() async throws -> [OpsPlanSummary] { try await requireClient().opsPlans() }
-    func opsPlan(_ name: String, metrics: String? = nil) async throws -> OpsPlanDetail { try await requireClient().opsPlan(name, metrics: metrics) }
+    /// The list is shared by the creation home, the inbox and the open conversation.
+    func refreshReview() async {
+        _ = try? await opsPlans()
+    }
+
+    func opsPlans() async throws -> [OpsPlanSummary] {
+        reviewRequest += 1
+        let request = reviewRequest
+        do {
+            let plans = try await requireClient().opsPlans()
+            guard request == reviewRequest, !Task.isCancelled else { throw CancellationError() }
+            let next = OpsReview(plans)
+            if review != next { review = next }
+            reviewError = nil
+            return plans
+        } catch {
+            if request == reviewRequest, !Task.isCancelled { reviewError = "待办未能更新" }
+            throw error
+        }
+    }
+
+    func opsPlan(_ name: String, metrics: String? = nil) async throws -> OpsPlanDetail {
+        var detail = try await requireClient().opsPlan(name, metrics: metrics)
+        detail.days = review.withHistory(detail.days, for: detail.plan.name)
+        return detail
+    }
+
     func setOpsAuto(_ name: String, on: Bool) async throws { try await requireClient().setOpsAuto(name, on: on) }
     func opsPosts(_ name: String) async throws -> OpsAccountPosts { try await requireClient().opsPosts(name) }
     func models() async throws -> [CreationModelOption] { try await requireClient().models() }

@@ -8,6 +8,7 @@ struct OpsItemSheet: View {
     let item: OpsDay
     let plan: OpsPlan
     let auto: Bool
+    var startRedo = false
     let act: @MainActor (@escaping @MainActor () async throws -> Void) async -> Void
     /// Opens the item's creation project, where its video plays.
     let openProject: (String) -> Void
@@ -19,6 +20,21 @@ struct OpsItemSheet: View {
     @State private var more: More?
     @State private var why = ""
     @State private var confirming = false
+    @State private var reviewedVersion: String?
+    @State private var reviewedAccounts: [OpsAccount] = []
+    @State private var reviewedSchedule: String?
+    @State private var reviewedProject: String?
+    private var schedule: String { OpsBoard.dayOf(item) + "T" + (item.postTime ?? plan.postAt) }
+    private var reviewWarning: String? {
+        if reviewedVersion == nil || reviewedVersion != item.latestVersion || reviewedProject != item.project {
+            return "成片版本已变化，请关闭后重新查看。"
+        }
+        if plan.postingAccounts.isEmpty { return "请先在运营中选择发布账号。" }
+        if reviewedSchedule != schedule || reviewedAccounts != plan.postingAccounts {
+            return "发布账号或排期已变化，请关闭后重新核对。"
+        }
+        return nil
+    }
     @State private var busy = false
 
     enum More { case redo, swap }
@@ -88,14 +104,27 @@ struct OpsItemSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("关闭") { dismiss() } }
         }
-        .onAppear(perform: reset)
+        .onAppear {
+            reviewedVersion = item.latestVersion
+            reviewedProject = item.project
+            reviewedSchedule = schedule
+            reviewedAccounts = plan.postingAccounts
+            if startRedo && OpsBoard.canRedo(item) { more = .redo }
+            tab = OpsBoard.retryable(item).first ?? ""
+            reset()
+        }
+        .onChange(of: reviewWarning) { _, _ in confirming = false }
+        .onChange(of: plan.postingAccounts) { _, _ in reset() }
         // Edited elsewhere (its agent, the desktop): take that in.
         .onChange(of: item.copy) { _, _ in reset() }
-        .onChange(of: item.status) { _, _ in reset() }
+        .onChange(of: item.status) { _, _ in
+            more = nil
+            reset()
+        }
     }
 
     private func reset() {
-        copy = OpsBoard.copyForm(item, accounts: plan.accounts ?? [])
+        copy = OpsBoard.copyForm(item, accounts: plan.postingAccounts)
         if copy[tab] == nil { tab = copy.keys.sorted().first ?? "" }
     }
 
@@ -156,8 +185,9 @@ struct OpsItemSheet: View {
     }
 
     private func run(_ change: @escaping @MainActor () async throws -> Void) {
+        guard !busy else { return }
+        busy = true
         Task {
-            busy = true
             await act(change)
             busy = false
         }
@@ -165,7 +195,7 @@ struct OpsItemSheet: View {
 
     private var destinations: String {
         copy.keys.sorted().map { platform in
-            let nickname = plan.accounts?.first { $0.platform == platform }?.nickname ?? plan.nickname
+            let nickname = plan.postingAccounts.first { $0.platform == platform }?.nickname ?? plan.nickname
             return [PublishPlatform.label(platform), nickname].filter { !$0.isEmpty }.joined(separator: " · ")
         }.joined(separator: "、")
     }
@@ -174,7 +204,7 @@ struct OpsItemSheet: View {
         let bad = OpsBoard.badTitles(copy)
         let action = OpsBoard.nextAction(item, auto: auto)
         return VStack(spacing: 8) {
-            if let more {
+            if let more, more == .redo ? OpsBoard.canRedo(item) : OpsBoard.canSwap(item, today: OpsCalendar.todayString()) {
                 HStack(spacing: 8) {
                     TextField(more == .redo ? "哪里不满意、要怎么改" : "为什么换（可不填）", text: $why)
                         .font(.subheadline).padding(.horizontal, 10).padding(.vertical, 8)
@@ -192,6 +222,7 @@ struct OpsItemSheet: View {
                         self.more = nil
                     }
                     .buttonStyle(.borderedProminent).tint(CreationTheme.accent).foregroundStyle(CreationTheme.onAccent)
+                    .disabled(busy)
                 }
             }
             if OpsBoard.canRedo(item) || OpsBoard.canSwap(item, today: OpsCalendar.todayString()) || (editable && item.status != .review) {
@@ -210,7 +241,9 @@ struct OpsItemSheet: View {
                 }
                 .disabled(busy)
             }
-            if action == .confirm {
+            if action == .confirm, let warning = reviewWarning {
+                Text(warning).font(.footnote).foregroundStyle(.warning)
+            } else if action == .confirm {
                 Text(bad.isEmpty
                      ? "确认后 \(OpsCalendar.shortDate(OpsBoard.dayOf(item))) \(item.postTime ?? plan.postAt) 发到 \(copy.keys.sorted().map(PublishPlatform.label).joined(separator: "、"))"
                      : "\(bad.map(PublishPlatform.label).joined(separator: "、"))的标题字数不对，改好再确认")
@@ -228,7 +261,7 @@ struct OpsItemSheet: View {
                 .confirmPublication($confirming, destination: destinations,
                                     when: "\(OpsCalendar.shortDate(OpsBoard.dayOf(item))) \(item.postTime ?? plan.postAt)") {
                     let c = copy
-                    let version = item.latestVersion ?? ""
+                    guard let version = reviewedVersion, reviewWarning == nil else { return }
                     run { try await creation.confirmOpsItem(name, id: item.id, version: version, copy: c) }
                 }
             }

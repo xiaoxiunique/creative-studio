@@ -13,22 +13,50 @@ import { platformLabel, titleRange } from "../creation/rules";
 import * as client from "./client";
 import { canRedo, canSwap, localDate, nextAction, retryable, statusLabel, timeOf, versionLine } from "./board";
 import { BTN, Cover, StatusChip, type ItemMedia } from "./parts";
-import { copyPlatforms } from "./settings";
+import { reviewTarget } from "./review";
+import { copyPlatforms, postingAccounts } from "./settings";
 import type { OpsItem, PlatformCopy, Topic } from "./types";
 
-export function ItemDialog({ startRedo, topic, item, media, autoPublish, onClose, act }: {
+export function ItemDialog({ startRedo, topic, item, media, autoPublish, onClose, act, reviewError }: {
+  reviewError?: string;
   startRedo: boolean; topic: Topic; item: OpsItem; media?: ItemMedia; autoPublish: boolean; onClose: () => void; act: (f: () => Promise<unknown>) => Promise<void>;
 }) {
   // 选题现在的每个平台都给一份，新加的平台是空的等你填
   const copyOf = () => Object.fromEntries(copyPlatforms(item, topic).map((p) => [p, item.copy[p] ?? { title: "", desc: "" }]));
+  // 文案编辑期间别处出了新版，也只允许确认打开时看到的那一版。
+  const [reviewed] = useState(item.latestVersion);
+  const accounts = postingAccounts(topic);
+  const targets = reviewTarget(topic, item);
+  const [reviewedTargets] = useState(targets);
+  const mismatch = !reviewed || reviewed !== item.latestVersion ? "版本已变化，请关闭后重新查看成片"
+    : reviewedTargets !== targets ? "发布账号或排期已变化，请关闭后重新核对"
+    : !accounts.length ? "请先在运营中选择发布账号" : "";
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const submit = async (change: () => Promise<unknown>) => {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await act(async () => {
+        try { return await change(); }
+        catch (e) {
+          setError(e instanceof Error ? e.message : String(e));
+          throw e;
+        }
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
   const [copy, setCopy] = useState<Record<string, PlatformCopy>>(copyOf);
-  const [tab, setTab] = useState(() => Object.keys(copyOf())[0] ?? "");
+  const [tab, setTab] = useState(() => retryable(item)[0] ?? Object.keys(copyOf())[0] ?? "");
   const [why, setWhy] = useState("");
   const reason = useRef<HTMLInputElement>(null);
   const [redoWhy, setRedoWhy] = useState("");
   const [more, setMore] = useState<"redo" | "swap" | null>(startRedo && canRedo(item) ? "redo" : null);
   // 别处（运营 AI、手机）改了文案也跟着换
-  useEffect(() => setCopy(copyOf()), [item.id, item.status, JSON.stringify(item.copy), topic.accounts.map((a) => a.platform).join()]);
+  useEffect(() => setCopy(copyOf()), [item.id, item.status, JSON.stringify(item.copy), accounts.map((a) => a.platform).join()]);
   const { projects, openProject } = useContext(OpsLibrary);
   const project = projects.find(p => p.name === item.project);
   const version = versionLine(item);
@@ -40,6 +68,9 @@ export function ItemDialog({ startRedo, topic, item, media, autoPublish, onClose
     return n < r.min || n > r.max;
   }).map(([p]) => p);
   const set = (p: string, k: keyof PlatformCopy, v: string) => setCopy((all) => ({ ...all, [p]: { ...all[p], [k]: v } }));
+  useEffect(() => {
+    if (!copy[tab]) setTab(Object.keys(copy)[0] ?? "");
+  }, [copy, tab]);
   const c = copy[tab];
   const post = item.posts[tab];
   const range = titleRange(tab);
@@ -47,7 +78,7 @@ export function ItemDialog({ startRedo, topic, item, media, autoPublish, onClose
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent onOpenAutoFocus={event => {
+      <DialogContent aria-busy={busy} onOpenAutoFocus={event => {
         if (startRedo && reason.current) {
           event.preventDefault();
           reason.current.focus();
@@ -56,10 +87,11 @@ export function ItemDialog({ startRedo, topic, item, media, autoPublish, onClose
         <div className="shrink-0 border-b px-6 py-[18px] pr-[48px]">
           <DialogTitle className="text-xl font-semibold leading-[1.4]">{item.title || item.topic}</DialogTitle>
           <DialogDescription className="mt-[4px] flex items-center gap-[6px] text-sm text-muted-foreground">
-            <StatusChip item={item} autoPublish={autoPublish} className="text-sm" /> · {item.postAt.slice(5, 10)} {timeOf(item.postAt)} 发{item.category ? ` · ${item.category}` : ""}
+            <StatusChip item={item} autoPublish={autoPublish} className="text-sm" /> · {(item.postAt || item.date).slice(5, 10)} {timeOf(item.postAt) || topic.postAt} 发{item.category ? ` · ${item.category}` : ""}
           </DialogDescription>
         </div>
 
+        {(error || reviewError) && <div role="alert" className="bg-fill-destructive px-6 py-2 text-destructive wrap-anywhere">{error || reviewError}</div>}
         <div className="flex min-h-0 flex-1 gap-[22px] overflow-y-auto overscroll-contain px-6 py-[18px]">
           <div className="flex w-[250px] shrink-0 flex-col gap-[10px]">
             {media?.video
@@ -107,7 +139,7 @@ export function ItemDialog({ startRedo, topic, item, media, autoPublish, onClose
                 {post?.error && <details className="text-destructive wrap-anywhere"><summary>发布失败 · 详情</summary>{post.error}</details>}
                 {retryable(item).includes(tab) && (
                   <ConfirmAction title={`重新发布到${platformLabel(tab)}？`} description={`${post?.nickname ?? ""} · ${item.title || item.topic}`} action="确认重发"
-                    onConfirm={() => act(() => client.retry(topic.name, item.id, tab))}>
+                    onConfirm={() => submit(() => client.retry(topic.name, item.id, tab))}>
                     <Button variant="outline" className={BTN + " self-start"}>重发{platformLabel(tab)}</Button>
                   </ConfirmAction>
                 )}
@@ -125,14 +157,14 @@ export function ItemDialog({ startRedo, topic, item, media, autoPublish, onClose
         {more === "redo" && canRedo(item) && (
           <div className="flex shrink-0 gap-[8px] border-t px-6 py-[12px]">
             <Input autoFocus className="h-[34px] px-[10px] text-sm md:text-sm" ref={reason} placeholder="重做的原因：哪里不满意、要怎么改（会加进给做视频的说明）" value={redoWhy} onChange={(e) => setRedoWhy(e.target.value)} />
-            <Button className={BTN} onClick={() => act(async () => { await client.redo(topic.name, item.id, redoWhy); setRedoWhy(""); setMore(null); })}>提交重做</Button>
+            <Button className={BTN} disabled={busy} onClick={() => submit(async () => { await client.redo(topic.name, item.id, redoWhy); setRedoWhy(""); setMore(null); })}>提交重做</Button>
           </div>
         )}
         {more === "swap" && canSwap(item, localDate(new Date())) && (
           <div className="flex shrink-0 gap-[8px] border-t px-6 py-[12px]">
             <Input autoFocus className="h-[34px] px-[10px] text-sm md:text-sm" placeholder="换个题：为什么（可不填）" value={why} onChange={(e) => setWhy(e.target.value)} />
             <ConfirmAction danger title="换掉这个选题？" description={`换掉后「${item.title || item.topic}」不再发。`} action="换个题"
-              onConfirm={() => act(async () => { await client.swap(topic.name, item.id, why); onClose(); })}>
+              onConfirm={() => submit(async () => { await client.swap(topic.name, item.id, why); onClose(); })}>
               <Button variant="destructive" className={BTN}>换个题</Button>
             </ConfirmAction>
           </div>
@@ -145,13 +177,14 @@ export function ItemDialog({ startRedo, topic, item, media, autoPublish, onClose
           {action === "confirm" && (
             <>
               <span className="text-xs text-muted-foreground">
-                {bad.length ? `${bad.map(platformLabel).join("、")}的标题字数不对，改好再确认` : `确认后 ${item.postAt.slice(5, 10)} ${timeOf(item.postAt)} 自动发到 ${topic.accounts.map(a => platformLabel(a.platform) + " · " + a.nickname).join("、")}`}
+                {mismatch || (bad.length ? `${bad.map(platformLabel).join("、")}的标题字数不对，改好再确认` : `确认后 ${(item.postAt || item.date).slice(5, 10)} ${timeOf(item.postAt) || topic.postAt} 自动发到 ${accounts.map(a => platformLabel(a.platform) + " · " + a.nickname).join("、")}`)}
               </span>
-              <Button className={BTN} disabled={bad.length > 0} onClick={() => act(async () => { await client.confirm(topic.name, item.id, item.latestVersion ?? "", copy); onClose(); })}>确认发布</Button>
+              <Button className={BTN} disabled={busy || bad.length > 0 || !!mismatch}
+                onClick={() => reviewed && submit(async () => { await client.confirm(topic.name, item.id, reviewed, copy); onClose(); })}>确认发布</Button>
             </>
           )}
           {editable && item.status !== "review" && (
-            <Button variant="outline" className={BTN} onClick={() => act(() => client.setCopy(topic.name, item.id, copy))}>保存文案</Button>
+            <Button variant="outline" className={BTN} disabled={busy} onClick={() => submit(() => client.setCopy(topic.name, item.id, copy))}>保存文案</Button>
           )}
           {action !== "confirm" && !editable && <Button variant="outline" className={BTN} onClick={onClose}>关闭</Button>}
         </div>

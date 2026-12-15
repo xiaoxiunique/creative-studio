@@ -159,16 +159,44 @@ struct FrameQuoteView: View {
     let url: URL
     let path: String
     let version: String
+    var changes: [CreationSegment] = []
     let onQuote: (CreationQuote) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var player = AVPlayer()
     @State private var grabbing = false
     @State private var position = 0.0
+    @State private var onlyChanges = true
+    @State private var reachedEnd = false
+    @State private var seekID: UUID?
 
     var body: some View {
         VStack(spacing: 8) {
             VideoPlayer(player: player)
+            if !changes.isEmpty {
+                HStack(spacing: 14) {
+                    Text("\(CreationFormat.versionTitle(version)) · \(changes.count) 处改动").font(.footnote.monospacedDigit())
+                    Spacer()
+                    Toggle("只看改动", isOn: $onlyChanges)
+                        .font(.subheadline.weight(.medium)).fixedSize().tint(.green)
+                        .onChange(of: onlyChanges) { _, on in
+                            if on { playChange(at: changes[0].t0) }
+                        }
+                }
+                .padding(.horizontal, 20)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack {
+                        ForEach(changes) { change in
+                            Button { playChange(at: change.t0) } label: {
+                                Text("\(CreationFormat.timecode(change.t0)) – \(CreationFormat.timecode(change.t0 + change.dur))")
+                                    .monospacedDigit().font(.caption.weight(.medium))
+                                    .padding(.horizontal, 12).frame(minHeight: 44)
+                                    .background(.white.opacity(position >= change.t0 && position < change.t0 + change.dur ? 0.3 : 0.12), in: Capsule())
+                            }
+                        }
+                    }.padding(.horizontal, 20)
+                }
+            }
             HStack(spacing: 18) {
                 stepButton(-1)
                 Text(CreationFormat.timecode(position, tenths: true)).monospacedDigit()
@@ -194,16 +222,43 @@ struct FrameQuoteView: View {
         .task {
             while !Task.isCancelled {
                 let time = player.currentTime().seconds
-                if time.isFinite { position = max(0, time) }
-                try? await Task.sleep(for: .milliseconds(100))
+                if time.isFinite {
+                    position = max(0, time)
+                    if onlyChanges, !changes.isEmpty, player.rate > 0, seekID == nil,
+                       let duration = player.currentItem?.duration.seconds, duration.isFinite {
+                        if let next = CreationVersion.changePosition(in: changes, at: time, duration: duration) {
+                            reachedEnd = false
+                            if next > time { playChange(at: next) }
+                        } else if reachedEnd {
+                            playChange(at: changes[0].t0)
+                        } else {
+                            player.pause()
+                            reachedEnd = true
+                        }
+                    }
+                }
+                try? await Task.sleep(for: .milliseconds(changes.isEmpty ? 100 : 50))
             }
         }
         .onAppear {
             MediaAudio.activate()
             player.replaceCurrentItem(with: AVPlayerItem(url: MediaCache.shared.playable(url)))
-            player.play()
+            if let first = changes.first { playChange(at: first.t0) }
+            else { player.play() }
         }
         .onDisappear { player.pause() }
+    }
+
+    private func playChange(at time: Double) {
+        reachedEnd = false
+        let id = UUID()
+        seekID = id
+        player.seek(to: CMTime(seconds: time, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { _ in
+            Task { @MainActor in
+                if seekID == id { seekID = nil }
+            }
+        }
+        player.play()
     }
 
     private func stepButton(_ frames: Int) -> some View {
