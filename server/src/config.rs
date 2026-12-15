@@ -7,6 +7,11 @@ use std::path::PathBuf;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CreationConfig {
     pub root: PathBuf,
+    /// Missing in legacy libraries, where model / agy prefix alone decides.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<crate::serve::creation::agent::Agent>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claude: Option<String>,
     #[serde(default = "default_creation_bp")]
     pub bp: String,
     /// Empty lets bp use its own configured default.
@@ -37,6 +42,38 @@ pub struct CreationConfig {
     /// The Codex CLI for the ops assistant; `None`: find it on PATH.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub codex: Option<String>,
+}
+
+/// Directories a Finder-launched app's PATH lacks, where the CLIs live.
+fn extra_dirs() -> Vec<String> {
+    let home = dirs::home_dir().unwrap_or_default();
+    let mut v: Vec<String> = [".local/bin", ".claude/local", ".bun/bin", ".cargo/bin"]
+        .iter()
+        .map(|d| home.join(d).display().to_string())
+        .collect();
+    // npm installs run under Node version managers as well.
+    if let Ok(versions) = std::fs::read_dir(home.join(".nvm/versions/node")) {
+        let mut bins: Vec<_> = versions.flatten().map(|v| v.path().join("bin")).collect();
+        bins.sort();
+        v.extend(bins.into_iter().rev().map(|p| p.display().to_string()));
+    }
+    v.extend(["/opt/homebrew/bin".into(), "/usr/local/bin".into()]);
+    v
+}
+
+pub(crate) fn search_path() -> String {
+    let mut parts: Vec<String> = std::env::var("PATH")
+        .unwrap_or_default()
+        .split(':')
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .collect();
+    for d in extra_dirs() {
+        if !parts.contains(&d) {
+            parts.push(d);
+        }
+    }
+    parts.join(":")
 }
 
 fn default_creation_bp() -> String {

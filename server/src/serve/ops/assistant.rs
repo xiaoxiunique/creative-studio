@@ -75,31 +75,7 @@ fn mcp() -> (String, String) {
         .unwrap_or_else(|| ("http://127.0.0.1:8821/mcp/ops".into(), String::new()))
 }
 
-/// Directories a Finder-launched app's PATH lacks, where the CLIs live.
-fn extra_dirs() -> Vec<String> {
-    let home = dirs::home_dir().unwrap_or_default();
-    let mut v: Vec<String> = [".local/bin", ".claude/local", ".bun/bin", ".cargo/bin"]
-        .iter()
-        .map(|d| home.join(d).display().to_string())
-        .collect();
-    v.extend(["/opt/homebrew/bin".into(), "/usr/local/bin".into()]);
-    v
-}
-
-fn search_path() -> String {
-    let mut parts: Vec<String> = std::env::var("PATH")
-        .unwrap_or_default()
-        .split(':')
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
-        .collect();
-    for d in extra_dirs() {
-        if !parts.contains(&d) {
-            parts.push(d);
-        }
-    }
-    parts.join(":")
-}
+use crate::config::search_path;
 
 fn find_bin(name: &str) -> String {
     search_path()

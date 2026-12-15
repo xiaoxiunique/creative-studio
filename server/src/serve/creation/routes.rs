@@ -1162,6 +1162,8 @@ printf '%s\n' '{"type":"message_update","delta":{"kind":"text","text":"好的"}}
             no_proxy: Vec::new(),
             agy: "agy".into(),
             codex: None,
+            agent: None,
+            claude: None,
         };
         let (tx, _) = tokio::sync::broadcast::channel(64);
         let mgr = RunManager::new(

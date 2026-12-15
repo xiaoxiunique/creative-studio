@@ -35,6 +35,8 @@ pub struct RunParser {
     /// agy: the step the current message is, so the next response starts a
     /// new one.
     agy_step: Option<u64>,
+    /// Claude's result often repeats the last assistant message.
+    last_message: String,
 }
 
 impl RunParser {
@@ -52,6 +54,53 @@ impl RunParser {
         let s = |k: &str| e.get(k).and_then(|v| v.as_str()).map(str::to_string);
         let mut out = Vec::new();
         match e.get("type").and_then(|t| t.as_str()).unwrap_or("") {
+            "system" if e["subtype"] == "init" => out.extend(s("session_id").map(Update::Session)),
+            "assistant" => {
+                for block in e["message"]["content"].as_array().into_iter().flatten() {
+                    if block["type"] == "text" {
+                        self.message(&block["text"], &mut out);
+                    } else if block["type"] == "tool_use" {
+                        out.push(Update::Busy);
+                        let name = block["name"].as_str().unwrap_or("").to_lowercase();
+                        out.extend(
+                            tool_stage(&name, &block["input"]).map(|t| Update::ToolStage(t.into())),
+                        );
+                    }
+                }
+            }
+            "result" => {
+                if e["is_error"] == true
+                    || e["subtype"]
+                        .as_str()
+                        .is_some_and(|t| t.starts_with("error"))
+                {
+                    out.push(Update::Error(
+                        "Claude Code 制作失败，请检查登录和命令权限后重试".into(),
+                    ));
+                } else if e["result"].as_str() != Some(self.last_message.as_str()) {
+                    self.message(&e["result"], &mut out);
+                }
+                out.push(Update::End);
+            }
+            "thread.started" => out.extend(s("thread_id").map(Update::Session)),
+            "turn.started" => out.push(Update::Busy),
+            "item.started" => {
+                out.push(Update::Busy);
+                let item = &e["item"];
+                let tool = match item["type"].as_str() {
+                    Some("command_execution") => "bash",
+                    Some("file_change") => "edit",
+                    _ => "",
+                };
+                out.extend(tool_stage(tool, item).map(|t| Update::ToolStage(t.into())));
+            }
+            "item.completed" if e["item"]["type"] == "agent_message" => {
+                self.message(&e["item"]["text"], &mut out);
+            }
+            "turn.completed" => out.push(Update::End),
+            "turn.failed" => out.push(Update::Error(
+                "Codex 制作失败，请检查登录和命令权限后重试".into(),
+            )),
             "session_info" => out.extend(s("session_id").map(Update::Session)),
             "message_start" => {
                 self.flush_line(&mut out);
@@ -141,6 +190,14 @@ impl RunParser {
         out
     }
 
+    fn message(&mut self, value: &serde_json::Value, out: &mut Vec<Update>) {
+        let Some(text) = value.as_str() else { return };
+        self.last_message = text.to_string();
+        self.reply.clear();
+        self.push_text(text, out);
+        self.flush_line(out);
+    }
+
     fn push_text(&mut self, t: &str, out: &mut Vec<Update>) {
         let mut rest = t;
         while let Some(i) = rest.find('\n') {
@@ -194,7 +251,7 @@ fn tool_stage(name: &str, args: &serde_json::Value) -> Option<&'static str> {
             .get("command")
             .or_else(|| args.get("CommandLine"))
             .and_then(|c| c.as_str())
-            .filter(|c| c.contains("bun run build"))
+            .filter(|c| c.contains("bun run build") || c.contains("./build "))
             .map(|_| "渲染画面"),
         "edit"
         | "write"

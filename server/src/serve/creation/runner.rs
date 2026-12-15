@@ -5,6 +5,7 @@
 //! and, once it has exited, everything asked for is redone as one merged run.
 //! State lives here and in the [`Store`]; the phone only renders it.
 
+use super::agent::{installed, Agent, AGENTS};
 use super::events::{RunParser, Update};
 use super::index::{self, ProjectRef};
 use super::model::{Quote, Run, RunKind, RunOrigin, RunStatus};
@@ -53,7 +54,9 @@ const INTERRUPT_GRACE: Duration = Duration::from_secs(3);
 const BROADCAST_EVERY: Duration = Duration::from_millis(250);
 const DEFAULT_ETA_SECS: u64 = 60;
 /// What bp, and agy, say when the session asked to resume is gone.
-const LOST_SESSION: [&str; 2] = ["no session matching", "error: conversation \""];
+const LOST_SESSION: [&str; 4] = [
+    "no session matching", "error: conversation \"", "No conversation found with session ID", "no rollout found for thread",
+];
 
 #[derive(Default)]
 pub(super) struct ProjectState {
@@ -285,13 +288,27 @@ impl RunManager {
             Some(agy) => format!("{agy} · agy"),
             None => m.rsplit('/').next().unwrap_or(m).to_string(),
         };
-        let default = if self.inner.cfg.model.trim().is_empty() {
+        let cfg = &self.inner.cfg;
+        let default = if let Some(agent) = cfg.agent {
+            format!("默认（{}）", agent.label())
+        } else if cfg.model.trim().is_empty() {
             "跟随 bp 配置".to_string()
         } else {
             format!("默认（{}）", short(&self.inner.cfg.model))
         };
         let mut out = vec![(String::new(), default)];
-        out.extend(self.inner.cfg.models.iter().map(|m| (m.clone(), short(m))));
+        for m in &cfg.models {
+            let label = Agent::from_id(m).map(|a| a.label().to_string()).unwrap_or_else(|| short(m));
+            out.push((m.clone(), label));
+        }
+        if let Some(default) = cfg.agent {
+            let path = crate::config::search_path();
+            for agent in AGENTS {
+                if agent != default && !cfg.models.contains(&agent.id()) && installed(agent.bin(Some(cfg)), &path) {
+                    out.push((agent.id(), agent.label().to_string()));
+                }
+            }
+        }
         out
     }
 
@@ -302,7 +319,13 @@ impl RunManager {
         }
         let mut map = self.lock();
         let st = self.state(&mut map, name);
-        st.rec.model = (!model.is_empty()).then(|| model.to_string());
+        // Pin the default at creation. Later changes in settings must never
+        // pass one CLI's session ID to another.
+        st.rec.model = if model.is_empty() {
+            self.inner.cfg.agent.map(Agent::id)
+        } else {
+            Some(model.to_string())
+        };
         self.inner
             .store
             .save(name, &st.rec)
@@ -618,6 +641,9 @@ impl RunManager {
 
     /// Record `run` as the project's active run and launch its bp.
     fn start(&self, name: &str, p: &ProjectRef, st: &mut ProjectState, mut run: Run) {
+        if st.rec.model.is_none() && st.rec.session.is_none() {
+            st.rec.model = self.inner.cfg.agent.map(Agent::id);
+        }
         let latest = index::versions(&p.dir).pop();
         run.base_version = latest.as_ref().map(|v| v.version.clone());
         run.base_duration = latest.and_then(|v| v.duration);
@@ -649,29 +675,7 @@ impl RunManager {
         prompt: String,
     ) {
         let cfg = &self.inner.cfg;
-        let model = model.as_deref().unwrap_or(&cfg.model);
-        // bp cannot reach agy's models: agy runs those rounds itself, in its
-        // print mode, from the repo (it has no --cwd).
-        let agy = model.strip_prefix("agy/");
-        let mut cmd = if let Some(m) = agy {
-            let mut cmd = tokio::process::Command::new(&cfg.agy);
-            cmd.arg("-p")
-                .arg(&prompt)
-                .args(["--output-format", "stream-json", "--model", m])
-                .arg("--dangerously-skip-permissions");
-            cmd
-        } else {
-            self.bp_command(&prompt, Some(model))
-        };
-        if let Some(s) = &resume {
-            let flag = if agy.is_some() {
-                "--conversation"
-            } else {
-                "--resume"
-            };
-            cmd.arg(flag).arg(s);
-        }
-        let agent = if agy.is_some() { "agy" } else { "bp" };
+        let (agent, mut cmd) = self.production_command(model.as_deref(), &prompt, resume.as_deref());
         // Footage downloads (yt-dlp, ffmpeg, bun/node fetch) follow these;
         // node only with NODE_USE_ENV_PROXY.
         if let Some(proxy) = &cfg.proxy {
@@ -704,7 +708,7 @@ impl RunManager {
         let mut child = match cmd.spawn() {
             Ok(c) => c,
             Err(e) => {
-                drive.error = Some(format!("没能启动 {agent}：{e}"));
+                drive.error = Some(format!("没能启动 {}：{e}", agent.label()));
                 self.finish(
                     &name,
                     &p,
@@ -752,6 +756,9 @@ impl RunManager {
         }
         let success = child.wait().await.map(|s| s.success()).unwrap_or(false);
         let stderr = stderr_task.await.unwrap_or_default();
+        if matches!(agent, Agent::Claude | Agent::Codex) && (!success || !drive.ended) && drive.error.is_none() {
+            drive.error = Some(format!("{} 未完成制作，请检查登录和命令权限后重试", agent.label()));
+        }
         self.finish(
             &name,
             &p,
@@ -1204,6 +1211,8 @@ say '{{"event":"result","result":{{"status":"SUCCESS","response":"做完了。"}
             no_proxy: Vec::new(),
             agy: "agy".into(),
             codex: None,
+            agent: None,
+            claude: None,
         };
         let mut cfg = cfg;
         tweak(&mut cfg);
@@ -1234,6 +1243,78 @@ say '{{"event":"result","result":{{"status":"SUCCESS","response":"做完了。"}
 
     fn last(rec: &ProjectRecord) -> &Run {
         rec.runs.last().unwrap()
+    }
+
+    #[tokio::test]
+    async fn production_agents_stream_resume_fail_and_stop_in_the_same_project() {
+        for agent in [Agent::Claude, Agent::Codex] {
+            let dir = tempfile::tempdir().unwrap();
+            let cli = dir.path().join(agent.name());
+            fs::write(&cli, r#"#!/bin/sh
+set -eu
+printf '%s\n' "$@" >> argv
+case "$*" in
+  *fail-turn*)
+    if [ "$1" = exec ]; then printf '%s\n' '{"type":"turn.failed"}'
+    else printf '%s\n' '{"type":"result","is_error":true}'; fi
+    exit 0;;
+esac
+if [ "$1" = exec ]; then
+  printf '%s\n' '{"type":"thread.started","thread_id":"thread-one"}'
+  printf '%s\n' '{"type":"item.completed","item":{"type":"agent_message","text":"@@ack 来了\n@@stage 画分镜"}}'
+  printf '%s\n' '{"type":"item.started","item":{"type":"command_execution","command":"./build x"}}'
+else
+  printf '%s\n' '{"type":"system","subtype":"init","session_id":"thread-one"}'
+  printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"text","text":"@@ack 来了\n@@stage 画分镜"},{"type":"tool_use","name":"Write","input":{}}]}}'
+fi
+case "$*" in *stop-turn*) sleep 60;; esac
+if [ -e projects/demo/x/builds/v002 ]; then v=v003; else v=v002; fi
+mkdir -p projects/demo/x/builds/$v
+printf '%s\n' '{"duration":7}' > projects/demo/x/builds/$v/manifest.json
+if [ "$1" = exec ]; then
+  printf '%s\n' '{"type":"item.completed","item":{"type":"agent_message","text":"@@change 改了蓝天\n完成"}}'
+  printf '%s\n' '{"type":"turn.completed"}'
+else
+  printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"text","text":"@@change 改了蓝天\n完成"}]}}'
+  printf '%s\n' '{"type":"result","is_error":false,"result":"@@change 改了蓝天\n完成"}'
+fi
+"#).unwrap();
+            fs::set_permissions(&cli, fs::Permissions::from_mode(0o755)).unwrap();
+            let fx = fixture_cfg(&["fail"], noop_notifier(), |c| {
+                c.agent = Some(Agent::Claude);
+                c.claude = Some(cli.display().to_string());
+                c.codex = c.claude.clone();
+            });
+            let mgr = &fx.mgr;
+            let id = if agent == Agent::Claude { "" } else { "agent:codex" };
+            mgr.set_model("x", id).unwrap();
+            for version in ["v002", "v003"] {
+                mgr.submit("x", RunKind::Feedback, "继续".into(), vec![]).await.unwrap();
+                let rec = wait_for(mgr, version, |r| last(r).status == RunStatus::Done).await;
+                assert_eq!(rec.model, Some(agent.id()));
+                assert_eq!(rec.session.as_deref(), Some("thread-one"));
+                assert_eq!(last(&rec).version.as_deref(), Some(version));
+                assert_eq!(last(&rec).changes, ["改了蓝天"]);
+                assert_eq!(last(&rec).ack, "来了");
+                assert_eq!(last(&rec).stage.as_deref(), Some("画分镜"));
+                assert_eq!(last(&rec).reply, "完成");
+            }
+            let args = fs::read_to_string(mgr.root().join("argv")).unwrap();
+            assert_eq!(args.matches("thread-one").count(), 1);
+            if agent == Agent::Codex {
+                assert!(args.contains("resume\nthread-one\n--json"));
+            } else {
+                assert!(args.contains("--resume\nthread-one"));
+                assert!(args.contains("--output-format\nstream-json\n--verbose"));
+            }
+            mgr.submit("x", RunKind::Feedback, "fail-turn".into(), vec![]).await.unwrap();
+            let rec = wait_for(mgr, "failed", |r| last(r).status == RunStatus::Failed).await;
+            assert!(last(&rec).retryable);
+            let run = mgr.submit("x", RunKind::Feedback, "stop-turn".into(), vec![]).await.unwrap();
+            wait_for(mgr, "working", |r| last(r).status == RunStatus::Working).await;
+            assert!(mgr.stop_run("x", Some(&run.run_id)));
+            wait_for(mgr, "stopped", |r| last(r).status == RunStatus::Interrupted).await;
+        }
     }
 
     #[tokio::test]
@@ -1642,6 +1723,8 @@ say '{{"event":"result","result":{{"status":"SUCCESS","response":"做完了。"}
             no_proxy: Vec::new(),
             agy: "agy".into(),
             codex: None,
+            agent: None,
+            claude: None,
         };
         let (tx, _rx) = broadcast::channel(8);
         let _mgr = RunManager::new(cfg, store, tx, noop_notifier(), false);
@@ -1686,6 +1769,8 @@ say '{{"event":"result","result":{{"status":"SUCCESS","response":"做完了。"}
             no_proxy: Vec::new(),
             agy: "agy".into(),
             codex: None,
+            agent: None,
+            claude: None,
         };
         let (tx, _rx) = broadcast::channel(8);
         let mgr = RunManager::new(cfg, store.clone(), tx, noop_notifier(), false);

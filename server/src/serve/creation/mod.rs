@@ -2,6 +2,7 @@
 //! `[creation]` video repo. amux reads the projects directly and runs one
 //! headless bp per turn; cr is not involved.
 
+pub mod agent;
 pub mod cover;
 pub mod events;
 pub mod index;

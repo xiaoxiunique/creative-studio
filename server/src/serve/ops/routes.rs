@@ -637,6 +637,8 @@ pub(crate) mod tests {
             no_proxy: Vec::new(),
             agy: "agy".into(),
             codex: None,
+            agent: None,
+            claude: None,
         };
         let (tx, _) = tokio::sync::broadcast::channel(64);
         let mgr = RunManager::new(cfg, Store::open(tmp.path().join("store")), tx, notifier, false);
