@@ -81,7 +81,7 @@ export function Workbench({ state, route, navigate }: { state: AppState; route: 
   };
   return (
     <div className="workbench flex h-screen">
-      <nav className="w-[76px] flex-none bg-side border-r pt-10 px-[8px] pb-[10px] flex flex-col gap-[4px] [-webkit-app-region:drag] *:[-webkit-app-region:no-drag]">
+      <nav className="w-[76px] flex-none bg-rail border-r pt-10 px-[8px] pb-[10px] flex flex-col gap-[4px] [-webkit-app-region:drag] *:[-webkit-app-region:no-drag]">
         <div className="flex flex-col items-center gap-1 pb-5" title={`拍板 ${state.version}`}>
           <Brand />
         </div>

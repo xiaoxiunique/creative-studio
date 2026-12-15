@@ -75,7 +75,7 @@ export function SettingsPage({ state, group, onSelect }: {
           </button>
         ))}
       </nav>
-      <main key={group} className="min-w-0 flex-1 overflow-auto pb-6">
+      <main key={group} className="min-w-0 flex-1 overflow-auto pb-6 bg-background">
         <div className="h-6 [-webkit-app-region:drag]" />
         {group === 'ai' ? <McpPage state={state} /> : (
           <div className="px-6">

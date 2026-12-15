@@ -42,6 +42,7 @@
   --radius-xl: 14px;
   --radius-2xl: 14px;
   --color-side: var(--sidebar);
+  --color-rail: var(--rail);
   --color-faint: var(--faint);
   --color-fill: var(--fill);
   --color-fill-strong: var(--fill-strong);
@@ -67,6 +68,8 @@
   --background: #fafaf8;
   --foreground: #2b2a28;
   --sidebar: #f3f2ef;
+  /* 最左模式栏半透明，透出窗口的 vibrancy（毛玻璃） */
+  --rail: rgb(243 242 239 / 0.5);
   --card: #fdfdfc;
   --popover: #fdfdfc;
   --primary: #34312d;
@@ -93,11 +96,14 @@
   --command: #2e2c29;
   background: var(--background);
 }
+/* 工作台里窗口底透明，让最左模式栏透出 vibrancy；各内容区自己铺底色 */
+:root:has(.workbench) { background: transparent; }
 @media (prefers-color-scheme: dark) {
   :root {
     --background: #1c1c1e;
     --foreground: #e6e4df;
     --sidebar: #18181a;
+    --rail: rgb(24 24 26 / 0.45);
     --card: #232325;
     --popover: #2a2a2c;
     --primary: #dcd9d3;
