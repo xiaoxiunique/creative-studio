@@ -29,6 +29,7 @@ import type { Topic, TopicDetail } from "./types";
 import { useOps } from "./useOps";
 import { WeekCalendar } from "./WeekCalendar";
 import { RoutineView } from "./RoutineView";
+import { Assistant, AssistantButton, useAssistantOpen } from "./Assistant";
 import type { RoutineId } from "@shared/routines";
 import { invoke } from "../api";
 
@@ -73,9 +74,13 @@ export function OpsMode({ active }: { active: boolean }) {
   const topic = detail?.plan;
   const openItem = detail?.items.find((i) => i.id === open) ?? null;
   const openMedia = useMedia(openItem ? [openItem] : []);
+  const [assistant, setAssistant] = useAssistantOpen();
+  const assistantButton = <AssistantButton open={assistant} onToggle={() => setAssistant(!assistant)} />;
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-background text-foreground">
+    // 右边是运营助手面板；窗口窄时它盖在内容上
+    <div className="@container relative flex h-full min-h-0 bg-background text-foreground">
+    <div className="flex min-w-0 flex-1 flex-col">
       {ops.error && ops.detail && (
         <div className="flex gap-4 items-start border-b bg-fill-destructive px-6 py-2 text-destructive">
           <details className="flex-1 min-w-0 wrap-anywhere">
@@ -89,10 +94,16 @@ export function OpsMode({ active }: { active: boolean }) {
           <header className="flex shrink-0 items-center gap-4 px-6 pb-2 pt-4 [-webkit-app-region:drag] *:[-webkit-app-region:no-drag]">
             <TopicSwitcher topics={ops.topics} current={topic} detail={detail} routines={routines} routine={routine}
               onSelect={(n) => { setRoutine(null); ops.select(n); setOpen(null); }} onRoutine={setRoutine} onNew={() => setCreating(true)} />
+            <div className="flex-1" />
+            {assistantButton}
           </header>
           <RoutineView id={routine} />
         </>
       ) : !topic || !detail ? (
+        <>
+        <header className="flex shrink-0 items-center justify-end gap-4 px-6 pb-2 pt-4 [-webkit-app-region:drag] *:[-webkit-app-region:no-drag]">
+          {assistantButton}
+        </header>
         <div className="m-auto">
           {ops.error ? <Empty>
             <details className="wrap-anywhere"><summary>运营数据加载失败 · 详情</summary>{ops.error}</details>
@@ -101,6 +112,7 @@ export function OpsMode({ active }: { active: boolean }) {
             ? <Empty>还没有选题<Button className="mt-4 mx-auto flex" onClick={() => setCreating(true)}><Plus />新选题</Button></Empty>
             : <Skeleton className="h-40 w-80" />}
         </div>
+        </>
       ) : (
         <>
           <header className="flex shrink-0 items-center gap-4 px-6 pb-2 pt-4 [-webkit-app-region:drag] *:[-webkit-app-region:no-drag]">
@@ -108,6 +120,7 @@ export function OpsMode({ active }: { active: boolean }) {
               onSelect={(n) => { ops.select(n); setOpen(null); }} onRoutine={setRoutine} onNew={() => setCreating(true)} />
             <div className="flex-1" />
             <AutoPublish topic={topic} detail={detail} act={ops.act} />
+            {assistantButton}
             <Button variant="outline" className="h-[32px] px-[14px] text-sm" onClick={() => setSettings(true)}>选题设置</Button>
           </header>
           <Tabs value={view} onValueChange={(v) => setView(v as View)} className="shrink-0 border-b px-[24px]">
@@ -145,6 +158,8 @@ export function OpsMode({ active }: { active: boolean }) {
         </>
       )}
       {creating && <NewTopic onClose={() => setCreating(false)} onCreated={(name) => { setCreating(false); ops.select(name); }} act={ops.act} />}
+    </div>
+    {assistant && <Assistant onClose={() => setAssistant(false)} onSettled={() => void ops.refresh()} />}
     </div>
   );
 }

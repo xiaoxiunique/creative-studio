@@ -173,3 +173,42 @@ export function toDetail(v: unknown): TopicDetail {
     generating: o.generating === true,
   };
 }
+
+export type AssistantAgent = "claude" | "codex";
+
+export interface AssistantMessage {
+  role: "user" | "agent";
+  text: string;
+  at: string;
+  status: "working" | "done" | "failed" | null;
+  agent: AssistantAgent | null;
+}
+
+/** 运营助手（`/api/ops/assistant`）：看得到所有选题的那个对话 */
+export interface AssistantState {
+  agent: AssistantAgent;
+  busy: boolean;
+  /** 它正在做的事，只在 busy 时有 */
+  progress: string | null;
+  messages: AssistantMessage[];
+}
+
+const agentOf = (v: unknown): AssistantAgent | null => (v === "claude" || v === "codex" ? v : null);
+
+export function toAssistant(v: unknown): AssistantState {
+  const o = rec(v);
+  const busy = o.busy === true;
+  return {
+    agent: agentOf(o.agent) ?? "claude",
+    busy,
+    progress: busy ? str(o.progress) || null : null,
+    messages: (Array.isArray(o.messages) ? o.messages : []).map((m) => {
+      const r = rec(m);
+      const s = str(r.status);
+      return {
+        role: r.role === "user" ? "user" : "agent", text: str(r.text), at: str(r.at),
+        status: s === "working" || s === "done" || s === "failed" ? s : null, agent: agentOf(r.agent),
+      };
+    }),
+  };
+}

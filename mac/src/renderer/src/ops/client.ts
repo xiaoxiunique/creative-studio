@@ -1,6 +1,6 @@
 /** amux 的运营接口（`/api/ops/*`），走和创作一样的 `amux:request` 转发 */
 import { request } from "../creation/client";
-import { toDetail, toOpsItem, toTopic, type OpsItem, type PlatformCopy, type Topic, type TopicDetail } from "./types";
+import { toAssistant, toDetail, toOpsItem, toTopic, type AssistantAgent, type AssistantState, type OpsItem, type PlatformCopy, type Topic, type TopicDetail } from "./types";
 
 const seg = encodeURIComponent;
 const plan = (name: string) => `/api/ops/plans/${seg(name)}`;
@@ -51,4 +51,16 @@ export async function swap(name: string, id: string, why: string): Promise<void>
 
 export async function say(name: string, text: string): Promise<void> {
   await request("POST", `${plan(name)}/messages`, { text });
+}
+
+export async function assistant(): Promise<AssistantState> {
+  return toAssistant(await request<unknown>("GET", "/api/ops/assistant"));
+}
+
+export async function askAssistant(text: string, agent: AssistantAgent): Promise<void> {
+  await request("POST", "/api/ops/assistant/messages", { text, agent });
+}
+
+export async function resetAssistant(): Promise<void> {
+  await request("POST", "/api/ops/assistant/reset", {});
 }
