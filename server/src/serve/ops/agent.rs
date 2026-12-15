@@ -379,7 +379,7 @@ impl super::Ops {
         // Each plan owns its schedule files. Only the cross-plan assistant
         // can create/update other plans or start their agents.
         let mut mcp = self.inner.mcp.clone();
-        mcp.tools = &["ops_get_plan", "ops_list_plans", "ops_accounts"];
+        mcp.tools = vec!["ops_get_plan", "ops_list_plans", "ops_accounts"];
         let tools = matches!(agent, Agent::Claude | Agent::Codex).then_some(&mcp);
         helper::run(agent, cmd, tools, RUN_LIMIT, |_| {}, |_| {}).await
     }

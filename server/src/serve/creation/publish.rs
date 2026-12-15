@@ -1,16 +1,17 @@
-//! Sending a result to Xiaohongshu, 视频号, 抖音, 哔哩哔哩 or YouTube: what bp is told when drafting
+//! Sending a result to Xiaohongshu, 视频号, 抖音, 哔哩哔哩 or YouTube: what the agent is told when drafting
 //! and when posting, what amux reads back out of its answer, and which cover
 //! goes.
 
+use super::agent::{Agent, Job};
+use super::helper::{self, Mcp};
 use super::index::{self, ProjectRef};
 use super::model::{PubEntry, PubStatus, Publication};
 use super::runner::{new_id, CreationError, RunManager};
 use super::shushu::{Shushu, ShushuError};
 use serde_json::json;
+use serde_json::Value;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::time::Duration;
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 
 const DRAFT: &str = "@@draft ";
 const PUBLISHED: &str = "@@published ";
@@ -208,9 +209,22 @@ pub fn draft_prompt(platform: &str, title: &str, brief: &str, docs: &[(String, S
     )
 }
 
-/// Everything about the post is fixed here; bp only carries it out.
+fn publish_tool(platform: &str) -> &'static str {
+    match platform {
+        "channels" => "channels_publish",
+        "douyin" => "douyin_publish",
+        "bilibili" => "bilibili_publish",
+        "youtube" => "youtube_publish",
+        "kuaishou" => "kuaishou_publish",
+        "toutiao" => "toutiao_publish_video",
+        "weibo" => "weibo_publish_video",
+        _ => "xhs_publish_note",
+    }
+}
+
+/// Everything about the post is fixed here; the agent only carries it out.
 /// The exact MCP tool and arguments for a post. 运营 calls this directly; the
-/// chat path turns the same call into a prompt for bp.
+/// chat path turns the same call into a prompt for the agent.
 fn publish_request(
     platform: &str,
     account_id: &str,
@@ -221,10 +235,11 @@ fn publish_request(
     cover: Option<&Path>,
     public: bool,
 ) -> (&'static str, serde_json::Value, &'static str) {
+    let tool = publish_tool(platform);
     match platform {
         // 视频号's web page has no 仅自己可见: it always goes out public.
         "channels" => (
-            "channels_publish",
+            tool,
             json!({
                 "accountId": account_id,
                 "video": video.display().to_string(),
@@ -235,7 +250,7 @@ fn publish_request(
         ),
         // The cover is merged into the video's first frame, which 抖音 uses.
         "douyin" => (
-            "douyin_publish",
+            tool,
             json!({
                 "accountId": account_id,
                 "video": video.display().to_string(),
@@ -247,7 +262,7 @@ fn publish_request(
         ),
         // Like 抖音, the cover is the video's first frame.
         "bilibili" => (
-            "bilibili_publish",
+            tool,
             json!({
                 "accountId": account_id,
                 "video": video.display().to_string(),
@@ -272,11 +287,11 @@ fn publish_request(
             if let Some(c) = cover {
                 args["cover"] = json!(c.display().to_string());
             }
-            ("youtube_publish", args, "视频")
+            (tool, args, "视频")
         }
         // The cover is merged into the video's first frame, as for 抖音.
         "kuaishou" => (
-            "kuaishou_publish",
+            tool,
             json!({
                 "accountId": account_id,
                 "video": video.display().to_string(),
@@ -287,7 +302,7 @@ fn publish_request(
         ),
         // No 仅自己可见 on 今日头条's video page: posts always go out public.
         "toutiao" => (
-            "toutiao_publish_video",
+            tool,
             json!({
                 "accountId": account_id,
                 "video": video.display().to_string(),
@@ -296,7 +311,7 @@ fn publish_request(
             "视频",
         ),
         "weibo" => (
-            "weibo_publish_video",
+            tool,
             json!({
                 "accountId": account_id,
                 "video": video.display().to_string(),
@@ -316,12 +331,12 @@ fn publish_request(
             if let Some(c) = cover {
                 args["cover"] = json!(c.display().to_string());
             }
-            ("xhs_publish_note", args, "笔记")
+            (tool, args, "笔记")
         }
     }
 }
 
-/// Everything about the post is fixed here; bp only carries it out.
+/// Everything about the post is fixed here; the agent only carries it out.
 pub fn publish_prompt(
     platform: &str,
     account_id: &str,
@@ -624,7 +639,85 @@ struct PreparedPublish {
     cover: Option<PathBuf>,
 }
 
-/// What one bp left behind: its text, whether it exited cleanly, and what
+/// Keep every attempted call, including calls cut off before a result. The
+/// platform lookup still has the final say, even after an apparent success.
+#[derive(Default)]
+struct PostCalls {
+    ids: Vec<String>,
+    results: Vec<Option<(bool, String)>>,
+}
+
+impl PostCalls {
+    fn start(&mut self, id: &Value) {
+        self.ids.push(id.as_str().unwrap_or_default().to_string());
+        self.results.push(None);
+    }
+
+    fn finish(&mut self, id: &Value, failed: bool, content: &Value) {
+        let Some(i) = self
+            .ids
+            .iter()
+            .position(|s| s == id.as_str().unwrap_or_default())
+        else {
+            return;
+        };
+        let text = content
+            .as_str()
+            .or_else(|| content["message"].as_str())
+            .or_else(|| content[0]["text"].as_str())
+            .unwrap_or("发布工具未返回详情");
+        self.results[i] = Some((failed, text.into()));
+    }
+
+    /// True only when an upload starts (for the progress indicator).
+    fn observe(&mut self, e: &Value, tool: &str) -> bool {
+        let matches =
+            |name: &Value| name.as_str().and_then(|s| s.rsplit("__").next()) == Some(tool);
+        let before = self.ids.len();
+        match e["type"].as_str().unwrap_or_default() {
+            "tool_execution_start" if matches(&e["name"]) => self.start(&e["id"]),
+            "tool_execution_end" if matches(&e["name"]) => {
+                self.finish(&e["id"], e["is_error"] == true, &e["output"])
+            }
+            "assistant" | "user" => {
+                for block in e["message"]["content"].as_array().into_iter().flatten() {
+                    if block["type"] == "tool_use" && matches(&block["name"]) {
+                        self.start(&block["id"]);
+                    } else if block["type"] == "tool_result" {
+                        self.finish(
+                            &block["tool_use_id"],
+                            block["is_error"] == true,
+                            &block["content"],
+                        );
+                    }
+                }
+            }
+            "item.started" | "item.completed" if e["item"]["type"] == "mcp_tool_call" => {
+                let item = &e["item"];
+                if matches(&item["tool"]) {
+                    if e["type"] == "item.started" || !self.ids.iter().any(|id| item["id"] == *id) {
+                        self.start(&item["id"]);
+                    }
+                    if e["type"] == "item.completed" {
+                        let failed = item["status"] == "failed"
+                            || !item["error"].is_null()
+                            || item["result"]["isError"] == true;
+                        let content = if !item["error"].is_null() {
+                            &item["error"]
+                        } else {
+                            &item["result"]["content"]
+                        };
+                        self.finish(&item["id"], failed, content);
+                    }
+                }
+            }
+            _ => {}
+        }
+        self.ids.len() > before
+    }
+}
+
+/// What one agent left behind: its text, whether it exited cleanly, and what
 /// each post call (`xhs_publish_note`, `channels_publish`, `douyin_publish`, `bilibili_publish`, `youtube_publish`) really returned (`None`: no result came).
 /// A direct call has no text markers: `direct` says how certain its outcome is.
 #[derive(Default)]
@@ -636,11 +729,20 @@ struct Outcome {
     direct: bool,
     /// The direct call failed before a post could be checked.
     direct_error: Option<String>,
-    /// bp's stderr, so a process that dies before calling the tool can say why.
+    /// A launch or MCP check failure is certain: no post was attempted.
+    start_error: Option<String>,
+    /// The agent's stderr, so a process that dies before calling the tool can say why.
     stderr: String,
 }
 
 impl Outcome {
+    fn not_started(reason: &str) -> Self {
+        Self {
+            start_error: Some(reason.into()),
+            ..Self::default()
+        }
+    }
+
     /// A person-readable reason for a post that never reached the platform:
     /// the agent's own last words (stderr, then its reply), or a plain
     /// statement that it never called the tool.
@@ -697,7 +799,11 @@ impl Outcome {
 impl RunManager {
     /// The configured shushu, or why there is none.
     pub fn shushu(&self) -> Result<Shushu, CreationError> {
-        let (url, token) = self.inner.cfg.publishing_mcp().ok_or(CreationError::NoShushu)?;
+        let (url, token) = self
+            .inner
+            .cfg
+            .publishing_mcp()
+            .ok_or(CreationError::NoShushu)?;
         Ok(Shushu::new(url, Some(token)))
     }
 
@@ -812,7 +918,10 @@ impl RunManager {
     /// The bp config for a post: the user's own, plus shushu. Nothing else
     /// bp runs can reach shushu's write tools.
     fn posting_config(&self, platform: &str) -> std::io::Result<PathBuf> {
-        let (url, token) = self.inner.cfg.publishing_mcp()
+        let (url, token) = self
+            .inner
+            .cfg
+            .publishing_mcp()
             .ok_or_else(|| std::io::Error::other("请在拍板中开启本机 MCP 服务"))?;
         let global = std::env::var_os("BP_CONFIG_DIR")
             .map(PathBuf::from)
@@ -1006,7 +1115,7 @@ impl RunManager {
 
     /// Post now, with copy settled elsewhere (a 运营 day the user confirmed):
     /// no draft step, straight to posting, `public` as asked. Chat publishing
-    /// goes through bp; 运营 uses `publish_now_direct`.
+    /// goes through the agent; 运营 uses `publish_now_direct`.
     #[cfg(test)]
     #[allow(clippy::too_many_arguments)]
     pub async fn publish_now(
@@ -1277,7 +1386,7 @@ impl RunManager {
                 None,
                 public,
             );
-            let outcome = me.run_bp(&name, &id, Step::Post, &prompt).await;
+            let outcome = me.run_publication(&name, &id, Step::Post, &prompt).await;
             me.settle(&name, &id, Step::Post, outcome).await;
         });
     }
@@ -1391,7 +1500,7 @@ impl RunManager {
         }
     }
 
-    /// Stop a draft or post that is running: kill its bp first (so it can't
+    /// Stop a draft or post that is running: kill its agent first (so it can't
     /// retry), then have 薯薯 close the page it uploads in. settle records it.
     pub async fn stop_publication(
         &self,
@@ -1534,118 +1643,91 @@ impl RunManager {
         let me = self.clone();
         let (name, id) = (name.to_string(), id.to_string());
         tokio::spawn(async move {
-            let outcome = me.run_bp(&name, &id, step, &prompt).await;
+            let outcome = me.run_publication(&name, &id, step, &prompt).await;
             me.settle(&name, &id, step, outcome).await;
         });
     }
 
-    /// One bp in a session of its own; the draft gets no tools at all.
-    async fn run_bp(&self, name: &str, id: &str, step: Step, prompt: &str) -> Outcome {
-        let pub_id = id;
-        let cfg = &self.inner.cfg;
-        let mut cmd = self.bp_command(prompt, None);
-        cmd.arg("--no-session");
-        match step {
-            Step::Draft => {
-                cmd.arg("--no-tools");
-            }
-            Step::Post => match self.posting_config(
-                &self
-                    .publication(name, id)
-                    .map(|p| p.platform)
-                    .unwrap_or_default(),
-            ) {
-                Ok(dir) => {
-                    cmd.env("BP_CONFIG_DIR", dir);
-                }
-                Err(_) => return Outcome::default(),
-            },
-        }
-        cmd.current_dir(&cfg.root)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .process_group(0)
-            .kill_on_drop(true);
-        // Stopped before bp started (e.g. while the cover was merged in).
-        if self.publication(name, id).is_ok_and(|p| p.stopping) {
-            return Outcome::default();
-        }
-        let Ok(mut child) = cmd.spawn() else {
+    async fn run_publication(&self, name: &str, id: &str, step: Step, prompt: &str) -> Outcome {
+        let Ok(publication) = self.publication(name, id) else {
             return Outcome::default();
         };
-        let pgid = child.id().map(|i| i as i32);
-        let stopping = self
-            .update(name, id, |_, p| {
-                p.pgid = pgid;
-                Ok(())
-            })
-            .is_ok_and(|p| p.stopping);
-        if let (true, Some(pgid)) = (stopping, pgid) {
-            unsafe { libc::killpg(pgid, libc::SIGKILL) };
+        if publication.stopping {
+            return Outcome::default();
         }
-        let mut lines = BufReader::new(child.stdout.take().expect("piped stdout")).lines();
-        let mut stderr = child.stderr.take().expect("piped stderr");
-        let stderr_task = tokio::spawn(async move {
-            let mut text = String::new();
-            let _ = stderr.read_to_string(&mut text).await;
-            text
-        });
-        let read = async {
-            let mut out = Outcome::default();
-            let mut calls: Vec<String> = Vec::new();
-            while let Ok(Some(line)) = lines.next_line().await {
-                let Ok(e) = serde_json::from_str::<serde_json::Value>(&line) else {
-                    continue;
+        let cfg = self.config();
+        let agent = cfg.helper_agent();
+        let (job, limit) = match step {
+            Step::Draft => (Job::Text, RUN_LIMIT),
+            Step::Post => (Job::Post, POST_LIMIT),
+        };
+        let mut cmd = agent.command(cfg, job, &cfg.model, prompt, None);
+        let platform = &publication.platform;
+        let tool = publish_tool(platform);
+        let mcp = match (step, agent) {
+            (Step::Draft, _) => None,
+            (Step::Post, Agent::Bp) => {
+                match self.posting_config(platform) {
+                    Ok(dir) => {
+                        cmd.env("BP_CONFIG_DIR", dir);
+                    }
+                    Err(_) => return Outcome::not_started("无法配置发布 MCP，请检查本机 MCP 服务"),
+                }
+                None
+            }
+            (Step::Post, Agent::Agy) => return Outcome::not_started(
+                "agy 无法接入本次发布的 MCP 工具，请在「设置 → 作品库」选择 Claude Code 或 Codex",
+            ),
+            (Step::Post, _) => {
+                let Some((url, token)) = cfg.publishing_mcp() else {
+                    return Outcome::not_started("请在「设置 → 给 AI 用」开启本机 MCP 服务");
                 };
-                let is_post = e["name"].as_str().is_some_and(|n| {
-                    n.contains("xhs_publish_note")
-                        || n.contains("channels_publish")
-                        || n.contains("douyin_publish")
-                        || n.contains("bilibili_publish")
-                        || n.contains("youtube_publish")
-                        || n.contains("kuaishou_publish")
-                        || n.contains("toutiao_publish_video")
-                        || n.contains("weibo_publish_video")
-                });
-                let id = e["id"].as_str().unwrap_or("").to_string();
-                match e["type"].as_str().unwrap_or("") {
-                    "message_update" if e["delta"]["kind"] == "text" => {
-                        out.text.push_str(e["delta"]["text"].as_str().unwrap_or(""));
-                    }
-                    "tool_execution_start" if is_post => {
-                        calls.push(id);
-                        out.posts.push(None);
-                        let _ = self.update(name, pub_id, |_, p| {
-                            p.stage = Some("上传并提交".into());
-                            Ok(())
-                        });
-                    }
-                    "tool_execution_end" if is_post => {
-                        if let Some(i) = calls.iter().position(|c| *c == id) {
-                            out.posts[i] = Some((
-                                e["is_error"].as_bool().unwrap_or(false),
-                                e["output"].as_str().unwrap_or("").to_string(),
-                            ));
-                        }
-                    }
-                    _ => {}
-                }
+                Some(Mcp {
+                    name: "shushu",
+                    url: super::shushu::endpoint(&url, platform),
+                    token,
+                    tools: vec![tool],
+                    timeout: SHUSHU_CALL_LIMIT,
+                })
             }
-            out.success = child.wait().await.map(|s| s.success()).unwrap_or(false);
-            out.stderr = stderr_task.await.unwrap_or_default();
-            out
         };
-        let limit = if step == Step::Post {
-            POST_LIMIT
-        } else {
-            RUN_LIMIT
-        };
-        let outcome = tokio::time::timeout(limit, read).await.unwrap_or_default();
-        if let Some(pgid) = pgid {
-            unsafe { libc::killpg(pgid, libc::SIGKILL) };
+        let mut calls = PostCalls::default();
+        let reply = helper::run(
+            agent,
+            cmd,
+            mcp.as_ref(),
+            limit,
+            |pgid| {
+                let stopping = self
+                    .update(name, id, |_, p| {
+                        p.pgid = Some(pgid);
+                        Ok(())
+                    })
+                    .is_ok_and(|p| p.stopping);
+                if stopping {
+                    unsafe { libc::killpg(pgid, libc::SIGKILL) };
+                }
+            },
+            |event| {
+                if step == Step::Post && calls.observe(event, tool) {
+                    let _ = self.update(name, id, |_, p| {
+                        p.stage = Some("上传并提交".into());
+                        Ok(())
+                    });
+                }
+            },
+        )
+        .await;
+        if !reply.started {
+            return Outcome::not_started(reply.error.as_deref().unwrap_or("无法启动 Agent"));
         }
-        outcome
+        Outcome {
+            text: reply.text,
+            success: reply.ok,
+            posts: calls.results,
+            stderr: reply.error.unwrap_or(reply.stderr),
+            ..Default::default()
+        }
     }
 
     async fn settle(&self, name: &str, id: &str, step: Step, out: Outcome) {
@@ -1674,7 +1756,9 @@ impl RunManager {
                     return Ok(());
                 }
                 match m.draft {
-                    Some((title, desc, tags)) => {
+                    Some((title, desc, tags))
+                        if out.success || self.config().helper_agent() == Agent::Bp =>
+                    {
                         p.status = PubStatus::Drafted;
                         let mut entry = PubEntry::draft(&title, &desc);
                         entry.tags = tags.clone();
@@ -1683,16 +1767,33 @@ impl RunManager {
                         p.desc = desc;
                         p.tags = tags;
                     }
-                    None => {
+                    _ => {
                         p.status = PubStatus::DraftFailed;
-                        p.error = Some("没写出文案，再试一次".into());
+                        p.error = Some(out.start_error.unwrap_or_else(|| {
+                            if self.config().helper_agent() != Agent::Bp && !out.stderr.is_empty() {
+                                out.stderr
+                            } else {
+                                "没写出文案，再试一次".into()
+                            }
+                        }));
                     }
                 }
                 Ok(())
             });
             return;
         }
-        // Whatever bp said, the post on the platform decides.
+        if let Some(error) = out.start_error {
+            let _ = self.update(name, id, |_, p| {
+                p.status = PubStatus::Failed;
+                p.stage = None;
+                p.stopping = false;
+                p.pgid = None;
+                p.error = Some(error);
+                Ok(())
+            });
+            return;
+        }
+        // Whatever the agent said, the post on the platform decides.
         let Ok(pubn) = self.update(name, id, |_, p| {
             p.stage = Some(format!("在{}上核对", label(&p.platform)));
             Ok(())

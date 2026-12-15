@@ -263,22 +263,6 @@ impl RunManager {
         &self.inner.cfg.root
     }
 
-    /// Creation can override the model per project. Plan and publishing
-    /// agents use [creation] model, or bp's own default when it is unset.
-    pub(crate) fn bp_command(&self, prompt: &str, model: Option<&str>) -> tokio::process::Command {
-        let cfg = &self.inner.cfg;
-        let mut cmd = tokio::process::Command::new(&cfg.bp);
-        if cfg.agent.is_some() {
-            cmd.env("PATH", crate::config::search_path());
-        }
-        cmd.args(["-p", prompt, "--json", "--cwd"]).arg(&cfg.root);
-        let model = model.unwrap_or(&cfg.model);
-        if !model.trim().is_empty() {
-            cmd.arg("--model").arg(model);
-        }
-        cmd
-    }
-
     /// The models a new project may be made on: the default (`""`) first,
     /// then `[creation] models`, as (id, label).
     pub fn models(&self) -> Vec<(String, String)> {
@@ -1874,6 +1858,88 @@ fi
             .filter(|c| !c.trim().is_empty())
             .collect();
         calls.last().unwrap().lines().map(str::to_string).collect()
+    }
+
+    #[tokio::test]
+    async fn selected_cli_drafts_and_posts_only_with_the_platform_mcp() {
+        for agent in [Agent::Claude, Agent::Codex] {
+            let tmp = tempfile::tempdir().unwrap();
+            let cli = tmp.path().join(agent.name());
+            fs::write(&cli, r#"#!/bin/sh
+set -e
+printf '%s\n' "$@" >> calls; echo --- >> calls
+case "$*" in
+*@@draft*)
+    test -z "$SHIZHEN_SHUSHU_TOKEN"
+    if [ "$1" = exec ]; then
+        echo '{"type":"item.completed","item":{"type":"agent_message","text":"起草中"}}'
+        printf '%s\n' '{"type":"item.completed","item":{"type":"agent_message","text":"@@draft {\"title\":\"标题\",\"desc\":\"正文\"}"}}' '{"type":"turn.completed"}'
+    else
+        printf '%s\n' '{"type":"result","result":"@@draft {\"title\":\"标题\",\"desc\":\"正文\"}"}'
+    fi ;;
+*@@published*)
+    test "$SHIZHEN_SHUSHU_TOKEN" = fake-secret
+    if [ "$1" = exec ]; then
+        printf '%s\n' '{"type":"item.started","item":{"type":"mcp_tool_call","id":"p","tool":"xhs_publish_note"}}' '{"type":"item.completed","item":{"type":"mcp_tool_call","id":"p","tool":"xhs_publish_note","status":"failed","error":{"message":"已失效"}}}' '{"type":"turn.completed"}'
+    else
+        printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"p","name":"mcp__shushu__xhs_publish_note"}]}}' '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"p","content":[{"text":"已失效"}],"is_error":true}]}}' '{"type":"result","result":"@@failed 发布失败"}'
+    fi ;;
+*) exit 1 ;;
+esac
+"#).unwrap();
+            fs::set_permissions(&cli, fs::Permissions::from_mode(0o755)).unwrap();
+            let (url, seen) = fake(|tool, _| match tool {
+                "" => json!({"tools":[{"name":"xhs_publish_note"}]}),
+                "xhs_list_notes" => text(json!({"posts":[]})),
+                _ => panic!("unexpected tool: {tool}"),
+            }).await;
+            let fx = fixture_cfg(&["fail"], noop_notifier(), |c| {
+                c.agent = Some(agent);
+                c.shushu_url = url.clone();
+                c.shushu_token = Some("fake-secret".into());
+                if agent == Agent::Codex {
+                    c.codex = Some(cli.display().to_string());
+                } else {
+                    c.claude = Some(cli.display().to_string());
+                }
+            });
+            fs::write(fx.mgr.root().join("projects/demo/x/builds/v001/x.mp4"), b"mp4").unwrap();
+            let p = drafted(&fx).await;
+            assert_eq!(p.title, "标题");
+            assert_eq!(p.desc, "正文");
+            fx.mgr.confirm_publish("x", &p.id, p.title, p.desc, None).await.unwrap();
+            let p = wait_pub(&fx.mgr, "settled", |p| !p.status.is_active()).await;
+            assert_eq!(p.status, PubStatus::Failed, "{p:?}");
+            assert_eq!(p.error.as_deref(), Some("已失效"));
+            let calls = fs::read_to_string(fx.mgr.root().join("calls")).unwrap();
+            let mut calls = calls.split("---\n");
+            let draft = calls.next().unwrap();
+            let post = calls.next().unwrap();
+            assert!(!draft.contains("SHIZHEN_SHUSHU_TOKEN"));
+            assert!(draft.contains(if agent == Agent::Codex { "--ephemeral" } else { "--no-session-persistence" }));
+            assert!(post.contains(&url) && post.contains("SHIZHEN_SHUSHU_TOKEN"));
+            assert!(post.contains(if agent == Agent::Codex { "mcp_servers.shushu.enabled_tools" } else { "mcp__shushu__xhs_publish_note" }));
+            assert!(!post.contains("fake-secret"));
+            assert!(!fx.dir.join("argv.txt").exists());
+            assert!(seen.lock().unwrap().iter().all(|x| x == "Bearer fake-secret"));
+        }
+    }
+
+    #[tokio::test]
+    async fn missing_platform_tool_stops_before_starting_the_cli() {
+        let (url, _) = fake(|_, _| json!({"tools":[]})).await;
+        let fx = fixture_cfg(&["fail"], noop_notifier(), |c| {
+            c.agent = Some(Agent::Codex);
+            c.codex = Some(c.bp.clone());
+            c.shushu_url = url;
+            c.shushu_token = Some("s".into());
+        });
+        fs::write(fx.mgr.root().join("projects/demo/x/builds/v001/x.mp4"), b"mp4").unwrap();
+        fx.mgr.publish_now("x", "v001", "xiaohongshu:a", "测试", "标题".into(), "正文".into(), true, "发布").await.unwrap();
+        let p = wait_pub(&fx.mgr, "MCP unavailable", |p| !p.status.is_active()).await;
+        assert_eq!(p.status, PubStatus::Failed);
+        assert!(p.error.unwrap().contains("发布 MCP 工具 xhs_publish_note 不可用"));
+        assert!(!fx.dir.join("argv.txt").exists());
     }
 
     #[tokio::test]

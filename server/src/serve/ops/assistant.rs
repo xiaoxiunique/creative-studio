@@ -62,7 +62,7 @@ pub(crate) fn mcp(port: u16, token: &str) -> Mcp {
         name: "ops",
         url: format!("http://127.0.0.1:{port}/mcp/ops"),
         token: token.to_string(),
-        tools: &[
+        tools: vec![
             "ops_list_plans",
             "ops_get_plan",
             "ops_accounts",

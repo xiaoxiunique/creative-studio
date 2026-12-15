@@ -14,7 +14,7 @@ pub(crate) struct Mcp {
     pub name: &'static str,
     pub url: String,
     pub token: String,
-    pub tools: &'static [&'static str],
+    pub tools: Vec<&'static str>,
     pub timeout: Duration,
 }
 
@@ -75,7 +75,7 @@ impl Mcp {
                 cmd.arg("--mcp-config")
                     .arg(config.to_string())
                     .arg("--allowedTools");
-                for tool in self.tools {
+                for tool in &self.tools {
                     cmd.arg(format!("mcp__{name}__{tool}"));
                 }
             }
