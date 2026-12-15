@@ -11,14 +11,14 @@
 ```bash
 bun install
 node node_modules/electron/install.js   # bun 不跑 electron 的 postinstall，第一次要手动下载 Electron
-bun run build:native                    # 编译 Swift 助手并构建拍板后端到 resources/bin（可选）
-bun run dev                             # 开发（热更新）
+bun run build:native                    # 首次开发或修改原生代码后，编译 Swift 助手和后端到 resources/bin
+bun run dev                             # 开发（热更新），不编译后端
 bun run build && bun run start          # 构建后运行
 bun run typecheck && bun test
 ```
 
 - 数据：`~/Library/Application Support/shizhen-mac/shizhen.sqlite`（账号、检测记录、逐日指标、MCP 调用、配置）；Cookie 和本地存储在各账号的 Electron 分区 `Partitions/` 里；网易小蜜蜂 / 最右的协议凭据在同目录 `credentials/`（0600，不进数据库）。
-- MCP：`http://127.0.0.1:8811/mcp`。令牌在「MCP 服务」页。
+- MCP 默认地址为 `http://127.0.0.1:8811/mcp`，访问令牌在「设置 → 给 AI 用」里。
 - 调试端口（CDP）：`http://127.0.0.1:9251`，设置里可改。只监听本机、没有密码。
 - 关掉主窗口后留在菜单栏，定时检测和 MCP 继续工作。
 
@@ -28,7 +28,7 @@ bun run typecheck && bun test
 
 ## 创作和运营
 
-- 创作 / 运营模式默认连 App 启动时拉起的本机后端 `resources/bin/shizhen-server`（端口 `8821`，配置目录 `~/.config/shizhen`，令牌 `~/.config/shizhen/token`；端口已有服务就不重复拉起，App 退出时一并停掉）。地址和令牌在「设置 → 拍板服务」里改，「测试连接」能确认连没连上；改了立刻按新地址重连。断线后也会自动重连。账号模式不依赖后端。
+- 创作和运营默认连接本机后端 `resources/bin/shizhen-server`（端口 `8821`，配置目录 `~/.config/shizhen`，令牌 `~/.config/shizhen/token`）。端口已有服务时 App 会复用它，退出时只停掉自己启动的后端。可以在「设置 → 高级 → 拍板服务」里修改地址和令牌并测试连接，应用后立即重连。账号模式不依赖后端。作品库和 Agent 的配置见[根目录 README](../README.md#配置作品库和-agent)。
 
 ## 结构
 
