@@ -435,6 +435,12 @@ export function versionCover(v: CreationVersion | undefined): string | null {
   return cover ?? v.images[0] ?? null;
 }
 
+/** 详情还没到时先用项目列表的封面；看旧版时不能拿最新版的图占位。 */
+export function stageCover(current: CreationVersion | undefined, latest: CreationProject['latest']): string | null {
+  if (current && current.version !== latest?.version) return versionCover(current);
+  return latest?.cover || versionCover(current);
+}
+
 /** 输入框里打字会去改的那单草稿（publications 新的在前）；`left` 是用户点 ✕ 不改了的那单 */
 export function editingDraft(publications: CreationPublication[], left: string | null): CreationPublication | null {
   const p = publications.find((x) => x.public !== true && ["drafted", "draftfailed", "failed", "drafting"].includes(x.status));

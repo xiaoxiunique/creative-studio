@@ -154,16 +154,19 @@ export function useCreation(target: string) {
     };
   }, [actions, target]);
 
-  const { connect: _connect, ...rest } = actions;
-  return {
-    connection,
-    /** amux 地址和令牌（拼媒体地址用）；第一次连之前是 null */
-    config,
-    /** 最近一次拉列表的错误 */
-    error,
-    projects: state.projects,
-    runs: (name: string): CreationRun[] => state.runsByProject[name] ?? [],
-    detail: (name: string): CreationProjectDetail | undefined => details[name],
-    ...rest,
-  };
+  // 工作台切模式时保持引用不变，创作面板只在数据变化时重画。
+  return useMemo(() => {
+    const { connect: _connect, ...rest } = actions;
+    return {
+      connection,
+      /** amux 地址和令牌（拼媒体地址用）；第一次连之前是 null */
+      config,
+      /** 最近一次拉列表的错误 */
+      error,
+      projects: state.projects,
+      runs: (name: string): CreationRun[] => state.runsByProject[name] ?? [],
+      detail: (name: string): CreationProjectDetail | undefined => details[name],
+      ...rest,
+    };
+  }, [actions, connection, config, error, state, details]);
 }

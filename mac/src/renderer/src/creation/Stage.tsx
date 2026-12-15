@@ -14,7 +14,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 import { ImagePreview, Thumb } from "./ProjectList";
 import { grabFrame } from "./frameGrab";
-import { frameQuote, frameStep, quoteKey, seconds, segmentAt, segmentQuote, stageText, versionCover, versionGapHint, versionTitle } from "./rules";
+import { frameQuote, frameStep, quoteKey, seconds, segmentAt, segmentQuote, stageCover, stageText, versionCover, versionGapHint, versionTitle } from "./rules";
 import { isActiveRun, type CreationProject, type CreationQuote, type CreationRun, type CreationSegment, type CreationVersion } from "./types";
 
 function segmentStyle(change: string) {
@@ -55,6 +55,8 @@ export function Stage({ project, versions, current, runs, loaded, media, onSelec
   const [grabbing, setGrabbing] = useState(false);
   const outputPath = current && (current.outputs.find((o) => o === output) ?? current.outputs[0]);
   const src = outputPath ? media(outputPath) : undefined;
+  const coverPath = stageCover(current, project.latest);
+  const cover = coverPath ? media(coverPath) : undefined;
 
   // 换版本就回到这一版的第一个成片
   useEffect(() => {
@@ -91,11 +93,23 @@ export function Stage({ project, versions, current, runs, loaded, media, onSelec
     onQuote({ ...frameQuote(current.version, outputPath, at), image });
   };
 
+  // 详情和视频分两步到达。同一成片沿用封面节点，换源则一起重置首帧状态和帧率。
+  const playerKey = src ?? (!loaded && project.latest?.output ? media(project.latest.output) : undefined);
+  const video = <BigPlayer key={playerKey} src={src} cover={cover} videoRef={player} onTime={setTime} />;
   if (!loaded) return (
-    <section className={AREA} aria-busy="true">
-      <Skeleton className="h-[70%] aspect-[3/4] max-w-full rounded-xl" />
-      <Skeleton className="h-8 w-48" />
-      <Skeleton className="h-16 w-full" />
+    <section className={cn(AREA, 'motion-reduce:**:animate-none')} aria-busy="true">
+      {project.kind === 'video' && project.latest ? <>
+        <div key="media" className="flex-1 min-h-0 w-full">{video}</div>
+        <Skeleton className="h-7 w-48" />
+        <Skeleton className="h-2 w-full max-w-[520px]" />
+        <Skeleton className="h-4 w-36" />
+        <div className="w-full border-t pt-2"><Skeleton className="h-7 w-16" /></div>
+        <Skeleton className="h-20 w-28" />
+      </> : <>
+        <Skeleton className="h-[70%] aspect-[3/4] max-w-full rounded-xl" />
+        <Skeleton className="h-8 w-48" />
+        <Skeleton className="h-16 w-full" />
+      </>}
     </section>
   );
   if (!current) {
@@ -125,8 +139,8 @@ export function Stage({ project, versions, current, runs, loaded, media, onSelec
           </ToggleGroup>
         </div>
       )}
-      <div className="flex-1 min-h-0 w-full flex items-center justify-center">
-        {src ? <BigPlayer src={src} videoRef={player} onTime={setTime} />
+      <div key="media" className="flex-1 min-h-0 w-full flex items-center justify-center">
+        {src ? video
           : current.images.length > 0 ? (
             <div className={cn("h-full max-w-full items-center justify-center rounded-xl shadow-[0_6px_24px_rgba(0,0,0,0.12)]", current.images.length > 1 ? "grid grid-cols-[1fr_1fr] gap-[6px] aspect-square" : "flex")}>
               {current.images.slice(0, 4).map((path) => (
@@ -159,13 +173,13 @@ export function Stage({ project, versions, current, runs, loaded, media, onSelec
         </div>
       )}
       {current.segments.length > 0 && (
-        <div className="flex items-center gap-3 text-caption text-muted-foreground">
+        <div className="flex items-center gap-3 text-caption leading-4 text-muted-foreground">
           {Object.entries({ changed: '本版改动', new: '新增', same: '未变' }).map(([key, label]) =>
             <span key={key} className="inline-flex items-center gap-1"><i className={cn('size-2 rounded-sm', segmentStyle(key))} />{label}</span>)}
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2 w-full border-t pt-2">
-        <b>版本</b>
+        <b className="leading-7">版本</b>
         {gapHint && <span className="text-xs text-muted-foreground">{gapHint}</span>}
         {previous && (
           <Button className="ml-auto" variant="ghost" size="sm" onClick={() => { player.current?.pause(); setCompare(true); }}>
@@ -200,7 +214,7 @@ export function Stage({ project, versions, current, runs, loaded, media, onSelec
             return (
               <button key={v.version} aria-pressed={v.version === current.version} className={cn("flex flex-col items-center gap-[4px] bg-transparent p-0 min-h-0 shrink-0 text-caption font-normal text-muted-foreground", v.version === current.version && "text-primary font-semibold", "hover:text-foreground")} onClick={() => onSelectVersion(v.version)} title={v.note || versionTitle(v.version)}>
                 <Thumb className={cn("h-[56px] aspect-[var(--ratio,3/4)] max-w-[80px] rounded-sm overflow-hidden bg-muted shadow-[0_0_0_0.5px_var(--border)] opacity-80", v.version === current.version && "opacity-100 shadow-[0_0_0_2px_var(--primary)]")} name={v.version} url={cover ? media(cover) : undefined} />
-                <span>{versionTitle(v.version)}{v.final || project.finalVersion === v.version ? <Check className="inline" size={14} /> : null}</span>
+                <span className="leading-4">{versionTitle(v.version)}{v.final || project.finalVersion === v.version ? <Check className="inline" size={14} /> : null}</span>
               </button>
             );
           })}
@@ -232,8 +246,16 @@ function StageQuotes({ segment, index, grabbing, onMoment, onSegment }: {
  * 大播放器：暂停时 ← / → 走一帧。帧率由播放时相邻两帧的媒体时间差量出来（换片子重量），
  * 没播过量不到就按 30fps。
  */
-function BigPlayer({ src, videoRef, onTime }: { src: string; videoRef: RefObject<HTMLVideoElement | null>; onTime: (seconds: number) => void }) {
+function BigPlayer({ src, cover, videoRef, onTime }: {
+  src?: string; cover?: string; videoRef: RefObject<HTMLVideoElement | null>; onTime: (seconds: number) => void;
+}) {
   const fps = useRef<number | null>(null);
+  // 首帧可见后露出视频；加载失败也交还原生控件，不让占位一直转。
+  const [showVideo, setShowVideo] = useState(false);
+  const [coverRatio, setCoverRatio] = useState<number>();
+  const [videoRatio, setVideoRatio] = useState<number>();
+  // 元数据到达前用封面的比例，避免 Chromium 先画一个 300×150 的播放器。
+  const ratio = videoRatio ?? coverRatio ?? 3 / 4;
 
   useEffect(() => {
     fps.current = null;
@@ -266,12 +288,34 @@ function BigPlayer({ src, videoRef, onTime }: { src: string; videoRef: RefObject
   };
 
   return (
-    <div className="h-full max-w-full flex items-center justify-center outline-none" tabIndex={-1} onKeyDownCapture={onKeyDownCapture}>
-      <video
-        key={src} ref={videoRef} title="暂停时 ← / → 逐帧" src={src} controls playsInline preload="auto"
-        className="max-h-full max-w-full rounded-xl bg-black block shadow-[0_6px_24px_rgba(0,0,0,0.12),0_0_0_0.5px_rgba(0,0,0,0.08)]"
-        onTimeUpdate={(e) => onTime(e.currentTarget.currentTime)} onSeeked={(e) => onTime(e.currentTarget.currentTime)}
-      />
+    <div className="size-full [container-type:size] grid place-items-center outline-none" tabIndex={-1} onKeyDownCapture={onKeyDownCapture}>
+      <div aria-busy={!showVideo}
+        className={cn('relative overflow-hidden rounded-xl bg-muted shadow-lg ring-1 ring-border',
+          videoRatio && 'transition-[width,height] duration-200 ease-out motion-reduce:transition-none')}
+        style={{ width: `min(100cqw, 100cqh * ${ratio})`, height: `min(100cqh, 100cqw / ${ratio})` }}
+      >
+        {!showVideo && !coverRatio && (
+          <div className="absolute inset-0 grid place-items-center">
+            <Skeleton className="absolute inset-0 bg-fill motion-reduce:animate-none" />
+            <Spinner className="text-muted-foreground motion-reduce:animate-none" />
+          </div>
+        )}
+        {cover && <img src={cover} alt="" className={cn('absolute inset-0 size-full object-contain', !coverRatio && 'opacity-0')}
+          onLoad={e => setCoverRatio(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)}
+          onError={() => setCoverRatio(undefined)} />}
+        {src && <video
+          ref={videoRef} title="暂停时 ← / → 逐帧" src={src} controls playsInline preload="auto"
+          className={cn('absolute inset-0 size-full object-contain bg-command transition-opacity duration-200 ease-out motion-reduce:transition-none',
+            showVideo ? 'opacity-100' : 'opacity-0')}
+          onLoadedMetadata={e => {
+            const { videoWidth, videoHeight } = e.currentTarget;
+            if (videoWidth && videoHeight) setVideoRatio(videoWidth / videoHeight);
+          }}
+          onLoadedData={() => setShowVideo(true)}
+          onError={() => setShowVideo(true)}
+          onTimeUpdate={(e) => onTime(e.currentTarget.currentTime)} onSeeked={(e) => onTime(e.currentTarget.currentTime)}
+        />}
+      </div>
     </div>
   );
 }

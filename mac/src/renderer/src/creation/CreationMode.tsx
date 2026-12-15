@@ -5,7 +5,7 @@
  * 选中的项目等导航状态只放在 React 里，不进 URL hash（工作台把 hash 变化当成账号模式的跳转）。
  * 切到别的模式时这一栏只是隐藏：把里面的视频全停下，回来时只续播自动播放的那个（最新结果）。
  */
-import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type DragEvent, type RefObject } from 'react';
 import { PanelLeft, Plus } from "lucide-react";
 import { Empty, MoreMenu } from "../components";
 import { ConfirmAction } from "../components/ConfirmAction";
@@ -29,8 +29,44 @@ import type { useCreation } from "./useCreation";
 
 export type Creation = ReturnType<typeof useCreation>;
 
-export function CreationMode({ creation, active, selected, setSelected }: {
-  creation: Creation; active: boolean; selected: string | null; setSelected: (name: string | null) => void;
+interface CreationProps {
+  creation: Creation;
+  selected: string | null;
+  setSelected: (name: string | null) => void;
+}
+
+export function CreationMode({ active, ...props }: CreationProps & { active: boolean }) {
+  const root = useRef<HTMLDivElement>(null);
+  const [collapsed, setCollapsed] = useState(false);
+
+  // 切模式只处理播放、快捷键和弹层，不让项目列表、舞台和对话一起重画。
+  useEffect(() => {
+    if (!active) {
+      root.current?.querySelectorAll('video').forEach(v => v.pause());
+      return;
+    }
+    root.current?.querySelectorAll<HTMLVideoElement>('video[data-autoplay]').forEach(v => void v.play().catch(() => {}));
+    const toggle = (e: KeyboardEvent) => {
+      if (e.metaKey && e.key === '0') {
+        e.preventDefault();
+        setCollapsed(value => !value);
+      }
+    };
+    window.addEventListener('keydown', toggle);
+    return () => window.removeEventListener('keydown', toggle);
+  }, [active]);
+
+  return (
+    <CreationActive.Provider value={active}>
+      <CreationPanel {...props} root={root} collapsed={collapsed} setCollapsed={setCollapsed} />
+    </CreationActive.Provider>
+  );
+}
+
+const CreationPanel = memo(function CreationPanel({ creation, selected, setSelected, root, collapsed, setCollapsed }: CreationProps & {
+  root: RefObject<HTMLDivElement | null>;
+  collapsed: boolean;
+  setCollapsed: (value: boolean) => void;
 }) {
   const { projects, config } = creation;
   /** 舞台上的版本，按项目记；没选过就是最新版 */
@@ -50,17 +86,6 @@ export function CreationMode({ creation, active, selected, setSelected }: {
   const [creating, setCreating] = useState(false);
   const newDropRef = useRef<((files: File[]) => void) | null>(null);
   const [dragging, setDragging] = useState(0);
-  const root = useRef<HTMLDivElement>(null);
-
-  // 离开创作：所有视频停下（详情播放器、发出的视频都可能带声音）；回来只续播标了自动播放的
-  useEffect(() => {
-    const videos = root.current?.querySelectorAll("video") ?? [];
-    if (!active) {
-      videos.forEach((v) => v.pause());
-      return;
-    }
-    root.current?.querySelectorAll<HTMLVideoElement>("video[data-autoplay]").forEach((v) => void v.play().catch(() => {}));
-  }, [active]);
 
   // 没选或选中的项目没了（被删），就选列表第一个
   useEffect(() => {
@@ -131,18 +156,6 @@ export function CreationMode({ creation, active, selected, setSelected }: {
   /** 整个项目移到 Mac 的废纸篓（amux 那边做），可以从访达里放回；在做视频 / 在发布的删不了 */
   const [removing, setRemoving] = useState<string | null>(null);
   const [editingTags, setEditingTags] = useState<string | null>(null);
-  const [collapsed, setCollapsed] = useState(false);
-  useEffect(() => {
-    if (!active) return;
-    const toggle = (e: KeyboardEvent) => {
-      if (e.metaKey && e.key === '0') {
-        e.preventDefault();
-        setCollapsed(value => !value);
-      }
-    };
-    window.addEventListener('keydown', toggle);
-    return () => window.removeEventListener('keydown', toggle);
-  }, [active]);
   const satisfied = (v: string) => {
     creation.setFinal(name, v).catch(() => setNotice("没定稿成功，再试一次"));
   };
@@ -167,7 +180,6 @@ export function CreationMode({ creation, active, selected, setSelected }: {
   };
 
   return (
-    <CreationActive.Provider value={active}>
     <div
       className="flex h-full relative" ref={root}
       onDragEnter={(e) => { if (takesFiles(e)) setDragging((n) => n + 1); }}
@@ -282,6 +294,5 @@ export function CreationMode({ creation, active, selected, setSelected }: {
       )}
       {(project || creating) && dragging > 0 && <div className={cn("absolute inset-0 z-7 grid place-items-center border-2 border-dashed border-primary rounded-xl m-[8px] bg-primary/10 text-primary font-semibold pointer-events-none", creating && "z-60")}>{creating ? "松开，把图片 / 视频加到素材里" : "松开，把图片 / 视频加到消息里"}</div>}
     </div>
-    </CreationActive.Provider>
   );
-}
+});

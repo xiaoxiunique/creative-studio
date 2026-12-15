@@ -3,7 +3,7 @@ import { Button } from "../components/ui/button";
 import { SettingsPage, type SettingsGroup } from '../SettingsPage';
 import { Brand } from '../components';
 import { OpsLibrary } from '../ops/Library';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AppState } from "@shared/types";
 import { bridge, invoke, type Route } from "../api";
 import { formatMemory, type AppUsage } from "@shared/usage";
@@ -18,7 +18,7 @@ import { amuxTarget } from "./amuxSettings";
 import { MODES, initialMode, loadMode, modeForShortcut, saveMode, type Mode } from "./modes";
 
 /** 主窗口外壳：最左一列模式栏（⌘1–3 切换，红绿灯在它顶上），账号模式就是原来的 MainWindow。
- *  切换时其他模式保持挂载（display:none），创作的 WebSocket 不会因此断开。
+ *  三个模式叠放，只切可见性和交互，不必重新布局整页，也不会断开创作的 WebSocket。
  *  创作的状态在这里持有；模式栏的徽标是创作里有一轮正在做的项目数 */
 const ICON: Record<Mode, IconName> = { accounts: "person", creation: "film", ops: "chart" };
 
@@ -32,11 +32,11 @@ export function Workbench({ state, route, navigate }: { state: AppState; route: 
     route.path === '/mcp' ? 'ai' : route.path === '/settings' ? 'general' : null
   );
   const [project, setProject] = useState<string | null>(null);
-  const select = (m: Mode) => {
+  const select = useCallback((m: Mode) => {
     setSettings(null);
     setMode(m);
     saveMode(m);
-  };
+  }, []);
   // hash 只会被账号模式里的跳转或主进程（托盘「查看详情」等）改动：首次渲染之后路由一变就切回账号，免得跳转发生在隐藏的面板里
   const routeKey = `${route.path}?${route.query}`;
   const lastRoute = useRef(routeKey);
@@ -45,9 +45,9 @@ export function Workbench({ state, route, navigate }: { state: AppState; route: 
     lastRoute.current = routeKey;
     if (route.path === '/settings' || route.path === '/mcp') setSettings(route.path === '/mcp' ? 'ai' : 'general');
     else select("accounts");
-  }, [routeKey]);
+  }, [routeKey, select]);
   // 主进程跳到的正好是当前 hash 时不会触发 hashchange，直接听 navigate 事件兜底
-  useEffect(() => bridge.on("navigate", () => select("accounts")), []);
+  useEffect(() => bridge.on("navigate", () => select("accounts")), [select]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
@@ -63,17 +63,18 @@ export function Workbench({ state, route, navigate }: { state: AppState; route: 
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [select]);
   // 创作的实时事件（复述逐字流进来）会让这里频繁重画，账号模式的元素不变就不跟着重画
   const accounts = useMemo(() => <MainWindow state={state} route={route} navigate={navigate} />, [state, route, navigate]);
+  const library = useMemo(() => ({
+    projects: creation.projects, config: creation.config, summaries: state.summaries,
+    openProject: (name: string) => { setProject(name); select('creation'); },
+  }), [creation.projects, creation.config, state.summaries, select]);
   const panes: Record<Mode, ReactNode> = {
     accounts,
     creation: <CreationMode creation={creation} active={!settings && mode === "creation"} selected={project} setSelected={setProject} />,
     ops: (
-      <OpsLibrary.Provider value={{
-        projects: creation.projects, config: creation.config, summaries: state.summaries,
-        openProject: name => { setProject(name); select('creation'); },
-      }}>
+      <OpsLibrary.Provider value={library}>
         <OpsMode active={!settings && mode === "ops"} />
       </OpsLibrary.Provider>
     ),
@@ -84,16 +85,26 @@ export function Workbench({ state, route, navigate }: { state: AppState; route: 
         <div className="flex flex-col items-center gap-1 pb-5" title={`拍板 ${state.version}`}>
           <Brand />
         </div>
-        {MODES.map((m) => {
-          const badge = m.id === "creation" ? creating : 0;
-          return (
-            <button key={m.id} className={cn("relative flex flex-col items-center gap-[3px] w-full min-h-0 pt-[8px] px-0 pb-[6px] rounded-lg font-medium", !settings && m.id === mode ? "bg-primary text-primary-foreground" : "bg-transparent text-muted-foreground hover:text-foreground")} title={`${m.label}（⌘${m.key}）`} onClick={() => select(m.id)}>
-              <Icon name={ICON[m.id]} size={20} />
-              <span className="text-caption">{m.label}</span>
-              {badge > 0 && <span className="absolute top-[3px] right-[10px] min-w-[15px] h-[15px] px-[4px] rounded-full bg-destructive text-destructive-foreground text-caption font-semibold leading-[15px] text-center">{badge}</span>}
-            </button>
-          );
-        })}
+        <div className="relative grid auto-rows-fr [--mode-gap:4px] gap-(--mode-gap)">
+          <div aria-hidden="true" className={cn(
+            'pointer-events-none absolute inset-0 row-start-1 row-end-2 rounded-lg bg-primary transition-[transform,opacity] duration-[220ms] ease-out motion-reduce:transition-none',
+            settings && 'opacity-0',
+          )} style={{ transform: `translateY(calc(${MODES.findIndex(m => m.id === mode)} * (100% + var(--mode-gap))))` }} />
+          {MODES.map((m) => {
+            const badge = m.id === 'creation' ? creating : 0;
+            const selected = !settings && m.id === mode;
+            return (
+              <button key={m.id} aria-pressed={selected} className={cn(
+                'relative flex flex-col items-center gap-[3px] w-full min-h-0 pt-[8px] px-0 pb-[6px] rounded-lg font-medium transition-colors duration-[220ms] ease-out motion-reduce:transition-none',
+                selected ? 'text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
+              )} title={`${m.label}（⌘${m.key}）`} onClick={() => select(m.id)}>
+                <Icon name={ICON[m.id]} size={20} />
+                <span className="text-caption">{m.label}</span>
+                {badge > 0 && <span className="absolute top-[3px] right-[10px] min-w-[15px] h-[15px] px-[4px] rounded-full bg-destructive text-destructive-foreground text-caption font-semibold leading-[15px] text-center">{badge}</span>}
+              </button>
+            );
+          })}
+        </div>
         <div className="mt-auto flex flex-col items-stretch gap-3">
           <UsageBadge />
           <button className={cn("flex flex-col items-center gap-1 rounded-lg py-2 text-caption hover:bg-select", settings && "bg-select")}
@@ -110,10 +121,13 @@ export function Workbench({ state, route, navigate }: { state: AppState; route: 
             <Button size="xs" variant="ghost" onClick={() => setSettings('advanced')}>去设置</Button>
           </div>
         )}
-        {MODES.map(m => (
-          <div key={m.id} className="flex-1 min-h-0" style={!settings && m.id === mode ? undefined : { display: "none" }}>{panes[m.id]}</div>
-        ))}
-        {settings && <SettingsPage group={settings} onSelect={setSettings} state={state} />}
+        <div className="relative flex-1 min-h-0">
+          {MODES.map(m => {
+            const hidden = !!settings || m.id !== mode;
+            return <div key={m.id} inert={hidden} className={cn('absolute inset-0', hidden && 'invisible')}>{panes[m.id]}</div>;
+          })}
+          {settings && <div className="absolute inset-0 flex"><SettingsPage group={settings} onSelect={setSettings} state={state} /></div>}
+        </div>
       </div>
     </div>
   );

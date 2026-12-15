@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   draftNumber, draftProblem, editingDraft, latestVideoVersion, noAccountsText, publicationLabel, publicationLine,
-  publishedNote, publishStateLabel, routeMessage, versionCover, visiblePublications,
+  publishedNote, publishStateLabel, routeMessage, stageCover, versionCover, visiblePublications,
 } from "../src/renderer/src/creation/rules";
 import { toDetail, type CreationPublication, type CreationRun, type CreationVersion, type PublicationStatus } from "../src/renderer/src/creation/types";
 
@@ -107,6 +107,16 @@ describe("在对话里发布（CreationChatView）", () => {
     expect(versionCover(version("v1", [], ["img/a.png"]))).toBe("img/a.png");
     expect(versionCover(version("v1"))).toBeNull();
     expect(versionCover(undefined)).toBeNull();
+  });
+
+  test('舞台等详情时用列表封面，切旧版不串图，缺封面时留给骨架', () => {
+    const latest = { version: 'v2', cover: 'v2/cover.jpg', created: '' };
+    expect(stageCover(undefined, latest)).toBe(latest.cover);
+    expect(stageCover(version('v2'), latest)).toBe(latest.cover);
+    expect(stageCover(version('v2', [], ['a.png']), { ...latest, cover: null })).toBe('a.png');
+    expect(stageCover(version('v1', [], ['v1/cover.jpg']), latest)).toBe('v1/cover.jpg');
+    expect(stageCover(version('v1'), latest)).toBeNull();
+    expect(stageCover(undefined, null)).toBeNull();
   });
 
   test("正在改的草稿：最新一单还在写稿 / 待确认 / 没发成，不是运营计划的，也没被关掉", () => {

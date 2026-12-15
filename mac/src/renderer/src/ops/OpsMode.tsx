@@ -4,7 +4,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 /** 运营模式：顶上是选题切换（一个选题 = 每个平台一个账号，切账号就是切选题）、自动发布、设置；
  * 下面四个 tab：概览（账号数据、今天、接下来）、排期、已发、和运营聊。点任意一条弹出详情。
  * 照 2026-11-12 和用户一起定的 HTML 原型 v5 做 */
-import { useState } from "react";
+import { memo, useState } from 'react';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
@@ -37,6 +37,11 @@ const COUNT = "ml-[4px] rounded-full px-[6px] text-caption font-semibold leading
 
 export function OpsMode({ active }: { active: boolean }) {
   const ops = useOps(active);
+  return <OpsPanel {...ops} />;
+}
+
+// 切模式只启停轮询，等数据真正回来再更新看板。
+const OpsPanel = memo(function OpsPanel(ops: ReturnType<typeof useOps>) {
   const [view, setView] = useState<View>("overview");
   const [open, setOpen] = useState<string | null>(null);
   const [redo, setRedo] = useState(false);
@@ -124,7 +129,7 @@ export function OpsMode({ active }: { active: boolean }) {
     {assistant && <Assistant onClose={() => setAssistant(false)} onSettled={() => void ops.refresh()} />}
     </div>
   );
-}
+});
 
 /** 左上角的选题名，点开列出所有选题和各自发到哪些账号 */
 function TopicSwitcher({ topics, current, detail, onSelect, onNew }: {
