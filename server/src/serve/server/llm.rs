@@ -96,9 +96,9 @@ fn bp_json(
 ) -> Result<serde_json::Value, String> {
     use std::io::{Read, Write};
     use std::process::{Command, Stdio};
-    let bin = crate::config::resolve_creation()
+    let bin = crate::config::resolve_config()
         .ok()
-        .flatten()
+        .and_then(|c| c.creation)
         .map(|c| c.bp)
         .unwrap_or_else(|| "bp".to_string());
     let mut prompt = tempfile::NamedTempFile::new().map_err(|e| e.to_string())?;

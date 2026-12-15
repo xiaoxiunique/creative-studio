@@ -24,12 +24,16 @@ static MANAGER: OnceLock<Option<RunManager>> = OnceLock::new();
 pub(crate) fn init(
     cfg: Option<crate::config::CreationConfig>,
     notifier: Notifier,
+    demo: bool,
 ) -> Option<RunManager> {
     MANAGER
         .get_or_init(|| {
             let cfg = cfg?;
             let dir = store::Store::default_dir()?;
-            if let Some(hub) = dirs::home_dir().map(|h| h.join(".config/amux/creation")) {
+            if let Some(hub) = dirs::home_dir()
+                .filter(|_| !demo)
+                .map(|h| h.join(".config/amux/creation"))
+            {
                 match store::import_once(&hub, &dir) {
                     Ok(0) => {}
                     Ok(n) => eprintln!("creation: 从 hub 复制了 {n} 个项目记录"),
@@ -37,7 +41,13 @@ pub(crate) fn init(
                 }
             }
             let (tx, _) = tokio::sync::broadcast::channel(256);
-            Some(RunManager::new(cfg, store::Store::open(dir), tx, notifier))
+            Some(RunManager::new(
+                cfg,
+                store::Store::open(dir),
+                tx,
+                notifier,
+                demo,
+            ))
         })
         .clone()
 }

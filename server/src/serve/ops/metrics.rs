@@ -32,9 +32,26 @@ impl Ops {
             .unwrap_or_default()
     }
 
+    /// Keep using the on-disk post lists, with no access to the Mac's account DB.
+    pub(crate) fn load_demo_followers(&self, demo: &crate::config::DemoConfig) {
+        let mut cache = self.inner.metrics.lock().unwrap();
+        for account in super::plans(self.root())
+            .into_iter()
+            .flat_map(|p| p.accounts())
+        {
+            if let Some(&[before, now]) = demo.followers.get(&account.account_id) {
+                let key = (account.platform, account.account_id);
+                cache.entry(key).or_default().followers = Some((now, Some(now - before)));
+            }
+        }
+    }
+
     // Opening a board is not a clock tick: never run the agent, publish, or
     // notify. Coalesce concurrent requests from both clients, even on refresh.
     pub(super) fn refresh_metrics(&self, plan: &PlanConfig, force: bool) {
+        if self.mgr().is_demo() {
+            return;
+        }
         for a in plan.accounts() {
             let key = (a.platform.clone(), a.account_id.clone());
             {

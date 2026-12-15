@@ -79,6 +79,7 @@ impl ProjectState {
 }
 
 pub(super) struct Inner {
+    demo: bool,
     pub(super) cfg: CreationConfig,
     pub(super) store: Store,
     pub(super) tx: broadcast::Sender<serde_json::Value>,
@@ -192,7 +193,32 @@ impl RunManager {
         store: Store,
         tx: broadcast::Sender<serde_json::Value>,
         notifier: Notifier,
+        demo: bool,
     ) -> Self {
+        // Demo records are loaded lazily. Never recover a turn or signal a
+        // process group named in a copied record.
+        let projects = if demo {
+            HashMap::new()
+        } else {
+            Self::recover(&store)
+        };
+        RunManager {
+            inner: Arc::new(Inner {
+                demo,
+                cfg,
+                store,
+                tx,
+                notifier,
+                projects: Mutex::new(projects),
+            }),
+        }
+    }
+
+    pub fn is_demo(&self) -> bool {
+        self.inner.demo
+    }
+
+    fn recover(store: &Store) -> HashMap<String, ProjectState> {
         let mut projects = HashMap::new();
         for name in store.names() {
             let mut rec = store.load(&name);
@@ -227,15 +253,7 @@ impl RunManager {
                 },
             );
         }
-        RunManager {
-            inner: Arc::new(Inner {
-                cfg,
-                store,
-                tx,
-                notifier,
-                projects: Mutex::new(projects),
-            }),
-        }
+        projects
     }
 
     pub fn root(&self) -> &Path {
@@ -554,6 +572,9 @@ impl RunManager {
 
     /// Kill every running bp now: amux is going away.
     pub fn shutdown(&self) {
+        if self.is_demo() {
+            return;
+        }
         for st in self.lock().values() {
             let posts = st.rec.publications.iter().filter_map(|p| p.pgid);
             for pgid in st.pgid.into_iter().chain(posts) {
@@ -1074,7 +1095,13 @@ say '{{"event":"result","result":{{"status":"SUCCESS","response":"做完了。"}
         let mut cfg = fx.mgr.inner.cfg.clone();
         cfg.agy = agy;
         let (tx, rx) = broadcast::channel(1024);
-        let mgr = RunManager::new(cfg, Store::open(fx.dir.join("store")), tx, noop_notifier());
+        let mgr = RunManager::new(
+            cfg,
+            Store::open(fx.dir.join("store")),
+            tx,
+            noop_notifier(),
+            false,
+        );
         mgr.set_model("x", "agy/gemini-x").unwrap();
         Fixture { mgr, rx, ..fx }
     }
@@ -1181,7 +1208,7 @@ say '{{"event":"result","result":{{"status":"SUCCESS","response":"做完了。"}
         let mut cfg = cfg;
         tweak(&mut cfg);
         let (tx, rx) = broadcast::channel(1024);
-        let mgr = RunManager::new(cfg, Store::open(dir.join("store")), tx, notifier);
+        let mgr = RunManager::new(cfg, Store::open(dir.join("store")), tx, notifier, false);
         Fixture {
             _tmp: tmp,
             dir,
@@ -1617,7 +1644,7 @@ say '{{"event":"result","result":{{"status":"SUCCESS","response":"做完了。"}
             codex: None,
         };
         let (tx, _rx) = broadcast::channel(8);
-        let _mgr = RunManager::new(cfg, store, tx, noop_notifier());
+        let _mgr = RunManager::new(cfg, store, tx, noop_notifier(), false);
         for _ in 0..40 {
             if orphan.try_wait().unwrap().is_some() {
                 return;
@@ -1661,7 +1688,7 @@ say '{{"event":"result","result":{{"status":"SUCCESS","response":"做完了。"}
             codex: None,
         };
         let (tx, _rx) = broadcast::channel(8);
-        let mgr = RunManager::new(cfg, store.clone(), tx, noop_notifier());
+        let mgr = RunManager::new(cfg, store.clone(), tx, noop_notifier(), false);
         assert_eq!(mgr.record("x").runs[0].status, RunStatus::Interrupted);
         assert_eq!(store.load("x").runs[0].status, RunStatus::Interrupted);
     }
@@ -1702,7 +1729,13 @@ say '{{"event":"result","result":{{"status":"SUCCESS","response":"做完了。"}
         fs::write(v1.join("x.mp4"), b"mp4").unwrap();
         fs::write(cfg.root.join("projects/demo/x/brief.md"), "## 诉求\n讲微信").unwrap();
         let (tx, rx) = broadcast::channel(1024);
-        fx.mgr = RunManager::new(cfg, Store::open(fx.dir.join("store")), tx, noop_notifier());
+        fx.mgr = RunManager::new(
+            cfg,
+            Store::open(fx.dir.join("store")),
+            tx,
+            noop_notifier(),
+            false,
+        );
         fx.rx = rx;
         (fx, notes)
     }

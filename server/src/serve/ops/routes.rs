@@ -639,7 +639,7 @@ pub(crate) mod tests {
             codex: None,
         };
         let (tx, _) = tokio::sync::broadcast::channel(64);
-        let mgr = RunManager::new(cfg, Store::open(tmp.path().join("store")), tx, notifier);
+        let mgr = RunManager::new(cfg, Store::open(tmp.path().join("store")), tx, notifier, false);
         let ops = Ops::new(mgr, super::super::StateStore::new(tmp.path().join("ops")));
         let app = router_with(Some(ops.clone())).with_state(crate::serve::server::test_state("t"));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

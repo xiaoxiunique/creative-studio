@@ -60,54 +60,43 @@ pub struct OpsConfig {
 }
 
 #[derive(Debug, Default, Deserialize)]
-struct ConfigFile {
-    #[serde(default)]
-    creation: Option<CreationConfig>,
-    #[serde(default)]
-    ops: Option<OpsConfig>,
+#[serde(default)]
+pub struct DemoConfig {
+    pub enabled: bool,
+    /// Fictional follower counts, by account ID: 30 days ago and now.
+    pub followers: std::collections::HashMap<String, [i64; 2]>,
 }
 
-/// The `[creation]` section, with a leading `~/` in `root` expanded.
-pub fn parse_creation(toml_str: &str) -> Result<Option<CreationConfig>> {
-    let cf: ConfigFile = toml::from_str(toml_str).context("invalid shizhen config")?;
-    Ok(cf.creation.map(|mut c| {
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct ConfigFile {
+    pub creation: Option<CreationConfig>,
+    pub ops: Option<OpsConfig>,
+    pub demo: DemoConfig,
+}
+
+fn parse_config(text: &str) -> Result<ConfigFile> {
+    let mut cf: ConfigFile = toml::from_str(text).context("invalid shizhen config")?;
+    if let Some(c) = &mut cf.creation {
         if let (Ok(rest), Some(home)) = (c.root.strip_prefix("~"), dirs::home_dir()) {
             c.root = home.join(rest);
         }
-        c
-    }))
+    }
+    Ok(cf)
 }
 
-/// `[creation]` from the config file; `None` when the file or section is missing.
-pub fn resolve_creation() -> Result<Option<CreationConfig>> {
-    let Some(path) = config_path() else {
-        return Ok(None);
+/// The server takes one snapshot so the clock and routes agree on demo mode.
+pub fn resolve_config() -> Result<ConfigFile> {
+    let Some(path) = config_path().filter(|p| p.exists()) else {
+        return Ok(ConfigFile::default());
     };
-    if !path.exists() {
-        return Ok(None);
-    }
     let text =
         std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
-    parse_creation(&text)
+    parse_config(&text)
 }
 
-/// `[ops] enabled`; off when the file or section is missing.
-pub fn ops_enabled() -> bool {
-    config_path()
-        .and_then(|path| std::fs::read_to_string(path).ok())
-        .and_then(|text| toml::from_str::<ConfigFile>(&text).ok())
-        .and_then(|cf| cf.ops)
-        .map(|o| o.enabled)
-        .unwrap_or(false)
-}
-
-/// `[ops] plans`; `None` when missing (every plan is this app's).
-pub fn ops_plans() -> Option<Vec<String>> {
-    config_path()
-        .and_then(|path| std::fs::read_to_string(path).ok())
-        .and_then(|text| toml::from_str::<ConfigFile>(&text).ok())
-        .and_then(|cf| cf.ops)
-        .and_then(|o| o.plans)
+fn parse_creation(text: &str) -> Result<Option<CreationConfig>> {
+    Ok(parse_config(text)?.creation)
 }
 
 /// Add a plan made here to `[ops] plans` in the config file at `path`.

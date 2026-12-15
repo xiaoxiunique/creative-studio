@@ -607,6 +607,17 @@ async fn publish_accounts(
         Ok(m) => m,
         Err(r) => return r,
     };
+    if mgr.is_demo() {
+        let accounts: Vec<_> = crate::serve::ops::plans(mgr.root())
+            .into_iter()
+            .flat_map(|p| p.accounts())
+            .map(|a| json!({
+                "platform": a.platform, "accountId": a.account_id, "nickname": a.nickname,
+                "status": "ok", "statusLabel": "演示账号", "selectable": true,
+            }))
+            .collect();
+        return json_response(StatusCode::OK, json!({ "accounts": accounts }));
+    }
     let shushu = match mgr.shushu() {
         Ok(s) => s,
         Err(e) => return creation_error(e),
@@ -1158,6 +1169,7 @@ printf '%s\n' '{"type":"message_update","delta":{"kind":"text","text":"好的"}}
             Store::open(tmp.path().join("store")),
             tx,
             noop_notifier(),
+            false,
         );
         let app = router_with(Some(mgr)).with_state(crate::serve::server::test_state("t"));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

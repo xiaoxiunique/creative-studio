@@ -5,7 +5,9 @@ pub(crate) mod network;
 
 use axum::{
     body::Body,
-    http::{header, HeaderMap, StatusCode},
+    extract::{MatchedPath, Request},
+    http::{header, HeaderMap, Method, StatusCode},
+    middleware::{self, Next},
     response::Response,
     routing::{get, post},
     Router,
@@ -55,26 +57,64 @@ pub(crate) fn now_iso() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
 }
 
+/// Allow only the reads the desktop demo needs. In particular, the voice
+/// socket, phone/account bridges and MCP must not bypass the write guard.
+async fn read_only_demo(path: MatchedPath, req: Request, next: Next) -> Response {
+    if matches!(*req.method(), Method::GET | Method::HEAD)
+        && matches!(
+            path.as_str(),
+            "/api/health"
+                | "/api/creation/projects"
+                | "/api/creation/projects/{name}"
+                | "/api/creation/projects/{name}/messages"
+                | "/api/creation/media/{name}/{*path}"
+                | "/api/creation/uploads/{file}"
+                | "/api/creation/models"
+                | "/api/creation/styles"
+                | "/api/creation/voices"
+                | "/api/creation/publish/accounts"
+                | "/api/creation/ws"
+                | "/api/ops/plans"
+                | "/api/ops/plans/{name}"
+                | "/api/ops/plans/{name}/posts"
+                | "/api/ops/plans/{name}/docs"
+                | "/api/ops/plans/{name}/doc/{*path}"
+                | "/api/ops/comments"
+                | "/api/ops/assistant"
+        )
+    {
+        return next.run(req).await;
+    }
+    json_response(StatusCode::FORBIDDEN, json!({ "error": "演示环境不执行" }))
+}
+
 pub async fn run_server(host: &str, port: u16, token: &str) {
     let state = AppState {
         token: token.to_string(),
         network: network::NetworkDiscovery::new(host, port),
     };
 
-    crate::serve::full::push::load_device_tokens();
-
+    let config = crate::config::resolve_config().unwrap_or_else(|e| {
+        eprintln!("creation: {e:#}");
+        Default::default()
+    });
+    let demo = config.demo.enabled;
+    if !demo {
+        crate::serve::full::push::load_device_tokens();
+        crate::serve::ops::assistant::configure(port, token);
+    }
     let creation = crate::serve::creation::init(
-        crate::config::resolve_creation().unwrap_or_else(|e| {
-            eprintln!("creation: {e:#}");
-            None
-        }),
+        config.creation,
         std::sync::Arc::new(crate::serve::full::push::notify_creation),
+        demo,
     );
 
-    crate::serve::ops::assistant::configure(port, token);
-    crate::serve::ops::set_ours(crate::config::ops_plans());
-    let ops_enabled = crate::config::ops_enabled();
-    if let Some(ops) = crate::serve::ops::init(creation.clone(), ops_enabled) {
+    let clock = config.ops.unwrap_or_default();
+    crate::serve::ops::set_ours(clock.plans);
+    if let Some(ops) = crate::serve::ops::init(creation.clone(), !demo && clock.enabled) {
+        if demo {
+            ops.load_demo_followers(&config.demo);
+        }
         if ops.enabled() {
             crate::serve::ops::hot::spawn_radar(ops.clone());
             crate::serve::ops::spawn_ticker(ops, crate::serve::ops::TICK_EVERY);
@@ -151,6 +191,11 @@ pub async fn run_server(host: &str, port: u16, token: &str) {
         .merge(crate::serve::creation::router())
         .merge(crate::serve::ops::router())
         .with_state(state);
+    let app = if demo {
+        app.route_layer(middleware::from_fn(read_only_demo))
+    } else {
+        app
+    };
 
     let bind_addr = format!("{host}:{port}");
     let listener = tokio::net::TcpListener::bind(&bind_addr)
@@ -160,7 +205,12 @@ pub async fn run_server(host: &str, port: u16, token: &str) {
         .local_addr()
         .unwrap_or_else(|_| std::net::SocketAddr::from(([0, 0, 0, 0], port)));
 
-    println!("shizhen-server listening on http://{addr}");
+    // The demo launcher only opens Electron after this read-only router is bound.
+    if demo {
+        println!("shizhen-server demo listening on http://{addr}");
+    } else {
+        println!("shizhen-server listening on http://{addr}");
+    }
     if token.is_empty() {
         println!("Token auth is disabled. Run without --token only for tests.");
     } else {
