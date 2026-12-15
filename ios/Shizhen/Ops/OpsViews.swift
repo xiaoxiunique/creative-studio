@@ -11,6 +11,9 @@ struct OpsListView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 10) {
+                Button { path.append(.opsAssistant) } label: { OpsAssistantEntry() }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("ops-assistant-entry")
                 if let plans {
                     ForEach(plans) { summary in
                         Button { path.append(.opsPlan(summary.plan.name)) } label: { OpsPlanCard(summary: summary) }
@@ -64,6 +67,31 @@ struct OpsListView: View {
         } catch {
             if plans == nil { self.error = error.localizedDescription }
         }
+    }
+}
+
+/// The top of 运营: ask the assistant that sees every topic.
+private struct OpsAssistantEntry: View {
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "sparkles")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(CreationTheme.onAccent)
+                .frame(width: 40, height: 40)
+                .background(CreationTheme.accent, in: Circle())
+            VStack(alignment: .leading, spacing: 2) {
+                Text("问运营助手").font(.subheadline.weight(.semibold))
+                Text("看所有选题的情况，帮你建选题、改排期、给选题传话")
+                    .font(.caption).foregroundStyle(CreationTheme.secondaryText).lineLimit(2)
+            }
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(CreationTheme.secondaryText)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(CreationTheme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(CreationTheme.accent.opacity(0.35)))
+        .contentShape(Rectangle())
     }
 }
 

@@ -171,6 +171,9 @@ final class CreationStore {
     func swapOps(_ name: String, id: String, why: String) async throws { try await requireClient().swapOps(name, id: id, why: why) }
     func sayOps(_ name: String, text: String) async throws { try await requireClient().sayOps(name, text: text) }
     func opsTick() async throws { try await requireClient().opsTick() }
+    func opsAssistant() async throws -> OpsAssistant { try await requireClient().opsAssistant() }
+    func sayOpsAssistant(_ text: String, agent: String) async throws { try await requireClient().sayOpsAssistant(text, agent: agent) }
+    func resetOpsAssistant() async throws { try await requireClient().resetOpsAssistant() }
     func updateOpsPlan(_ name: String, fields: [String: Any]) async throws {
         try await requireClient().updateOpsPlan(name, fields: JSONSerialization.data(withJSONObject: fields))
     }

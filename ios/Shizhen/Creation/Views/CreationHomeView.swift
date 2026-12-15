@@ -6,6 +6,8 @@ enum CreationRoute: Hashable {
     /// 运营: a plan's page, its schedule, a doc (empty path: the reports).
     case opsPlan(String)
     case opsDoc(String, String)
+    /// The global 运营助手 conversation.
+    case opsAssistant
 }
 
 /// Creation mode's home: one conversation per project, like a chat list.

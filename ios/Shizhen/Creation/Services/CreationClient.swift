@@ -265,6 +265,19 @@ struct CreationClient: Sendable {
         _ = try await request("POST", "/api/ops/tick", body: [:])
     }
 
+    /// `GET /api/ops/assistant`: the 运营助手 conversation across all topics.
+    func opsAssistant() async throws -> OpsAssistant {
+        try JSONDecoder().decode(OpsAssistant.self, from: await request("GET", "/api/ops/assistant"))
+    }
+
+    func sayOpsAssistant(_ text: String, agent: String) async throws {
+        _ = try await request("POST", "/api/ops/assistant/messages", body: ["text": text, "agent": agent])
+    }
+
+    func resetOpsAssistant() async throws {
+        _ = try await request("POST", "/api/ops/assistant/reset", body: [:])
+    }
+
     /// Saving replaces the whole topic: start from the server's copy, so
     /// fields this app does not know are kept.
     /// `fields` is a JSON object (`OpsTopicForm.fields`).
