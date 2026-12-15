@@ -1,9 +1,9 @@
 {
   "name": "shizhen-mac",
-  "productName": "拾帧",
+  "productName": "拍板",
   "version": "0.1.0",
   "private": true,
-  "description": "拾帧 Mac 桌面版：多平台账号登录态管理、创作、运营与 MCP，内嵌真 Chromium",
+  "description": "拍板 Mac 桌面版：多平台账号登录态管理、创作、运营与 MCP，内嵌真 Chromium",
   "main": "out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",

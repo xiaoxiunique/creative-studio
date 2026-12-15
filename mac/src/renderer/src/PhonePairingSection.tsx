@@ -73,7 +73,7 @@ export function PhonePairingSection() {
       const reply = await invoke<RegenerateTokenResult>("pairing:regenerateToken");
       setInfo(reply.info);
       setNote(reply.externalRunning
-        ? { ok: true, text: "已生成新连接码，重启单独运行的拾帧服务后，请用手机重新扫码。" }
+        ? { ok: true, text: "已生成新连接码，重启单独运行的拍板服务后，请用手机重新扫码。" }
         : { ok: true, text: "已重新生成连接码，旧手机需重新扫码连接。" });
     } catch {
       setNote({ ok: false, text: "没能更新连接码" });
@@ -141,13 +141,13 @@ export function PhonePairingSection() {
               </span>
               {!info.backendRunning && (
                 <span className="inline-flex items-center gap-[6px] px-[8px] py-[2px] rounded-full text-xs border border-edge-warn bg-fill-warning text-warning">
-                  拾帧服务没在运行，请重新打开拾帧
+                  拍板服务没在运行，请重新打开拍板
                 </span>
               )}
             </div>
 
             <p className="text-muted-foreground text-xs m-0">
-              用 iPhone 上的拾帧扫码，或直接用系统相机扫一扫即可连上这台 Mac。手机和 Mac 需要登录同一个 Tailscale 网络。
+              用 iPhone 上的拍板扫码，或直接用系统相机扫一扫即可连上这台 Mac。手机和 Mac 需要登录同一个 Tailscale 网络。
             </p>
 
             <div className="flex items-center gap-[8px] flex-wrap pt-[2px]">

@@ -2,7 +2,7 @@ import SwiftUI
 import VisionKit
 
 /// 封装 VisionKit `DataScannerViewController`，把扫到的任意二维码原文回调给上层，
-/// 让上层既能处理拾帧配对码，也能对非拾帧二维码给出人话报错。
+/// 让上层既能处理拍板配对码，也能对非拍板二维码给出人话报错。
 struct QRScannerView: UIViewControllerRepresentable {
     var isPaused: Bool
     var onScan: (String) -> Void

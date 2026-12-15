@@ -72,7 +72,7 @@ struct PlatformBadge: View {
 
 struct StudioMark: View {
     var body: some View {
-        Image("StudioMark").resizable().scaledToFit().frame(width: 40, height: 34)
+        Image("StudioMark").resizable().scaledToFit().frame(width: 36, height: 36)
             .foregroundStyle(.primary).accessibilityHidden(true)
     }
 }

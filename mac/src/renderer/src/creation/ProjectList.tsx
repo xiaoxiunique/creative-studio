@@ -126,7 +126,7 @@ export function ProjectList({ collapsed, onNew, projects, selected, onSelect, co
           ];
         })}
         {projects.length > 0 && shown.length === 0 && <div className="text-muted-foreground text-xs py-[12px] px-[8px]">{current === OTHER_TAB ? "没有未分类的项目" : "没有匹配的项目"}</div>}
-        {!error && connection !== "offline" && projects.length === 0 && <div className="text-muted-foreground text-xs py-[12px] px-[8px]">{connection === "connecting" ? "正在连接拾帧…" : "还没有项目"}</div>}
+        {!error && connection !== "offline" && projects.length === 0 && <div className="text-muted-foreground text-xs py-[12px] px-[8px]">{connection === "connecting" ? "正在连接拍板…" : "还没有项目"}</div>}
       </div>
     </aside>
   );

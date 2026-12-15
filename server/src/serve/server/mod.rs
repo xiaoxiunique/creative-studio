@@ -1,4 +1,4 @@
-//! The HTTP/WebSocket server for 拾帧's creation, ops and account bridges.
+//! The HTTP/WebSocket server for 拍板's creation, ops and account bridges.
 
 pub(crate) mod llm;
 pub(crate) mod network;

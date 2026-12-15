@@ -81,8 +81,8 @@ export function Workbench({ state, route, navigate }: { state: AppState; route: 
   return (
     <div className="workbench flex h-screen">
       <nav className="w-[76px] flex-none bg-side border-r pt-10 px-[8px] pb-[10px] flex flex-col gap-[4px] [-webkit-app-region:drag] *:[-webkit-app-region:no-drag]">
-        <div className="flex flex-col items-center gap-1 pb-5" title={`拾帧 ${state.version}`}>
-          <Brand /><b className="text-xs tracking-widest">拾帧</b>
+        <div className="flex flex-col items-center gap-1 pb-5" title={`拍板 ${state.version}`}>
+          <Brand /><b className="text-xs tracking-widest">拍板</b>
         </div>
         {MODES.map((m) => {
           const badge = m.id === "creation" ? creating : 0;
@@ -105,7 +105,7 @@ export function Workbench({ state, route, navigate }: { state: AppState; route: 
       <div className="flex flex-1 min-w-0 flex-col">
         {creation.connection === 'offline' && (
           <div role="status" className="flex items-center justify-center gap-3 border-b bg-fill-warning py-2 text-warning">
-            <WifiOff size={16} /><span title={creation.config?.httpBase}>连不上拾帧服务</span>
+            <WifiOff size={16} /><span title={creation.config?.httpBase}>连不上拍板服务</span>
             <Button size="xs" variant="outline" onClick={creation.retry}>重试</Button>
             <Button size="xs" variant="ghost" onClick={() => setSettings('advanced')}>去设置</Button>
           </div>
@@ -119,7 +119,7 @@ export function Workbench({ state, route, navigate }: { state: AppState; route: 
   );
 }
 
-/** 模式栏最下面：拾帧所有进程（主进程、各个网页）合计的 CPU 和内存，3 秒刷新；悬停看哪些网页占得多 */
+/** 模式栏最下面：拍板所有进程（主进程、各个网页）合计的 CPU 和内存，3 秒刷新；悬停看哪些网页占得多 */
 function UsageBadge() {
   const [usage, setUsage] = useState<AppUsage | null>(null);
   useEffect(() => {

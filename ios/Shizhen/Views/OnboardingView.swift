@@ -114,7 +114,7 @@ struct PairingScanView: View {
                 }
             }
 
-            Text("在 Mac 上打开拾帧，进入「设置 → 连接手机」，扫描二维码即可自动连接。请在两台设备上登录同一个 Tailscale 专用网络。")
+            Text("在 Mac 上打开拍板，进入「设置 → 连接手机」，扫描二维码即可自动连接。请在两台设备上登录同一个 Tailscale 专用网络。")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -177,7 +177,7 @@ struct PairingScanView: View {
                     symbol: "camera.badge.ellipsis",
                     tint: .warning,
                     title: "相机权限未开启",
-                    message: "你关闭了拾帧的相机权限，暂时无法扫码。请前往系统设置打开相机权限，或展开下方「手动输入」连接。",
+                    message: "你关闭了拍板的相机权限，暂时无法扫码。请前往系统设置打开相机权限，或展开下方「手动输入」连接。",
                     actionTitle: "去系统设置开启"
                 ) {
                     if let url = URL(string: UIApplication.openSettingsURLString) {

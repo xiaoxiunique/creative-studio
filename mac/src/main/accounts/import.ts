@@ -130,7 +130,7 @@ export async function importFromShushu(ids: string[]): Promise<ImportResult> {
       continue;
     }
     if (sameAccount(source)) {
-      result.errors.push({ id, nickname: source.nickname, error: "拾帧里已经有这个账号" });
+      result.errors.push({ id, nickname: source.nickname, error: "拍板里已经有这个账号" });
       continue;
     }
     const destinationName = `acct-${randomUUID()}`;

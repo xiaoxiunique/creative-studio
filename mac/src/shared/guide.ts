@@ -1,7 +1,7 @@
 // 给 AI 的使用说明：MCP initialize 的 instructions 字段返回它，MCP 页也展示一份可复制的。
 
 export function aiGuide(cdpUrl: string): string {
-  return `拾帧：管理小红书 / 抖音 / 视频号 / 网易小蜜蜂 / 最右 / Threads / 微博 / 今日头条 / 快手 / YouTube 账号的登录态，并以账号身份操作平台。每个账号有自己的浏览器环境（和用户登录时是同一个浏览器）：网页平台（小红书 / 抖音 / 视频号 / 微博 / 今日头条 / Threads / 快手 / YouTube）的页面操作在里面跑；网易小蜜蜂 / 最右用本机保存的协议凭据直连。
+  return `拍板：管理小红书 / 抖音 / 视频号 / 网易小蜜蜂 / 最右 / Threads / 微博 / 今日头条 / 快手 / YouTube 账号的登录态，并以账号身份操作平台。每个账号有自己的浏览器环境（和用户登录时是同一个浏览器）：网页平台（小红书 / 抖音 / 视频号 / 微博 / 今日头条 / Threads / 快手 / YouTube）的页面操作在里面跑；网易小蜜蜂 / 最右用本机保存的协议凭据直连。
 
 1. 先 list_accounts 看账号和状态：ok 有效 / expired 已失效 / verify 需验证 / banned 受限 / error 检测出错（不等于失效）/ unchecked 未检测。拿不准就 check_session 现测。
 2. 失效（expired）：调 open_login，参数带 platform 和 accountId，让用户在电脑上重新登录（会等用户完成）。需验证（verify）：调 open_account_page，让用户在弹出的页面里完成验证。

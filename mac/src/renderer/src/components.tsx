@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import { AvatarFallback, AvatarImage, Avatar as UiAvatar } from "@/components/ui/avatar";
 import { Badge as UiBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,11 +10,23 @@ import { Icon, type IconName } from "./icons";
 import { formatCount, formatSigned } from "@shared/health";
 import { HEALTH_LABEL, isPlatformId, platformInfo, type Account, type Health, type ToolKind } from "@shared/types";
 
-/** 掌中帧：与应用图标相同的单色轮廓。 */
+/** 拍板：与应用图标相同的单色场记板，板身上的对勾镂空。 */
 export function Brand({ size = 36 }: { size?: number }) {
+  const mask = "brand" + useId().replace(/[^a-zA-Z0-9]/g, "");
   return (
-    <svg width={size} height={size} viewBox="0 0 120 94" fill="currentColor" aria-hidden="true">
-      <path d="M54 12 88 1l10 33-34 11zM1 92Q6 59 32 46L47 39C51 37 52 44 45 50 29 63 36 69 50 70 69 72 89 51 110 52Q125 53 115 64C74 110 40 79 1 92Z" />
+    <svg width={size} height={size} viewBox="176 176 688 688" fill="currentColor" aria-hidden="true">
+      <mask id={mask}>
+        <rect x="176" y="176" width="688" height="688" fill="white" />
+        <path d="M392 652 480 734 640 564" fill="none" stroke="black" strokeWidth="64" strokeLinecap="round" strokeLinejoin="round" />
+      </mask>
+      <g mask={`url(#${mask})`}>
+        <g transform="rotate(-12 222 426)">
+          <path d="M252 318H416L362 426H252A26 26 0 0 1 226 400V344A26 26 0 0 1 252 318Z" />
+          <path d="M462 318H616L562 426H408Z" />
+          <path d="M662 318H804A26 26 0 0 1 830 344V400A26 26 0 0 1 804 426H608Z" />
+        </g>
+        <path d="M228 462H796A24 24 0 0 1 820 486V756A84 84 0 0 1 736 840H288A84 84 0 0 1 204 756V486A24 24 0 0 1 228 462Z" />
+      </g>
     </svg>
   );
 }

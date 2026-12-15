@@ -1,4 +1,4 @@
-/** 新选题：名字、定位、每个平台选一个拾帧里能发的账号、照哪个项目做、音色、每天几条、时段、类别 */
+/** 新选题：名字、定位、每个平台选一个拍板里能发的账号、照哪个项目做、音色、每天几条、时段、类别 */
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";

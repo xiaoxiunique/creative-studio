@@ -1,6 +1,6 @@
-# 本机打包：bun run dist → release/mac-arm64/拾帧.app（仅自用，不公证）；发新版本（带自动更新）用 scripts/release.sh
+# 本机打包：bun run dist → release/mac-arm64/拍板.app（仅自用，不公证）；发新版本（带自动更新）用 scripts/release.sh
 appId: com.xiaoxiunique.shizhen.mac
-productName: 拾帧
+productName: 拍板
 directories:
   buildResources: build
   output: release

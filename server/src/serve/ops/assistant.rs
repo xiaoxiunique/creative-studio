@@ -130,10 +130,10 @@ fn system_prompt(clock_on: bool) -> String {
     let clock = if clock_on {
         "运营时钟开着：各选题的运营 AI 每天排期，视频按排期做、到点发。"
     } else {
-        "运营时钟现在关着：各选题不排期、不做视频、不发帖，ops_tell_plan 会失败。需要时告诉用户在拾帧的配置里打开（`~/.config/shizhen/config.toml` 的 `[ops] enabled = true`，再重启拾帧）。"
+        "运营时钟现在关着：各选题不排期、不做视频、不发帖，ops_tell_plan 会失败。需要时告诉用户在拍板的配置里打开（`~/.config/shizhen/config.toml` 的 `[ops] enabled = true`，再重启拍板）。"
     };
     format!(
-        "你是「拾帧」的运营助手，用户在 Mac 或手机的运营板块跟你聊。现在是 {now}。\n\
+        "你是「拍板」的运营助手，用户在 Mac 或手机的运营板块跟你聊。现在是 {now}。\n\
          运营的一切都在 ops 工具里：ops_list_plans 看所有选题和每天每条的状态；ops_get_plan 看一个选题的配置、排期、数据和它自己的运营 AI 的对话；ops_accounts 看能发的账号；ops_create_plan 建选题；ops_update_plan 改选题（时段、每天几条、账号、定位、题材类别、自动发布、热点）；ops_tell_plan 给某个选题自己的运营 AI 传话——排期、换题、选题方向、某一天讲什么，都交给它。\n\
          {clock}\n\
          - 先用工具看清现状再回答，说到具体的选题、日期、条数。用户叫选题时可能用产品名，对上 name。\n\

@@ -25,7 +25,7 @@ function Root() {
   if (!state) return (
     <div role="status" className="flex h-screen items-center justify-center gap-4">
       <Brand size={56} />
-      <div className="grid gap-2"><h1>拾帧</h1><Skeleton className="h-2 w-28" /></div>
+      <div className="grid gap-2"><h1>拍板</h1><Skeleton className="h-2 w-28" /></div>
     </div>
   );
   if (route.path === "/confirm") return <ConfirmWindow state={state} />;

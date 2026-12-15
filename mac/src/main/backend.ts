@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { log } from "./log";
 import { electron } from "./shell/electron";
 
-/// 拾帧本机服务：创作、运营和账号桥。Mac 拉起打包在 resources/bin 里的它，
+/// 拍板本机服务：创作、运营和账号桥。Mac 拉起打包在 resources/bin 里的它，
 /// 配置目录和令牌跟着服务端（默认 ~/.config/shizhen）。
 export const SERVER_PORT = 8821;
 export const SERVER_URL = `http://127.0.0.1:${SERVER_PORT}`;
@@ -167,7 +167,7 @@ export async function regenerateServerToken(): Promise<{ token: string; restarte
   const token = generateServerToken();
   writeServerToken(token);
   tokenRevision += 1;
-  log.info("Backend", "已重新生成拾帧服务令牌");
+  log.info("Backend", "已重新生成拍板服务令牌");
 
   const hadOwned = await stopOwnedBackend();
   if (hadOwned) {

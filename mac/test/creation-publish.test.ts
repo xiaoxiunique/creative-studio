@@ -90,8 +90,8 @@ describe("状态文案", () => {
   });
 
   test("选账号时没有账号的平台", () => {
-    expect(noAccountsText("douyin")).toBe("拾帧里还没有抖音账号");
-    expect(noAccountsText("channels")).toBe("拾帧里还没有视频号账号");
+    expect(noAccountsText("douyin")).toBe("拍板里还没有抖音账号");
+    expect(noAccountsText("channels")).toBe("拍板里还没有视频号账号");
   });
 });
 

@@ -7,7 +7,7 @@ describe("App 自己的窗口里点了链接", () => {
     expect(opensOutside("http://example.com")).toBe(true);
   });
   test("App 自己的页面照常走", () => {
-    expect(opensOutside("file:///Applications/拾帧.app/Contents/Resources/app/out/renderer/index.html#/ops")).toBe(false);
+    expect(opensOutside("file:///Applications/拍板.app/Contents/Resources/app/out/renderer/index.html#/ops")).toBe(false);
     expect(opensOutside("http://localhost:5173/#/ops", "http://localhost:5173/#/")).toBe(false);
   });
 });

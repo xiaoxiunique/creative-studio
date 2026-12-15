@@ -52,7 +52,7 @@ export function SettingsPage({ state, group, onSelect }: {
     const reply = await invoke<AmuxReply>("amux:test", parsedAmuxUrl, amuxToken.trim());
     setAmuxTest(reply.ok ? { ok: true, text: "连上了" }
       : reply.status === 401 || reply.status === 403 ? { ok: false, text: "令牌不对" }
-      : { ok: false, text: "连不上拾帧服务" });
+      : { ok: false, text: "连不上拍板服务" });
   };
   const applyPort = () => {
     const value = Number(port);
@@ -119,10 +119,10 @@ export function SettingsPage({ state, group, onSelect }: {
                   <span className="flex gap-1.5"><Input className="w-20" value={cdpPort} onChange={(e) => setCdpPort(e.target.value)} onKeyDown={(e) => e.key === "Enter" && applyCdp()} />
                     <Button variant="outline" disabled={Number(cdpPort) === settings.cdpPort} onClick={applyCdp}>应用</Button></span>
                 </label>
-                <p className="text-muted-foreground text-xs">仅本机可连，无需密码，本机程序可以用已登录的账号操作页面。重启拾帧后生效。</p>
+                <p className="text-muted-foreground text-xs">仅本机可连，无需密码，本机程序可以用已登录的账号操作页面。重启拍板后生效。</p>
               </section>
               <section className={FORM}>
-                <h3>拾帧服务</h3>
+                <h3>拍板服务</h3>
                 <label className={ROW}>地址
                   <span><Input className="w-70" value={amuxUrl} placeholder="http://127.0.0.1:8821" onChange={(e) => { setAmuxUrl(e.target.value); setAmuxTest(null); }} onKeyDown={(e) => e.key === "Enter" && void applyAmux()} /></span>
                 </label>

@@ -1,7 +1,7 @@
 use clap::{Parser, Subcommand};
 
 #[derive(Parser, Debug)]
-#[command(name = "shizhen-server", version, about = "拾帧本机服务")]
+#[command(name = "shizhen-server", version, about = "拍板本机服务")]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Command,

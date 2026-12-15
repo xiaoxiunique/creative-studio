@@ -68,7 +68,7 @@ describe("从薯薯导入账号", () => {
     }
   });
 
-  test("只列出拾帧还支持的平台；导入复制分区、落库并重新检测，不改源数据", async () => {
+  test("只列出拍板还支持的平台；导入复制分区、落库并重新检测，不改源数据", async () => {
     const sourcePartition = seed();
     const listed = listImportable();
     expect(listed.available).toBe(true);
@@ -95,6 +95,6 @@ describe("从薯薯导入账号", () => {
 
     const again = await importFromShushu(["weibo:42"]);
     expect(again.accounts).toEqual([]);
-    expect(again.errors[0]?.error).toBe("拾帧里已经有这个账号");
+    expect(again.errors[0]?.error).toBe("拍板里已经有这个账号");
   });
 });

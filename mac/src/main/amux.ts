@@ -57,7 +57,7 @@ export function testTarget(base: string, token: string): { base: string; token: 
 function config() {
   const { amuxUrl, amuxToken } = loadSettings();
   const base = amuxUrl.replace(/\/+$/, "");
-  // 连本机拾帧后端且没单独填令牌时，用服务端配置目录里的令牌
+  // 连本机拍板后端且没单独填令牌时，用服务端配置目录里的令牌
   const token = amuxToken || (base === SERVER_URL ? readServerToken() : "");
   return { base, token };
 }

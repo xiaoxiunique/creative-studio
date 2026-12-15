@@ -245,7 +245,7 @@ export function took(start: string | null | undefined, end: string | null | unde
 
 // MARK: 发布平台（CreationModels.swift、PublishCards.swift）
 
-/** 拾帧的平台 id，按选账号时的顺序 */
+/** 拍板的平台 id，按选账号时的顺序 */
 export const PLATFORMS = ["xiaohongshu", "channels", "douyin", "bilibili", "youtube", "kuaishou", "toutiao", "weibo"];
 
 // 兼容原创作规则的导出；界面平台徽标统一由 PlatformMark 绘制。
@@ -403,7 +403,7 @@ export function draftNumber(p: CreationPublication, index: number): number {
 
 /** 选账号时某个平台一个账号都没有 */
 export function noAccountsText(platform: string): string {
-  return `拾帧里还没有${platformLabel(platform)}账号`;
+  return `拍板里还没有${platformLabel(platform)}账号`;
 }
 
 // MARK: 在对话里发布（CreationChatView.swift）

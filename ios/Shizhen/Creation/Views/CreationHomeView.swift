@@ -42,7 +42,7 @@ struct CreationHomeView: View {
     var body: some View {
         Group {
             if creation.notConfigured {
-                ContentUnavailableView("Mac 上的拾帧还没准备好", systemImage: "film",
+                ContentUnavailableView("Mac 上的拍板还没准备好", systemImage: "film",
                                        description: Text("打开 Mac 版看看"))
             } else if creation.state.projects.isEmpty {
                 if creation.loadError != nil {

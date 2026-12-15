@@ -14,7 +14,7 @@ import * as client from "./client";
 import { applyForm, formOf, type TopicForm } from "./settings";
 import type { Topic } from "./types";
 
-/** 每个平台选一个拾帧里能发的账号，或者不发 */
+/** 每个平台选一个拍板里能发的账号，或者不发 */
 export function AccountPicker({ accounts, chosen, onChange }: {
   accounts: PublishAccount[]; chosen: Record<string, string>; onChange: (platform: string, accountId: string) => void;
 }) {
@@ -32,7 +32,7 @@ export function AccountPicker({ accounts, chosen, onChange }: {
               <SelectTrigger className="flex-1 min-w-0"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">不发</SelectItem>
-                {missing && <SelectItem value={chosen[p]}>拾帧里没找到这个账号</SelectItem>}
+                {missing && <SelectItem value={chosen[p]}>拍板里没找到这个账号</SelectItem>}
                 {mine.map(a => {
                   const account = summaries.find(s => s.account.id === a.accountId)?.account;
                   return (

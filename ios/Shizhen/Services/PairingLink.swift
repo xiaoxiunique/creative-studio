@@ -10,7 +10,7 @@ enum PairingError: LocalizedError, Equatable, Sendable {
     var errorDescription: String? {
         switch self {
         case .notShizhenQRCode:
-            "这不是拾帧的配对二维码，请在 Mac 上打开拾帧「设置 → 连接手机」再扫。"
+            "这不是拍板的配对二维码，请在 Mac 上打开拍板「设置 → 连接手机」再扫。"
         case .invalidServerAddress:
             "这个配对码里的服务器地址格式不对，请在 Mac 上重新打开配对码后再试。"
         case .nonTailscaleAddress:

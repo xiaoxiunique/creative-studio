@@ -55,7 +55,7 @@ export function ImportFromShushu({ summaries, open, onOpenChange }: { summaries:
       <DialogContent className="sm:max-w-[560px]">
         <DialogHeader>
           <DialogTitle>从薯薯导入</DialogTitle>
-          <DialogDescription>先退出薯薯，再选择要导入的账号。拾帧只复制所选账号的登录状态，不会改动薯薯的数据。</DialogDescription>
+          <DialogDescription>先退出薯薯，再选择要导入的账号。拍板只复制所选账号的登录状态，不会改动薯薯的数据。</DialogDescription>
         </DialogHeader>
         {payload && !payload.available && <p role="alert" className="text-destructive text-sm">{payload.reason ?? "没有找到薯薯的数据"}</p>}
         {payload?.available && payload.accounts.length === 0 && <p className="text-muted-foreground text-sm">薯薯里没有可导入的账号。</p>}
@@ -70,7 +70,7 @@ export function ImportFromShushu({ summaries, open, onOpenChange }: { summaries:
                     <span className="block truncate font-semibold">{account.nickname} <span className="text-muted-foreground font-normal text-xs">{platformInfo(account.platform).label}</span></span>
                     <span className="block truncate text-muted-foreground text-xs">薯薯里的状态：{HEALTH_LABEL[account.sourceStatus]}{account.sourceDetail ? ` · ${account.sourceDetail}` : ""}</span>
                   </span>
-                  {exists(account) && <span className="text-xs">已在拾帧</span>}
+                  {exists(account) && <span className="text-xs">已在拍板</span>}
                 </label>
               ))}
             </div>

@@ -86,7 +86,7 @@ function showMain(route?: string) {
   }
   // 模式栏和侧栏透出桌面（vibrancy）：窗口底是透明的，内容区自己铺底色；红绿灯放在模式栏顶上
   mainWindow = appWindow({
-    width: 1280, height: 800, minWidth: 1080, minHeight: 680, title: "拾帧", show: false,
+    width: 1280, height: 800, minWidth: 1080, minHeight: 680, title: "拍板", show: false,
     titleBarStyle: "hiddenInset", trafficLightPosition: { x: 12, y: 12 },
     vibrancy: "sidebar", visualEffectState: "followWindow", backgroundColor: "#00000000",
   });
@@ -268,7 +268,7 @@ app.whenReady().then(async () => {
   } else {
     tray = new Tray(nativeImage.createEmpty());
   }
-  tray.setToolTip("拾帧");
+  tray.setToolTip("拍板");
   updateTray(state());
   mcp.start();
   store.startScheduler();

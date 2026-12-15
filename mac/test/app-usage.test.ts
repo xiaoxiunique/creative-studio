@@ -30,9 +30,9 @@ test("按内存从大到小列出：网页进程用网站名，同一进程的�
   expect(top.map((row) => row.label)).toContain("GPU");
 });
 
-test("本地页面（拾帧自己的界面）显示成「拾帧界面」", () => {
+test("本地页面（拍板自己的界面）显示成「拍板界面」", () => {
   const top = summarizeUsage([{ pid: 9, type: "Tab", cpu: 1, memoryKB: 1024 }], [{ pid: 9, url: "file:///Applications/x.app/index.html" }]).top;
-  expect(top[0].label).toBe("拾帧界面");
+  expect(top[0].label).toBe("拍板界面");
 });
 
 test("内存显示：不到 1 GB 用 MB 取整，以上用 GB 保留一位", () => {

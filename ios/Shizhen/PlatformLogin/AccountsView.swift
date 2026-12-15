@@ -66,7 +66,7 @@ struct AccountsView: View {
             }
             if error != nil {
                 Section {
-                    Text("连不上Mac 上的拾帧").font(.headline).foregroundStyle(.danger)
+                    Text("连不上Mac 上的拍板").font(.headline).foregroundStyle(.danger)
                     Button("重试") { Task { await load() } }
                 }
             } else if accounts != nil, shown.isEmpty {
@@ -144,9 +144,9 @@ struct AccountsView: View {
             return "重新登录：电脑上在后台打开登录页，手机上显示二维码，让要登录的人用微信扫。登的是电脑微信自己的号，可以直接用电脑上的微信一键登录。"
         }
         if PlatformLoginSite(platform: platform) != nil {
-            return "账号退出登录时，在手机上用手机号和短信验证码登录（验证码 iOS 会从短信里自动填），登录状态会同步到 Mac 上的拾帧。"
+            return "账号退出登录时，在手机上用手机号和短信验证码登录（验证码 iOS 会从短信里自动填），登录状态会同步到 Mac 上的拍板。"
         }
-        return "这个平台要在Mac 上的拾帧里重新登录。"
+        return "这个平台要在Mac 上的拍板里重新登录。"
     }
 
     @ViewBuilder
@@ -385,7 +385,7 @@ struct RemoteLoginSheet: View {
                 case .done(let nickname):
                     Section {
                         Label("已登录「\(nickname)」", systemImage: "checkmark.circle.fill").foregroundStyle(CreationTheme.accent)
-                        Text("登录状态已同步到 Mac 上的拾帧").font(.footnote).foregroundStyle(.secondary)
+                        Text("登录状态已同步到 Mac 上的拍板").font(.footnote).foregroundStyle(.secondary)
                     }
                 case .failed(let why):
                     Section {

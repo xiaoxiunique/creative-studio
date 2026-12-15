@@ -134,7 +134,7 @@ pub fn add_ops_plan(path: &std::path::Path, name: &str) -> Result<()> {
     Ok(())
 }
 
-/// The 拾帧 config directory: `SHIZHEN_CONFIG_DIR` when set, else
+/// The 拍板 config directory: `SHIZHEN_CONFIG_DIR` when set, else
 /// `~/.config/shizhen`. Nothing here shares state with `~/.config/amux`.
 pub fn config_dir() -> Option<PathBuf> {
     if let Ok(dir) = std::env::var("SHIZHEN_CONFIG_DIR") {
@@ -197,7 +197,7 @@ pub fn parse_env_file(text: &str) -> Vec<(String, String)> {
 /// The shushu MCP endpoint this server talks to by default.
 pub const SHUSHU_URL: &str = "http://127.0.0.1:8811/mcp/xiaohongshu";
 
-/// Read the 拾帧 Mac App's MCP token from its SQLite kv table, read-only.
+/// Read the 拍板 Mac App's MCP token from its SQLite kv table, read-only.
 /// Returns `None` when the app or its database isn't there yet.
 fn shizhen_mcp_token() -> Option<String> {
     let path = dirs::home_dir()?.join("Library/Application Support/shizhen-mac/shizhen.sqlite");
@@ -227,7 +227,7 @@ fn amux_creation() -> Option<CreationConfig> {
 
 /// First run: write `<config_dir>/config.toml` when it doesn't exist yet.
 /// Copies the `[creation]` fields from the hub's config (read-only), points
-/// shushu at the 拾帧 Mac App's MCP, and keeps the 运营 clock off.
+/// shushu at the 拍板 Mac App's MCP, and keeps the 运营 clock off.
 pub fn ensure_config() -> Result<()> {
     let Some(dir) = config_dir() else {
         return Ok(());

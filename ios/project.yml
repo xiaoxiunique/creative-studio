@@ -36,7 +36,7 @@ targets:
     info:
       path: Shizhen/Info.plist
       properties:
-        CFBundleDisplayName: 拾帧
+        CFBundleDisplayName: 拍板
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen:
@@ -51,11 +51,11 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
-        NSLocalNetworkUsageDescription: 拾帧通过局域网或 Tailscale 连接 Mac 上的拾帧服务。
-        NSCameraUsageDescription: 拾帧需要使用相机扫描 Mac 上的配对二维码。
-        NSPhotoLibraryUsageDescription: 拾帧需要访问相册以挑选图片和视频素材。
+        NSLocalNetworkUsageDescription: 拍板通过局域网或 Tailscale 连接 Mac 上的拍板服务。
+        NSCameraUsageDescription: 拍板需要使用相机扫描 Mac 上的配对二维码。
+        NSPhotoLibraryUsageDescription: 拍板需要访问相册以挑选图片和视频素材。
         NSPhotoLibraryAddUsageDescription: 把成片和片段存到相册
-        NSMicrophoneUsageDescription: 拾帧使用麦克风进行实时语音输入。
+        NSMicrophoneUsageDescription: 拍板使用麦克风进行实时语音输入。
         CFBundleURLTypes:
           - CFBundleURLName: com.xiaoxiunique.shizhen.ios
             CFBundleURLSchemes:

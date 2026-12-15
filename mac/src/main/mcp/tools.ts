@@ -314,7 +314,7 @@ function common(): Tool[] {
     },
     {
       name: "set_login_phone",
-      description: "给账号存登录手机号（只存在本机）。抖音号退出登录后，拾帧会用这个号码点「获取验证码」，再请用户在手机 App 上填验证码，自动登录回来",
+      description: "给账号存登录手机号（只存在本机）。抖音号退出登录后，拍板会用这个号码点「获取验证码」，再请用户在手机 App 上填验证码，自动登录回来",
       kind: "secret", platform: null,
       properties: { ...accountParam, phone: strParam("11 位手机号") },
       required: ["accountId", "phone"],

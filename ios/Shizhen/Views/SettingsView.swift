@@ -143,7 +143,7 @@ private struct ServerSettingsView: View {
             } header: {
                 Text("当前服务器")
             } footer: {
-                Text("拾帧会自动选择连接 Mac 的方式。")
+                Text("拍板会自动选择连接 Mac 的方式。")
             }
 
             Section {
@@ -348,7 +348,7 @@ private struct DiagnosticsSettingsView: View {
 
     private var connectionDetail: String {
         if store.errorMessage?.isEmpty == false {
-            return "请检查 Mac 上的拾帧和网络连接"
+            return "请检查 Mac 上的拍板和网络连接"
         }
         if let lastSeenAt = store.lastSeenAt {
             return "最近连通：\(lastSeenAt.formatted(.relative(presentation: .named).locale(Locale(identifier: "zh_CN"))))"
@@ -505,7 +505,7 @@ enum TestState: Equatable {
 func connectionFailure(_ error: Error) -> String {
     if let urlError = error as? URLError {
         switch urlError.code {
-        case .cannotConnectToHost: return "连不上 Mac，请确认拾帧已打开"
+        case .cannotConnectToHost: return "连不上 Mac，请确认拍板已打开"
         case .cannotFindHost, .timedOut, .notConnectedToInternet: return "找不到 Mac，请检查网络和地址"
         case .userAuthenticationRequired: return "请检查访问密码"
         default: break
@@ -515,5 +515,5 @@ func connectionFailure(_ error: Error) -> String {
     if ["401", "403", "unauthorized", "令牌", "token"].contains(where: message.contains) {
         return "请检查访问密码"
     }
-    return "连接失败，请检查 Mac 上的拾帧"
+    return "连接失败，请检查 Mac 上的拍板"
 }

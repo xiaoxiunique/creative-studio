@@ -268,7 +268,7 @@ export interface BrowserWindowInfo {
 export interface PhonePairingInfo {
   /** 本机 Tailscale IPv4；没连 Tailscale 时为 null */
   tailscaleIp: string | null;
-  /** 本机拾帧服务端口（默认 8821） */
+  /** 本机拍板服务端口（默认 8821） */
   port: number;
   /** 手机可访问的服务地址（如 http://100.92.130.20:8821）；没连 Tailscale 时为 null */
   serverUrl: string | null;
@@ -309,9 +309,9 @@ export interface AppState {
   browserWindows: BrowserWindowInfo[];
   cdpUrl: string;
   dbPath: string;
-  /** 本机拾帧后端令牌版本：重新生成后递增，让创作模式重连 */
+  /** 本机拍板后端令牌版本：重新生成后递增，让创作模式重连 */
   backendRevision: number;
-  /** 本机拾帧的版本号 */
+  /** 本机拍板的版本号 */
   version: string;
 }
 

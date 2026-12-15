@@ -23,7 +23,7 @@ final class PairingLinkTests: XCTestCase {
         for sample in ["", "   ", "https://weixin.qq.com/r/abc", "https://example.com", "shizhen://other?url=http://100.92.130.20:8821&token=a", "纯文本二维码"] {
             XCTAssertThrowsError(try PairingLink(rawValue: sample)) { error in
                 XCTAssertEqual(error as? PairingError, .notShizhenQRCode)
-                XCTAssertTrue(error.localizedDescription.contains("不是拾帧"))
+                XCTAssertTrue(error.localizedDescription.contains("不是拍板"))
             }
         }
     }

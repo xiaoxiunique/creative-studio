@@ -255,7 +255,7 @@ export function CreationMode({ creation, active, selected, setSelected }: {
           </div>
         ) : (
           <div className="m-auto">
-            {creation.connection === 'offline' ? <Empty>连不上拾帧服务</Empty>
+            {creation.connection === 'offline' ? <Empty>连不上拍板服务</Empty>
               : !projects.length && creation.connection === "live" && !creation.error &&
               <Empty>还没有创作项目<Button className="mx-auto mt-4 flex" onClick={() => setCreating(true)}><Plus />新项目</Button></Empty>}
           </div>

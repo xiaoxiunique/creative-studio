@@ -1,4 +1,4 @@
-/// 拾帧自己占了多少 CPU 和内存（模式栏左下角）。主进程从 app.getAppMetrics() 拿每个进程的数，
+/// 拍板自己占了多少 CPU 和内存（模式栏左下角）。主进程从 app.getAppMetrics() 拿每个进程的数，
 /// 再用 webContents 的进程号认出它是哪个网页；这里只做合计和排序，纯函数，方便测试。
 
 export interface ProcessMetric {
@@ -35,7 +35,7 @@ const TYPE_LABEL: Record<string, string> = { Browser: "主进程", Tab: "网页"
 const round1 = (value: number) => Math.round(value * 10) / 10;
 
 function siteOf(url: string): string {
-  if (url.startsWith("file:") || url.startsWith("devtools:") || url.startsWith("http://localhost")) return "拾帧界面";
+  if (url.startsWith("file:") || url.startsWith("devtools:") || url.startsWith("http://localhost")) return "拍板界面";
   try {
     return new URL(url).host || url;
   } catch {

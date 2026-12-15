@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 拾帧根视图：创作、运营与账号是系统底部 tab，各自一个导航栈。
+/// 拍板根视图：创作、运营与账号是系统底部 tab，各自一个导航栈。
 struct CreationRootView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(ServerStore.self) private var store

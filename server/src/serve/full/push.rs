@@ -342,7 +342,7 @@ pub(crate) async fn api_push_test(
             json!({ "ok": false, "error": "APNs not configured (set APNS_KEY_ID / APNS_TEAM_ID / APNS_KEY_PATH)" }),
         );
     };
-    let title = body.title.unwrap_or_else(|| "拾帧".to_string());
+    let title = body.title.unwrap_or_else(|| "拍板".to_string());
     let text = body.body.unwrap_or_else(|| "测试推送 ✅".to_string());
     let url = body.url;
     let results = tokio::task::spawn_blocking(move || {
