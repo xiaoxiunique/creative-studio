@@ -87,7 +87,7 @@ function showMain(route?: string) {
   // 模式栏和侧栏透出桌面（vibrancy）：窗口底是透明的，内容区自己铺底色；红绿灯放在模式栏顶上
   mainWindow = appWindow({
     width: 1280, height: 800, minWidth: 1080, minHeight: 680, title: "拍板", show: false,
-    titleBarStyle: "hiddenInset", trafficLightPosition: { x: 17, y: 14 },
+    titleBarStyle: "hiddenInset", trafficLightPosition: { x: 8, y: 14 },
     vibrancy: "sidebar", visualEffectState: "followWindow", backgroundColor: "#00000000",
   });
   loadRoute(mainWindow, route ?? "/");
