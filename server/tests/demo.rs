@@ -135,6 +135,8 @@ accounts = [{platform = "douyin", accountId = "sample", nickname = "演示账号
     }
     assert_eq!(get("/api/ops/comments")["counting"], false);
     for (method, path) in [
+        ("POST", "/api/setup"),
+        ("GET", "/api/setup/agents"),
         ("POST", "/api/creation/projects"),
         ("DELETE", "/api/creation/projects/test"),
         ("POST", "/api/creation/projects/test/messages"),

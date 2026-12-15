@@ -52,7 +52,7 @@ pub struct AssistantState {
 #[derive(Default)]
 pub(crate) struct Runtime {
     state: Option<AssistantState>,
-    busy: bool,
+    pub(super) busy: bool,
     /// What the agent is doing now, from its last tool call.
     progress: Option<String>,
     /// Binaries by agent; found on first use unless set (tests).

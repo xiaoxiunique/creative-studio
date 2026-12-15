@@ -2,6 +2,7 @@
 
 pub(crate) mod llm;
 pub(crate) mod network;
+mod setup;
 
 use axum::{
     body::Body,
@@ -103,31 +104,11 @@ pub async fn run_server(host: &str, port: u16, token: &str) {
         crate::serve::full::push::load_device_tokens();
         crate::serve::ops::assistant::configure(port, token);
     }
-    let creation = crate::serve::creation::init(
-        config.creation,
-        std::sync::Arc::new(crate::serve::full::push::notify_creation),
-        demo,
-    );
-
-    let clock = config.ops.unwrap_or_default();
-    crate::serve::ops::set_ours(clock.plans);
-    if let Some(ops) = crate::serve::ops::init(creation.clone(), !demo && clock.enabled) {
-        if demo {
-            ops.load_demo_followers(&config.demo);
-        }
-        if ops.enabled() {
-            crate::serve::ops::hot::spawn_radar(ops.clone());
-            crate::serve::ops::spawn_ticker(ops, crate::serve::ops::TICK_EVERY);
-        } else {
-            eprintln!(
-                "ops: 运营时钟已关闭（[ops] enabled = false），不 tick、不跑热点雷达、不发帖"
-            );
-        }
-    }
+    let workspace = setup::Workspace::new(config);
 
     // bp runs in its own process group, so take it down before exiting.
     {
-        let creation = creation.clone();
+        let workspace = workspace.clone();
         tokio::spawn(async move {
             use tokio::signal::unix::{signal, SignalKind};
             let (Ok(mut term), Ok(mut int), Ok(mut hup)) = (
@@ -142,9 +123,7 @@ pub async fn run_server(host: &str, port: u16, token: &str) {
                 _ = int.recv() => libc::SIGINT,
                 _ = hup.recv() => libc::SIGHUP,
             };
-            if let Some(mgr) = &creation {
-                mgr.shutdown();
-            }
+            workspace.shutdown().await;
             std::process::exit(128 + signo);
         });
     }
@@ -188,8 +167,7 @@ pub async fn run_server(host: &str, port: u16, token: &str) {
             "/api/push/test",
             post(crate::serve::full::push::api_push_test),
         )
-        .merge(crate::serve::creation::router())
-        .merge(crate::serve::ops::router())
+        .merge(workspace.routes(state.clone()))
         .with_state(state);
     let app = if demo {
         app.route_layer(middleware::from_fn(read_only_demo))
@@ -216,7 +194,9 @@ pub async fn run_server(host: &str, port: u16, token: &str) {
     } else {
         println!("Token auth is enabled.");
     }
-    axum::serve(listener, app).await.expect("server failed");
+    axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>())
+        .await
+        .expect("server failed");
 }
 
 /// A bare state for route tests.

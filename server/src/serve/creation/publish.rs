@@ -697,11 +697,8 @@ impl Outcome {
 impl RunManager {
     /// The configured shushu, or why there is none.
     pub fn shushu(&self) -> Result<Shushu, CreationError> {
-        let cfg = &self.inner.cfg;
-        match &cfg.shushu_token {
-            Some(t) if !t.is_empty() => Ok(Shushu::new(cfg.shushu_url.clone(), Some(t.clone()))),
-            _ => Err(CreationError::NoShushu),
-        }
+        let (url, token) = self.inner.cfg.publishing_mcp().ok_or(CreationError::NoShushu)?;
+        Ok(Shushu::new(url, Some(token)))
     }
 
     fn broadcast_publication(&self, name: &str, p: &Publication) {
@@ -815,7 +812,8 @@ impl RunManager {
     /// The bp config for a post: the user's own, plus shushu. Nothing else
     /// bp runs can reach shushu's write tools.
     fn posting_config(&self, platform: &str) -> std::io::Result<PathBuf> {
-        let cfg = &self.inner.cfg;
+        let (url, token) = self.inner.cfg.publishing_mcp()
+            .ok_or_else(|| std::io::Error::other("请在拍板中开启本机 MCP 服务"))?;
         let global = std::env::var_os("BP_CONFIG_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join(".config/bp"));
@@ -830,8 +828,8 @@ impl RunManager {
         let own = std::fs::read_to_string(global.join("config.toml")).unwrap_or_default();
         let shushu = format!(
             "\n[mcp.shushu]\nurl = {}\nheaders = {{ Authorization = {} }}\nenabled = true\ndescription = \"薯薯：{}发布\"\ncall_timeout_secs = {}\n",
-            json!(super::shushu::endpoint(&cfg.shushu_url, platform)),
-            json!(format!("Bearer {}", cfg.shushu_token.as_deref().unwrap_or(""))),
+            json!(super::shushu::endpoint(&url, platform)),
+            json!(format!("Bearer {token}")),
             label(platform),
             SHUSHU_CALL_LIMIT.as_secs(),
         );

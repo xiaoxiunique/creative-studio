@@ -37,11 +37,6 @@ impl Store {
         Store { dir }
     }
 
-    /// The default location: `<config_dir>/creation`.
-    pub fn default_dir() -> Option<PathBuf> {
-        crate::config::config_dir().map(|d| d.join("creation"))
-    }
-
     fn file(&self, name: &str) -> PathBuf {
         self.dir.join(format!("{name}.json"))
     }

@@ -273,7 +273,7 @@ fn recent_projects(
 }
 
 /// Look every `TICK_EVERY` for as long as amux serves.
-pub fn spawn_radar(ops: Ops) {
+pub fn spawn_radar(ops: Ops) -> tokio::task::JoinHandle<()> {
     let client = reqwest::Client::new();
     let feeds: Feeds = Arc::new(move || {
         let client = client.clone();
@@ -287,7 +287,7 @@ pub fn spawn_radar(ops: Ops) {
             interval.tick().await;
             radar.scan(chrono::Local::now()).await;
         }
-    });
+    })
 }
 
 #[cfg(test)]

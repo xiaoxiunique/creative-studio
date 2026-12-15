@@ -506,7 +506,17 @@ impl RunManager {
         true
     }
 
-    /// Projects with a run going, of those this amux has loaded.
+    pub(crate) fn busy_for_setup(&self) -> bool {
+        self.lock().values().any(|s| {
+            s.rec.runs.iter().any(|r| r.status.is_active())
+                || s.rec.publications.iter().any(|p| p.status.is_active())
+        })
+    }
+
+    pub(crate) fn reconnect(&self) {
+        let _ = self.inner.tx.send(json!({"type": "reconnect"}));
+    }
+
     pub fn active_projects(&self) -> Vec<String> {
         self.lock()
             .iter()

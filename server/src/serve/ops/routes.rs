@@ -28,7 +28,7 @@ pub(super) fn guard(
         return Err(err(StatusCode::UNAUTHORIZED, "unauthorized"));
     }
     ops.clone()
-        .ok_or_else(|| err(StatusCode::SERVICE_UNAVAILABLE, "创作服务未配置"))
+        .ok_or_else(|| err(StatusCode::SERVICE_UNAVAILABLE, "请先在 Mac 上完成设置"))
 }
 
 /// The plan the URL names; 404 for a missing or malformed name.
@@ -36,7 +36,12 @@ fn plan_of(ops: &Ops, name: &str) -> Result<PlanConfig, Response<Body>> {
     load_plan(ops.root(), name).ok_or_else(|| err(StatusCode::NOT_FOUND, "没有这个运营计划"))
 }
 
+#[cfg(test)]
 pub fn router_with(ops: Option<Ops>) -> Router<AppState> {
+    router().layer(Extension(ops))
+}
+
+pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/ops/plans", get(list).post(save))
         .route("/api/ops/plans/{name}", get(detail).put(update))
@@ -58,7 +63,6 @@ pub fn router_with(ops: Option<Ops>) -> Router<AppState> {
         .route("/api/ops/plans/{name}/items/{id}/redo", post(redo))
         // Local agents only, like the relay at `/mcp` it sits beside.
         .route("/mcp/ops", post(mcp))
-        .layer(Extension(ops))
 }
 
 async fn list(

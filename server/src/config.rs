@@ -108,11 +108,12 @@ pub struct DemoConfig {
 #[serde(default)]
 pub struct ConfigFile {
     pub creation: Option<CreationConfig>,
+    pub original_library: Option<PathBuf>,
     pub ops: Option<OpsConfig>,
     pub demo: DemoConfig,
 }
 
-fn parse_config(text: &str) -> Result<ConfigFile> {
+pub(crate) fn parse_config(text: &str) -> Result<ConfigFile> {
     let mut cf: ConfigFile = toml::from_str(text).context("invalid shizhen config")?;
     if let Some(c) = &mut cf.creation {
         if let (Ok(rest), Some(home)) = (c.root.strip_prefix("~"), dirs::home_dir()) {
@@ -222,8 +223,14 @@ pub const SHUSHU_URL: &str = "http://127.0.0.1:8811/mcp/xiaohongshu";
 
 /// Read the 拍板 Mac App's MCP token from its SQLite kv table, read-only.
 /// Returns `None` when the app or its database isn't there yet.
-fn shizhen_mcp_token() -> Option<String> {
-    let path = dirs::home_dir()?.join("Library/Application Support/shizhen-mac/shizhen.sqlite");
+fn shizhen_mcp() -> Option<(String, String)> {
+    let dir = std::env::var_os("SHIZHEN_USER_DATA")
+        .map(PathBuf::from)
+        .or_else(|| Some(dirs::home_dir()?.join("Library/Application Support/shizhen-mac")))?;
+    read_mcp(&dir.join("shizhen.sqlite"))
+}
+
+fn read_mcp(path: &std::path::Path) -> Option<(String, String)> {
     let conn = rusqlite::Connection::open_with_flags(
         path,
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
@@ -235,11 +242,30 @@ fn shizhen_mcp_token() -> Option<String> {
         })
         .ok()?;
     let config: serde_json::Value = serde_json::from_str(&value).ok()?;
+    if config.get("isEnabled").and_then(|v| v.as_bool()) == Some(false) {
+        return None;
+    }
+    let port = config.get("port").and_then(|n| n.as_u64()).unwrap_or(8811);
+    let url = format!("http://127.0.0.1:{port}/mcp/xiaohongshu");
     config
         .get("token")
         .and_then(|t| t.as_str())
         .filter(|t| !t.is_empty())
-        .map(str::to_string)
+        .map(|token| (url, token.to_string()))
+}
+
+impl CreationConfig {
+    /// A wizard-created library follows the local app's key and port even
+    /// after rotation. Never attach this key to a custom MCP endpoint.
+    pub fn publishing_mcp(&self) -> Option<(String, String)> {
+        if let Some(token) = &self.shushu_token {
+            return (!token.is_empty()).then(|| (self.shushu_url.clone(), token.clone()));
+        }
+        if self.agent.is_some() && self.shushu_url == SHUSHU_URL {
+            return shizhen_mcp();
+        }
+        None
+    }
 }
 
 fn amux_creation() -> Option<CreationConfig> {
@@ -264,7 +290,7 @@ pub fn ensure_config() -> Result<()> {
     let mut creation = amux_creation();
     if let Some(c) = creation.as_mut() {
         c.shushu_url = SHUSHU_URL.to_string();
-        c.shushu_token = shizhen_mcp_token();
+        c.shushu_token = shizhen_mcp().map(|(_, token)| token);
     }
     #[derive(Serialize)]
     struct Out {
@@ -334,6 +360,35 @@ fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_mcp_follows_the_apps_port_and_rotated_key_without_rewriting_the_library() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("shizhen.sqlite");
+        let db = rusqlite::Connection::open(&path).unwrap();
+        db.execute("CREATE TABLE kv(key TEXT PRIMARY KEY, value TEXT)", [])
+            .unwrap();
+        for (port, key) in [(16001, "first"), (16002, "next")] {
+            let value = serde_json::json!({"port":port,"token":key,"isEnabled":true}).to_string();
+            db.execute("INSERT OR REPLACE INTO kv VALUES('mcp_config', ?)", [value])
+                .unwrap();
+            assert_eq!(
+                read_mcp(&path),
+                Some((
+                    format!("http://127.0.0.1:{port}/mcp/xiaohongshu"),
+                    key.to_string()
+                ))
+            );
+        }
+        let mut cfg = parse_creation(
+            "[creation]\nroot='/tmp'\nagent='codex'\nshushu_url='https://example.invalid'",
+        )
+        .unwrap()
+        .unwrap();
+        assert!(cfg.publishing_mcp().is_none());
+        cfg.shushu_token = Some("explicit".into());
+        assert_eq!(cfg.publishing_mcp().unwrap().1, "explicit");
+    }
 
     #[test]
     fn reads_export_lines_and_skips_the_rest() {

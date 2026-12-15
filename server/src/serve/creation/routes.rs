@@ -27,7 +27,12 @@ use std::path::Component;
 type Mgr = Option<RunManager>;
 type Q = Query<HashMap<String, String>>;
 
+#[cfg(test)]
 pub fn router_with(mgr: Mgr) -> Router<AppState> {
+    router().layer(Extension(mgr)).layer(Extension(None::<crate::serve::ops::Ops>))
+}
+
+pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/creation/projects", get(list).post(create))
         .route("/api/creation/models", get(models))
@@ -60,7 +65,6 @@ pub fn router_with(mgr: Mgr) -> Router<AppState> {
         .route("/api/creation/uploads", post(upload))
         .route("/api/creation/uploads/{file}", get(uploaded))
         .route("/api/creation/ws", get(ws))
-        .layer(Extension(mgr))
 }
 
 fn err(status: StatusCode, msg: &str) -> Response<Body> {
@@ -78,7 +82,7 @@ fn guard(
         return Err(err(StatusCode::UNAUTHORIZED, "unauthorized"));
     }
     mgr.clone()
-        .ok_or_else(|| err(StatusCode::SERVICE_UNAVAILABLE, "创作服务未配置"))
+        .ok_or_else(|| err(StatusCode::SERVICE_UNAVAILABLE, "请先在 Mac 上完成设置"))
 }
 
 fn creation_error(e: CreationError) -> Response<Body> {
@@ -212,6 +216,7 @@ async fn detail(
     headers: HeaderMap,
     query: Q,
     Extension(mgr): Extension<Mgr>,
+    Extension(ops): Extension<Option<crate::serve::ops::Ops>>,
     Path(name): Path<String>,
 ) -> Response<Body> {
     let mgr = match guard(&state, &headers, &query, &mgr) {
@@ -235,7 +240,7 @@ async fn detail(
     publications.reverse();
     body["publications"] = publications.iter().map(|p| p.api_json()).collect();
     // A day of a 运营 plan: the chat offers to confirm it.
-    body["opsDay"] = crate::serve::ops::get()
+    body["opsDay"] = ops
         .and_then(|o| o.item_for_project(&name))
         .unwrap_or(Value::Null);
     json_response(StatusCode::OK, body)
@@ -1079,6 +1084,7 @@ async fn relay(socket: WebSocket, mgr: RunManager) {
         tokio::select! {
             ev = events.recv() => {
                 let msg = match ev {
+                    Ok(v) if v["type"] == "reconnect" => break,
                     Ok(v) => Message::Text(v.to_string().into()),
                     // Fell behind: start the phone over from a full picture.
                     Err(RecvError::Lagged(_)) => hello(&mgr),
@@ -1333,7 +1339,7 @@ printf '%s\n' '{"type":"message_update","delta":{"kind":"text","text":"好的"}}
             .unwrap();
         assert_eq!(r.status(), 503);
         let v: serde_json::Value = r.json().await.unwrap();
-        assert_eq!(v["error"], "创作服务未配置");
+        assert_eq!(v["error"], "请先在 Mac 上完成设置");
     }
 
     #[tokio::test]

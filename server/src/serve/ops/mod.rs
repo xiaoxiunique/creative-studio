@@ -756,10 +756,6 @@ impl StateStore {
         StateStore { dir }
     }
 
-    pub fn default_dir() -> Option<PathBuf> {
-        crate::config::config_dir().map(|d| d.join("ops"))
-    }
-
     pub fn load(&self, name: &str) -> OpsState {
         if !valid_name(name) {
             return OpsState::default();
@@ -803,7 +799,7 @@ use crate::serve::creation::index;
 use crate::serve::creation::runner::RunManager;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 /// Plans at runtime: their state, and what is running for them.
 #[derive(Clone)]
@@ -856,6 +852,16 @@ impl Ops {
                 assistant: Mutex::new(assistant::Runtime::default()),
             }),
         }
+    }
+
+    pub(crate) fn busy_for_setup(&self) -> bool {
+        self.mgr().busy_for_setup()
+            || self.generating()
+            || self.inner.hot_generating.load(std::sync::atomic::Ordering::SeqCst)
+            || self.inner.ticking.try_lock().is_err()
+            || !self.inner.agent_busy.lock().unwrap().is_empty()
+            || self.inner.assistant.lock().unwrap().busy
+            || self.lock().values().any(|s| s.replying.is_some())
     }
 
     pub fn enabled(&self) -> bool {
@@ -996,7 +1002,7 @@ impl Ops {
 pub const TICK_EVERY: std::time::Duration = std::time::Duration::from_secs(5 * 60);
 
 /// Run the check every `every`, for as long as amux serves.
-pub fn spawn_ticker(ops: Ops, every: std::time::Duration) {
+pub fn spawn_ticker(ops: Ops, every: std::time::Duration) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(every);
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -1004,27 +1010,7 @@ pub fn spawn_ticker(ops: Ops, every: std::time::Duration) {
             interval.tick().await;
             ops.tick_if_free(chrono::Local::now()).await;
         }
-    });
-}
-
-static OPS: OnceLock<Option<Ops>> = OnceLock::new();
-
-/// Set up with creation mode's run manager; off when creation is.
-pub(crate) fn init(mgr: Option<RunManager>, enabled: bool) -> Option<Ops> {
-    OPS.get_or_init(|| {
-        let ops = Ops::new(mgr?, StateStore::new(StateStore::default_dir()?));
-        ops.set_enabled(enabled);
-        Some(ops)
     })
-    .clone()
-}
-
-pub(crate) fn get() -> Option<Ops> {
-    OPS.get().cloned().flatten()
-}
-
-pub(crate) fn router() -> axum::Router<crate::serve::server::AppState> {
-    routes::router_with(get())
 }
 
 #[cfg(test)]
