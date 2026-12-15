@@ -4,7 +4,7 @@ import { Readable } from "node:stream";
 import { uploadType } from "@shared/uploads";
 import { electron } from "./shell/electron";
 import { loadSettings } from "./settings";
-import { readServerToken, SERVER_URL } from "./backend";
+import { demo, readServerToken, SERVER_URL } from "./backend";
 
 /** 拼 amux 的 HTTP 地址；path 以 `/` 开头，有令牌时放进 query */
 export function amuxHttpUrl(base: string, path: string, token: string): string {
@@ -55,6 +55,7 @@ export function testTarget(base: string, token: string): { base: string; token: 
 }
 
 function config() {
+  if (demo) return { base: SERVER_URL, token: readServerToken() };
   const { amuxUrl, amuxToken } = loadSettings();
   const base = amuxUrl.replace(/\/+$/, "");
   // 连本机拍板后端且没单独填令牌时，用服务端配置目录里的令牌
@@ -137,6 +138,10 @@ export function registerAmuxIpc() {
     return { httpBase, wsBase: httpBase.replace(/^http/, "ws"), token };
   });
   ipcMain.handle("amux:request", (_event, method: string, path: string, body?: unknown) => amuxRequest(method, path, body));
+  if (demo) {
+    ipcMain.handle("amux:upload", () => ({ ok: false, error: "演示环境不执行" }));
+    return;
+  }
   ipcMain.handle("amux:test", (_event, base: string, token: string) => {
     const target = testTarget(base, token);
     if (!target) return { ok: false, status: 0, data: null, error: "地址要以 http:// 或 https:// 开头" };

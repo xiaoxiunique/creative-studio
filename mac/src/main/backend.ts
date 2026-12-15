@@ -9,7 +9,12 @@ import { electron } from "./shell/electron";
 
 /// 拍板本机服务：创作、运营和账号桥。Mac 拉起打包在 resources/bin 里的它，
 /// 配置目录和令牌跟着服务端（默认 ~/.config/shizhen）。
-export const SERVER_PORT = 8821;
+export const demo = process.env.SHIZHEN_DEMO_PORT !== undefined;
+export const SERVER_PORT = demo ? Number(process.env.SHIZHEN_DEMO_PORT) : 8821;
+if (demo && (!process.env.SHIZHEN_CONFIG_DIR || !Number.isInteger(SERVER_PORT)
+  || SERVER_PORT < 1 || SERVER_PORT > 65535 || SERVER_PORT === 8821)) {
+  throw new Error("演示需要独立的配置目录和服务端口");
+}
 export const SERVER_URL = `http://127.0.0.1:${SERVER_PORT}`;
 
 export function serverConfigDir(): string {

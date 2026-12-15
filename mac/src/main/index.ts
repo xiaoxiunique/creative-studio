@@ -7,7 +7,7 @@ import { importFromShushu, listImportable } from "./accounts/import";
 import { browserCommand, browserStateOf, closeAccountBrowser, listBrowserWindows, openAccountBrowser, setBrowserWindowsListener } from "./accountBrowser";
 import { listLeases, prepareQuit, releasePage, setLeaseVisible, setPagesListener, showWorker, workerInfos } from "./browser/pages";
 import { registerAmuxIpc } from "./amux";
-import { backendRevision, startBackend, stopBackend } from "./backend";
+import { backendRevision, demo, startBackend, stopBackend } from "./backend";
 import { getPhonePairingInfo, regeneratePhonePairing } from "./pairing";
 import { listDebugChromes } from "./chromeImport";
 import { registerClipboard } from "./clipboard";
@@ -86,7 +86,7 @@ function showMain(route?: string) {
   }
   // 模式栏和侧栏透出桌面（vibrancy）：窗口底是透明的，内容区自己铺底色；红绿灯放在模式栏顶上
   mainWindow = appWindow({
-    width: 1280, height: 800, minWidth: 1080, minHeight: 680, title: "拍板", show: false,
+    width: 1280, height: 800, minWidth: 1080, minHeight: 680, title: demo ? "拍板 · 演示模式" : "拍板", show: false,
     titleBarStyle: "hiddenInset", trafficLightPosition: { x: 8, y: 14 },
     vibrancy: "sidebar", visualEffectState: "followWindow", backgroundColor: "#00000000",
   });
@@ -140,6 +140,10 @@ function registerIpc() {
     app.getAppMetrics().map((m) => ({ pid: m.pid, type: m.type, cpu: m.cpu.percentCPUUsage, memoryKB: m.memory.workingSetSize })),
     webContents.getAllWebContents().filter((w) => !w.isDestroyed()).map((w) => ({ pid: w.getOSProcessId(), url: w.getURL() })),
   ));
+  registerAmuxIpc();
+  registerClipboard();
+  // 演示只暴露审片所需的接口，不注册登录、导入、改地址、配对或 MCP 等操作。
+  if (demo) return;
   handle("account:check", async (id: string) => {
     const account = store.account(id);
     if (account) await store.check(account, "manual");
@@ -226,8 +230,6 @@ function registerIpc() {
     broadcast();
     return result;
   });
-  registerAmuxIpc();
-  registerClipboard();
 }
 
 // 合盖不休眠：启动、插拔电、改设置时对一遍，再每 5 分钟对一遍（系统会自己改回可休眠）
@@ -240,7 +242,7 @@ app.on("second-instance", () => showMain());
 app.on("activate", () => showMain());
 // 关掉主窗口后留在菜单栏
 app.on("window-all-closed", () => {
-  if (quitting) app.quit();
+  if (demo || quitting) app.quit();
 });
 app.on("before-quit", () => {
   quitting = true;
@@ -251,7 +253,7 @@ app.on("before-quit", () => {
 app.whenReady().then(async () => {
   // 界面元素对辅助功能可见（VoiceOver、Open Computer Use 测试）
   app.setAccessibilitySupportEnabled(true);
-  await startBackend();
+  if (!demo) await startBackend();
   registerIpc();
   store.on("changed", broadcast);
   mcp.onChange(broadcast);
@@ -260,6 +262,10 @@ app.whenReady().then(async () => {
   setBrowserWindowsListener(broadcast);
   const dockIcon = nativeImage.createFromPath(join(app.getAppPath(), "resources/icon.png"));
   if (!dockIcon.isEmpty()) app.dock?.setIcon(dockIcon);
+  if (demo) {
+    showMain();
+    return;
+  }
   const trayIcon = nativeImage.createFromPath(join(app.getAppPath(), "resources/trayTemplate.png"));
   if (!trayIcon.isEmpty()) {
     trayIcon.setTemplateImage(true);

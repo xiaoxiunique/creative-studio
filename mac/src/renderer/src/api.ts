@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { AppState } from "@shared/types";
 
 interface Bridge {
+  demo: boolean;
   invoke<T = unknown>(channel: string, ...args: unknown[]): Promise<T>;
   on(event: string, callback: (payload: any) => void): () => void;
   /** 拖进来 / 选中的文件在本机的路径（Electron webUtils） */

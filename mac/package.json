@@ -6,6 +6,7 @@
   "description": "拍板 Mac 桌面版：多平台账号登录态管理、创作、运营与 MCP，内嵌真 Chromium",
   "main": "out/main/index.js",
   "scripts": {
+    "demo": "cargo build --locked --manifest-path ../server/Cargo.toml --target-dir ../server/target && electron-vite build && bun scripts/demo.ts",
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "start": "electron-vite preview",
