@@ -1,0 +1,64 @@
+# 打包检查：手动触发，在干净的 macOS 上跑 iOS 测试并试打 Mac 包，确认从仓库就能打出来。
+# 证书不放进 CI，这里用临时签名（ad-hoc），产物只用于检查；正式包在本机用 mac/scripts/github-release.sh 签名后上传。
+name: Package check
+
+on:
+  workflow_dispatch:
+
+jobs:
+  ios:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - name: 在模拟器上跑测试
+        run: |
+          device=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [^(]+' | sed 's/ *$//')
+          echo "simulator: $device"
+          xcodebuild -project Shizhen.xcodeproj -scheme Shizhen \
+            -destination "platform=iOS Simulator,name=$device" \
+            CODE_SIGNING_ALLOWED=NO test | tail -40
+
+  mac:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: mac
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # 版本号按提交数算，和 scripts/release.sh 一致
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server
+      - run: bun install --frozen-lockfile
+      - run: node node_modules/electron/install.js
+      - run: bun test
+      - run: bun run build:native
+      - run: bunx electron-vite build
+      - name: 打包（不用证书）
+        run: |
+          version="0.1.$(git rev-list --count HEAD)"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          bunx electron-builder --mac dir --arm64 --publish never \
+            -c.mac.identity=null -c.extraMetadata.version="$version"
+      - name: 临时签名并压缩
+        run: |
+          app="release/mac-arm64/拍板.app"
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep "$app"
+          ditto -c -k --keepParent "$app" "release/paiban-$VERSION-arm64-mac.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paiban-${{ env.VERSION }}-arm64-mac
+          path: mac/release/paiban-${{ env.VERSION }}-arm64-mac.zip
+          retention-days: 14
