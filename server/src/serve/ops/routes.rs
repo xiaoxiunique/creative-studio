@@ -721,6 +721,33 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
+    async fn polling_the_inbox_keeps_legacy_posts_and_does_not_rewrite_the_store() {
+        let s = serve_with("true".into()).await;
+        let plan = s.ops.root().join("operations/bxs");
+        let store = s._tmp.path().join("ops");
+        std::fs::create_dir_all(&plan).unwrap();
+        std::fs::create_dir_all(&store).unwrap();
+        std::fs::write(plan.join("plan.toml"), "name = 'bxs'\nproduct = '搬小书'").unwrap();
+        let path = store.join("bxs.json");
+        let original = r#"{"days":{"2026-11-11":{"date":"2026-11-11","topic":"导出","title":"标题","desc":"正文","status":"posted","publication":"p1","noteUrl":"u","accountId":"xiaohongshu:b","nickname":"搬小书"}},"unrecognized":"keep"}"#;
+        std::fs::write(&path, original).unwrap();
+        for _ in 0..2 {
+            let list: Value = s
+                .get("/api/ops/plans")
+                .send()
+                .await
+                .unwrap()
+                .json()
+                .await
+                .unwrap();
+            let item = &list["plans"][0]["items"][0];
+            assert_eq!(item["status"], "posted");
+            assert_eq!(item["posts"]["xiaohongshu"]["publication"], "p1");
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
+        }
+    }
+
+    #[tokio::test]
     async fn posts_give_each_platforms_latest_list_with_categories() {
         let s = topic_srv().await;
         let dir = s.ops.root().join("operations/qz");

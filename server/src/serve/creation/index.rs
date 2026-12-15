@@ -97,11 +97,19 @@ fn is_version_name(n: &str) -> bool {
 
 /// Versions that finished building (they have a `manifest.json`), oldest first.
 pub fn versions(dir: &Path) -> Vec<VersionInfo> {
+    finished_versions(dir).collect()
+}
+
+/// Look only as far back as the latest finished version when polling plans.
+pub fn latest_version_name(dir: &Path) -> Option<String> {
+    finished_versions(dir).next_back().map(|v| v.version)
+}
+
+fn finished_versions(dir: &Path) -> impl DoubleEndedIterator<Item = VersionInfo> {
     let builds = dir.join("builds");
-    let Ok(entries) = fs::read_dir(&builds) else {
-        return Vec::new();
-    };
-    let mut names: Vec<String> = entries
+    let mut names: Vec<String> = fs::read_dir(&builds)
+        .into_iter()
+        .flatten()
         .flatten()
         .filter_map(|e| e.file_name().into_string().ok())
         .filter(|n| is_version_name(n))
@@ -109,8 +117,7 @@ pub fn versions(dir: &Path) -> Vec<VersionInfo> {
     names.sort_by_key(|n| n[1..].parse::<u64>().unwrap_or(0));
     names
         .into_iter()
-        .filter_map(|v| read_version(&builds.join(&v), &v))
-        .collect()
+        .filter_map(move |v| read_version(&builds.join(&v), &v))
 }
 
 fn read_version(vd: &Path, v: &str) -> Option<VersionInfo> {
@@ -267,6 +274,8 @@ mod tests {
             &["out.mp4"],
         );
         version(&dir, "v002", None, &["out.mp4"]);
+        version(&dir, "v003", Some("{"), &[]);
+        assert_eq!(latest_version_name(&dir).as_deref(), Some("v001"));
         let vs = versions(&dir);
         assert_eq!(
             vs.iter().map(|v| v.version.as_str()).collect::<Vec<_>>(),

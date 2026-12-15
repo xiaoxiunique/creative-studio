@@ -261,16 +261,12 @@ impl super::Ops {
     /// A day as it stands now: a confirmed one whose project has moved on
     /// to a newer version is back in review.
     pub fn effective_status(&self, day: &Item) -> ItemStatus {
-        if day.status == ItemStatus::Confirmed && day.confirmed_version != self.latest_version(day)
-        {
-            return ItemStatus::Review;
-        }
-        day.status
+        day.status_with(|| self.latest_version(day))
     }
 
     pub(crate) fn latest_version(&self, day: &Item) -> Option<String> {
         let p = index::find_project(self.root(), day.project.as_deref()?)?;
-        index::versions(&p.dir).pop().map(|v| v.version)
+        index::latest_version_name(&p.dir)
     }
 
     /// Make the planned items' videos of every plan, one at a time, the one
@@ -3399,6 +3395,10 @@ if (bad && n < 3) { console.log('空画面 4.8 秒：4:19.4（04-japan 第 30.8 
         let d = s.ops.state("bxs").items["2026-11-01#1"].clone();
         assert_eq!(s.ops.effective_status(&d), ItemStatus::Review);
         assert_eq!(s.ops.item_json(&d)["latestVersion"], "v002");
+        let plan = crate::serve::ops::load_plan(s.ops.root(), "bxs").unwrap();
+        let summary = s.ops.summary(&plan);
+        assert_eq!(summary["items"][0], s.ops.item_json(&d));
+        assert_eq!(summary["items"][0]["status"], "review");
         let j = s.ops.item_for_project("bxs-1101-1").unwrap();
         assert_eq!(j["plan"], "bxs");
         assert_eq!(j["date"], "2026-11-01");

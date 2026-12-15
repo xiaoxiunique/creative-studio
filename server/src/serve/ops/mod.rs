@@ -554,6 +554,14 @@ impl Item {
         self.hot.is_some()
     }
 
+    /// The confirmed version is only current until a newer one is made.
+    fn status_with(&self, latest: impl FnOnce() -> Option<String>) -> ItemStatus {
+        if self.status == ItemStatus::Confirmed && self.confirmed_version != latest() {
+            return ItemStatus::Review;
+        }
+        self.status
+    }
+
     /// The title to show: the first platform's.
     pub fn title(&self) -> &str {
         self.copy
@@ -791,6 +799,7 @@ pub mod routes;
 pub mod slots;
 pub mod tools;
 
+use crate::serve::creation::index;
 use crate::serve::creation::runner::RunManager;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -882,8 +891,13 @@ impl Ops {
         out
     }
 
+    /// Polling the inbox or opening the board must not rewrite stored history
+    /// (including legacy days). Only mutations through with_state persist it.
     pub fn state(&self, name: &str) -> OpsState {
-        self.with_state(name, |s| s.clone())
+        self.lock()
+            .entry(name.to_string())
+            .or_insert_with(|| self.inner.store.load(name))
+            .clone()
     }
 
     pub fn agent_busy(&self, name: &str) -> bool {
@@ -897,7 +911,26 @@ impl Ops {
     /// A plan for the list: what it is, and its days at a glance.
     pub fn summary(&self, plan: &PlanConfig) -> Value {
         let st = self.state(&plan.name);
-        let items: Vec<Value> = st.items.values().map(|d| self.item_json(d)).collect();
+        // The inbox reads every slot, including years of posts. Scan the
+        // project tiers once per plan, preserving find_project's precedence.
+        let dirs = std::cell::OnceCell::new();
+        let items: Vec<Value> = st
+            .items
+            .values()
+            .map(|item| {
+                let latest = item.project.as_ref().and_then(|name| {
+                    let projects = dirs.get_or_init(|| {
+                        let mut by_name = HashMap::new();
+                        for p in index::list_projects(self.root()) {
+                            by_name.entry(p.name).or_insert(p.dir);
+                        }
+                        by_name
+                    });
+                    index::latest_version_name(projects.get(name)?)
+                });
+                Self::item_with_version(item, latest)
+            })
+            .collect();
         json!({ "plan": plan, "items": items })
     }
 
@@ -946,11 +979,15 @@ impl Ops {
 
     /// An item as the phone and 薯薯 see it.
     pub fn item_json(&self, item: &Item) -> Value {
+        Self::item_with_version(item, self.latest_version(item))
+    }
+
+    fn item_with_version(item: &Item, latest: Option<String>) -> Value {
         let mut v = serde_json::to_value(item).unwrap_or(Value::Null);
-        v["status"] = json!(self.effective_status(item));
+        v["status"] = json!(item.status_with(|| latest.clone()));
         v["title"] = json!(item.title());
         // The version a confirmation has to name.
-        v["latestVersion"] = json!(self.latest_version(item));
+        v["latestVersion"] = json!(latest);
         v
     }
 }
