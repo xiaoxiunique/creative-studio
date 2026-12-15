@@ -1,17 +1,31 @@
 #!/usr/bin/env bun
 // bun scripts/readme-charts.ts 复现 README 的 2026 年快照。12 月 15 日的全天播放量尚未结算。
 // 粉丝和抖音每日播放读薯薯的每日快照；视频号没有每日播放快照，逐条作品的播放从薯薯 MCP 的只读工具 channels_list_posts 取。
+// 默认按平台和昵称查账号。账号改名或重名时可用 SHUSHU_CHANNELS_ID、SHUSHU_DOUYIN_ID 指定完整 ID。
 import { Database } from 'bun:sqlite';
 import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const file = join(homedir(), 'Library/Application Support/shushu-desktop/shushu.sqlite');
+const home = process.env.SHUSHU_HOME || join(homedir(), 'Library/Application Support/shushu-desktop');
+const file = join(home, 'shushu.sqlite');
 using db = new Database(`${pathToFileURL(file)}?mode=ro`, { readonly: true });
-const channels = 'channels:1017748644';
-const douyin = 'douyin:3692623364883168';
+const accountName = process.env.README_ACCOUNT_NAME?.trim() || '全占说';
+const channels = accountId('channels');
+const douyin = accountId('douyin');
 const automation = '11-07';
+
+function accountId(platform: 'channels' | 'douyin') {
+  const key = `SHUSHU_${platform.toUpperCase()}_ID`;
+  const id = process.env[key]?.trim();
+  if (id) return id;
+  const rows = db.query<{ id: string }, [string, string]>(
+    'SELECT id FROM account WHERE platform = ? AND nickname = ?',
+  ).all(platform, accountName);
+  if (rows.length !== 1) throw new Error(`${platform} 有 ${rows.length} 个「${accountName}」账号，请设置 ${key}`);
+  return rows[0].id;
+}
 
 type Point = { day: string; value: number };
 const query = db.query<Point, [string, string, string, string]>(`
@@ -41,7 +55,8 @@ const round = (n: number) => Number(n.toFixed(3));
 const count = (n: number) => Math.round(n).toLocaleString('en-US');
 const date = (day: string) => day.split('-').map(Number).join(' 月 ') + ' 日';
 
-function card(title: string, start: string, end: string, description: string, plot: string) {
+function card(metric: string, start: string, end: string, description: string, plot: string) {
+  const title = `${Bun.escapeHTML(accountName)} · ${metric}`;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="424" viewBox="0 0 1000 424"
      role="img" aria-labelledby="title desc" font-family="system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="18" fill="${ink}">
   <title id="title">${title}</title>
@@ -90,7 +105,7 @@ function followersChart() {
   }
   const change = (points: Point[]) =>
     `从 ${points[0].day} 的 ${count(points[0].value)} 人增至 ${count(points.at(-1)!.value)} 人`;
-  return card('全占说 · 粉丝数（人）', start, end, `视频号${change(wx)}，抖音${change(dy)}。`,
+  return card('粉丝数（人）', start, end, `视频号${change(wx)}，抖音${change(dy)}。`,
     [grid, line('视频号', green, wx), line('抖音', ink, dy)].join('\n'));
 }
 
@@ -113,7 +128,7 @@ function viewsChart() {
   const after = average(views.slice(split));
   const bars = views.map(({ day, value }) =>
     `  <rect x="${round(x(day) - 4)}" y="${y(value)}" width="8" height="${round(bottom - y(value))}" fill="${day < automation ? muted : ink}"/>`);
-  return card('全占说 · 抖音每日播放量（次）', start, end,
+  return card('抖音每日播放量（次）', start, end,
     `${automation} 开始自动化运营，之前 ${split} 天日均 ${before} 次，之后 ${views.length - split} 天日均 ${after} 次。`,
     `${grid}
 ${bars.join('\n')}
@@ -128,8 +143,8 @@ ${bars.join('\n')}
 
 type Post = { publishedAt: string | null; metrics: { views?: number | null } };
 async function channelsPosts(): Promise<Post[]> {
-  const config = await Bun.file(join(homedir(), '.config/amux/config.toml')).text().catch(() => '');
-  const token = process.env.SHUSHU_TOKEN ?? config.match(/shushu[\s\S]*?token\s*=\s*"([^"]+)"/)?.[1];
+  const token = process.env.SHUSHU_TOKEN ?? (await Bun.file(join(homedir(), '.config/amux/config.toml'))
+    .text().catch(() => '')).match(/shushu[\s\S]*?token\s*=\s*"([^"]+)"/)?.[1];
   const posts: Post[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < 40; page++) {
@@ -179,7 +194,7 @@ function channelsChart(posts: Post[]) {
   <text x="${x(i)}" y="${y(w.views) - 8}" text-anchor="middle" fill="${muted}" font-size="15">${w.posts} 条</text>
   <text x="${x(i)}" y="396" text-anchor="middle" fill="${muted}">${label(w.day)} 周</text>`);
   const total = weeks.reduce((sum, w) => sum + w.views, 0);
-  return card('全占说 · 视频号每周发布作品的播放（次）', start, end,
+  return card('视频号每周发布作品的播放（次）', start, end,
     `按发布周汇总，${weeks.length} 周共 ${count(total)} 次播放；最近一周的作品还在继续涨。`,
     `  <g fill="${muted}">
 ${grid.join('\n')}

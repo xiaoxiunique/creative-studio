@@ -5,7 +5,7 @@
 //   bun scripts/codex-relay.ts wait   [会话]            等当前任务结束，打印最后的回复
 //   bun scripts/codex-relay.ts send   [会话] <文字|@文件>  等空闲后追加任务，跑完打印回复（阻塞）
 //
-// 会话省略时取 cwd 在 creative-studio 上级工作区、最近更新的交互会话。
+// 省略会话时取上级工作区内最近更新的交互会话，可用 CODEX_RELAY_WORKSPACE 指定工作区目录。
 // 会话在 amux（rmux）里运行时，直接往那个窗格输入任务并回车；
 // 会话在 Codex 桌面 App 里打开时（App 持有写锁），用 codex://threads/<id>?prompt= 填入输入框再按回车；
 // 否则用 `codex exec resume` 在后台追加一轮。两种方式都写进同一份会话记录。
@@ -16,6 +16,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const HOME = join(homedir(), '.codex');
+const WORKSPACE = resolve(process.env.CODEX_RELAY_WORKSPACE || join(import.meta.dir, '../..'));
 const LOGS = resolve(import.meta.dir, '../.cache/codex-relay');
 const POLL = 15_000;
 // A rollout written to in the last minute is still busy even if the tail looks finished.
@@ -28,7 +29,8 @@ function thread(id?: string): Thread {
   const row = (id
     ? db.query('SELECT id, rollout_path, cwd, sandbox_policy, model FROM threads WHERE id = ? OR name = ?').get(id, id)
     : db.query(`SELECT id, rollout_path, cwd, sandbox_policy, model FROM threads
-        WHERE source IN ('cli', 'vscode') AND archived = 0 AND cwd LIKE '%xiaoxiunique%' ORDER BY updated_at DESC LIMIT 1`).get()) as any;
+        WHERE source IN ('cli', 'vscode') AND archived = 0 AND (cwd = ? OR instr(cwd, ?) = 1)
+        ORDER BY updated_at DESC LIMIT 1`).get(WORKSPACE, join(WORKSPACE, '/'))) as any;
   db.close();
   if (!row) throw new Error(id ? `没有会话 ${id}` : '没有找到最近的交互会话');
   return { id: row.id, rollout: row.rollout_path, cwd: row.cwd, sandbox: row.sandbox_policy, model: row.model };
