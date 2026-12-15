@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Pause, Play, Volume2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -83,18 +83,16 @@ function ComparePair({ left, right, versions, onSelect, audio, onAudio }: {
     setError(true);
   };
 
-  // 拖动、逐帧和播放都走同一条时间轴。正常播放只校正漂移，不反复 seek 打断解码。
-  const sync = (at: number, play: boolean, ticking = false) => {
+  // 拖动、逐帧和暂停时精确对齐，不把播放中的微小误差带到下一帧。
+  const sync = (at: number, play: boolean) => {
     const time = compareTime(at, lengths.left, lengths.right);
     const advance = play && time.position < time.duration;
     const align = (video: HTMLVideoElement | null, target: number) => {
       if (!video) return;
       const run = advance && target < video.duration;
       if (!run) video.pause();
-      const drift = Math.abs(video.currentTime - target);
-      if (ticking ? !video.seeking && drift > 0.05 : drift > 0) {
-        video.currentTime = target;
-      }
+      video.playbackRate = 1;
+      if (video.currentTime !== target) video.currentTime = target;
       if (run && video.paused) void video.play().catch(e => {
         if (e.name !== 'AbortError') failed();
       });
@@ -104,14 +102,41 @@ function ComparePair({ left, right, versions, onSelect, audio, onAudio }: {
     setPlaying(advance);
     setPosition(time.position);
   };
+  // 用长片的媒体时间校准另一边。小偏差微调速度，避免频繁 seek 反而拖慢解码。
+  useEffect(() => {
+    const master = (clock === 'left' ? leftRef : rightRef).current;
+    const peer = (clock === 'left' ? rightRef : leftRef).current;
+    if (!playing || !master || !peer) return;
+    const timer = setInterval(() => {
+      if (master.paused || peer.seeking) return;
+      if (master.currentTime >= peer.duration) {
+        peer.pause();
+        if (peer.currentTime !== peer.duration) peer.currentTime = peer.duration;
+        return;
+      }
+      if (peer.ended) return;
+      const drift = master.currentTime - peer.currentTime;
+      if (Math.abs(drift) > 0.2) peer.currentTime = master.currentTime;
+      const rate = Math.abs(drift) < 0.02 ? 1 : 1 + Math.sign(drift) * 0.06;
+      if (peer.playbackRate !== rate) peer.playbackRate = rate;
+    }, 80);
+    return () => clearInterval(timer);
+  }, [clock, playing]);
+
   const currentTime = () => (clock === 'left' ? leftRef : rightRef).current?.currentTime ?? position;
-  const step = (e: KeyboardEvent) => {
+  const step = useEffectEvent((e: KeyboardEvent) => {
     if (!ready || !duration || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+    if (e.target instanceof Element && e.target.closest('[role="listbox"]')) return;
     e.preventDefault();
     e.stopPropagation();
     const fps = (clock === 'left' ? leftFps : rightFps).current;
     sync(currentTime() + frameStep(fps) * (e.key === 'ArrowLeft' ? -1 : 1), false);
-  };
+  });
+  // 换版后焦点可能回到 DialogContent，而不在这组播放器之内。
+  useEffect(() => {
+    window.addEventListener('keydown', step, true);
+    return () => window.removeEventListener('keydown', step, true);
+  }, []);
 
   const figure = (side: Side, { version, src, cover }: Pane) => (
     <figure className="min-w-0 flex flex-col items-center gap-2">
@@ -124,7 +149,7 @@ function ComparePair({ left, right, versions, onSelect, audio, onAudio }: {
             setLengths(old => ({ ...old, [side]: duration }));
           }}
           onTimeUpdate={e => {
-            if (clock === side && !e.currentTarget.paused) sync(e.currentTarget.currentTime, true, true);
+            if (clock === side && !e.currentTarget.paused) setPosition(e.currentTarget.currentTime);
           }}
           onEnded={() => { if (clock === side) sync(duration, false); }}
           onError={failed} />
@@ -143,7 +168,7 @@ function ComparePair({ left, right, versions, onSelect, audio, onAudio }: {
   );
 
   return (
-    <div className="grid gap-4" onKeyDownCapture={step}>
+    <div className="grid gap-4">
       <div className="grid grid-cols-2 gap-4">
         {figure('left', left)}
         {figure('right', right)}
