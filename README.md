@@ -5,6 +5,8 @@
 
 <p align="center"><strong>Agent 负责做，人负责拍板。</strong><br>一个人运营内容账号的工作台：Mac 上执行，iPhone 上随时看和改。</p>
 
+<p align="center"><a href="TRIAL.md"><strong>→ Trial 作答：当 Agent 能做完整部作品，人还需要什么</strong></a></p>
+
 ![拍板的运营概览：全占说在抖音、视频号、快手的播放和涨粉](assets/readme/ops.png)
 
 ## 它解决什么问题
