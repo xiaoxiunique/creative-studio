@@ -352,11 +352,11 @@ function common(): Tool[] {
     },
     {
       name: "ask_sms_code",
-      description: "请用户在手机 App（Agent Port）上填短信验证码：手机收到推送，点开能看到是哪个账号、给哪个号发的，填了验证码这里就返回。"
+      description: "请用户在手机上的「拍板」里填短信验证码：手机收到推送，点开能看到是哪个账号、给哪个号发的，填了验证码这里就返回。"
         + "登录 / 验证流程里先让平台把短信发出去，再调这个（sent 默认 true）；还没发就传 sent: false，手机上会显示「马上要发」。最多等 waitMinutes 分钟（默认 10）",
       kind: "ui", platform: null,
       properties: {
-        title: strParam("哪个平台的哪个账号，如「抖音 · 全占说」"), purpose: strParam("用途，如「登录」「发布验证」"),
+        title: strParam("哪个平台的哪个账号，格式为「平台 · 账号昵称」"), purpose: strParam("用途，如「登录」「发布验证」"),
         phone: strParam("手机号（会打码显示）"), sent: boolParam("验证码已经发出去了，默认 true"),
         waitMinutes: strParam("最多等几分钟，默认 10，最多 15"),
       },
