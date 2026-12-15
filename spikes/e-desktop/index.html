@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>拾帧 · 桌面端完整版原型</title>
+<title>拍板 · 桌面端完整版原型</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 :root{
@@ -727,7 +727,7 @@ details.man[open] summary::after{content:"收起"}
 <div class="window">
   <div class="titlebar">
     <div class="lights"><i></i><i></i><i></i></div>
-    <div class="ttl" id="ttl">拾帧</div>
+    <div class="ttl" id="ttl">拍板</div>
   </div>
   <div class="content">
 
@@ -1156,7 +1156,7 @@ function renderOb(){
   const B=$('#obBody'); const n=ob.step;
   if(n===1){
     B.innerHTML=`<div class="ob"><div class="brand"><div class="logo"><i></i></div></div>
-      <h1>拾帧</h1><p class="lead">你说想做什么，Agent 去做。<br>你只在要紧的地方拍板。</p>
+      <h1>拍板</h1><p class="lead">你说想做什么，Agent 去做。<br>你只在要紧的地方拍板。</p>
       <div class="foot"><button class="btn" id="ob1">开始</button><span class="note">大概两分钟，都在这台 Mac 上。</span></div>
       <div class="skip">已经用过一阵了？<button class="link" id="btnSkip">跳过，看已有项目</button></div></div>`;
     $('#ob1').onclick=()=>obGo(2); $('#btnSkip').onclick=skipToLived; return; }
@@ -1201,7 +1201,7 @@ function renderOb(){
     }
     $('#ob4').onclick=()=>obGo(5); return; }
   if(n===5){
-    B.innerHTML=`<div class="ob"><h1>连上手机</h1><p class="lead">手机负责随手收素材、录口播、看片和拿发布包。在 iPhone 上打开拾帧，扫这个码。</p>
+    B.innerHTML=`<div class="ob"><h1>连上手机</h1><p class="lead">手机负责随手收素材、录口播、看片和拿发布包。在 iPhone 上打开拍板，扫这个码。</p>
       <div class="obpair"><div class="qr">${qrSVG()}</div><div><div class="ar">192.168.31.24:4410<span>同一个 Wi-Fi</span></div><div class="ar">100.86.12.7:4410<span>Tailscale，在外面也能连</span></div><div id="obPaired">${ob.paired?'<div class="paired">✓ 已连上小修的 iPhone</div>':'<button class="link" id="obSim">（原型里点这里，假装手机扫好了）</button>'}</div></div></div>
       <div class="foot"><button class="btn" id="ob5">${ob.paired?'下一步':'先跳过'}</button><span class="note">以后在设置里随时能配。</span></div></div>`;
     const sim=$('#obSim'); if(sim) sim.onclick=()=>{ ob.paired=true; $('#obPaired').innerHTML='<div class="paired">✓ 已连上小修的 iPhone</div>'; $('#ob5').textContent='下一步'; };
@@ -1300,7 +1300,7 @@ function refreshSide(){
   const fl=projFilms();
   $('#filmList').innerHTML = fl.length? fl.map(f=>`<button class="${st.cur===f&&st.view==='film'?'on':''}" data-id="${f.id}"><div class="th">${scene(verShots(f)[0],{sub:false})}</div><span class="tx">${f.short}</span></button>`).join('') : '<div class="empty">还没有</div>';
   $$('#filmList button').forEach(b=>b.onclick=()=>openFilm(b.dataset.id));
-  $('#ttl').textContent = st.view==='home'||st.view==='settings' ? '拾帧' : (st.view==='film'&&st.cur ? `${st.cur.title} · ${p.name}` : `${p.name} · 拾帧`);
+  $('#ttl').textContent = st.view==='home'||st.view==='settings' ? '拍板' : (st.view==='film'&&st.cur ? `${st.cur.title} · ${p.name}` : `${p.name} · 拍板`);
 }
 $('#psw').onclick=e=>{ e.stopPropagation(); renderPMenu(); const b=$('#psw'); $('#pmenu').style.top=(b.offsetTop+b.offsetHeight+4)+'px'; $('#pmenu').classList.toggle('on'); };
 document.addEventListener('click',e=>{ if(!e.target.closest('#pmenu')) $('#pmenu').classList.remove('on'); });
@@ -1918,7 +1918,7 @@ function showDone(f, how){
   const nv=f.versions.length, sh=verShots(f);
   if(how!=='export') f.published = how==='phone' ? f.published : f.published;
   const head = how==='export'? '导好了' : how==='phone'? '发布包推到手机了' : '存到本地了';
-  const p = how==='export'? `导出的是 v${nv}。成片和工程文件都放进了「影片/拾帧/AERO 01」。` : how==='phone'? `iPhone 上打开拾帧就能看到：视频已经能一键存相册，标题、正文、话题都能一键复制。发不发、什么时候发，你定。` : `v${nv} 的视频和文案都放进了「影片/拾帧」。`;
+  const p = how==='export'? `导出的是 v${nv}。成片和工程文件都放进了「影片/拍板/AERO 01」。` : how==='phone'? `iPhone 上打开拍板就能看到：视频已经能一键存相册，标题、正文、话题都能一键复制。发不发、什么时候发，你定。` : `v${nv} 的视频和文案都放进了「影片/拍板」。`;
   const files = how==='export'
     ? [['MP4','AERO01_30s_16x9.mp4','1920×1080 · 0:30'],['MP4','AERO01_15s_9x16.mp4','1080×1920 · 0:15'],['BLEND','AERO01.blend','Blender 工程'],['PRPROJ','AERO01.prproj','Premiere 工程'],['AEP','AERO01.aep','After Effects 工程']]
     : [['MP4',`${f.short}_v${nv}_竖版.mp4`,`1080×1920 · ${fmt(total(sh))}`],['JPG','封面.jpg','1080×1440'],['TXT','标题正文话题.txt',(PUB[f.id]||{title:f.title}).title]];
@@ -1989,9 +1989,9 @@ function qrSVG(){
   return `<svg viewBox="0 0 ${N} ${N}" shape-rendering="crispEdges" style="width:100%;height:100%">${cells.map(([x,y])=>`<rect x="${x}" y="${y}" width="1" height="1" fill="#1d1d1f"/>`).join('')}</svg>`;
 }
 function renderSettings(){
-  $('#v-settings').innerHTML=`<div class="hh"><h2>设置</h2><p>拾帧在这台 Mac 上运行，手机通过局域网或 Tailscale 连过来。</p></div>
+  $('#v-settings').innerHTML=`<div class="hh"><h2>设置</h2><p>拍板在这台 Mac 上运行，手机通过局域网或 Tailscale 连过来。</p></div>
    <div class="set-grid">
-    <div class="set-box"><h3>手机配对</h3><div class="sd">在 iPhone 上打开拾帧，扫这个码。扫完手机就能收素材、录口播、看片、拿发布包。</div>
+    <div class="set-box"><h3>手机配对</h3><div class="sd">在 iPhone 上打开拍板，扫这个码。扫完手机就能收素材、录口播、看片、拿发布包。</div>
      <div class="pair"><div class="qr">${qrSVG()}</div>
       <div class="addr"><div class="ar">192.168.31.24:4410<span>同一个 Wi-Fi</span></div><div class="ar">100.86.12.7:4410<span>Tailscale，在外面也能连</span></div>
        <div class="muted" style="font-size:12px">码里带一次性的配对口令，只有扫过码的手机能连。换手机或者觉得不安全，点下面重新生成，旧手机会被断开。</div>
@@ -2003,8 +2003,8 @@ function renderSettings(){
     </div>
     <div class="set-box"><h3>本机</h3>
      <div class="kv"><span>服务地址</span><b>127.0.0.1:4410</b></div><div class="kv"><span>数据放在</span><b>~/Library/Application Support/Shizhen</b></div>
-     <div class="kv"><span>成片放在</span><b>~/Movies/拾帧</b></div><div class="kv"><span>转写</span><b>mlx_whisper · 本机</b></div><div class="kv"><span>渲染</span><b>ffmpeg 8.1 · 本机</b></div></div>
-    <div class="set-box"><h3>发布</h3><div class="sd">拾帧不会替你自动发到任何平台。所有要发出去的东西都做成发布包推到手机，你点了才发。</div>
+     <div class="kv"><span>成片放在</span><b>~/Movies/拍板</b></div><div class="kv"><span>转写</span><b>mlx_whisper · 本机</b></div><div class="kv"><span>渲染</span><b>ffmpeg 8.1 · 本机</b></div></div>
+    <div class="set-box"><h3>发布</h3><div class="sd">拍板不会替你自动发到任何平台。所有要发出去的东西都做成发布包推到手机，你点了才发。</div>
      <div class="kv" style="margin-top:8px"><span>小红书</span><b>发布包 · 手动发</b></div><div class="kv"><span>视频号、抖音</span><b>发布包 · 手动发</b></div></div>
    </div>`;
   $('#reQr').onclick=()=>toast('新的配对码生成了，旧手机已断开（原型里只是演示）');

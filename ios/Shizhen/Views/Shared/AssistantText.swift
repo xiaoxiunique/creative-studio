@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 把助手的 Markdown 回复拆成段落/列表、标题、分隔线和表格块渲染（从旧拾帧搬来），
+/// 把助手的 Markdown 回复拆成段落/列表、标题、分隔线和表格块渲染（从早期版本搬来），
 /// 流式输出中的未闭合行内标记与半成品表格也会稳定住，避免闪烁跳版。
 struct AssistantText: View {
   struct Table: Equatable, Sendable {

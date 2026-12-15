@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>拾帧 · 合并版原型</title>
+<title>拍板 · 合并版原型</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 :root{
@@ -434,7 +434,7 @@ img{display:block}
 <div class="window">
   <div class="titlebar">
     <div class="lights"><i></i><i></i><i></i></div>
-    <div class="ttl" id="ttl">拾帧</div>
+    <div class="ttl" id="ttl">拍板</div>
   </div>
   <div class="content">
 
@@ -795,7 +795,7 @@ function go(v, opt={}){
   if(v==='home') renderHome();
   if(v==='lib') renderLib(opt);
   if(v==='film') renderFilmView(opt);
-  $('#ttl').textContent = v==='film'&&st.cur ? st.cur.title+' · 拾帧' : '拾帧';
+  $('#ttl').textContent = v==='film'&&st.cur ? st.cur.title+' · 拍板' : '拍板';
 }
 $$('#nav button').forEach(b=>b.onclick=()=>go(b.dataset.v));
 function renderFilmList(){
@@ -1211,7 +1211,7 @@ $('#btnDoExport').onclick=()=>{
   const fm=$$('.fmt.on').map(x=>x.dataset.f); if(!fm.length){ toast('至少选一个尺寸'); return; }
   $('#sheetBg').classList.remove('on'); f.exported=true;
   $('#doneBox').innerHTML=`<div class="ck">✓</div><h2>导好了</h2>
-    <p>导出的是 v${nv}${nv>1?`，你改过 ${nv-1} 次`:''}。${fm.length} 个文件已经放进「影片/拾帧」，文案也一起存了。我没有替你发，发不发、发哪个号由你定。</p>
+    <p>导出的是 v${nv}${nv>1?`，你改过 ${nv-1} 次`:''}。${fm.length} 个文件已经放进「影片/拍板」，文案也一起存了。我没有替你发，发不发、发哪个号由你定。</p>
     <div class="files">${fm.map(x=>`<div class="file"><div class="th ${x==='v'?'v':''}">${x==='v'?`<div class="scn" style="aspect-ratio:9/16"><div class="kb" style="background:#1c2533"></div></div>`:scene(sh[0],{sub:false})}</div>
       <div><b>${f.short}_v${nv}_${x==='v'?'竖版':'横版'}.mp4</b><div class="fd">${x==='v'?'1080×1920':'1920×1080'} · ${fmt(total(sh))}</div></div><button class="link">在访达中显示</button></div>`).join('')}
       <div class="file"><div class="th" style="display:grid;place-items:center;height:42px;background:#f4f4f5;font-size:12px;color:var(--ink2)">TXT</div><div><b>标题和文案.txt</b><div class="fd">${$('#exTitle').value}</div></div><button class="link">在访达中显示</button></div></div>

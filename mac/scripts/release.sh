@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 打一个新版本：版本号 0.1.<提交数>，出 .app 和自动更新用的 zip + latest-mac.yml，
-# 拷进本机拾帧的 updates 目录；开着「接收另一台电脑」的拾帧（本机和另一台电脑）几小时内自己更新。
+# 拷进本机拍板的 updates 目录。
 # 用法：scripts/release.sh（在要发布的那个提交上跑；工作区要干净，版本号才对得上提交）
 set -euo pipefail
 cd "$(dirname "$0")/.."

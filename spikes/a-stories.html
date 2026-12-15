@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>拾帧 · 版本 A：把你做过的事变成片子</title>
+<title>拍板 · 版本 A：把你做过的事变成片子</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 :root{
@@ -301,7 +301,7 @@ input,textarea{font:inherit;color:inherit}
 <div class="window">
   <div class="titlebar">
     <div class="lights"><i></i><i></i><i></i></div>
-    <div class="ttl" id="ttl">拾帧</div>
+    <div class="ttl" id="ttl">拍板</div>
     <div class="right" id="tbRight"></div>
   </div>
   <div class="content">
@@ -591,7 +591,7 @@ const $=s=>document.querySelector(s);
 const fmt=t=>{t=Math.max(0,Math.floor(t));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};
 function show(id, title){
   document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on', s.id===id));
-  $('#ttl').textContent = title||'拾帧';
+  $('#ttl').textContent = title||'拍板';
   requestAnimationFrame(()=>fit());
 }
 let toastT; function toast(msg){ const t=$('#toast'); t.innerHTML=msg; t.classList.add('on'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('on'),3800); }
@@ -621,14 +621,14 @@ $('#srcList').addEventListener('click',e=>{ const r=e.target.closest('.src'); if
 
 /* ================= 2 scan ================= */
 $('#btnScan').onclick=()=>{
-  show('s-scan','拾帧');
+  show('s-scan','拍板');
   const rows = FOUND.filter(r=>srcOn.has(r.s) || (r.s==='repo' && srcOn.has('repo')));
   const box=$('#found'); box.innerHTML = rows.map(r=>`<div class="row"><div class="ic" style="background:${SRC_ICON[r.s][1]}">${SRC_ICON[r.s][0]}</div><div><b>${r.b}</b><div class="d">${r.d}</div></div></div>`).join('');
   $('#scanDone').classList.remove('on'); $('#scanTitle').textContent='正在看你这周做了什么…';
   [...box.children].forEach((el,i)=>setTimeout(()=>el.classList.add('in'), 500+i*650));
   setTimeout(()=>{ $('#scanTitle').textContent='看完了'; $('#scanDone').classList.add('on'); }, 600+rows.length*650);
 };
-$('#btnSeeStories').onclick=()=>{ renderCards(); show('s-stories','拾帧'); };
+$('#btnSeeStories').onclick=()=>{ renderCards(); show('s-stories','拍板'); };
 
 /* ================= 3 stories ================= */
 const made = new Set(); let minis=[];
@@ -661,7 +661,7 @@ function openWork(id, reopen){
   if(!W || W.story.id!==id){
     W={story:s, shots:s.shots.map(x=>({...x})), history:[], ver:1, t:0, playing:false, sel:-1, mode:'view', changes:[], fb:null};
   }
-  show('s-work', s.title+' · 拾帧');
+  show('s-work', s.title+' · 拍板');
   $('#wTitle').textContent=s.title; $('#ver').textContent='v'+W.ver;
   renderStrip(); renderSegs(); drawPlayer(true); renderInsp();
   if(!reopen && W.ver===1 && !W.built){ build(); } else { $('#building').style.display='none'; $('#btnExport').disabled=false; document.querySelectorAll('.shot').forEach(e=>e.classList.add('in')); }
@@ -815,7 +815,7 @@ function pick(i){
 function undo(){ if(!W.history.length) return; const h=W.history.pop(); W.shots=h.shots; W.changes=h.changes; W.ver--; $('#ver').textContent='v'+W.ver;
   $('#wMeta').textContent=W.changes.length?`${fmt(total())} · 改过 ${W.changes.length} 处`:''; W.t=Math.min(W.t,total()-0.01); renderSegs(); renderStrip(); drawPlayer(true); renderInsp(); toast(`退回到 v${W.ver}`); }
 function changedCount(){ return W.shots.filter(s=>s.changed).length; }
-$('#btnBack').onclick=()=>{ if(W.playing) pause(false); renderCards(); show('s-stories','拾帧'); };
+$('#btnBack').onclick=()=>{ if(W.playing) pause(false); renderCards(); show('s-stories','拍板'); };
 
 /* ================= 5 export ================= */
 let coverIdx=0; const fmtSel=new Set(['v']);
@@ -833,16 +833,16 @@ $('#btnDoExport').onclick=()=>{
   const b=$('#btnDoExport'); b.disabled=true; b.textContent='正在导出…';
   setTimeout(()=>{ b.disabled=false; b.textContent='导出'; $('#sheetBg').classList.remove('on'); made.add(W.story.id);
     const name=$('#exTitle').value.trim()||W.story.title; const T=total();
-    $('#doneDesc').textContent=`「${name}」，${fmt(T)}，v${W.ver}。文件在「影片 / 拾帧」里，文案已经复制好了，发不发、发哪里你自己定。`;
+    $('#doneDesc').textContent=`「${name}」，${fmt(T)}，v${W.ver}。文件在「影片 / 拍板」里，文案已经复制好了，发不发、发哪里你自己定。`;
     const cov=W.shots[[0,2,W.shots.length-1][coverIdx]].f;
     $('#files').innerHTML=[...fmtSel].map(k=>`<div class="file"><div class="th ${k==='v'?'v':''}" style="position:relative;${k==='v'?'height:71px;':''}">${k==='v'?`<div style="position:absolute;left:-43px;top:0;width:126px">${F(cov)}</div>`:F(cov)}</div>
       <div><b>${name}_${k==='v'?'9x16':'16x9'}.mp4</b><div class="fd">${fmt(T)} · ${k==='v'?'1080×1920':'1920×1080'} · ${k==='v'?'41':'38'} MB</div></div><button class="link">在访达中显示</button></div>`).join('')
       + `<div class="file"><div class="th" style="display:grid;place-items:center;height:40px;background:var(--soft);font-size:16px">✎</div><div><b>文案.txt</b><div class="fd">标题和正文，已复制到剪贴板</div></div><button class="link">打开</button></div>`;
-    show('s-done','拾帧'); fit($('#files'));
+    show('s-done','拍板'); fit($('#files'));
     $('#btnNext').textContent = STORIES.some(s=>!made.has(s.id)) ? `看看剩下的 ${STORIES.filter(s=>!made.has(s.id)).length} 件事` : '回到故事列表';
   }, 1400);
 };
-$('#btnNext').onclick=()=>{ renderCards(); show('s-stories','拾帧'); };
+$('#btnNext').onclick=()=>{ renderCards(); show('s-stories','拍板'); };
 $('#btnReopen').onclick=()=>openWork(W.story.id, true);
 
 requestAnimationFrame(()=>fit());

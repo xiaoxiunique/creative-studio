@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>拾帧 · 手机端</title>
+<title>拍板 · 手机端</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 :root{
@@ -374,7 +374,7 @@ img{display:block}
 </head>
 <body>
 
-<div class="aside"><b>拾帧 · 手机端原型</b><br>手机负责收素材、录口播、看片、拍板；剪辑都在电脑上跑。<br>视频生成与发布为模拟。</div>
+<div class="aside"><b>拍板 · 手机端原型</b><br>手机负责收素材、录口播、看片、拍板；剪辑都在电脑上跑。<br>视频生成与发布为模拟。</div>
 <div class="sim"><span>模拟：电脑离线</span><button class="toggle" id="offToggle" aria-label="模拟电脑离线"></button></div>
 
 <div class="phone" id="phone">
@@ -554,7 +554,7 @@ function renderPair(){
   app.innerHTML = `<div class="pair">
     <div class="logo">拾</div>
     <h2>连上你的电脑</h2>
-    <p>在电脑上打开 拾帧 → 设置 → 手机配对，<br>把屏幕上的码放进框里。</p>
+    <p>在电脑上打开 拍板 → 设置 → 手机配对，<br>把屏幕上的码放进框里。</p>
     <div class="finder" id="finder"><div class="qr">${qrSvg()}</div>
       <i class="corner c1"></i><i class="corner c2"></i><i class="corner c3"></i><i class="corner c4"></i><i class="line"></i>
       <div class="okmark">${ic('check',64,'#fff')}</div></div>
@@ -587,7 +587,7 @@ const OB_PAGES = [
      <path d="M74 110h34" stroke="#a1a1a6" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 8"/><path d="M104 102l9 8-9 8" stroke="#1d1d1f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
      <rect x="122" y="66" width="74" height="54" rx="7" fill="#f5f5f3" stroke="#1d1d1f" stroke-width="3"/><path d="M112 132h94" stroke="#1d1d1f" stroke-width="3" stroke-linecap="round"/>
      <rect x="131" y="96" width="16" height="10" rx="2" fill="#ff6a3d"/><rect x="149" y="96" width="22" height="10" rx="2" fill="#0a7aff"/><rect x="173" y="96" width="14" height="10" rx="2" fill="#2e9d5b"/><rect x="131" y="76" width="56" height="14" rx="3" fill="#e5e5e7"/></svg>`},
-  {t:'你只管拍板', d:'哪里不对，指着那一秒说一句。<br>发不发你定，拾帧不会替你发任何东西。',
+  {t:'你只管拍板', d:'哪里不对，指着那一秒说一句。<br>发不发你定，拍板不会替你发任何东西。',
    art:`<svg viewBox="0 0 210 210" fill="none"><rect x="46" y="34" width="118" height="142" rx="18" fill="#f5f5f3" stroke="#1d1d1f" stroke-width="3"/><rect x="60" y="50" width="90" height="62" rx="9" fill="#ffd9c9"/><path d="M98 70v22l18-11z" fill="#fff"/>
      <rect x="60" y="122" width="22" height="6" rx="3" fill="#1d1d1f"/><rect x="85" y="122" width="22" height="6" rx="3" fill="#ff6a3d"/><rect x="110" y="122" width="40" height="6" rx="3" fill="#1d1d1f"/>
      <rect x="60" y="142" width="90" height="22" rx="11" fill="#1d1d1f"/><path d="M95 153l5 5 10-10" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
@@ -608,9 +608,9 @@ function renderIntro(){
   $('#obSkip').onclick = toPair;
 }
 const PERMS = [
-  {k:'camera', name:'相机', why:'拍素材、录口播的画面', ic:'camera', bg:'#1d1d1f', ask:'“拾帧”想访问你的相机', msg:'拍素材和录口播时要用到相机。'},
-  {k:'mic', name:'麦克风', why:'录口播和语音想法', ic:'mic', bg:'#ff6a3d', ask:'“拾帧”想访问你的麦克风', msg:'录口播和记语音想法时要用到麦克风。'},
-  {k:'photos', name:'照片', why:'从相册里挑截图和录屏', ic:'album', bg:'#0a7aff', ask:'“拾帧”想访问你的照片', msg:'从相册里挑截图和录屏当素材，成片也会存回相册。'},
+  {k:'camera', name:'相机', why:'拍素材、录口播的画面', ic:'camera', bg:'#1d1d1f', ask:'“拍板”想访问你的相机', msg:'拍素材和录口播时要用到相机。'},
+  {k:'mic', name:'麦克风', why:'录口播和语音想法', ic:'mic', bg:'#ff6a3d', ask:'“拍板”想访问你的麦克风', msg:'录口播和记语音想法时要用到麦克风。'},
+  {k:'photos', name:'照片', why:'从相册里挑截图和录屏', ic:'album', bg:'#0a7aff', ask:'“拍板”想访问你的照片', msg:'从相册里挑截图和录屏当素材，成片也会存回相册。'},
 ];
 function renderPerm(){
   setDarkStatus(false);
@@ -1039,7 +1039,7 @@ function pushPublish(){
     <div class="copy"><h4>为什么我不给 Peek 做编辑器</h4>
       这周好几个人问我 Peek 能不能加编辑。想了挺久，决定不加。<br>Peek 就干一件事：让 AI 写的东西看得清楚。要改，交给写它的那个 AI，你只要指着说哪里不对。<br>你觉得工具该不该「什么都能干」？评论区聊聊。
       <div class="tags">#独立开发 #AI编程 #产品思考 #Mac工具</div></div>
-    <p class="hint">v${S.ver} · 0:45 · 竖版 1080×1920。拾帧不替你发，最后一下你自己点。</p>
+    <p class="hint">v${S.ver} · 0:45 · 竖版 1080×1920。拍板不替你发，最后一下你自己点。</p>
     <div class="pubbtns"><button class="pill" id="pbSave">${ic('download',18)}存到相册</button><button class="pill" id="pbCopy">${ic('copy',18)}复制文案</button>
       <button class="pill xhs" id="pbOpen">打开小红书</button></div>
   </div>`;

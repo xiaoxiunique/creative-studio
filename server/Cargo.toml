@@ -2,7 +2,7 @@
 name = "shizhen-server"
 version = "0.1.0"
 edition = "2021"
-description = "拾帧本机服务：创作、运营与账号桥"
+description = "拍板本机服务：创作、运营与账号桥"
 license = "MIT"
 
 [[bin]]

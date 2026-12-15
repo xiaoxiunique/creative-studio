@@ -1,4 +1,4 @@
-// 拾帧作品目录（projects/demo/film）的宿主约定，宿主制作与 Agent 预览共用这一份代码：
+// 拍板作品目录（projects/demo/film）的宿主约定，宿主制作与 Agent 预览共用这一份代码：
 //   storyboard.json   [{ id, seconds, visual, caption }]，caption 依次拼起来就是旁白
 //   shared/<id>.mjs   export function frame(c, t, dur)  画面层，不画字幕
 //   shared/captions.mjs  export function caption(c, t, dur, text, id)  全片共用字幕层
