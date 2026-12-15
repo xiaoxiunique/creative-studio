@@ -242,18 +242,22 @@ impl RunManager {
         &self.inner.cfg.root
     }
 
-    /// The bp binary and model creation runs use; 运营's agent uses them too.
-    pub fn bp(&self) -> &str {
-        &self.inner.cfg.bp
+    /// Creation can override the model per project. Plan and publishing
+    /// agents use [creation] model, or bp's own default when it is unset.
+    pub(crate) fn bp_command(&self, prompt: &str, model: Option<&str>) -> tokio::process::Command {
+        let cfg = &self.inner.cfg;
+        let mut cmd = tokio::process::Command::new(&cfg.bp);
+        cmd.args(["-p", prompt, "--json", "--cwd"]).arg(&cfg.root);
+        let model = model.unwrap_or(&cfg.model);
+        if !model.trim().is_empty() {
+            cmd.arg("--model").arg(model);
+        }
+        cmd
     }
 
     /// The codex binary set in `[creation] codex`, if any.
     pub fn codex(&self) -> Option<&str> {
         self.inner.cfg.codex.as_deref()
-    }
-
-    pub fn model(&self) -> &str {
-        &self.inner.cfg.model
     }
 
     /// The models a new project may be made on: the default (`""`) first,
@@ -263,10 +267,12 @@ impl RunManager {
             Some(agy) => format!("{agy} · agy"),
             None => m.rsplit('/').next().unwrap_or(m).to_string(),
         };
-        let mut out = vec![(
-            String::new(),
-            format!("默认（{}）", short(&self.inner.cfg.model)),
-        )];
+        let default = if self.inner.cfg.model.trim().is_empty() {
+            "跟随 bp 配置".to_string()
+        } else {
+            format!("默认（{}）", short(&self.inner.cfg.model))
+        };
+        let mut out = vec![(String::new(), default)];
         out.extend(self.inner.cfg.models.iter().map(|m| (m.clone(), short(m))));
         out
     }
@@ -626,29 +632,23 @@ impl RunManager {
         // bp cannot reach agy's models: agy runs those rounds itself, in its
         // print mode, from the repo (it has no --cwd).
         let agy = model.strip_prefix("agy/");
-        let mut cmd = tokio::process::Command::new(if agy.is_some() { &cfg.agy } else { &cfg.bp });
-        match agy {
-            Some(m) => {
-                cmd.arg("-p")
-                    .arg(&prompt)
-                    .args(["--output-format", "stream-json", "--model", m])
-                    .arg("--dangerously-skip-permissions");
-                if let Some(s) = &resume {
-                    cmd.arg("--conversation").arg(s);
-                }
-            }
-            None => {
-                cmd.arg("-p")
-                    .arg(&prompt)
-                    .arg("--json")
-                    .arg("--cwd")
-                    .arg(&cfg.root)
-                    .arg("--model")
-                    .arg(model);
-                if let Some(s) = &resume {
-                    cmd.arg("--resume").arg(s);
-                }
-            }
+        let mut cmd = if let Some(m) = agy {
+            let mut cmd = tokio::process::Command::new(&cfg.agy);
+            cmd.arg("-p")
+                .arg(&prompt)
+                .args(["--output-format", "stream-json", "--model", m])
+                .arg("--dangerously-skip-permissions");
+            cmd
+        } else {
+            self.bp_command(&prompt, Some(model))
+        };
+        if let Some(s) = &resume {
+            let flag = if agy.is_some() {
+                "--conversation"
+            } else {
+                "--resume"
+            };
+            cmd.arg(flag).arg(s);
         }
         let agent = if agy.is_some() { "agy" } else { "bp" };
         // Footage downloads (yt-dlp, ffmpeg, bun/node fetch) follow these;
@@ -1169,7 +1169,7 @@ say '{{"event":"result","result":{{"status":"SUCCESS","response":"做完了。"}
         let cfg = CreationConfig {
             root,
             bp: fake_bp(&dir, modes),
-            model: "公司/claude-opus-5-5".into(),
+            model: "provider/test-model".into(),
             models: Vec::new(),
             shushu_url: String::new(),
             shushu_token: None,
@@ -1425,9 +1425,22 @@ say '{{"event":"result","result":{{"status":"SUCCESS","response":"做完了。"}
             .unwrap();
         wait_for(&fx.mgr, "replied", |r| last(r).status == RunStatus::Replied).await;
         let argv = fs::read_to_string(fx.dir.join("argv.txt")).unwrap();
-        assert!(argv.contains("--model\n公司/claude-opus-5-5\n"), "{argv}");
+        assert!(argv.contains("--model\nprovider/test-model\n"), "{argv}");
         assert!(argv.contains("--json\n"));
         assert!(argv.contains(&format!("--cwd\n{}\n", fx.mgr.inner.cfg.root.display())));
+    }
+
+    #[tokio::test]
+    async fn unset_model_leaves_the_choice_to_bp() {
+        let fx = fixture_cfg(&["reply"], noop_notifier(), |c| c.model.clear());
+        assert_eq!(fx.mgr.models()[0].1, "跟随 bp 配置");
+        fx.mgr
+            .submit("x", RunKind::Feedback, "改".into(), vec![])
+            .await
+            .unwrap();
+        wait_for(&fx.mgr, "replied", |r| last(r).status == RunStatus::Replied).await;
+        let argv = fs::read_to_string(fx.dir.join("argv.txt")).unwrap();
+        assert!(!argv.lines().any(|arg| arg == "--model"), "{argv}");
     }
 
     #[tokio::test]
@@ -1739,6 +1752,9 @@ say '{{"event":"result","result":{{"status":"SUCCESS","response":"做完了。"}
         assert_eq!(p.title, "十个技巧");
         assert_eq!(p.desc, "第一段\n#微信");
         let argv = last_argv(&fx.dir);
+        assert!(argv
+            .windows(2)
+            .any(|a| a == ["--model", "provider/test-model"]));
         assert!(argv.contains(&"--no-tools".to_string()), "{argv:?}");
         assert!(argv.contains(&"--no-session".to_string()), "{argv:?}");
         assert!(!argv.contains(&"--resume".to_string()), "{argv:?}");

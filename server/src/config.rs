@@ -9,7 +9,8 @@ pub struct CreationConfig {
     pub root: PathBuf,
     #[serde(default = "default_creation_bp")]
     pub bp: String,
-    #[serde(default = "default_creation_model")]
+    /// Empty lets bp use its own configured default.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub model: String,
     /// Other models a new project may be made on (`provider/model`, as bp
     /// takes them); the project keeps its model for every later round.
@@ -33,7 +34,7 @@ pub struct CreationConfig {
     /// reach agy's models, so agy itself runs the round.
     #[serde(default = "default_creation_agy")]
     pub agy: String,
-    /// The codex binary for `codex/<model>` models; `None`: the one on PATH.
+    /// The Codex CLI for the ops assistant; `None`: find it on PATH.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub codex: Option<String>,
 }
@@ -44,10 +45,6 @@ fn default_creation_bp() -> String {
 
 fn default_creation_agy() -> String {
     "agy".into()
-}
-
-fn default_creation_model() -> String {
-    "公司/claude-opus-5-5".into()
 }
 
 /// `[ops]`: the 运营 clock. Off by default: the hub and this server share the
@@ -326,13 +323,13 @@ mod tests {
     }
 
     #[test]
-    fn creation_defaults_model_and_bp() {
+    fn creation_uses_bps_own_model_by_default() {
         let c = parse_creation("[creation]\nroot = \"/tmp/video\"\n")
             .unwrap()
             .unwrap();
         assert_eq!(c.root, PathBuf::from("/tmp/video"));
         assert_eq!(c.bp, "bp");
-        assert_eq!(c.model, "公司/claude-opus-5-5");
+        assert!(c.model.is_empty());
     }
 
     #[test]

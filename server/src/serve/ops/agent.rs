@@ -324,15 +324,7 @@ impl super::Ops {
     }
 
     async fn run_agent(&self, prompt: &str, session: Option<&str>) -> AgentOutcome {
-        let mgr = self.mgr();
-        let mut cmd = tokio::process::Command::new(mgr.bp());
-        cmd.arg("-p")
-            .arg(prompt)
-            .arg("--json")
-            .arg("--cwd")
-            .arg(self.root())
-            .arg("--model")
-            .arg(mgr.model());
+        let mut cmd = self.mgr().bp_command(prompt, None);
         if let Some(s) = session {
             cmd.arg("--resume").arg(s);
         }
@@ -607,6 +599,7 @@ printf '%s\n' '{{"type":"session_info","session_id":"S1"}}' '{{"type":"message_u
         settled(&s.ops).await;
         let argv = std::fs::read_to_string(tmp.path().join("agent-argv.txt")).unwrap();
         let second = argv.split("---\n").nth(1).unwrap();
+        assert!(second.contains("--model\nm\n"), "{second}");
         assert!(second.contains("--resume\nS1"), "{second}");
     }
 

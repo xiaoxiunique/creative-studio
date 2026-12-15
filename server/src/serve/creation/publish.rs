@@ -1545,15 +1545,8 @@ impl RunManager {
     async fn run_bp(&self, name: &str, id: &str, step: Step, prompt: &str) -> Outcome {
         let pub_id = id;
         let cfg = &self.inner.cfg;
-        let mut cmd = tokio::process::Command::new(&cfg.bp);
-        cmd.arg("-p")
-            .arg(prompt)
-            .arg("--json")
-            .arg("--no-session")
-            .arg("--cwd")
-            .arg(&cfg.root)
-            .arg("--model")
-            .arg(&cfg.model);
+        let mut cmd = self.bp_command(prompt, None);
+        cmd.arg("--no-session");
         match step {
             Step::Draft => {
                 cmd.arg("--no-tools");
