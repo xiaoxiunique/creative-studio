@@ -158,7 +158,7 @@ struct CreationChatView: View {
                 }
                 if let error = composer.error {
                     HStack {
-                        Text(error).foregroundStyle(.red)
+                        Text(error).foregroundStyle(.danger)
                         Spacer()
                         if composer.canSend && error == ComposerModel.sendFailure {
                             Button("重试", action: send).frame(minHeight: 44)

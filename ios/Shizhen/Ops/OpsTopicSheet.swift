@@ -103,7 +103,7 @@ struct OpsTopicSheet: View {
                 if error != nil || !missing.isEmpty {
                     Section {
                         if !missing.isEmpty { Text("还差：" + missing.joined(separator: "、")).foregroundStyle(CreationTheme.secondaryText) }
-                        if let error { Text(error).foregroundStyle(.red) }
+                        if let error { Text(error).foregroundStyle(.danger) }
                     }
                 }
             }

@@ -155,7 +155,7 @@ struct OpsAssistantView: View {
         VStack(alignment: .leading, spacing: 6) {
             if let error {
                 HStack {
-                    Text(error).foregroundStyle(.red)
+                    Text(error).foregroundStyle(.danger)
                     Spacer()
                     Button { self.error = nil } label: {
                         Image(systemName: "xmark").frame(width: 44, height: 44).contentShape(Rectangle())
@@ -245,7 +245,7 @@ private struct OpsAssistantBubble: View {
                         if !message.text.isEmpty {
                             // Lists and tables are common in its answers.
                             AssistantText(message.text)
-                                .foregroundStyle(message.failed ? .red : .primary)
+                                .foregroundStyle(message.failed ? .danger : .primary)
                                 .textSelection(.enabled)
                         }
                         if message.isWorking {

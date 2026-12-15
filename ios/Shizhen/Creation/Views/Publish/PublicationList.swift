@@ -66,8 +66,8 @@ struct PublicationList: View {
     private func color(_ s: CreationPublication.Status) -> Color {
         switch s {
         case .published: CreationTheme.accent
-        case .failed, .draftFailed: .red
-        case .unknown: .orange
+        case .failed, .draftFailed: .danger
+        case .unknown: .warning
         default: CreationTheme.secondaryText
         }
     }

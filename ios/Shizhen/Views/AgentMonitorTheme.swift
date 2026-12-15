@@ -1,12 +1,12 @@
 import SwiftUI
 
 enum AgentMonitorTheme {
-    static let darkPrimary = Color(red: 0.05, green: 0.05, blue: 0.06)
-    static let darkSecondary = Color(red: 0.11, green: 0.11, blue: 0.12)
-    static let darkTertiary = Color(red: 0.17, green: 0.17, blue: 0.18)
+    static let darkPrimary = Color(red: 0.11, green: 0.11, blue: 0.118)
+    static let darkSecondary = Color(red: 0.137, green: 0.137, blue: 0.145)
+    static let darkTertiary = Color(red: 0.165, green: 0.165, blue: 0.173)
 
-    static let lightPrimary = Color.white
-    static let lightSecondary = Color(red: 0.98, green: 0.98, blue: 0.99)
+    static let lightPrimary = Color(red: 0.988, green: 0.988, blue: 0.98)
+    static let lightSecondary = Color(red: 0.957, green: 0.953, blue: 0.941)
 
     static func backgroundGradient(for colorScheme: ColorScheme) -> LinearGradient {
         LinearGradient(
@@ -31,7 +31,7 @@ enum AgentMonitorTheme {
     }
 
     static func separator(for colorScheme: ColorScheme) -> Color {
-        colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06)
+        colorScheme == .dark ? Color.white.opacity(0.06) : Color.black.opacity(0.045)
     }
 
     static func cardShadow(for colorScheme: ColorScheme) -> Color {

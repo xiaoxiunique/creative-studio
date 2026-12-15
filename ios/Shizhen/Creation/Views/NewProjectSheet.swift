@@ -75,7 +75,7 @@ struct NewProjectSheet: View {
                             }
                             Spacer()
                             if let error {
-                                Text(error).font(.footnote).foregroundStyle(.red).lineLimit(2)
+                                Text(error).font(.footnote).foregroundStyle(.danger).lineLimit(2)
                             }
                         }
                     }

@@ -162,7 +162,7 @@ struct OpsBubble: View {
                     } else {
                         // Its replies are Markdown: keep the line breaks, render the inline marks.
                         Text((try? AttributedString(markdown: m.text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(m.text))
-                            .foregroundStyle(m.status == "failed" ? .red : .primary)
+                            .foregroundStyle(m.status == "failed" ? .danger : .primary)
                     }
                 }
                 .font(.subheadline)
@@ -333,14 +333,14 @@ struct OpsConfirmCard: View {
             TextField(PublishPlatform.titleName(platform ?? ""), text: $title, axis: .vertical).font(.subheadline.weight(.semibold)).lineLimit(1...3)
             Text("\(title.trimmingCharacters(in: .whitespacesAndNewlines).count) / \(titleRange.lowerBound)–\(titleRange.upperBound) 字")
                 .font(.caption.monospacedDigit())
-                .foregroundStyle(titleOK ? CreationTheme.secondaryText : .red)
+                .foregroundStyle(titleOK ? CreationTheme.secondaryText : .danger)
         }
         if !ref.day.titleWhy.isEmpty {
             Text(ref.day.titleWhy).font(.caption).foregroundStyle(CreationTheme.secondaryText)
         }
         queries
         TextField("正文", text: $desc, axis: .vertical).font(.footnote).foregroundStyle(CreationTheme.secondaryText).lineLimit(3...10)
-        if let error { Text(error).font(.footnote).foregroundStyle(.red) }
+        if let error { Text(error).font(.footnote).foregroundStyle(.danger) }
         Button { confirming = true } label: {
             Group {
                 if busy { ProgressView().tint(CreationTheme.onAccent) } else { Text("确认发布").bold() }
@@ -371,7 +371,7 @@ struct OpsConfirmCard: View {
                         Spacer(minLength: 4)
                         if let r = q.suggestRank { Text("联想 #\(r)").font(.caption).foregroundStyle(CreationTheme.secondaryText) }
                         if !q.competition.isEmpty { Text(q.competition).font(.caption).foregroundStyle(CreationTheme.secondaryText).lineLimit(1) }
-                        Text(hit(q)).font(.caption).foregroundStyle(q.inTitle ? CreationTheme.accent : .orange)
+                        Text(hit(q)).font(.caption).foregroundStyle(q.inTitle ? CreationTheme.accent : .warning)
                     }
                 }
             }

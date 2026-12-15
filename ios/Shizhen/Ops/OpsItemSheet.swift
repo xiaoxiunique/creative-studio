@@ -47,7 +47,7 @@ struct OpsItemSheet: View {
                     let version = OpsBoard.versionLine(item)
                     if !version.isEmpty { Text(version).font(.caption).foregroundStyle(CreationTheme.secondaryText) }
                     if !item.titleWhy.isEmpty { field("为什么选这个", item.titleWhy) }
-                    if item.error != nil { field("出了什么问题", OpsBoard.statusLabel(item, auto: auto), color: .red) }
+                    if item.error != nil { field("出了什么问题", OpsBoard.statusLabel(item, auto: auto), color: .danger) }
                     platforms
                     editor
                     if !item.queries.isEmpty {
@@ -115,7 +115,7 @@ struct OpsItemSheet: View {
                     Button { tab = p } label: {
                         Text(PublishPlatform.label(p) + status)
                             .font(.footnote.weight(p == tab ? .semibold : .regular))
-                            .foregroundStyle(p == tab ? CreationTheme.onAccent : bad.contains(p) ? .red : .primary)
+                            .foregroundStyle(p == tab ? CreationTheme.onAccent : bad.contains(p) ? .danger : .primary)
                             .padding(.horizontal, 12).frame(minHeight: 44)
                             .background(p == tab ? Color.primary : CreationTheme.fill, in: Capsule())
                     }
@@ -136,7 +136,7 @@ struct OpsItemSheet: View {
                     .font(.subheadline.weight(.semibold)).lineLimit(1...3).disabled(!editable)
                     .padding(10).background(CreationTheme.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 Text("\(n)/\(range.upperBound)" + (n < range.lowerBound ? " · 至少 \(range.lowerBound) 个字" : ""))
-                    .font(.caption.monospacedDigit()).foregroundStyle(range.contains(n) ? CreationTheme.secondaryText : .red)
+                    .font(.caption.monospacedDigit()).foregroundStyle(range.contains(n) ? CreationTheme.secondaryText : .danger)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 Text("文案").font(.caption.weight(.semibold)).foregroundStyle(CreationTheme.secondaryText)
                 TextField("文案", text: binding(\.desc), axis: .vertical)
@@ -145,7 +145,7 @@ struct OpsItemSheet: View {
                 if let post = item.posts[tab] {
                     OpsPostLine(platform: tab, post: post, retry: OpsBoard.retryable(item).contains(tab)
                         ? { run { try await creation.retryOps(name, id: item.id, platform: tab) } } : nil)
-                    if let e = post.error, post.status != .posted { Text(e).font(.footnote).foregroundStyle(.red) }
+                    if let e = post.error, post.status != .posted { Text(e).font(.footnote).foregroundStyle(.danger) }
                 }
             }
         }
@@ -214,7 +214,7 @@ struct OpsItemSheet: View {
                 Text(bad.isEmpty
                      ? "确认后 \(OpsCalendar.shortDate(OpsBoard.dayOf(item))) \(item.postTime ?? plan.postAt) 发到 \(copy.keys.sorted().map(PublishPlatform.label).joined(separator: "、"))"
                      : "\(bad.map(PublishPlatform.label).joined(separator: "、"))的标题字数不对，改好再确认")
-                    .font(.body).foregroundStyle(bad.isEmpty ? CreationTheme.secondaryText : .red)
+                    .font(.body).foregroundStyle(bad.isEmpty ? CreationTheme.secondaryText : .danger)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Button { confirming = true } label: {
                     Group {

@@ -60,13 +60,13 @@ struct AccountsView: View {
                 .listRowBackground(Color.clear)
             }
             if let failure {
-                Section { Text(failure).foregroundStyle(.red).font(.footnote) }
+                Section { Text(failure).foregroundStyle(.danger).font(.footnote) }
             } else if let note {
                 Section { Label(note, systemImage: "checkmark.circle.fill").foregroundStyle(CreationTheme.accent).font(.footnote) }
             }
             if error != nil {
                 Section {
-                    Text("连不上Mac 上的拾帧").font(.headline).foregroundStyle(.red)
+                    Text("连不上Mac 上的拾帧").font(.headline).foregroundStyle(.danger)
                     Button("重试") { Task { await load() } }
                 }
             } else if accounts != nil, shown.isEmpty {
@@ -160,8 +160,8 @@ struct AccountsView: View {
                     Spacer()
                     Text(a.statusText).font(.caption.weight(.semibold))
                         .padding(.horizontal, 8).padding(.vertical, 3)
-                        .foregroundStyle(a.status == "ok" ? CreationTheme.accent : a.status == "unchecked" ? .secondary : .red)
-                        .background((a.status == "ok" ? CreationTheme.accent : a.status == "unchecked" ? Color.secondary : Color.red).opacity(0.15), in: Capsule())
+                        .foregroundStyle(a.status == "ok" ? CreationTheme.accent : a.status == "unchecked" ? .secondary : .danger)
+                        .background((a.status == "ok" ? CreationTheme.accent : a.status == "unchecked" ? Color.secondary : Color.danger).opacity(0.15), in: Capsule())
                 }
                 rowLayout {
                     Text("粉丝 \(a.followers)")
@@ -236,7 +236,7 @@ struct AccountsView: View {
             let going = replying.contains(a.accountId) || c?.busy == true
             rowLayout {
                 VStack(alignment: .leading, spacing: 2) {
-                    (Text("未回复评论 ") + Text("\(n)").bold().foregroundColor(n > 0 ? .red : .primary) + Text(" 条"))
+                    (Text("未回复评论 ") + Text("\(n)").bold().foregroundColor(n > 0 ? .danger : .primary) + Text(" 条"))
                     Text(n == 0 ? "最近 7 天的都回过了"
                          : c?.plan == nil ? "没绑运营选题，不能自动回"
                          : going ? "运营助手在写回复，写好后隔 40 秒发一条"
@@ -389,7 +389,7 @@ struct RemoteLoginSheet: View {
                     }
                 case .failed(let why):
                     Section {
-                        Text(why).foregroundStyle(.red)
+                        Text(why).foregroundStyle(.danger)
                         Button("再试一次") { Task { await start() } }
                     }
                 case .waiting(let qr, let scan, let quick, let message):
@@ -443,8 +443,8 @@ struct RemoteLoginSheet: View {
                 .opacity(scan == .waiting ? 1 : 0.15)
                 switch scan {
                 case .scanned: Text("已扫码，等对方在手机微信里点「允许」").bold().foregroundStyle(CreationTheme.accent).multilineTextAlignment(.center)
-                case .cancelled: Text("对方在微信里点了取消").bold().foregroundStyle(.orange)
-                case .expired: Text("二维码过期了").bold().foregroundStyle(.orange)
+                case .cancelled: Text("对方在微信里点了取消").bold().foregroundStyle(.warning)
+                case .expired: Text("二维码过期了").bold().foregroundStyle(.warning)
                 case .waiting: EmptyView()
                 }
             }
@@ -542,7 +542,7 @@ struct LoginWechatSheet: View {
                     Text("电脑上开着几个微信（比如微信副本登着家人的号）时，选这个账号主人的微信，续登录就只找它。只开一个微信时选「不指定」。")
                 }
                 if let error {
-                    Section { Text(error).foregroundStyle(.red).font(.footnote) }
+                    Section { Text(error).foregroundStyle(.danger).font(.footnote) }
                 }
             }
             .navigationTitle("「\(account.nickname)」用哪个微信")
@@ -595,7 +595,7 @@ struct AccountMetricsSheet: View {
         NavigationStack {
             List {
                 if let error {
-                    Section { Text(error).foregroundStyle(.red).font(.footnote) }
+                    Section { Text(error).foregroundStyle(.danger).font(.footnote) }
                 } else if let detail {
                     let days = detail.sortedDays
                     if days.isEmpty {

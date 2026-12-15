@@ -33,7 +33,7 @@ struct OpsPlanView: View {
                     ])
                     .padding(.horizontal, 12).padding(.bottom, 6)
                     if let error {
-                        Text(error).font(.footnote).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(error).font(.footnote).foregroundStyle(.danger).frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 14).padding(.bottom, 4)
                     }
                     if tab == .chat {
@@ -86,7 +86,7 @@ struct OpsPlanView: View {
                 }
                 .safeAreaInset(edge: .top) {
                     if let error {
-                        Text(error).font(.footnote).foregroundStyle(.red).padding()
+                        Text(error).font(.footnote).foregroundStyle(.danger).padding()
                     }
                 }
                 .presentationDetents([.large])
@@ -307,9 +307,9 @@ private struct OpsOverview: View {
         ForEach(detail.limits, id: \.itemId) { l in
             Button { open(l.itemId) } label: {
                 Text("疑似限流 · \(PublishPlatform.label(l.platform))「\(l.title)」发出后播放远低于平时")
-                    .font(.footnote).foregroundStyle(.red).multilineTextAlignment(.leading)
+                    .font(.footnote).foregroundStyle(.danger).multilineTextAlignment(.leading)
                     .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(Color.danger.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
             .buttonStyle(.plain)
         }
@@ -506,13 +506,13 @@ struct OpsPostLine: View {
             switch post.status {
             case .posted:
                 Text("已发 \(post.due.map { String($0.dropFirst(11).prefix(5)) } ?? "")").foregroundStyle(CreationTheme.secondaryText)
-            case .failed: Text("没发成").foregroundStyle(.red)
-            case .unclear: Text("结果不明").foregroundStyle(.orange)
+            case .failed: Text("没发成").foregroundStyle(.danger)
+            case .unclear: Text("结果不明").foregroundStyle(.warning)
             default: Text(OpsCalendar.label(post.status).0).foregroundStyle(CreationTheme.secondaryText)
             }
             if limited { OpsPill(text: "疑似限流", tone: .bad) }
             if let retries = post.retries, retries > 0, post.status != .posted {
-                Text("已重试 \(retries) 次").foregroundStyle(.orange)
+                Text("已重试 \(retries) 次").foregroundStyle(.warning)
             }
             Spacer(minLength: 4)
             if let url = post.url.flatMap(URL.init(string:)) {

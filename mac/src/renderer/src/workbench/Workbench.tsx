@@ -90,7 +90,7 @@ export function Workbench({ state, route, navigate }: { state: AppState; route: 
             <button key={m.id} className={cn("relative flex flex-col items-center gap-[3px] w-full min-h-0 pt-[8px] px-0 pb-[6px] rounded-lg font-medium", !settings && m.id === mode ? "bg-primary text-primary-foreground" : "bg-transparent text-muted-foreground hover:text-foreground")} title={`${m.label}（⌘${m.key}）`} onClick={() => select(m.id)}>
               <Icon name={ICON[m.id]} size={20} />
               <span className="text-caption">{m.label}</span>
-              {badge > 0 && <span className="absolute top-[3px] right-[10px] min-w-[15px] h-[15px] px-[4px] rounded-full bg-destructive text-white text-caption font-semibold leading-[15px] text-center">{badge}</span>}
+              {badge > 0 && <span className="absolute top-[3px] right-[10px] min-w-[15px] h-[15px] px-[4px] rounded-full bg-destructive text-destructive-foreground text-caption font-semibold leading-[15px] text-center">{badge}</span>}
             </button>
           );
         })}

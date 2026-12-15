@@ -16,7 +16,7 @@ struct SmsCodeSheet: View {
                     SmsRequestRow(request: request)
                 }
                 if let error = relay.error {
-                    Text(error).font(.footnote).foregroundStyle(.red)
+                    Text(error).font(.footnote).foregroundStyle(.danger)
                 }
             }
             .navigationTitle("短信验证码")

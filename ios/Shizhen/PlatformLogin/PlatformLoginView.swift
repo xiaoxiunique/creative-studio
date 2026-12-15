@@ -41,7 +41,7 @@ struct PlatformLoginWebScreen: View {
                     .font(.footnote).frame(maxWidth: .infinity).padding(8).background(.thinMaterial)
             case .failed(let message):
                 VStack(spacing: 6) {
-                    Text(message).font(.footnote).foregroundStyle(.red)
+                    Text(message).font(.footnote).foregroundStyle(.danger)
                     Button("再交一次") { state = .waiting }.font(.footnote)
                 }
                 .frame(maxWidth: .infinity).padding(8).background(.thinMaterial)

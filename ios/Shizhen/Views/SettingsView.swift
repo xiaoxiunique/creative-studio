@@ -227,7 +227,7 @@ private struct DiagnosticsSettingsView: View {
                         title: "通知服务",
                         detail: "已登记 \(pushStatus.deviceCount) 台设备",
                         value: pushStatus.configured ? "已配置" : "未配置",
-                        tint: pushStatus.configured ? CreationTheme.accent : .orange
+                        tint: pushStatus.configured ? CreationTheme.accent : .warning
                     )
                 } else if let pushStatusError {
                     Text(pushStatusError)
@@ -371,10 +371,10 @@ private struct DiagnosticsSettingsView: View {
 
     private var accessColor: Color {
         if settings.serverURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return .red
+            return .danger
         }
         if settings.accessToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return .orange
+            return .warning
         }
         return CreationTheme.accent
     }
@@ -466,10 +466,10 @@ private struct SettingsSummaryRow: View {
 func connectionStatus(for state: String) -> (title: String, color: Color) {
     switch state {
     case "live": ("已连接 Mac", CreationTheme.accent)
-    case "reconnecting": ("重连中", .orange)
-    case "connecting": ("连接中", .orange)
-    case "offline": ("离线", .red)
-    case "unconfigured": ("未配置", .red)
+    case "reconnecting": ("重连中", .warning)
+    case "connecting": ("连接中", .warning)
+    case "offline": ("离线", .danger)
+    case "unconfigured": ("未配置", .danger)
     default: ("未知", .secondary)
     }
 }
@@ -497,7 +497,7 @@ enum TestState: Equatable {
         switch self {
         case .idle, .testing: .secondary
         case .success: CreationTheme.accent
-        case .failed: .red
+        case .failed: .danger
         }
     }
 }

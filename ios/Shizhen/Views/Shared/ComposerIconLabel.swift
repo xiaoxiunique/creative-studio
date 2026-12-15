@@ -76,7 +76,7 @@ struct ComposerIconLabel: View {
             .primary.opacity(0.7)
         case .softCircle:
             if systemImage == "stop.fill" && isActive {
-                .red
+                .danger
             } else {
                 .primary.opacity(isActive ? 0.76 : 0.34)
             }

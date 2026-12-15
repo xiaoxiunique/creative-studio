@@ -301,7 +301,7 @@ struct MaterialsView: View {
                                         Text("已定稿").font(.caption.weight(.medium)).foregroundStyle(CreationTheme.accent)
                                     }
                                     if v.draft == true {
-                                        Text("草稿").font(.caption.weight(.medium)).foregroundStyle(.orange)
+                                        Text("草稿").font(.caption.weight(.medium)).foregroundStyle(.warning)
                                     }
                                 }
                                 Text([CreationFormat.dateText(v.created), CreationFormat.durationText(v.duration)].filter { !$0.isEmpty }.joined(separator: " · "))

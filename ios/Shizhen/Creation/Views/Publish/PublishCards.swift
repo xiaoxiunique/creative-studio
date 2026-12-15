@@ -82,8 +82,8 @@ struct PublishCardHeader: View {
         switch tone {
         case .plain: .primary.opacity(0.8)
         case .ok: CreationTheme.accent
-        case .warn: .orange
-        case .bad: .red
+        case .warn: .warning
+        case .bad: .danger
         }
     }
 }
@@ -174,7 +174,7 @@ struct PublishLiveCard: View {
         case .drafted, .failed:
             VStack(alignment: .leading, spacing: 10) {
                 if publication.status == .failed {
-                    note("上次没发成：\(publication.error ?? "")").foregroundStyle(.red)
+                    note("上次没发成：\(publication.error ?? "")").foregroundStyle(.danger)
                 }
                 HStack(alignment: .top, spacing: 10) {
                     coverView
@@ -185,7 +185,7 @@ struct PublishLiveCard: View {
                                 .lineLimit(1...3)
                             Text("\(titleCount)/\(PublishPlatform.titleRange(publication.platform).upperBound)")
                                 .font(.caption.monospacedDigit())
-                                .foregroundStyle(titleOK ? CreationTheme.secondaryText : .red)
+                                .foregroundStyle(titleOK ? CreationTheme.secondaryText : .danger)
                         }
                         TextField(PublishPlatform.descName(publication.platform), text: $desc, axis: .vertical)
                             .font(.footnote)
@@ -200,7 +200,7 @@ struct PublishLiveCard: View {
                                      ? "\(PublishPlatform.youtubeTagsLength(tags))/\(PublishPlatform.youtubeTagsMax)"
                                      : "\(tags.count)/\(PublishPlatform.tagRange.upperBound)")
                                     .font(.caption.monospacedDigit())
-                                    .foregroundStyle(PublishPlatform.tagsOK(tags, for: publication.platform) ? CreationTheme.secondaryText : .red)
+                                    .foregroundStyle(PublishPlatform.tagsOK(tags, for: publication.platform) ? CreationTheme.secondaryText : .danger)
                             }
                         }
                     }

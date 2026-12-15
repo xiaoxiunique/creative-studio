@@ -3,16 +3,22 @@ import SwiftUI
 /// Neutral surfaces and inverse actions, including on sheets and in dark mode.
 enum CreationTheme {
     static let accent = Color("AccentColor")
-    static let onAccent = Color(uiColor: .systemBackground)
+    static let onAccent = background
     static let myBubble = accent
-    static let background = Color(uiColor: .systemGroupedBackground)
-    static let card = Color(uiColor: .secondarySystemGroupedBackground)
-    static let fill = Color.primary.opacity(0.07)
-    static let stroke = Color.primary.opacity(0.11)
+    static let background = Color("StudioBackground")
+    static let card = Color("StudioCard")
+    static let fill = Color.primary.opacity(0.06)
+    static let stroke = Color.primary.opacity(0.08)
     static let mediaBackground = Color(uiColor: .systemGray5)
-    static let secondaryText = Color(uiColor: .secondaryLabel)
+    static let secondaryText = Color("StudioSecondaryText")
     static let pop = Animation.spring(response: 0.42, dampingFraction: 0.72)
     static let change = Animation.spring(response: 0.32, dampingFraction: 0.86)
+}
+
+/// Muted status colors: still read as error / warning at a glance, without the system red and orange glare.
+extension ShapeStyle where Self == Color {
+    static var danger: Color { Color("StudioDanger") }
+    static var warning: Color { Color("StudioWarning") }
 }
 
 /// Keep each choice tappable, even when the system text size no longer fits one row.

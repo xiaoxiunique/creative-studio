@@ -47,7 +47,7 @@
   --color-fill-strong: var(--fill-strong);
   --color-select: var(--select);
   --color-command: var(--command);
-  --color-command-foreground: #fafafa;
+  --color-command-foreground: #f5f4f1;
   --color-fill-success: color-mix(in srgb, var(--success) 12%, transparent);
   --color-edge-ok: color-mix(in srgb, var(--success) 30%, transparent);
   --color-fill-destructive: color-mix(in srgb, var(--destructive) 12%, transparent);
@@ -60,52 +60,56 @@
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-/* 纸面、侧栏、浮层共用一组中性色；仅状态和平台标识带色。 */
+/* 纸面、侧栏、浮层共用一组中性色；仅状态和平台标识带色。
+   柔和版：米白纸面、深墨主色，层次靠轻微明度差，边框压淡；状态色降饱和但仍过 AA。 */
 :root {
   color-scheme: light dark;
-  --background: #fff;
-  --foreground: #1b1b1c;
-  --sidebar: #f4f4f5;
-  --card: var(--background);
-  --popover: var(--background);
-  --primary: var(--foreground);
-  --primary-foreground: var(--background);
+  --background: #fafaf8;
+  --foreground: #2b2a28;
+  --sidebar: #f3f2ef;
+  --card: #fdfdfc;
+  --popover: #fdfdfc;
+  --primary: #34312d;
+  --primary-foreground: #fafaf8;
   --secondary: var(--muted);
-  --muted: #f5f5f6;
-  --muted-foreground: #646469;
+  --muted: #f1f0ed;
+  --muted-foreground: #6b6964;
   --accent: var(--fill);
   --accent-foreground: var(--foreground);
   --card-foreground: var(--foreground);
   --secondary-foreground: var(--foreground);
   --popover-foreground: var(--foreground);
-  --border: color-mix(in srgb, var(--foreground) 12%, transparent);
-  --input: color-mix(in srgb, var(--foreground) 18%, transparent);
+  --border: color-mix(in srgb, var(--foreground) 8%, transparent);
+  --input: color-mix(in srgb, var(--foreground) 14%, transparent);
   --ring: var(--muted-foreground);
-  --fill: color-mix(in srgb, var(--foreground) 6%, transparent);
-  --select: color-mix(in srgb, var(--foreground) 9%, transparent);
-  --fill-strong: color-mix(in srgb, var(--foreground) 19%, transparent);
-  --faint: #737379;
-  --success: #147a48;
-  --warning: #9b5806;
-  --destructive: #bd3035;
-  --destructive-foreground: white;
-  --command: #222225;
+  --fill: color-mix(in srgb, var(--foreground) 5%, transparent);
+  --select: color-mix(in srgb, var(--foreground) 8%, transparent);
+  --fill-strong: color-mix(in srgb, var(--foreground) 16%, transparent);
+  --faint: #706e69;
+  --success: #3d7a5a;
+  --warning: #94641f;
+  --destructive: #b04a48;
+  --destructive-foreground: #fdfdfc;
+  --command: #2e2c29;
   background: var(--background);
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #1b1b1d;
-    --foreground: #f5f5f7;
-    --sidebar: #141416;
-    --card: #222225;
-    --popover: #29292c;
-    --muted: #28282b;
-    --muted-foreground: #b2b2b8;
-    --faint: #99999f;
-    --success: #62d89a;
-    --warning: #ffc16b;
-    --destructive: #ff8383;
-    --command: #333337;
+    --background: #1c1c1e;
+    --foreground: #e6e4df;
+    --sidebar: #18181a;
+    --card: #232325;
+    --popover: #2a2a2c;
+    --primary: #dcd9d3;
+    --primary-foreground: #1c1c1e;
+    --muted: #29292b;
+    --muted-foreground: #a8a6a1;
+    --faint: #8e8c88;
+    --success: #7cc29b;
+    --warning: #e0b36e;
+    --destructive: #e88a86;
+    --destructive-foreground: #1c1c1e;
+    --command: #333335;
   }
 }
 

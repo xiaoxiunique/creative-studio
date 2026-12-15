@@ -319,8 +319,8 @@ enum OpsCalendar {
     static func color(_ tone: Tone) -> Color {
         switch tone {
         case .ok: CreationTheme.accent
-        case .warn: .orange
-        case .bad: .red
+        case .warn: .warning
+        case .bad: .danger
         case .blue: Color(red: 0.3, green: 0.55, blue: 1)
         case .muted: CreationTheme.secondaryText
         }

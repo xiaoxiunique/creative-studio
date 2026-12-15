@@ -175,7 +175,7 @@ struct PairingScanView: View {
             case .denied:
                 cameraStatusPlaceholder(
                     symbol: "camera.badge.ellipsis",
-                    tint: .orange,
+                    tint: .warning,
                     title: "相机权限未开启",
                     message: "你关闭了拾帧的相机权限，暂时无法扫码。请前往系统设置打开相机权限，或展开下方「手动输入」连接。",
                     actionTitle: "去系统设置开启"
@@ -249,19 +249,19 @@ struct PairingScanView: View {
     private func scanErrorBanner(_ message: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.red)
+                .foregroundStyle(.danger)
                 .padding(.top, 2)
             Text(message)
                 .font(.footnote)
-                .foregroundStyle(.red)
+                .foregroundStyle(.danger)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
         .padding(12)
-        .background(Color.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Color.danger.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(Color.red.opacity(0.28), lineWidth: 1)
+                .stroke(Color.danger.opacity(0.28), lineWidth: 1)
         )
     }
 
@@ -336,7 +336,7 @@ struct PairingScanView: View {
                     if case let .failed(message) = manualTestState {
                         Text(message)
                             .font(.footnote)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(.danger)
                             .fixedSize(horizontal: false, vertical: true)
                     } else if case let .success(message) = manualTestState {
                         Text(message)
