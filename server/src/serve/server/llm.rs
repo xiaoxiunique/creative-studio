@@ -1,5 +1,10 @@
 //! One LLM call in JSON mode, used by the hot-news judge and ops tests.
 
+use crate::config::CreationConfig;
+use crate::serve::creation::{
+    agent::{Agent, Job},
+    helper,
+};
 use serde_json::json;
 use std::time::Duration;
 
@@ -21,17 +26,57 @@ fn deepseek_model() -> String {
         .unwrap_or_else(|_| "deepseek-v4-flash".to_string())
 }
 
-/// One DeepSeek chat call in JSON mode: `system` and `user` in, the reply's
-/// content parsed as JSON out. Blocking, so call it off the async runtime.
-/// The error says what went wrong; it never includes the key.
-pub(crate) fn deepseek_json(
+/// Preserve an explicitly configured DeepSeek connection. With a public
+/// CLI selected, a library needs no second model key for the radar.
+pub(crate) async fn judge_json(
+    cfg: &CreationConfig,
     system: &str,
     user: &str,
     timeout: Duration,
 ) -> Result<serde_json::Value, String> {
     if let Some(model) = llm_via_bp() {
-        return bp_json(system, user, timeout, &model);
+        return via_cli(cfg, system, user, timeout, &model).await;
     }
+    if cfg.helper_agent() != Agent::Bp && deepseek_api_key().is_empty() {
+        return via_cli(cfg, system, user, timeout, "").await;
+    }
+    let (system, user) = (system.to_owned(), user.to_owned());
+    tokio::task::spawn_blocking(move || deepseek_json(&system, &user, timeout))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+async fn via_cli(
+    cfg: &CreationConfig,
+    system: &str,
+    user: &str,
+    timeout: Duration,
+    model: &str,
+) -> Result<serde_json::Value, String> {
+    let agent = cfg.helper_agent();
+    if agent == Agent::Bp {
+        let (bin, system, user, model) = (
+            cfg.bp.clone(),
+            system.to_owned(),
+            user.to_owned(),
+            model.to_owned(),
+        );
+        return tokio::task::spawn_blocking(move || bp_json(&bin, &system, &user, timeout, &model))
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+    let prompt = format!("{system}\n\n{user}");
+    let mut cmd = agent.command(cfg, Job::Text, &cfg.model, &prompt, None);
+    let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    cmd.current_dir(dir.path());
+    let reply = helper::run(agent, cmd, None, timeout, |_| {}, |_| {}).await;
+    if let Some(error) = reply.error {
+        return Err(error);
+    }
+    lenient_json(&reply.text).ok_or_else(|| format!("{} 未返回热点判断 JSON", agent.label()))
+}
+
+fn deepseek_json(system: &str, user: &str, timeout: Duration) -> Result<serde_json::Value, String> {
     let api_key = deepseek_api_key();
     if api_key.is_empty() {
         return Err("DeepSeek API key is not configured".to_string());
@@ -89,6 +134,7 @@ fn llm_via_bp() -> Option<String> {
 /// One headless bp turn as a plain completion: `system` replaces bp's prompt,
 /// no tools, no session recorded, one sampling step. Its stdout is the reply.
 fn bp_json(
+    bin: &str,
     system: &str,
     user: &str,
     timeout: Duration,
@@ -96,16 +142,11 @@ fn bp_json(
 ) -> Result<serde_json::Value, String> {
     use std::io::{Read, Write};
     use std::process::{Command, Stdio};
-    let bin = crate::config::resolve_config()
-        .ok()
-        .and_then(|c| c.creation)
-        .map(|c| c.bp)
-        .unwrap_or_else(|| "bp".to_string());
     let mut prompt = tempfile::NamedTempFile::new().map_err(|e| e.to_string())?;
     prompt
         .write_all(system.as_bytes())
         .map_err(|e| e.to_string())?;
-    let mut child = Command::new(&bin)
+    let mut child = Command::new(bin)
         .args(["-p", user, "--model", model, "--no-tools", "--no-session"])
         .args(["--thinking", "off", "--max-steps", "1", "--system-file"])
         .arg(prompt.path())
@@ -167,6 +208,76 @@ pub(crate) fn lenient_json(content: &str) -> Option<serde_json::Value> {
 #[cfg(test)]
 mod lenient_json_tests {
     use super::lenient_json;
+
+    #[tokio::test]
+    async fn cli_judge_respects_the_library_and_keeps_legacy_flags() {
+        use super::*;
+        use std::fs;
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let mut cfg = crate::config::parse_config("[creation]\nroot = '/tmp'")
+            .unwrap()
+            .creation
+            .unwrap();
+        for (agent, reply) in [
+            (Agent::Bp, r#"{"events":[]}"#),
+            (
+                Agent::Claude,
+                r#"{"type":"result","result":"{\"events\":[]}"}"#,
+            ),
+            (
+                Agent::Codex,
+                r#"{"type":"item.completed","item":{"type":"agent_message","text":"{\"events\":[]}"}}"#,
+            ),
+        ] {
+            let path = tmp.path().join(agent.name());
+            fs::write(
+                &path,
+                format!(
+                    "#!/bin/sh\nprintf '%s\\n' \"$@\" >> \"$0.args\"\nprintf '%s\\n' '{reply}'\n"
+                ),
+            )
+            .unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+            let bin = path.display().to_string();
+            match agent {
+                Agent::Bp => cfg.bp = bin,
+                Agent::Claude => cfg.claude = Some(bin),
+                Agent::Codex => cfg.codex = Some(bin),
+                _ => unreachable!(),
+            }
+        }
+        for selected in [
+            Some(Agent::Codex),
+            Some(Agent::Claude),
+            None,
+            Some(Agent::Bp),
+        ] {
+            cfg.agent = selected;
+            let value = via_cli(
+                &cfg,
+                "只给 JSON",
+                "新闻",
+                Duration::from_secs(5),
+                "private/model",
+            )
+            .await
+            .unwrap();
+            assert_eq!(value, json!({"events":[]}));
+            let log = tmp
+                .path()
+                .join(format!("{}.args", cfg.helper_agent().name()));
+            let args = fs::read_to_string(log).unwrap();
+            if cfg.helper_agent() == Agent::Bp {
+                assert!(args.contains("--model\nprivate/model\n--no-tools\n--no-session"));
+                assert!(args.contains("--system-file"));
+            } else {
+                assert!(args.contains("只给 JSON") && args.contains("新闻"));
+                assert!(!args.contains("private/model"));
+                assert!(!tmp.path().join("bp.args").exists());
+            }
+        }
+    }
 
     #[test]
     fn finds_the_object_in_fences_and_prose() {

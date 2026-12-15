@@ -164,21 +164,19 @@ pub fn prompt(input: &JudgeInput) -> String {
     )
 }
 
-/// The judge on amux's own model call (`deepseek_json`: DeepSeek, or bp's
-/// model when `AGENT_MONITOR_LLM_VIA_BP` is set), off the async runtime.
-pub fn deepseek_judge() -> Judge {
+/// Keep the same library snapshot as the rest of this radar.
+pub fn model_judge(cfg: crate::config::CreationConfig) -> Judge {
+    let cfg = Arc::new(cfg);
     Arc::new(move |input: JudgeInput| {
+        let cfg = cfg.clone();
         Box::pin(async move {
-            let user = prompt(&input);
-            let v = tokio::task::spawn_blocking(move || {
-                crate::serve::server::llm::deepseek_json(
-                    "你是热点编辑。不要调用任何工具，直接只输出要求的 JSON。",
-                    &user,
-                    std::time::Duration::from_secs(240),
-                )
-            })
-            .await
-            .map_err(|e| e.to_string())??;
+            let v = crate::serve::server::llm::judge_json(
+                &cfg,
+                "你是热点编辑。不要调用任何工具，直接只输出要求的 JSON。",
+                &prompt(&input),
+                std::time::Duration::from_secs(240),
+            )
+            .await?;
             serde_json::from_value(v).map_err(|e| format!("模型回的 JSON 不对：{e}"))
         })
     })
@@ -365,7 +363,8 @@ mod tests {
             recent_projects: vec![],
             today: "2026-12-07".into(),
         };
-        let v = deepseek_judge()(input.clone()).await.unwrap();
+        let cfg = crate::config::resolve_config().unwrap().creation.unwrap();
+        let v = model_judge(cfg)(input.clone()).await.unwrap();
         let mut events = v.events.clone();
         events.sort_by_key(|e| std::cmp::Reverse(e.score));
         for e in events.iter().take(12) {

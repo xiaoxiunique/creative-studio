@@ -279,7 +279,8 @@ pub fn spawn_radar(ops: Ops) -> tokio::task::JoinHandle<()> {
         let client = client.clone();
         Box::pin(async move { feeds::fetch_all(&client).await })
     });
-    let radar = Radar::new(ops, feeds, judge::deepseek_judge());
+    let judge = judge::model_judge(ops.mgr().config().clone());
+    let radar = Radar::new(ops, feeds, judge);
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(super::TICK_EVERY);
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
