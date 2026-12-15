@@ -1,4 +1,5 @@
 import { useId, useMemo, useState, type ReactNode } from "react";
+import { Globe, LayoutGrid } from "lucide-react";
 import { AvatarFallback, AvatarImage, Avatar as UiAvatar } from "@/components/ui/avatar";
 import { Badge as UiBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -7,6 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { EmptyHeader, Empty as UiEmpty } from "@/components/ui/empty";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Icon, type IconName } from "./icons";
+import { platformLogo } from "./platformLogo";
 import { formatCount, formatSigned } from "@shared/health";
 import { HEALTH_LABEL, isPlatformId, platformInfo, type Account, type Health, type ToolKind } from "@shared/types";
 
@@ -36,13 +38,16 @@ export const HEALTH_COLOR: Record<Health, string> = {
   verify: 'var(--warning)', error: 'var(--warning)', unchecked: 'var(--muted-foreground)',
 };
 
-export function PlatformMark({ platform, size = 18 }: { platform: string; size?: number }) {
-  const info = isPlatformId(platform) ? platformInfo(platform) : null;
+export function PlatformMark({ platform, size = 18, standalone = false }: { platform: string; size?: number; standalone?: boolean }) {
+  if (!isPlatformId(platform)) {
+    const Fallback = platform === "all" ? LayoutGrid : Globe;
+    return <Fallback size={size} className="shrink-0 text-muted-foreground" aria-hidden={!standalone}
+      aria-label={standalone ? platform || "未知平台" : undefined} />;
+  }
+  const { label } = platformInfo(platform);
   return (
-    <span className="inline-grid place-items-center rounded-sm text-white font-semibold flex-none ring-inset ring-1 ring-black/10 dark:ring-white/30"
-      title={info?.label} style={{ width: size, height: size, fontSize: size * 0.56, background: info?.color ?? 'var(--muted-foreground)' }}>
-      {info?.badge ?? '全'}
-    </span>
+    <img className="block flex-none rounded-[22%] ring-[0.5px] ring-neutral-500/30" draggable={false}
+      src={platformLogo(platform)} width={size} height={size} title={label} alt={standalone ? label : ""} />
   );
 }
 

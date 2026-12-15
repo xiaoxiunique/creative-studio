@@ -269,7 +269,7 @@ export const PLATFORMS = ["xiaohongshu", "channels", "douyin", "bilibili", "yout
 
 // 兼容原创作规则的导出；界面平台徽标统一由 PlatformMark 绘制。
 export function platformLabel(platform: string): string {
-  return isPlatformId(platform) ? platformInfo(platform).label : "小红书";
+  return isPlatformId(platform) ? platformInfo(platform).label : platform || "小红书";
 }
 
 /** 角标上的字 */

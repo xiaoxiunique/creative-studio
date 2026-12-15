@@ -2,6 +2,21 @@ import XCTest
 @testable import Shizhen
 
 final class AccountsTests: XCTestCase {
+    @MainActor
+    func testBundledPlatformLogosIncludeAccountHistory() throws {
+        let allAccounts = Set(PublishPlatform.all).union(["threads", "wechat_mp", "xiaomifeng", "zuiyou"])
+        XCTAssertEqual(Set(PublishPlatform.labels.keys), allAccounts)
+        for id in allAccounts {
+            let image = try XCTUnwrap(PlatformBadge.logo(id), id)
+            XCTAssertGreaterThan(image.size.width, 0)
+            XCTAssertEqual(image.size.width, image.size.height)
+            XCTAssertEqual(image.renderingMode, .alwaysOriginal)
+        }
+        XCTAssertNil(PlatformBadge.logo("unrecognized"))
+        XCTAssertEqual(PublishPlatform.label("wechat_mp"), "微信公众号")
+        XCTAssertEqual(PublishPlatform.label("unrecognized"), "unrecognized")
+    }
+
     func testDecodesAShushuAccountWithItsRenewal() throws {
         let json = """
         {"accountId":"channels:2","platform":"channels","nickname":"wisdom3325","handle":"sph3","status":"ok","statusLabel":"有效",

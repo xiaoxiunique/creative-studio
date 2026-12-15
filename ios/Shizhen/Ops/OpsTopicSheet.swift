@@ -35,7 +35,7 @@ struct OpsTopicSheet: View {
 
                 Section {
                     ForEach(platforms, id: \.self) { p in
-                        Picker(PublishPlatform.label(p), selection: Binding(get: { form.accounts[p] ?? "" }, set: { form.accounts[p] = $0 })) {
+                        Picker(selection: Binding(get: { form.accounts[p] ?? "" }, set: { form.accounts[p] = $0 })) {
                             Text("不发").tag("")
                             if let id = form.accounts[p], !id.isEmpty, !accounts.contains(where: { $0.accountId == id }) {
                                 Text("\(nickname(id))（Mac 上没找到）").tag(id)
@@ -43,6 +43,11 @@ struct OpsTopicSheet: View {
                             ForEach(accounts.filter { $0.platform == p }) { a in
                                 Text(a.selectable ? a.nickname : "\(a.nickname)（\(a.statusLabel)）").tag(a.accountId)
                                     .selectionDisabled(!a.selectable)
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                PlatformBadge(platform: p, size: 20).accessibilityHidden(true)
+                                Text(PublishPlatform.label(p))
                             }
                         }
                     }

@@ -211,19 +211,17 @@ enum PublishPlatform {
     /// In the order the account picker lists them.
     static let all = ["xiaohongshu", "channels", "douyin", "bilibili", "youtube", "kuaishou", "toutiao", "weibo"]
 
+    // Account history can include platforms that aren't available in the publish picker.
+    static let labels = [
+        "xiaohongshu": "小红书", "channels": "视频号", "douyin": "抖音", "bilibili": "哔哩哔哩",
+        "youtube": "YouTube", "kuaishou": "快手", "toutiao": "今日头条", "weibo": "微博",
+        "wechat_mp": "微信公众号", "threads": "Threads", "xiaomifeng": "网易小蜜蜂", "zuiyou": "最右",
+    ]
+
     static func label(_ platform: String) -> String {
-        switch platform {
-        case "channels": "视频号"
-        case "douyin": "抖音"
-        case "bilibili": "哔哩哔哩"
-        case "youtube": "YouTube"
-        case "kuaishou": "快手"
-        case "toutiao": "今日头条"
-        case "weibo": "微博"
-        default: "小红书"
-        }
+        labels[platform] ?? (platform.isEmpty ? "小红书" : platform)
     }
-    /// The letter on its badge.
+    /// Legacy short labels. PlatformBadge uses the shared vector artwork.
     static func badge(_ platform: String) -> String {
         switch platform {
         case "channels": "视"

@@ -71,7 +71,7 @@ function Sidebar({ state, path, navigate }: { state: AppState; path: string; nav
           <div key={p.id}>
             {item(`/platform/${p.id}`, p.label, (
               <span className={COUNT}>{bad > 0 && <b className="text-destructive">{bad} · </b>}{list.length}</span>
-            ), <PlatformMark platform={p.id} />)}
+            ), <PlatformMark platform={p.id} size={20} />)}
           </div>
         );
       })}
@@ -133,7 +133,7 @@ function Overview({ state, attentionOnly, navigate }: { state: AppState; attenti
             {ACTIVE_PLATFORMS.map(p => (
               <button key={p.id} className="flex flex-col items-center gap-2 rounded-xl py-4 hover:bg-muted focus-visible:bg-muted"
                 onClick={() => { setAdding(false); void openLogin(p.id); }}>
-                <PlatformMark platform={p.id} size={32} />{p.label}
+                <PlatformMark platform={p.id} size={36} />{p.label}
               </button>
             ))}
           </div>
@@ -257,7 +257,7 @@ function AccountDetail({ summary, state }: { summary: AccountSummary; state: App
       <div className="flex items-start gap-4">
         <Avatar account={account} size={52} />
         <div className="flex flex-col gap-[4px] min-w-0">
-          <div className="flex items-center gap-[8px]"><h2>{account.nickname}</h2><PlatformMark platform={account.platform} /></div>
+          <div className="flex items-center gap-[8px]"><h2>{account.nickname}</h2><PlatformMark platform={account.platform} standalone /></div>
           <div className="flex items-center gap-[8px]">
             <StatusPill health={health} />
             <span className="text-muted-foreground truncate max-w-[520px]">

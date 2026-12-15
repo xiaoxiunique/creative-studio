@@ -1,5 +1,6 @@
 import { ArrowUpRight, ExternalLink } from 'lucide-react';
 import { OpsLibrary } from "./Library";
+import { PlatformMark } from "../components";
 import { ConfirmAction } from "../components/ConfirmAction";
 /** 点开一条：左边封面和视频，右边为什么选、各平台标题和文案（确认前能改，按平台切换）、做视频的说明；
  * 底下固定一排：重做 / 换个题 / 确认发布 / 保存文案。标题和按钮不动，只有中间滚 */
@@ -112,7 +113,9 @@ export function ItemDialog({ startRedo, topic, item, media, autoPublish, onClose
             <div className="flex flex-wrap gap-[6px]">
               {Object.keys(copy).map((p) => (
                 <button key={p} type="button" onClick={() => setTab(p)}
-                  className={cn("rounded-lg px-[12px] py-[5px] text-sm", p === tab ? "bg-foreground text-background" : "bg-muted text-muted-foreground hover:text-foreground", bad.includes(p) && p !== tab && "text-destructive")}>
+                  aria-pressed={p === tab}
+                  className={cn("inline-flex items-center gap-1.5 rounded-lg px-[12px] py-[5px] text-sm", p === tab ? "bg-foreground text-background" : "bg-muted text-muted-foreground hover:text-foreground", bad.includes(p) && p !== tab && "text-destructive")}>
+                  <PlatformMark platform={p} />
                   {platformLabel(p)}{item.posts[p] ? ` · ${statusLabel({ ...item, status: item.posts[p].status }, autoPublish)}` : ""}
                 </button>
               ))}

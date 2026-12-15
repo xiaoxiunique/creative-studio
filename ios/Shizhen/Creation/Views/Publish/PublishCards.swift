@@ -49,7 +49,7 @@ struct PublishCardHeader: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            PlatformBadge(platform: platform)
+            PlatformBadge(platform: platform).accessibilityHidden(nickname != nil)
             if let nickname {
                 if let onAccount {
                     Button(action: onAccount) {
@@ -352,7 +352,7 @@ struct PublishAccountSheet: View {
     @ViewBuilder
     private func section(_ p: String, _ list: [PublishAccount]) -> some View {
         HStack(spacing: 6) {
-            PlatformBadge(platform: p)
+            PlatformBadge(platform: p).accessibilityHidden(true)
             Text(PublishPlatform.label(p)).font(.headline)
         }
         .padding(.top, 6)

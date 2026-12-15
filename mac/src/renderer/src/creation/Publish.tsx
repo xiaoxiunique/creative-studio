@@ -317,6 +317,7 @@ export function PublicationList({ publications }: { publications: CreationPublic
         const line = (
           <>
             {isActivePublication(p.status) ? <Spinner className="size-3 text-muted-foreground" /> : <StatusIcon className={tone} size={14} />}
+            <PlatformMark platform={p.platform} size={16} />
             <span>{publicationLine(p)}</span>
             {p.status === "published" && p.url && <ArrowUpRight size={14} />}
           </>

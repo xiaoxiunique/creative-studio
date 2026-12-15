@@ -37,6 +37,7 @@ struct PublicationList: View {
                 Image(systemName: icon(p.status)).font(.caption.weight(.semibold))
                     .foregroundStyle(color(p.status))
             }
+            PlatformBadge(platform: p.platform, size: 16).accessibilityHidden(true)
             Text("\(PublishPlatform.label(p.platform)) · \(p.nickname) · \(Self.label(for: p.status))\(p.status == .published ? "（\(PublishPlatform.audience(p))）" : "")\(p.status == .published ? CreationFormat.took(from: p.publishStartedAt, to: p.publishedAt).map { " · \($0)" } ?? "" : "")")
                 .font(.caption)
                 .foregroundStyle(CreationTheme.secondaryText)

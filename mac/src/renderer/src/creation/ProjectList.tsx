@@ -231,7 +231,7 @@ export function ProjectList({ collapsed, onNew, selected, onSelect, config, conn
               {!!p.published?.length && (
                 <div className="mt-1 flex flex-wrap gap-1">
                   {p.published.map((pl) => (
-                    <PlatformMark key={pl} platform={pl} size={16} />
+                    <PlatformMark key={pl} platform={pl} size={16} standalone />
                   ))}
                 </div>
               )}

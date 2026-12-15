@@ -21,7 +21,7 @@ struct CreationProjectRow: View {
                     if let published = project.published, !published.isEmpty {
                         HStack(spacing: 3) {
                             ForEach(published.prefix(4), id: \.self) { p in
-                                PlatformBadge(platform: p)
+                                PlatformBadge(platform: p, size: 18)
                             }
                         }
                     }

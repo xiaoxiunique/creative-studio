@@ -55,7 +55,7 @@ struct AccountsView: View {
                 StudioFilters(selection: $platform, choices: platforms.map { p in
                     let n = (accounts ?? []).filter { $0.platform == p }.count
                     return (p, PublishPlatform.label(p), n > 0 ? n : nil)
-                })
+                }, showsPlatformLogos: true)
                 .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                 .listRowBackground(Color.clear)
             }

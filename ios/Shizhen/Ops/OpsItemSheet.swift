@@ -142,13 +142,17 @@ struct OpsItemSheet: View {
                 ForEach(copy.keys.sorted(), id: \.self) { p in
                     let status = item.posts[p].map { " · " + OpsCalendar.label($0.status).0 } ?? ""
                     Button { tab = p } label: {
-                        Text(PublishPlatform.label(p) + status)
-                            .font(.footnote.weight(p == tab ? .semibold : .regular))
-                            .foregroundStyle(p == tab ? CreationTheme.onAccent : bad.contains(p) ? .danger : .primary)
-                            .padding(.horizontal, 12).frame(minHeight: 44)
-                            .background(p == tab ? Color.primary : CreationTheme.fill, in: Capsule())
+                        HStack(spacing: 5) {
+                            PlatformBadge(platform: p, size: 18).accessibilityHidden(true)
+                            Text(PublishPlatform.label(p) + status)
+                                .font(.footnote.weight(p == tab ? .semibold : .regular))
+                                .foregroundStyle(p == tab ? CreationTheme.onAccent : bad.contains(p) ? .danger : .primary)
+                        }
+                        .padding(.horizontal, 12).frame(minHeight: 44)
+                        .background(p == tab ? Color.primary : CreationTheme.fill, in: Capsule())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(p == tab ? .isSelected : [])
                 }
             }
         }

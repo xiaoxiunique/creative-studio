@@ -258,7 +258,7 @@ private struct OpsAccountPostsList: View {
             ForEach(platforms, id: \.self) { p in
                 let list = posts.platforms[p]?.posts ?? []
                 HStack(spacing: 6) {
-                    PlatformBadge(platform: p)
+                    PlatformBadge(platform: p).accessibilityHidden(true)
                     Text("\(PublishPlatform.label(p)) · \(list.count) 条").font(.subheadline.weight(.semibold))
                     Spacer()
                     if let day = posts.platforms[p]?.day { Text("\(OpsCalendar.shortDate(day)) 读的").font(.caption).foregroundStyle(CreationTheme.secondaryText) }
@@ -383,7 +383,7 @@ private struct OpsAccountCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                PlatformBadge(platform: account.platform)
+                PlatformBadge(platform: account.platform, size: 24).accessibilityHidden(true)
                 Text("\(PublishPlatform.label(account.platform)) · \(account.nickname)").font(.footnote.weight(.semibold))
             }
             if let stats {

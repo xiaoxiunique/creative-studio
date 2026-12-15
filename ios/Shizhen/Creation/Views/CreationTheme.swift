@@ -26,6 +26,7 @@ extension ShapeStyle where Self == Color {
 struct StudioFilters: View {
     @Binding var selection: String
     let choices: [(id: String, title: String, count: Int?)]
+    var showsPlatformLogos = false
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -34,6 +35,9 @@ struct StudioFilters: View {
                     let selected = selection == choice.id
                     Button { selection = choice.id } label: {
                         HStack(spacing: 4) {
+                            if showsPlatformLogos {
+                                PlatformBadge(platform: choice.id, size: 18).accessibilityHidden(true)
+                            }
                             Text(choice.title)
                             if let count = choice.count {
                                 Text("\(count)").foregroundStyle(selected ? CreationTheme.onAccent.opacity(0.8) : .secondary)
@@ -91,15 +95,28 @@ struct StudioTabs<Value: Hashable>: View {
 
 struct PlatformBadge: View {
     let platform: String
+    var size: CGFloat = 22
+
+    static func logo(_ platform: String) -> UIImage? {
+        guard PublishPlatform.labels[platform] != nil else { return nil }
+        return UIImage(named: "platform-\(platform)")
+    }
 
     var body: some View {
-        Text(PublishPlatform.badge(platform))
-            .font(.caption.bold())
-            .foregroundStyle(.primary)
-            .padding(4)
-            .frame(minWidth: 22, minHeight: 22)
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(CreationTheme.stroke))
-            .accessibilityLabel(PublishPlatform.label(platform))
+        Group {
+            if let image = Self.logo(platform) {
+                Image(uiImage: image)
+                    .renderingMode(.original)
+                    .resizable()
+                    .scaledToFit()
+                    .overlay(RoundedRectangle(cornerRadius: size * 0.22, style: .circular)
+                        .stroke(Color.gray.opacity(0.3), lineWidth: 0.5))
+            } else {
+                Image(systemName: "globe").resizable().scaledToFit().foregroundStyle(.secondary)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityLabel(PublishPlatform.label(platform))
     }
 }
 
