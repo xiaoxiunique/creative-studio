@@ -7,6 +7,8 @@
 
 <p align="center"><a href="TRIAL.md"><strong>→ Trial 作答：当 Agent 能做完整部作品，人还需要什么</strong></a></p>
 
+<p align="center"><a href="https://r2.bunjs.dev/paiban/paiban-promo.mp4"><img src="https://r2.bunjs.dev/paiban/paiban-promo-cover.png" width="720" alt="点击播放拍板 90 秒演示视频"></a><br>▶ 90 秒演示视频（点击播放）</p>
+
 ![拍板的运营概览：全占说在抖音、视频号、快手的播放和涨粉](assets/readme/ops.png)
 
 ## 它解决什么问题
