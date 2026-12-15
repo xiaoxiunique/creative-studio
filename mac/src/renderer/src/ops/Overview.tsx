@@ -1,13 +1,12 @@
-import { ArrowUpRight, RefreshCw } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 /** 概览 tab：先看账号数据，再看今天发什么，最后是接下来几天。疑似限流放最上面 */
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { PlatformMark } from "../components";
+import { AccountStats } from "./AccountStats";
 import { platformLabel } from "../creation/rules";
 import { itemsOn, localDate, nextAction, nextDays, timeOf } from "./board";
 import { BTN, Cover, PlatformBadge, StatusChip, useMedia } from "./parts";
-import type { OpsItem, PlatformStats, TopicDetail } from "./types";
-import { postingAccounts } from "./settings";
+import type { OpsItem, TopicDetail } from "./types";
 import { DayColumns } from "./WeekCalendar";
 
 const H2 = "mb-[12px] flex items-baseline gap-[10px] text-base font-semibold";
@@ -44,17 +43,7 @@ export function Overview({ detail, onOpen, onSchedule, refreshing, onRefresh }: 
         );
       })}
 
-      <section>
-        <div className={H2}>
-          <h2>账号数据</h2><small className={SUB}>公开作品 · 按发布日期统计播放</small>
-          <Button variant="ghost" size="sm" className="ml-auto" disabled={refreshing} onClick={onRefresh}>
-            <RefreshCw className={refreshing ? "animate-spin" : ""} />{refreshing ? "刷新中" : "刷新"}
-          </Button>
-        </div>
-        <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(330px, 1fr))" }}>
-          {postingAccounts(detail.plan).map((a) => <AccountCard key={a.accountId} platform={a.platform} nickname={a.nickname} stats={detail.stats[a.platform]} />)}
-        </div>
-      </section>
+      <AccountStats key={detail.plan.name} detail={detail} today={now} refreshing={refreshing} onRefresh={onRefresh} />
 
       <section>
         <h2 className={H2}>今天 <small className={SUB}>{today.slice(5)} · {todays.length} 条</small></h2>
@@ -77,74 +66,6 @@ export function Overview({ detail, onOpen, onSchedule, refreshing, onRefresh }: 
         </h2>
         <DayColumns days={next} items={upcoming} autoPublish={detail.autoPublish} media={media} planAt={detail.plan.planAt} onOpen={onOpen} />
       </section>
-    </div>
-  );
-}
-
-function AccountCard({ platform, nickname, stats }: { platform: string; nickname: string; stats?: PlatformStats }) {
-  const views = stats?.views7d ?? [];
-  const top = Math.max(1, ...views);
-  const now = new Date();
-  const label = (k: number) => localDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - (views.length - 1 - k))).slice(5);
-  const short = (v: number) => (v >= 10000 ? `${(v / 10000).toFixed(1)}万` : v.toLocaleString());
-  const delta = stats?.followersDelta30d;
-  const total = views.reduce((a, b) => a + b, 0);
-  return (
-    <div className="rounded-xl border bg-background p-[16px]">
-      <div className="flex items-center gap-[10px]">
-        <PlatformMark platform={platform} size={28} />
-        <b className="text-sm">{platformLabel(platform)} · {nickname}</b>
-      </div>
-      {stats?.failed && <p className="mt-2 text-xs text-muted-foreground">刷新失败，暂时只能显示已有数据</p>}
-      <div className="my-[14px] grid grid-cols-3">
-        <Kpi label="累计播放" value={stats?.viewsTotal?.toLocaleString() ?? "—"} />
-        <Kpi label="粉丝" value={stats?.followers?.toLocaleString() ?? "—"} />
-        <Kpi label="30 天净增粉丝" value={delta == null ? "—" : delta.toLocaleString(undefined, { signDisplay: "exceptZero" })} />
-      </div>
-      {!stats || !views.length ? <p className="py-6 text-center text-sm text-muted-foreground">{stats?.loading ? "正在读取作品…" : "暂无作品数据"}</p> : (
-        <>
-          <div className="my-[14px] grid grid-cols-3">
-            <Kpi label="近 7 天播放" value={total >= 10000 ? (total / 10000).toFixed(1) : total.toLocaleString()} unit={total >= 10000 ? "万" : ""} />
-            <Kpi label="30 天中位" value={stats.median30d.toLocaleString()} />
-            <Kpi label="7 天收藏率" value={(stats.collectRate7d * 100).toFixed(1)} unit="%" />
-          </div>
-          <div className="flex h-[96px] items-end gap-[6px]">
-            {views.map((v, k) => (
-              <div key={k} className="grid h-full flex-1 grid-rows-[1fr_auto] text-center">
-                <div className="relative flex items-end">
-                  <div className="w-full" style={{ height: `${Math.max(3, (v / top) * 78)}%` }}>
-                    <em className="block -mt-4 h-4 text-caption not-italic text-muted-foreground tabular-nums">{short(v)}</em>
-                    <i className="block h-full rounded-t-sm" style={{ background: v === top ? "var(--primary)" : "var(--fill-strong)" }} />
-                  </div>
-                </div>
-                <small className="text-caption text-muted-foreground tabular-nums">{label(k)}</small>
-              </div>
-            ))}
-          </div>
-          {stats.best.length > 0 && (
-            <div className="mt-4 border-t pt-3">
-              <b className="text-xs text-muted-foreground">近 30 天播放最高</b>
-              <ol className="mt-2 flex flex-col gap-2 text-sm">
-                {stats.best.map((b, i) => (
-                  <li key={i} className="flex gap-3">
-                    <span className="min-w-0 flex-1 truncate" title={b.title}>{b.title || "未命名作品"}</span>
-                    <b className="tabular-nums">{b.views.toLocaleString()}</b>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          )}
-        </>
-      )}
-    </div>
-  );
-}
-
-function Kpi({ label, value, unit }: { label: string; value: string; unit?: string }) {
-  return (
-    <div>
-      <small className="block text-xs text-muted-foreground">{label}</small>
-      <b className="text-xl font-semibold tabular-nums">{value}</b>{unit && <i className="ml-[2px] text-sm not-italic text-muted-foreground">{unit}</i>}
     </div>
   );
 }
