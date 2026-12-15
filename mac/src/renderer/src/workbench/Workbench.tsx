@@ -1,6 +1,8 @@
 import { Activity, Settings, WifiOff } from 'lucide-react';
 import { Button } from "../components/ui/button";
 import { SettingsPage, type SettingsGroup } from '../SettingsPage';
+import { FirstRun, libraryStatus } from "./LibrarySetup";
+import type { LibraryConfig } from "@shared/library";
 import { blockInDemo, DemoNotice } from "./DemoNotice";
 import { Brand } from '../components';
 import { OpsLibrary } from '../ops/Library';
@@ -23,7 +25,30 @@ import { MODES, initialMode, loadMode, modeForShortcut, saveMode, type Mode } fr
  *  创作的状态在这里持有；模式栏的徽标是创作里有一轮正在做的项目数 */
 const ICON: Record<Mode, IconName> = { accounts: "person", creation: "film", ops: "chart" };
 
-export function Workbench({ state, route, navigate }: { state: AppState; route: Route; navigate: (to: string) => void }) {
+type Props = { state: AppState; route: Route; navigate: (to: string) => void };
+
+export function Workbench(props: Props) {
+  const [first, setFirst] = useState<LibraryConfig | null>();
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    let live = true;
+    void libraryStatus().then(status => {
+      if (live) setFirst(status?.ok && status.data.root === null ? status.data : null);
+    }).catch(() => { if (live) setFirst(null); });
+    return () => { live = false; };
+  }, [props.state.settings.amuxUrl, props.state.backendRevision]);
+  const enter = (mode: Mode) => {
+    saveMode(mode);
+    setFirst(null);
+    // 目录可能含有同名项目，不复用旧库的缓存、引用和草稿。
+    setRevision(n => n + 1);
+  };
+  if (first === undefined) return <div className="grid h-screen place-items-center bg-background"><Brand size={56} /></div>;
+  if (first) return <FirstRun config={first} onDone={enter} />;
+  return <Workspace key={revision} {...props} onConfigured={enter} />;
+}
+
+function Workspace({ state, route, navigate, onConfigured }: Props & { onConfigured: (mode: Mode) => void }) {
   // 设置里改了 amux 地址 / 令牌，或重新生成了服务端令牌，创作立刻断开旧连接、按新配置重连
   const target = `${amuxTarget(state.settings)}\n${state.backendRevision}`;
   const creation = useCreation(target);
@@ -136,7 +161,7 @@ export function Workbench({ state, route, navigate }: { state: AppState; route: 
             // 藏起来时关掉里面的过渡：按钮、开关的 transition 带着 visibility，会让上一个模式的控件多停留一两百毫秒
             return <div key={m.id} inert={hidden} className={cn('absolute inset-0', hidden && 'invisible [&_*]:transition-none')}>{panes[m.id]}</div>;
           })}
-          {settings && <div className="absolute inset-0 flex"><SettingsPage group={settings} onSelect={setSettings} state={state} /></div>}
+          {settings && <div className="absolute inset-0 flex"><SettingsPage group={settings} onSelect={setSettings} state={state} onConfigured={onConfigured} /></div>}
         </div>
       </div>
     </div>

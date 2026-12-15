@@ -1,4 +1,5 @@
-import { Bot, Gauge, Settings, ShieldCheck, Smartphone } from 'lucide-react';
+import { LibrarySettings } from "./workbench/LibrarySetup";
+import { Bot, FolderOpen, Gauge, Settings, ShieldCheck, Smartphone } from 'lucide-react';
 import { McpPage } from './McpPage';
 import { useEffect, useState } from "react";
 import { formatDateTime } from "@shared/health";
@@ -19,12 +20,13 @@ const FORM = "bg-card border border-border rounded-xl p-[14px] mb-[14px] flex fl
 const ROW = "flex justify-between items-center gap-[12px]";
 
 const groups = [
-  ['general', '通用', Settings], ['phone', '连接手机', Smartphone], ['checks', '账号检测', ShieldCheck],
+  ['general', '通用', Settings], ['library', '作品库', FolderOpen], ['phone', '连接手机', Smartphone], ['checks', '账号检测', ShieldCheck],
   ['ai', '给 AI 用', Bot], ['advanced', '高级', Gauge],
 ] as const;
 export type SettingsGroup = typeof groups[number][0];
 
-export function SettingsPage({ state, group, onSelect }: {
+export function SettingsPage({ state, group, onSelect, onConfigured }: {
+  onConfigured: (mode: "creation" | "accounts") => void;
   state: AppState; group: SettingsGroup; onSelect: (group: SettingsGroup) => void;
 }) {
   const { settings } = state;
@@ -84,6 +86,7 @@ export function SettingsPage({ state, group, onSelect }: {
               <ScreenUnlockSection settings={settings} />
               <WechatCopySection />
             </>}
+            {group === 'library' && <LibrarySettings onDone={onConfigured} />}
             {group === 'phone' && <PhonePairingSection />}
             {group === 'checks' && (
               <section className={FORM}>

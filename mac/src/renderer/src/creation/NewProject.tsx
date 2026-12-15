@@ -216,7 +216,7 @@ export function NewProject({ creation, dropRef, onClose, onCreated }: {
               </div>
               {models.length > 1 && (
                 <div className={ROW}>
-                  <span className={LABEL}>模型</span>
+                  <span className={LABEL}>{models.some(m => m.id.startsWith("agent:")) ? "制作 Agent" : "模型"}</span>
                   <div className="flex min-w-0 items-center gap-3">
                     {/* 默认模型的 id 是空串，Select 把空串当「没选」，界面上用 default 代替 */}
                     <Select value={spec.model || "default"} onValueChange={(id) => setSpec((s) => ({ ...s, model: id === "default" ? "" : id }))}>
@@ -227,7 +227,7 @@ export function NewProject({ creation, dropRef, onClose, onCreated }: {
                         ))}
                       </SelectContent>
                     </Select>
-                    <span className="min-w-0 text-xs text-muted-foreground">以后每一轮修改都用这个模型</span>
+                    <span className="min-w-0 text-xs text-muted-foreground">项目后续修改沿用本次选择</span>
                   </div>
                 </div>
               )}
