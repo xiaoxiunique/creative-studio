@@ -3,7 +3,7 @@ import { Plus } from "lucide-react";
  * 创作的项目列表（照 CreationHomeView / CreationProjectRow）：有进行中一轮的排前，其余按最近活动，
  * 搜索框下面按标签分 tab（全占说、儿童英语对话…，运营选题给自己做的项目打的），按 今天 / 昨天 / 更早 分组；每行封面（按图片比例）、标题、在做什么或最后一句、时间，发过的平台在下面各一个小标签。
  */
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { PlatformMark } from "../components";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { useNow } from "../api";
 import type { SocketStatus } from "../amuxSocket";
 import { mediaUrl, type AmuxConfig } from "./client";
+import { coverPreviewRect } from './coverPreview';
 import { OTHER_TAB, dayGroup, inTab, previewAfterTitle, projectPreview, projectTabs, relativeTime, seconds, stageText, versionTitle } from "./rules";
 import type { CreationProject } from "./types";
 
@@ -53,6 +54,56 @@ export function ImagePreview({ url, onClose }: { url: string | null; onClose: ()
 }
 
 const TAB_KEY = "creation.tab";
+
+/** 整个列表共用一个计时器和一张大图，悬停时不重画几百个项目。 */
+function ProjectRows({ children }: { children: ReactNode }) {
+  const timer = useRef<number | undefined>(undefined);
+  const [preview, setPreview] = useState<{ src: string; rect: ReturnType<typeof coverPreviewRect> } | null>(null);
+  const dismiss = useCallback(() => {
+    window.clearTimeout(timer.current);
+    timer.current = undefined;
+    setPreview(null);
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener('blur', dismiss);
+    window.addEventListener('resize', dismiss);
+    window.addEventListener('keydown', dismiss);
+    return () => {
+      window.clearTimeout(timer.current);
+      window.removeEventListener('blur', dismiss);
+      window.removeEventListener('resize', dismiss);
+      window.removeEventListener('keydown', dismiss);
+    };
+  }, [dismiss]);
+
+  const hover = (event: MouseEvent<HTMLDivElement>) => {
+    const row = event.target instanceof Element ? event.target.closest('button') : null;
+    // 从缩略图移到同一行的文字，不重新计时。
+    if (event.relatedTarget instanceof Node && row?.contains(event.relatedTarget)) return;
+    dismiss();
+    if (!row || event.buttons) return;
+    const pending = window.setTimeout(async () => {
+      const image = row.querySelector('img');
+      if (!image) return;
+      // 封面慢于 1 秒时等它加载，但不能让过期的预览重新弹出。
+      if (!image.complete) await image.decode().catch(() => {});
+      if (timer.current !== pending || !row.matches(':hover') || !image.naturalWidth || !image.naturalHeight) return;
+      const rect = coverPreviewRect(row.getBoundingClientRect(), image.naturalWidth / image.naturalHeight, window.innerHeight);
+      setPreview({ src: image.currentSrc, rect });
+    }, 1000);
+    timer.current = pending;
+  };
+
+  return (
+    <div className="flex-1 overflow-y-auto px-[10px] pb-[10px]" onMouseOver={hover}
+      onMouseLeave={dismiss} onMouseDown={dismiss} onScroll={dismiss}>
+      {children}
+      {preview && <img src={preview.src} alt="" style={preview.rect} onError={dismiss}
+        className="fixed z-50 pointer-events-none rounded-xl bg-card shadow-xl ring-1 ring-border motion-safe:animate-in fade-in duration-150" />}
+    </div>
+  );
+}
 
 function subtitle(p: CreationProject) {
   if (p.run) return <><span className="inline-block size-[7px] rounded-full bg-primary mr-[5px] align-[1px]" />{stageText(p.run.stage, "正在理解你的要求")}</>;
@@ -101,7 +152,7 @@ export function ProjectList({ collapsed, onNew, projects, selected, onSelect, co
           ))}
         </div>
       )}
-      <div className="flex-1 overflow-y-auto px-[10px] pb-[10px]">
+      <ProjectRows>
         {shown.map((p, i) => {
           // 进行中的排在最前，不管日期都算「今天」
           const group = p.run ? "今天" : dayGroup(p.updatedAt, new Date(now));
@@ -127,7 +178,7 @@ export function ProjectList({ collapsed, onNew, projects, selected, onSelect, co
         })}
         {projects.length > 0 && shown.length === 0 && <div className="text-muted-foreground text-xs py-[12px] px-[8px]">{current === OTHER_TAB ? "没有未分类的项目" : "没有匹配的项目"}</div>}
         {!error && connection !== "offline" && projects.length === 0 && <div className="text-muted-foreground text-xs py-[12px] px-[8px]">{connection === "connecting" ? "正在连接拍板…" : "还没有项目"}</div>}
-      </div>
+      </ProjectRows>
     </aside>
   );
 }
