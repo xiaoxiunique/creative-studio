@@ -1,0 +1,6 @@
+{
+  "voices": [
+    { "id": "tingting", "title": "婷婷", "summary": "系统普通话", "spec": "macOS 系统语音婷婷，每段在 narration 里写一句旁白" },
+    { "id": "none", "title": "不要配音", "spec": "只用字幕，省略 narration 字段" }
+  ]
+}

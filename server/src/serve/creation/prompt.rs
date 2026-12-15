@@ -69,6 +69,14 @@ fn quote_block(quotes: &[Quote]) -> String {
     format!("\n\n引用的位置：\n{}", lines.join("\n"))
 }
 
+/// A starter library has a local, dependency-free entry point. Other libraries
+/// keep the original build instructions, including custom kits and registry.
+fn starter(root: &Path) -> bool {
+    root.join("paiban-render.js").is_file()
+}
+
+const STARTER_RULES: &str = "先读作品库根目录 AGENTS.md 和项目的 brief.md。只处理这个项目，读写 story.json 和本地插图，通过 ./build 生成成片，不安装依赖，不操作账号。按目标时长安排镜头。构建成功一次即停止构建，最后简短回答。";
+
 pub fn feedback_prompt(
     p: &ProjectRef,
     root: &Path,
@@ -88,6 +96,12 @@ pub fn feedback_prompt(
     } else {
         texts.first().cloned().unwrap_or_default()
     };
+    if starter(root) {
+        return format!(
+            "{}[App 发来的意见] 项目 {}（{path}）\n\n意见：{list}{}\n\n{STARTER_RULES}\n把意见原话追加到 brief.md 的诉求。只修改指定段落，保留其它段落和插图，执行 `./build {} --note \"<修改说明>\"` 出下一版。\n\n{OUTPUT_CONTRACT}",
+            if interrupted { INTERRUPTED } else { "" }, p.name, quote_block(quotes), p.name,
+        );
+    }
     format!(
         "{}[App 发来的意见] 项目 {}（{path}）{}\n\n意见：{list}{}\n\n先把意见原话按顺序追加到 {path}/brief.md 的「## 诉求」，再改对应的片段，改完运行 `bun run build {} --note \"<改了什么>\"` 出新版本。{AGENT_RULES}\n\n{}\n\n{OUTPUT_CONTRACT}",
         if interrupted { INTERRUPTED } else { "" },
@@ -122,6 +136,12 @@ pub fn create_prompt(
             list.join("\n")
         )
     };
+    if starter(root) {
+        return format!(
+            "{}[App 新建的项目] {}（{path}）{}{extra}\n\n{STARTER_RULES}\n用户原话和所选比例、配音详见 {path}/brief.md。请直接完成短片并执行 `./build {} --note \"初版\"`。\n\n{OUTPUT_CONTRACT}",
+            if interrupted { INTERRUPTED } else { "" }, p.name, quote_block(quotes), p.name,
+        );
+    }
     format!(
         "{}[App 新建的项目] {}（{path}，{} 档）。{path}/brief.md 已建好，「## 诉求」里是用户原话；有「## 规格」的话，那是用户在 App 里选好的比例、配音和风格，必须照做，不要换成别的项目的做法。{}{extra}\n\n按 AGENTS.md 的「视频生成步骤」补齐 brief（关联项目、分镜表）、project.mjs、segments/，运行 `bun run registry` 更新项目索引，然后运行 `bun run build {} --note \"初版\"` 出第一版。拿不准的地方按最合理的假设做，并在回复里列出来让用户确认。{AGENT_RULES}\n\n{OUTPUT_CONTRACT}",
         if interrupted { INTERRUPTED } else { "" },

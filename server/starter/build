@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+  echo "需要 ffmpeg 和 ffprobe。使用 Homebrew 可运行 brew install ffmpeg。" >&2
+  exit 1
+fi
+exec /usr/bin/osascript -l JavaScript paiban-render.js "$@"
