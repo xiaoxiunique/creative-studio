@@ -1,0 +1,133 @@
+#!/usr/bin/env bun
+// bun scripts/readme-charts.ts 复现 README 的 2026 年快照。12 月 15 日的全天播放量尚未结算。
+import { Database } from 'bun:sqlite';
+import { mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const file = join(homedir(), 'Library/Application Support/shushu-desktop/shushu.sqlite');
+using db = new Database(`${pathToFileURL(file)}?mode=ro`, { readonly: true });
+const channels = 'channels:1017748644';
+const douyin = 'douyin:3692623364883168';
+const automation = '11-07';
+
+type Point = { day: string; value: number };
+const query = db.query<Point, [string, string, string, string]>(`
+  SELECT substr(day, 6) AS day, value FROM account_metric
+  WHERE accountId = ? AND metric = ? AND account_metric.day BETWEEN ? AND ?
+  ORDER BY account_metric.day
+`);
+const dayNumber = (day: string) => Date.parse(`2026-${day}`) / 86_400_000;
+
+function read(account: string, metric: 'followers' | 'daily_views', start: string, end: string) {
+  const rows = query.all(account, metric, `2026-${start}`, `2026-${end}`);
+  // 粉丝折线从各账号的首笔快照起画。计算日均播放则需要整个区间的数据。
+  const first = dayNumber(metric === 'followers' && rows.length ? rows[0].day : start);
+  if (rows.length !== dayNumber(end) - first + 1 ||
+      rows.some((p, i) => dayNumber(p.day) !== first + i || !Number.isSafeInteger(p.value) || p.value < 0)) {
+    throw new Error(`${account} 的 ${metric} 在 ${start} 至 ${end} 数据缺失或异常`);
+  }
+  return rows;
+}
+
+const ink = '#34312D';
+const green = '#3D7A5A';
+const muted = '#68655F';
+const left = 98;
+const bottom = 360;
+const round = (n: number) => Number(n.toFixed(3));
+const count = (n: number) => Math.round(n).toLocaleString('en-US');
+const date = (day: string) => day.split('-').map(Number).join(' 月 ') + ' 日';
+
+function card(title: string, start: string, end: string, description: string, plot: string) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="424" viewBox="0 0 1000 424"
+     role="img" aria-labelledby="title desc" font-family="system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="18" fill="${ink}">
+  <title id="title">${title}</title>
+  <desc id="desc">${description}</desc>
+  <rect x="0.5" y="0.5" width="999" height="423" rx="16" fill="white" stroke="#DEDCD7"/>
+  <text x="36" y="52" font-weight="700" font-size="26">${title}</text>
+  <text x="964" y="51" fill="${muted}" text-anchor="end">2026 年 ${date(start)} – ${date(end)}</text>
+${plot}
+</svg>
+`;
+}
+
+function axes(right: number, ticks: number[], y: (v: number) => number, days: string[], x: (day: string) => number) {
+  const grid = ticks.map(v => `    <path d="M${left} ${y(v)}H${right}" stroke="${v ? '#E8E6E2' : '#BCB9B3'}"/>
+    <text x="${left - 16}" y="${y(v) + 6}" text-anchor="end">${v >= 100_000 ? v / 10_000 + ' 万' : count(v)}</text>`);
+  const labels = days.map(day => `    <text x="${x(day)}" y="396" text-anchor="middle">${day}</text>`);
+  return `  <g fill="${muted}">
+${[...grid, ...labels].join('\n')}
+  </g>`;
+}
+
+function followersChart() {
+  const start = '11-01';
+  const end = '12-15';
+  const wx = read(channels, 'followers', start, end);
+  const dy = read(douyin, 'followers', start, end);
+  const right = 846;
+  const step = (right - left) / (dayNumber(end) - dayNumber(start));
+  const x = (day: string) => round(left + (dayNumber(day) - dayNumber(start)) * step);
+  const y = (v: number) => round(bottom - v / 15_000 * 265);
+  const grid = axes(right, [0, 3000, 6000, 9000, 12000, 15000], y,
+    [start, '11-08', '11-15', '11-22', '11-29', '12-06', end], x);
+
+  function line(name: string, color: string, points: Point[]) {
+    const first = points[0];
+    const last = points.at(-1)!;
+    const path = points.map(p => `${x(p.day)},${y(p.value)}`).join(' ');
+    return `  <g fill="${color}">
+    <polyline points="${path}" stroke="${color}" stroke-width="4" stroke-linejoin="round" fill="none"/>
+    <circle cx="${x(first.day)}" cy="${y(first.value)}" r="5"/>
+    <text x="${x(first.day)}" y="${y(first.value) - 14}" font-weight="600" text-anchor="middle">${count(first.value)}</text>
+    <circle cx="${right}" cy="${y(last.value)}" r="6"/>
+    <text x="${right + 18}" y="${y(last.value) - 5}" font-weight="600">${name}</text>
+    <text x="${right + 18}" y="${y(last.value) + 24}" font-size="26" font-weight="700">${count(last.value)}</text>
+  </g>`;
+  }
+  const change = (points: Point[]) =>
+    `从 ${points[0].day} 的 ${count(points[0].value)} 人增至 ${count(points.at(-1)!.value)} 人`;
+  return card('全占说 · 粉丝数（人）', start, end, `视频号${change(wx)}，抖音${change(dy)}。`,
+    [grid, line('视频号', green, wx), line('抖音', ink, dy)].join('\n'));
+}
+
+function viewsChart() {
+  const start = '09-30';
+  const end = '12-14';
+  const views = read(douyin, 'daily_views', start, end);
+  const peak = views.reduce((a, b) => a.value > b.value ? a : b);
+  const right = 950;
+  const step = (right - left) / views.length;
+  const x = (day: string) => round(left + (dayNumber(day) - dayNumber(start) + 0.5) * step);
+  const y = (v: number) => round(bottom - v / 400_000 * 256);
+  const grid = axes(right, [0, 100_000, 200_000, 300_000, 400_000], y,
+    [start, '10-10', '10-20', '10-30', automation, '11-17', '11-27', '12-07', end], x);
+
+  const split = views.findIndex(p => p.day === automation);
+  const boundary = left + step * split;
+  const average = (rows: Point[]) => count(rows.reduce((sum, p) => sum + p.value, 0) / rows.length);
+  const before = average(views.slice(0, split));
+  const after = average(views.slice(split));
+  const bars = views.map(({ day, value }) =>
+    `  <rect x="${round(x(day) - 4)}" y="${y(value)}" width="8" height="${round(bottom - y(value))}" fill="${day < automation ? muted : ink}"/>`);
+  return card('全占说 · 抖音每日播放量（次）', start, end,
+    `${automation} 开始自动化运营，之前 ${split} 天日均 ${before} 次，之后 ${views.length - split} 天日均 ${after} 次。`,
+    `${grid}
+${bars.join('\n')}
+  <path d="M${boundary} 98V${bottom}" stroke="${green}" stroke-width="2" stroke-dasharray="5 5"/>
+  <text x="${boundary}" y="89" text-anchor="middle" fill="${green}" font-weight="600">${automation} 开始自动化运营</text>
+  <text x="${x(peak.day) - 14}" y="${y(peak.value) + 7}" text-anchor="end">${peak.day} · ${count(peak.value)} 次</text>
+  <g text-anchor="middle" font-size="21" font-weight="600">
+    <text x="${(left + boundary) / 2}" y="208" fill="${muted}">日均 ${before} 次</text>
+    <text x="${(boundary + right) / 2}" y="208">日均 ${after} 次</text>
+  </g>`);
+}
+
+const followers = followersChart();
+const views = viewsChart();
+const output = join(import.meta.dir, '../assets/readme');
+mkdirSync(output, { recursive: true });
+await Bun.write(join(output, 'growth-followers.svg'), followers);
+await Bun.write(join(output, 'growth-views.svg'), views);
