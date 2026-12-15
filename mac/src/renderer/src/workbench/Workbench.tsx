@@ -52,6 +52,7 @@ function Workspace({ state, route, navigate, onConfigured }: Props & { onConfigu
   // 设置里改了 amux 地址 / 令牌，或重新生成了服务端令牌，创作立刻断开旧连接、按新配置重连
   const target = `${amuxTarget(state.settings)}\n${state.backendRevision}`;
   const creation = useCreation(target);
+  const unconfigured = creation.error === "请先在 Mac 上完成设置";
   const creating = creation.projects.filter((p) => p.run && isActiveRun(p.run.status)).length;
   const [mode, setMode] = useState<Mode>(() => bridge.demo ? "creation" : initialMode(loadMode(), route.path));
   const [settings, setSettings] = useState<SettingsGroup | null>(
@@ -148,7 +149,13 @@ function Workspace({ state, route, navigate, onConfigured }: Props & { onConfigu
       </nav>
       {/* 右边整块铺底色：只有模式栏透出毛玻璃，切模式时也不会露出上一帧 */}
       <div className="flex flex-1 min-w-0 flex-col bg-background">
-        {creation.connection === 'offline' && (
+        {unconfigured && !settings && mode !== "accounts" && (
+          <div role="status" className="flex items-center justify-center gap-3 border-b bg-muted py-2 text-sm">
+            请先在 Mac 上完成设置
+            <Button size="xs" variant="outline" onClick={() => setSettings("library")}>设置作品库</Button>
+          </div>
+        )}
+        {!unconfigured && creation.connection === 'offline' && (
           <div role="status" className="flex items-center justify-center gap-3 border-b bg-fill-warning py-2 text-warning">
             <WifiOff size={16} /><span title={creation.config?.httpBase}>连不上拍板服务</span>
             <Button size="xs" variant="outline" onClick={creation.retry}>重试</Button>

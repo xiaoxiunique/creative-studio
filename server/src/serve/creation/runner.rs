@@ -268,6 +268,9 @@ impl RunManager {
     pub(crate) fn bp_command(&self, prompt: &str, model: Option<&str>) -> tokio::process::Command {
         let cfg = &self.inner.cfg;
         let mut cmd = tokio::process::Command::new(&cfg.bp);
+        if cfg.agent.is_some() {
+            cmd.env("PATH", crate::config::search_path());
+        }
         cmd.args(["-p", prompt, "--json", "--cwd"]).arg(&cfg.root);
         let model = model.unwrap_or(&cfg.model);
         if !model.trim().is_empty() {

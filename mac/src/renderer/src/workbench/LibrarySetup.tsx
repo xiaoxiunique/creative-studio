@@ -171,7 +171,13 @@ export function FirstRun({ config, onDone }: { config: LibraryConfig; onDone: Do
               <div><p className="font-medium text-foreground">第一次做片</p>选空目录后，拍板会准备一份起步模板。Agent 写分镜和插图，Mac 负责排字幕、配音和合成。</div>
             </div>
           </>}
-          {step === 1 && <AgentPicker form={form} />}
+          {step === 1 && <>
+            <AgentPicker form={form} />
+            {!form.checking && !form.agents.some(canSelect) && <div className="flex items-center gap-2 text-sm text-muted-foreground">
+              <span>暂时没有可用的制作工具。安装并登录后，点「重新检测」。</span>
+              <Button variant="link" onClick={() => onDone("accounts")}>先管理账号</Button>
+            </div>}
+          </>}
           {step === 2 && <>
             <section className="rounded-xl border bg-card p-5">
               <div className="mb-4 flex items-center gap-3">{["douyin", "channels", "xiaohongshu", "bilibili", "kuaishou", "youtube"].map(p => <PlatformMark key={p} platform={p} size={32} />)}</div>
@@ -216,7 +222,7 @@ function EditLibrary({ config, onDone }: { config: LibraryConfig; onDone: Done }
 
 export function LibrarySettings({ onDone }: { onDone: Done }) {
   const [status, setStatus] = useState<Status | null>();
-  useEffect(() => { void libraryStatus().then(setStatus); }, []);
+  useEffect(() => { void libraryStatus().then(setStatus).catch(() => setStatus(null)); }, []);
   if (status === undefined) return <p>正在读取设置…</p>;
   if (!status?.ok) return <p>{status?.error || "请在连接本机拍板服务后设置作品库。"}</p>;
   return <EditLibrary config={status.data} onDone={onDone} />;

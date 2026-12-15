@@ -270,8 +270,9 @@ fn configure(path: &Path, selection: Selection) -> Result<ConfigFile> {
         .parse::<toml_edit::DocumentMut>()
         .context("配置格式有误")?;
     if let Some(c) = old.creation {
-        if old.original_library.is_none() && c.root != root {
-            doc["original_library"] = toml_edit::value(c.root.to_string_lossy().to_string());
+        let primary = c.root.canonicalize().unwrap_or(c.root);
+        if old.original_library.is_none() && primary != root {
+            doc["original_library"] = toml_edit::value(primary.to_string_lossy().to_string());
         }
     }
     doc["creation"]["root"] = toml_edit::value(root.to_string_lossy().to_string());
