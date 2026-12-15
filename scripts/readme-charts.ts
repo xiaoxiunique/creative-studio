@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 // bun scripts/readme-charts.ts 复现 README 的 2026 年快照。12 月 15 日的全天播放量尚未结算。
+// 粉丝和抖音每日播放读薯薯的每日快照；视频号没有每日播放快照，逐条作品的播放从薯薯 MCP 的只读工具 channels_list_posts 取。
 import { Database } from 'bun:sqlite';
 import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -125,9 +126,73 @@ ${bars.join('\n')}
   </g>`);
 }
 
+type Post = { publishedAt: string | null; metrics: { views?: number | null } };
+async function channelsPosts(): Promise<Post[]> {
+  const config = await Bun.file(join(homedir(), '.config/amux/config.toml')).text().catch(() => '');
+  const token = process.env.SHUSHU_TOKEN ?? config.match(/shushu[\s\S]*?token\s*=\s*"([^"]+)"/)?.[1];
+  const posts: Post[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < 40; page++) {
+    const res = await fetch('http://127.0.0.1:8792/mcp', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call',
+        params: { name: 'channels_list_posts', arguments: cursor ? { accountId: channels, cursor } : { accountId: channels } } }),
+    });
+    const reply = await res.json() as { result?: { isError?: boolean; content?: { text: string }[] } };
+    const text = reply.result?.content?.[0]?.text;
+    if (!text || reply.result?.isError) throw new Error(`读视频号作品失败：${text ?? res.status}`);
+    const body = JSON.parse(text) as { posts: Post[]; nextCursor?: string };
+    posts.push(...body.posts);
+    if (!body.nextCursor || body.posts.length === 0) break;
+    cursor = body.nextCursor;
+  }
+  return posts;
+}
+
+// 按北京时间的发布周（周一起）汇总当周发布作品至今的累计播放
+function channelsChart(posts: Post[]) {
+  const start = '10-26';
+  const end = '12-13';
+  const weeks: { day: string; views: number; posts: number }[] = [];
+  for (let d = dayNumber(start); d <= dayNumber(end); d += 7) {
+    weeks.push({ day: new Date(d * 86_400_000).toISOString().slice(5, 10), views: 0, posts: 0 });
+  }
+  for (const p of posts) {
+    if (!p.publishedAt) continue;
+    const local = new Date(Date.parse(p.publishedAt) + 8 * 3_600_000).toISOString().slice(5, 10);
+    if (!local.startsWith('1') || dayNumber(local) < dayNumber(start) || dayNumber(local) > dayNumber(end)) continue;
+    const week = weeks[Math.floor((dayNumber(local) - dayNumber(start)) / 7)];
+    week.views += p.metrics.views ?? 0;
+    week.posts += 1;
+  }
+  const right = 950;
+  const slot = (right - left) / weeks.length;
+  const x = (i: number) => round(left + slot * (i + 0.5));
+  const y = (v: number) => round(bottom - v / 1_000_000 * 256);
+  const ticks = [0, 250_000, 500_000, 750_000, 1_000_000];
+  const grid = ticks.map(v => `    <path d="M${left} ${y(v)}H${right}" stroke="${v ? '#E8E6E2' : '#BCB9B3'}"/>
+    <text x="${left - 16}" y="${y(v) + 6}" text-anchor="end">${v ? v / 10_000 + ' 万' : 0}</text>`);
+  const label = (day: string) => day.split('-').map(Number).join('/');
+  const bars = weeks.map((w, i) => `  <rect x="${round(x(i) - slot * 0.32)}" y="${y(w.views)}" width="${round(slot * 0.64)}" height="${round(bottom - y(w.views))}" rx="4" fill="${i === weeks.length - 1 ? muted : green}"/>
+  <text x="${x(i)}" y="${y(w.views) - 30}" text-anchor="middle" font-weight="700">${(w.views / 10_000).toFixed(1)} 万</text>
+  <text x="${x(i)}" y="${y(w.views) - 8}" text-anchor="middle" fill="${muted}" font-size="15">${w.posts} 条</text>
+  <text x="${x(i)}" y="396" text-anchor="middle" fill="${muted}">${label(w.day)} 周</text>`);
+  const total = weeks.reduce((sum, w) => sum + w.views, 0);
+  return card('全占说 · 视频号每周发布作品的播放（次）', start, end,
+    `按发布周汇总，${weeks.length} 周共 ${count(total)} 次播放；最近一周的作品还在继续涨。`,
+    `  <g fill="${muted}">
+${grid.join('\n')}
+  </g>
+${bars.join('\n')}
+  <text x="964" y="80" text-anchor="end" fill="${muted}" font-size="15">按发布周汇总，播放累计到采集当天；最近一周还在涨</text>`);
+}
+
 const followers = followersChart();
+const channelsViews = channelsChart(await channelsPosts());
 const views = viewsChart();
 const output = join(import.meta.dir, '../assets/readme');
 mkdirSync(output, { recursive: true });
 await Bun.write(join(output, 'growth-followers.svg'), followers);
 await Bun.write(join(output, 'growth-views.svg'), views);
+await Bun.write(join(output, 'growth-channels.svg'), channelsViews);

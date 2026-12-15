@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="424" viewBox="0 0 1000 424"
+     role="img" aria-labelledby="title desc" font-family="system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="18" fill="#34312D">
+  <title id="title">全占说 · 视频号每周发布作品的播放（次）</title>
+  <desc id="desc">按发布周汇总，7 周共 3,179,292 次播放；最近一周的作品还在继续涨。</desc>
+  <rect x="0.5" y="0.5" width="999" height="423" rx="16" fill="white" stroke="#DEDCD7"/>
+  <text x="36" y="52" font-weight="700" font-size="26">全占说 · 视频号每周发布作品的播放（次）</text>
+  <text x="964" y="51" fill="#68655F" text-anchor="end">2026 年 10 月 26 日 – 12 月 13 日</text>
+  <g fill="#68655F">
+    <path d="M98 360H950" stroke="#BCB9B3"/>
+    <text x="82" y="366" text-anchor="end">0</text>
+    <path d="M98 296H950" stroke="#E8E6E2"/>
+    <text x="82" y="302" text-anchor="end">25 万</text>
+    <path d="M98 232H950" stroke="#E8E6E2"/>
+    <text x="82" y="238" text-anchor="end">50 万</text>
+    <path d="M98 168H950" stroke="#E8E6E2"/>
+    <text x="82" y="174" text-anchor="end">75 万</text>
+    <path d="M98 104H950" stroke="#E8E6E2"/>
+    <text x="82" y="110" text-anchor="end">100 万</text>
+  </g>
+  <rect x="119.908" y="358.579" width="77.897" height="1.421" rx="4" fill="#3D7A5A"/>
+  <text x="158.857" y="328.579" text-anchor="middle" font-weight="700">0.6 万</text>
+  <text x="158.857" y="350.579" text-anchor="middle" fill="#68655F" font-size="15">14 条</text>
+  <text x="158.857" y="396" text-anchor="middle" fill="#68655F">10/26 周</text>
+  <rect x="241.622" y="339.962" width="77.897" height="20.038" rx="4" fill="#3D7A5A"/>
+  <text x="280.571" y="309.962" text-anchor="middle" font-weight="700">7.8 万</text>
+  <text x="280.571" y="331.962" text-anchor="middle" fill="#68655F" font-size="15">48 条</text>
+  <text x="280.571" y="396" text-anchor="middle" fill="#68655F">11/2 周</text>
+  <rect x="363.337" y="275.002" width="77.897" height="84.998" rx="4" fill="#3D7A5A"/>
+  <text x="402.286" y="245.002" text-anchor="middle" font-weight="700">33.2 万</text>
+  <text x="402.286" y="267.002" text-anchor="middle" fill="#68655F" font-size="15">35 条</text>
+  <text x="402.286" y="396" text-anchor="middle" fill="#68655F">11/9 周</text>
+  <rect x="485.051" y="220.98" width="77.897" height="139.02" rx="4" fill="#3D7A5A"/>
+  <text x="524" y="190.98" text-anchor="middle" font-weight="700">54.3 万</text>
+  <text x="524" y="212.98" text-anchor="middle" fill="#68655F" font-size="15">33 条</text>
+  <text x="524" y="396" text-anchor="middle" fill="#68655F">11/16 周</text>
+  <rect x="606.765" y="150.54" width="77.897" height="209.46" rx="4" fill="#3D7A5A"/>
+  <text x="645.714" y="120.53999999999999" text-anchor="middle" font-weight="700">81.8 万</text>
+  <text x="645.714" y="142.54" text-anchor="middle" fill="#68655F" font-size="15">34 条</text>
+  <text x="645.714" y="396" text-anchor="middle" fill="#68655F">11/23 周</text>
+  <rect x="728.48" y="129.952" width="77.897" height="230.048" rx="4" fill="#3D7A5A"/>
+  <text x="767.429" y="99.952" text-anchor="middle" font-weight="700">89.9 万</text>
+  <text x="767.429" y="121.952" text-anchor="middle" fill="#68655F" font-size="15">34 条</text>
+  <text x="767.429" y="396" text-anchor="middle" fill="#68655F">11/30 周</text>
+  <rect x="850.194" y="231.086" width="77.897" height="128.914" rx="4" fill="#68655F"/>
+  <text x="889.143" y="201.086" text-anchor="middle" font-weight="700">50.4 万</text>
+  <text x="889.143" y="223.086" text-anchor="middle" fill="#68655F" font-size="15">37 条</text>
+  <text x="889.143" y="396" text-anchor="middle" fill="#68655F">12/7 周</text>
+  <text x="964" y="80" text-anchor="end" fill="#68655F" font-size="15">按发布周汇总，播放累计到采集当天；最近一周还在涨</text>
+</svg>
