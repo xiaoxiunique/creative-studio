@@ -3,7 +3,7 @@
 use super::{is_authed, json_response, AppState};
 use crate::config::{self, ConfigFile, CreationConfig};
 use crate::serve::creation::agent::{installed, Agent, AGENTS};
-use crate::serve::{creation, ops};
+use crate::serve::{creation, creation::helper::Mcp, ops};
 use anyhow::{bail, ensure, Context, Result};
 use axum::{
     extract::{ConnectInfo, Query, Request, State},
@@ -59,14 +59,14 @@ struct Library {
 }
 
 impl Library {
-    fn open(config: ConfigFile) -> Self {
+    fn open(config: ConfigFile, mcp: &Mcp) -> Self {
         let demo = config.demo.enabled;
         let clock = config.ops.clone().unwrap_or_default();
         ops::set_ours(clock.plans);
         let ops = store_dir(&config).and_then(|dir| {
             let cfg = config.creation?;
             let mgr = creation::init(cfg, &dir, demo);
-            let ops = ops::Ops::new(mgr, ops::StateStore::new(dir.join("ops")));
+            let ops = ops::Ops::new(mgr, ops::StateStore::new(dir.join("ops")), mcp.clone());
             ops.set_enabled(!demo && clock.enabled);
             if demo {
                 ops.load_demo_followers(&config.demo);
@@ -89,11 +89,12 @@ impl Library {
 }
 
 #[derive(Clone)]
-pub(super) struct Workspace(Arc<RwLock<Library>>);
+pub(super) struct Workspace(Arc<RwLock<Library>>, Mcp);
 
 impl Workspace {
-    pub(super) fn new(config: ConfigFile) -> Self {
-        Self(Arc::new(RwLock::new(Library::open(config))))
+    pub(super) fn new(config: ConfigFile, port: u16, token: &str) -> Self {
+        let mcp = ops::assistant::mcp(port, token);
+        Self(Arc::new(RwLock::new(Library::open(config, &mcp))), mcp)
     }
 
     pub(super) async fn shutdown(&self) {
@@ -186,6 +187,10 @@ async fn detect(agent: Agent, cfg: Option<&CreationConfig>, path: &str) -> Value
     let bin = agent.bin(cfg);
     if !installed(bin, path) {
         return json!({"id":agent, "status":"missing"});
+    }
+    // Listing optional tools must not start an unselected private CLI.
+    if agent == Agent::Bp && !cfg.is_some_and(|c| c.helper_agent() == Agent::Bp) {
+        return json!({"id":agent, "status":"unknown"});
     }
     let args: &[&str] = match agent {
         Agent::Claude => &["auth", "status", "--json"],
@@ -354,7 +359,7 @@ async fn save(
                 ops.set_enabled(false);
                 ops.mgr().reconnect();
             }
-            *current = Library::open(config);
+            *current = Library::open(config, &space.1);
             json_response(StatusCode::OK, response)
         }
         Err(e) => json_response(StatusCode::BAD_REQUEST, json!({"error":e.to_string()})),

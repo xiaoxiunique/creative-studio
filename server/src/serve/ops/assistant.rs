@@ -4,20 +4,19 @@
 //! every turn.
 
 use super::Ops;
+use crate::serve::creation::{
+    agent::{Agent, Job},
+    helper::{self, Mcp},
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
-use std::process::Stdio;
-use std::sync::OnceLock;
 use std::time::Duration;
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 
 pub const AGENTS: [&str; 2] = ["claude", "codex"];
-const DEFAULT_AGENT: &str = "claude";
 const RUN_LIMIT: Duration = Duration::from_secs(10 * 60);
 /// Earlier messages handed to an agent that has not been in the talk yet.
 const CARRIED: usize = 12;
-const TOKEN_ENV: &str = "SHIZHEN_OPS_TOKEN";
 const FILE: &str = "_assistant.json";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -55,35 +54,24 @@ pub(crate) struct Runtime {
     pub(super) busy: bool,
     /// What the agent is doing now, from its last tool call.
     progress: Option<String>,
-    /// Binaries by agent; found on first use unless set (tests).
-    pub(crate) bins: BTreeMap<String, String>,
 }
 
 /// Where the agents reach the ops tools, and the token they send.
-static MCP: OnceLock<(String, String)> = OnceLock::new();
-
-pub fn configure(port: u16, token: &str) {
-    let _ = MCP.set((
-        format!("http://127.0.0.1:{port}/mcp/ops"),
-        token.to_string(),
-    ));
-}
-
-fn mcp() -> (String, String) {
-    MCP.get()
-        .cloned()
-        .unwrap_or_else(|| ("http://127.0.0.1:8821/mcp/ops".into(), String::new()))
-}
-
-use crate::config::search_path;
-
-fn find_bin(name: &str) -> String {
-    search_path()
-        .split(':')
-        .map(|d| std::path::Path::new(d).join(name))
-        .find(|p| p.is_file())
-        .map(|p| p.display().to_string())
-        .unwrap_or_else(|| name.to_string())
+pub(crate) fn mcp(port: u16, token: &str) -> Mcp {
+    Mcp {
+        name: "ops",
+        url: format!("http://127.0.0.1:{port}/mcp/ops"),
+        token: token.to_string(),
+        tools: &[
+            "ops_list_plans",
+            "ops_get_plan",
+            "ops_accounts",
+            "ops_create_plan",
+            "ops_update_plan",
+            "ops_tell_plan",
+        ],
+        timeout: Duration::from_secs(120),
+    }
 }
 
 /// What a tool call is doing, for the line under the working bubble.
@@ -120,6 +108,13 @@ fn system_prompt(clock_on: bool) -> String {
 }
 
 impl Ops {
+    fn default_assistant(&self) -> &'static str {
+        match self.mgr().config().agent {
+            Some(Agent::Codex) => "codex",
+            _ => "claude",
+        }
+    }
+
     fn assistant_file(&self) -> std::path::PathBuf {
         self.inner.store.dir.join(FILE)
     }
@@ -163,7 +158,7 @@ impl Ops {
         self.with_assistant(|rt| {
             let st = rt.state.as_ref().expect("loaded");
             let agent = if st.agent.is_empty() {
-                DEFAULT_AGENT
+                self.default_assistant()
             } else {
                 &st.agent
             };
@@ -201,7 +196,7 @@ impl Ops {
         if let Some(a) = agent.filter(|a| !AGENTS.contains(a)) {
             return Err(format!("不认识的助手：{a}"));
         }
-        let (agent, session, prompt, bin) = self.with_assistant(|rt| {
+        let (agent, session, prompt) = self.with_assistant(|rt| {
             if rt.busy {
                 return Err("助手正在回话，等这一轮做完".to_string());
             }
@@ -209,7 +204,7 @@ impl Ops {
             let agent = agent
                 .map(str::to_string)
                 .or_else(|| Some(st.agent.clone()).filter(|a| !a.is_empty()))
-                .unwrap_or_else(|| DEFAULT_AGENT.into());
+                .unwrap_or_else(|| self.default_assistant().into());
             let session = st.sessions.get(&agent).cloned();
             let prompt = match &session {
                 Some(_) => text.clone(),
@@ -235,29 +230,17 @@ impl Ops {
             self.save_assistant(&st);
             rt.busy = true;
             rt.progress = None;
-            let bin = rt
-                .bins
-                .entry(agent.clone())
-                .or_insert_with(|| match agent.as_str() {
-                    "codex" => self
-                        .mgr()
-                        .codex()
-                        .map(str::to_string)
-                        .unwrap_or_else(|| find_bin("codex")),
-                    _ => find_bin("claude"),
-                })
-                .clone();
-            Ok((agent, session, prompt, bin))
+            Ok((agent, session, prompt))
         })?;
         let me = self.clone();
         tokio::spawn(async move {
             let system = system_prompt(me.enabled());
             let mut out = me
-                .run_assistant(&bin, &agent, &system, &prompt, session.as_deref())
+                .run_assistant(&agent, &system, &prompt, session.as_deref())
                 .await;
-            if session.is_some() && !out.ok && out.text.trim().is_empty() {
+            if session.is_some() && out.lost_session {
                 // The session is gone (cleared, another machine): start a new one.
-                out = me.run_assistant(&bin, &agent, &system, &prompt, None).await;
+                out = me.run_assistant(&agent, &system, &prompt, None).await;
             }
             me.with_assistant(|rt| {
                 let st = rt.state.as_mut().expect("loaded");
@@ -267,11 +250,9 @@ impl Ops {
                 if let Some(m) = st.messages.iter_mut().rev().find(|m| m.role == "agent") {
                     m.status = Some(if out.ok { "done" } else { "failed" }.into());
                     m.text = match (out.ok, out.text.trim()) {
+                        (false, _) if out.error.is_some() => out.error.unwrap(),
                         (_, t) if !t.is_empty() => t.to_string(),
                         (true, _) => "（做完了，没有说话）".into(),
-                        (false, _) if out.missing => {
-                            format!("找不到 {agent}，先在这台 Mac 上装好并登录")
-                        }
                         (false, _) => "这一轮没做成，再说一次试试".into(),
                     };
                     m.at = crate::serve::server::now_iso();
@@ -291,105 +272,54 @@ impl Ops {
 
     async fn run_assistant(
         &self,
-        bin: &str,
-        agent: &str,
+        name: &str,
         system: &str,
         prompt: &str,
         session: Option<&str>,
-    ) -> Outcome {
-        let (url, token) = mcp();
-        let mut cmd = tokio::process::Command::new(bin);
-        if agent == "codex" {
-            cmd.arg("exec");
-            if let Some(s) = session {
-                cmd.arg("resume").arg(s);
-            }
-            let prompt = match session {
-                Some(_) => prompt.to_string(),
-                None => format!("{system}\n\n{prompt}"),
-            };
-            cmd.arg("--json")
-                .arg("--skip-git-repo-check")
-                .arg("-c")
-                .arg("sandbox_mode=\"read-only\"")
-                .arg("-c")
-                .arg(format!("mcp_servers.ops.url=\"{url}\""))
-                .arg("-c")
-                .arg(format!(
-                    "mcp_servers.ops.bearer_token_env_var=\"{TOKEN_ENV}\""
-                ))
-                .arg("-c")
-                .arg("mcp_servers.ops.default_tools_approval_mode=\"approve\"")
-                .arg(prompt);
+    ) -> helper::Reply {
+        let agent = if name == "codex" {
+            Agent::Codex
         } else {
-            let config = json!({"mcpServers": {"ops": {"type": "http", "url": url,
-                "headers": {"Authorization": format!("Bearer ${{{TOKEN_ENV}}}")}}}});
-            cmd.arg("-p")
-                .arg(prompt)
-                .arg("--output-format")
-                .arg("stream-json")
-                .arg("--verbose")
-                .arg("--setting-sources")
-                .arg("")
-                .arg("--strict-mcp-config")
-                .arg("--mcp-config")
-                .arg(config.to_string())
-                .arg("--tools")
-                .arg("")
-                .arg("--allowedTools")
-                .arg("mcp__ops")
-                .arg("--append-system-prompt")
-                .arg(system);
-            if let Some(s) = session {
-                cmd.arg("--resume").arg(s);
-            }
+            Agent::Claude
+        };
+        let cfg = self.mgr().config();
+        let first;
+        let prompt = if agent == Agent::Codex && session.is_none() {
+            first = format!("{system}\n\n{prompt}");
+            &first
+        } else {
+            prompt
+        };
+        let mut cmd = agent.command(cfg, Job::Assistant, "", prompt, session);
+        if agent == Agent::Claude {
+            cmd.args(["--setting-sources", "", "--append-system-prompt", system]);
         }
-        cmd.current_dir(self.root())
-            .env("PATH", search_path())
-            .env(TOKEN_ENV, token)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .process_group(0)
-            .kill_on_drop(true);
-        let mut child = match cmd.spawn() {
-            Ok(c) => c,
-            Err(e) => {
-                return Outcome {
-                    missing: e.kind() == std::io::ErrorKind::NotFound,
-                    ..Default::default()
+        helper::run(
+            agent,
+            cmd,
+            Some(&self.inner.mcp),
+            RUN_LIMIT,
+            |_| {},
+            |event| {
+                if event["type"] == "item.started" && event["item"]["type"] == "mcp_tool_call" {
+                    let item = &event["item"];
+                    self.set_progress(describe(
+                        item["tool"].as_str().unwrap_or(""),
+                        &item["arguments"],
+                    ));
+                } else if event["type"] == "assistant" {
+                    for block in event["message"]["content"].as_array().into_iter().flatten() {
+                        if block["type"] == "tool_use" {
+                            self.set_progress(describe(
+                                block["name"].as_str().unwrap_or(""),
+                                &block["input"],
+                            ));
+                        }
+                    }
                 }
-            }
-        };
-        let mut stderr = child.stderr.take().expect("piped stderr");
-        let mut lines = BufReader::new(child.stdout.take().expect("piped stdout")).lines();
-        let read = async {
-            let mut out = Outcome::default();
-            let mut failed = false;
-            while let Ok(Some(line)) = lines.next_line().await {
-                let Ok(e) = serde_json::from_str::<Value>(&line) else {
-                    continue;
-                };
-                match read_event(agent, &e) {
-                    Event::Session(s) => out.session = Some(s),
-                    Event::Tool(p) => self.set_progress(p),
-                    Event::Text(t) => out.text = t,
-                    Event::Failed => failed = true,
-                    Event::None => {}
-                }
-            }
-            let ok = child.wait().await.map(|s| s.success()).unwrap_or(false);
-            out.ok = ok && !failed;
-            let mut err = String::new();
-            let _ = stderr.read_to_string(&mut err).await;
-            if !out.ok && !err.trim().is_empty() {
-                eprintln!("ops: assistant ({agent}): {}", err.trim());
-            }
-            out
-        };
-        tokio::time::timeout(RUN_LIMIT, read)
-            .await
-            .unwrap_or_default()
+            },
+        )
+        .await
     }
 }
 
@@ -418,68 +348,11 @@ fn carried(messages: &[AssistantMessage]) -> String {
     )
 }
 
-enum Event {
-    Session(String),
-    Tool(String),
-    Text(String),
-    Failed,
-    None,
-}
-
-/// One line of `claude -p --output-format stream-json` or `codex exec --json`.
-fn read_event(agent: &str, e: &Value) -> Event {
-    let kind = e["type"].as_str().unwrap_or("");
-    if agent == "codex" {
-        return match kind {
-            "thread.started" => e["thread_id"]
-                .as_str()
-                .map_or(Event::None, |s| Event::Session(s.into())),
-            "item.started" if e["item"]["type"] == "mcp_tool_call" => Event::Tool(describe(
-                e["item"]["tool"].as_str().unwrap_or(""),
-                &e["item"]["arguments"],
-            )),
-            "item.completed" if e["item"]["type"] == "agent_message" => {
-                Event::Text(e["item"]["text"].as_str().unwrap_or("").into())
-            }
-            "turn.failed" => Event::Failed,
-            _ => Event::None,
-        };
-    }
-    match kind {
-        "system" if e["subtype"] == "init" => e["session_id"]
-            .as_str()
-            .map_or(Event::None, |s| Event::Session(s.into())),
-        "assistant" => {
-            let content = e["message"]["content"]
-                .as_array()
-                .cloned()
-                .unwrap_or_default();
-            content
-                .iter()
-                .rev()
-                .find(|c| c["type"] == "tool_use")
-                .map(|c| Event::Tool(describe(c["name"].as_str().unwrap_or(""), &c["input"])))
-                .unwrap_or(Event::None)
-        }
-        "result" if e["is_error"] == true => Event::Failed,
-        "result" => Event::Text(e["result"].as_str().unwrap_or("").into()),
-        _ => Event::None,
-    }
-}
-
-#[derive(Default)]
-struct Outcome {
-    text: String,
-    session: Option<String>,
-    ok: bool,
-    /// The binary is not installed.
-    missing: bool,
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::serve::ops::routes::tests::serve_with;
+    use crate::serve::creation::runner::noop_notifier;
+    use crate::serve::ops::routes::tests::{serve_config, Srv};
     use std::os::unix::fs::PermissionsExt;
 
     /// A CLI that logs its argv and prints `lines` (after `delay` seconds).
@@ -523,19 +396,23 @@ mod tests {
         panic!("assistant never finished");
     }
 
-    fn set_bins(ops: &Ops, bins: &[(&str, String)]) {
-        ops.with_assistant(|rt| {
-            for (k, v) in bins {
-                rt.bins.insert(k.to_string(), v.clone());
+    async fn with_bins(bins: &[(&str, String)]) -> Srv {
+        serve_config("false".into(), None, noop_notifier(), |cfg| {
+            for (key, bin) in bins {
+                match *key {
+                    "codex" => cfg.codex = Some(bin.clone()),
+                    "claude" => cfg.claude = Some(bin.clone()),
+                    _ => unreachable!(),
+                }
             }
-        });
+        })
+        .await
     }
 
     #[tokio::test]
     async fn claude_answers_and_resumes_its_session() {
         let tmp = tempfile::tempdir().unwrap();
-        let s = serve_with("true".into()).await;
-        set_bins(&s.ops, &[("claude", fake(tmp.path(), "claude", 0, CLAUDE))]);
+        let s = with_bins(&[("claude", fake(tmp.path(), "claude", 0, CLAUDE))]).await;
         let r = s
             .post("/api/ops/assistant/messages", json!({"text": "明天排了啥"}))
             .send()
@@ -576,14 +453,11 @@ mod tests {
     #[tokio::test]
     async fn switching_to_codex_carries_the_talk_and_keeps_both_sessions() {
         let tmp = tempfile::tempdir().unwrap();
-        let s = serve_with("true".into()).await;
-        set_bins(
-            &s.ops,
-            &[
-                ("claude", fake(tmp.path(), "claude", 0, CLAUDE)),
-                ("codex", fake(tmp.path(), "codex", 0, CODEX)),
-            ],
-        );
+        let s = with_bins(&[
+            ("claude", fake(tmp.path(), "claude", 0, CLAUDE)),
+            ("codex", fake(tmp.path(), "codex", 0, CODEX)),
+        ])
+        .await;
         s.ops.assistant_say("明天排了啥", None).unwrap();
         settled(&s.ops).await;
         s.ops.assistant_say("有几个选题", Some("codex")).unwrap();
@@ -614,8 +488,7 @@ mod tests {
     #[tokio::test]
     async fn one_turn_at_a_time_and_reset_waits_for_it() {
         let tmp = tempfile::tempdir().unwrap();
-        let s = serve_with("true".into()).await;
-        set_bins(&s.ops, &[("claude", fake(tmp.path(), "claude", 2, CLAUDE))]);
+        let s = with_bins(&[("claude", fake(tmp.path(), "claude", 2, CLAUDE))]).await;
         s.ops.assistant_say("明天排了啥", None).unwrap();
         let v = s.ops.assistant_json();
         assert_eq!(v["busy"], true);
@@ -644,7 +517,7 @@ mod tests {
 
     #[tokio::test]
     async fn bad_input_and_a_missing_cli_are_said_plainly() {
-        let s = serve_with("true".into()).await;
+        let s = with_bins(&[("claude", "/nonexistent/claude".into())]).await;
         let r = s
             .post("/api/ops/assistant/messages", json!({"text": "  "}))
             .send()
@@ -660,7 +533,6 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(r.status(), 400);
-        set_bins(&s.ops, &[("claude", "/nonexistent/claude".into())]);
         s.ops.assistant_say("hi", None).unwrap();
         settled(&s.ops).await;
         let v = s.ops.assistant_json();

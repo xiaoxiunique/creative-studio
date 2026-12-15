@@ -67,26 +67,39 @@ pub fn installed(bin: &str, path: &str) -> bool {
     std::env::split_paths(path).any(|p| p.is_absolute() && executable(&p.join(bin)))
 }
 
-impl RunManager {
-    pub(super) fn production_command(
-        &self,
-        choice: Option<&str>,
+/// Only production runs can override the library default per project.
+/// A legacy configuration can use agy for a video while bp still plans it.
+impl CreationConfig {
+    pub(crate) fn helper_agent(&self) -> Agent {
+        self.agent.unwrap_or(Agent::Bp)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Job {
+    Production,
+    Plan,
+    Assistant,
+    Text,
+    Post,
+}
+
+impl Agent {
+    /// Keep session syntax, CLI output formats and binary lookup in one place.
+    /// Auxiliary jobs must not inherit the production build permissions.
+    pub(crate) fn command(
+        self,
+        cfg: &CreationConfig,
+        job: Job,
+        model: &str,
         prompt: &str,
         session: Option<&str>,
-    ) -> (Agent, Command) {
-        let cfg = &self.inner.cfg;
-        let selected = choice.and_then(Agent::from_id);
-        let model = choice.filter(|_| selected.is_none()).unwrap_or(&cfg.model);
-        let agent = selected.unwrap_or_else(|| {
-            if model.starts_with("agy/") {
-                Agent::Agy
-            } else {
-                Agent::Bp
-            }
-        });
-        let mut cmd = Command::new(agent.bin(Some(cfg)));
-        match agent {
-            Agent::Claude => {
+    ) -> Command {
+        let mut cmd = Command::new(self.bin(Some(cfg)));
+        let write = matches!(job, Job::Production | Job::Plan);
+        let once = matches!(job, Job::Text | Job::Post);
+        match self {
+            Self::Claude => {
                 cmd.args([
                     "-p",
                     prompt,
@@ -94,48 +107,133 @@ impl RunManager {
                     "stream-json",
                     "--verbose",
                     "--strict-mcp-config",
-                    "--permission-mode",
-                    "acceptEdits",
-                    "--allowedTools",
-                    "Bash(./build *)",
-                    "Bash(ffprobe *)",
-                    "Bash(ffmpeg *)",
-                    "Bash(bun run registry)",
-                    "Bash(bun run build *)",
                 ])
                 .env_remove("CLAUDECODE");
+                if write {
+                    cmd.args(["--permission-mode", "acceptEdits"]);
+                    if job == Job::Production {
+                        cmd.args([
+                            "--allowedTools",
+                            "Bash(./build *)",
+                            "Bash(ffprobe *)",
+                            "Bash(ffmpeg *)",
+                            "Bash(bun run registry)",
+                            "Bash(bun run build *)",
+                        ]);
+                    } else {
+                        cmd.args([
+                            "--allowedTools",
+                            "Read",
+                            "Write",
+                            "Edit",
+                            "Glob",
+                            "Grep",
+                            "WebSearch",
+                            "WebFetch",
+                        ]);
+                    }
+                } else {
+                    cmd.args(["--tools", "", "--permission-mode", "dontAsk"]);
+                }
+                if once {
+                    cmd.arg("--no-session-persistence");
+                }
                 if let Some(id) = session {
                     cmd.args(["--resume", id]);
                 }
             }
-            Agent::Codex => {
-                cmd.args(["exec", "--sandbox", "workspace-write"]);
+            Self::Codex => {
+                cmd.arg("exec");
+                if write {
+                    cmd.args(["--sandbox", "workspace-write"]);
+                }
                 if let Some(id) = session {
                     cmd.args(["resume", id]);
                 }
-                cmd.args(["--json", "--skip-git-repo-check", prompt]);
+                cmd.args(["--json", "--skip-git-repo-check"]);
+                if !write {
+                    cmd.args([
+                        "-c",
+                        "sandbox_mode=\"read-only\"",
+                        "--disable",
+                        "shell_tool",
+                        "-c",
+                        "web_search=\"disabled\"",
+                    ]);
+                }
+                if once {
+                    cmd.args(["--ephemeral", "--ignore-user-config"]);
+                }
+                cmd.arg(prompt);
             }
-            Agent::Agy => {
+            Self::Agy => {
                 cmd.args(["-p", prompt, "--output-format", "stream-json"]);
                 if let Some(m) = model.strip_prefix("agy/").filter(|m| !m.is_empty()) {
                     cmd.args(["--model", m]);
                 }
-                cmd.arg("--dangerously-skip-permissions");
+                if job == Job::Production {
+                    cmd.arg("--dangerously-skip-permissions");
+                } else {
+                    cmd.args([
+                        "--sandbox",
+                        "--mode",
+                        if write { "accept-edits" } else { "plan" },
+                    ]);
+                }
                 if let Some(id) = session {
                     cmd.args(["--conversation", id]);
                 }
             }
-            Agent::Bp => {
-                cmd = self.bp_command(
-                    prompt,
-                    Some(if model.starts_with("agy/") { "" } else { model }),
-                );
+            Self::Bp => {
+                cmd.args(["-p", prompt, "--json", "--cwd"]).arg(&cfg.root);
+                if !model.trim().is_empty() {
+                    cmd.args(["--model", model]);
+                }
                 if let Some(id) = session {
                     cmd.args(["--resume", id]);
                 }
+                if once {
+                    cmd.arg("--no-session");
+                }
+                if job == Job::Text {
+                    cmd.arg("--no-tools");
+                }
             }
         }
-        if cfg.agent.is_some() || selected.is_some() {
+        if cfg.agent.is_some() || self != Self::Bp && self != Self::Agy {
+            cmd.env("PATH", crate::config::search_path());
+        }
+        cmd.current_dir(&cfg.root);
+        cmd
+    }
+}
+
+impl RunManager {
+    pub(crate) fn config(&self) -> &CreationConfig {
+        &self.inner.cfg
+    }
+
+    pub(super) fn production_command(
+        &self,
+        choice: Option<&str>,
+        prompt: &str,
+        session: Option<&str>,
+    ) -> (Agent, Command) {
+        let cfg = self.config();
+        let selected = choice.and_then(Agent::from_id);
+        let model = choice.filter(|_| selected.is_none()).unwrap_or(&cfg.model);
+        let agent = selected.unwrap_or(if model.starts_with("agy/") {
+            Agent::Agy
+        } else {
+            Agent::Bp
+        });
+        let model = if agent == Agent::Bp && model.starts_with("agy/") {
+            ""
+        } else {
+            model
+        };
+        let mut cmd = agent.command(cfg, Job::Production, model, prompt, session);
+        if selected.is_some() && cfg.agent.is_none() {
             cmd.env("PATH", crate::config::search_path());
         }
         (agent, cmd)

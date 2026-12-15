@@ -39,7 +39,11 @@ fn wizard_requires_auth_preserves_settings_and_switches_libraries_live() {
         ("agy", r#"{"quota":12}"#),
     ] {
         let path = bin.join(name);
-        fs::write(&path, format!("#!/bin/sh\nprintf '%s\\n' '{response}'\n")).unwrap();
+        fs::write(
+            &path,
+            format!("#!/bin/sh\necho called >> {name}.calls\nprintf '%s\\n' '{response}'\n"),
+        )
+        .unwrap();
         fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
     }
     let mut server = Server(
@@ -101,7 +105,8 @@ fn wizard_requires_auth_preserves_settings_and_switches_libraries_live() {
     let agents = get("/api/setup/agents");
     assert_eq!(agents["agents"][0]["status"], "signedOut");
     assert_eq!(agents["agents"][1]["status"], "ready");
-    assert_eq!(agents["agents"][2]["status"], "configured");
+    assert_eq!(agents["agents"][2]["status"], "unknown");
+    assert!(!home.join("bp.calls").exists());
     assert_eq!(agents["agents"][3]["status"], "ready");
     assert_eq!(save(&other, "codex").status(), StatusCode::BAD_REQUEST);
     assert!(!other.join("projects").exists());
@@ -126,6 +131,8 @@ fn wizard_requires_auth_preserves_settings_and_switches_libraries_live() {
         "默认（Codex）"
     );
     assert_eq!(get("/api/setup")["agent"], "codex");
+    assert_eq!(get("/api/setup/agents")["agents"][2]["status"], "unknown");
+    assert!(!home.join("bp.calls").exists());
     let contents = fs::read_to_string(&config).unwrap();
     assert!(contents.contains("# keep") && contents.contains("notes = 'hello'"));
     assert_eq!(

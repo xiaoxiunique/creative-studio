@@ -90,6 +90,15 @@ async fn read_only_demo(path: MatchedPath, req: Request, next: Next) -> Response
 }
 
 pub async fn run_server(host: &str, port: u16, token: &str) {
+    let bind_addr = format!("{host}:{port}");
+    let listener = tokio::net::TcpListener::bind(&bind_addr)
+        .await
+        .unwrap_or_else(|error| panic!("failed to bind {bind_addr}: {error}"));
+    let addr = listener
+        .local_addr()
+        .unwrap_or_else(|_| std::net::SocketAddr::from(([0, 0, 0, 0], port)));
+
+    let port = addr.port();
     let state = AppState {
         token: token.to_string(),
         network: network::NetworkDiscovery::new(host, port),
@@ -102,11 +111,10 @@ pub async fn run_server(host: &str, port: u16, token: &str) {
     let demo = config.demo.enabled;
     if !demo {
         crate::serve::full::push::load_device_tokens();
-        crate::serve::ops::assistant::configure(port, token);
     }
-    let workspace = setup::Workspace::new(config);
+    let workspace = setup::Workspace::new(config, port, token);
 
-    // bp runs in its own process group, so take it down before exiting.
+    // Each agent runs in its own process group, so take it down before exiting.
     {
         let workspace = workspace.clone();
         tokio::spawn(async move {
@@ -174,14 +182,6 @@ pub async fn run_server(host: &str, port: u16, token: &str) {
     } else {
         app
     };
-
-    let bind_addr = format!("{host}:{port}");
-    let listener = tokio::net::TcpListener::bind(&bind_addr)
-        .await
-        .unwrap_or_else(|error| panic!("failed to bind {bind_addr}: {error}"));
-    let addr = listener
-        .local_addr()
-        .unwrap_or_else(|_| std::net::SocketAddr::from(([0, 0, 0, 0], port)));
 
     // The demo launcher only opens Electron after this read-only router is bound.
     if demo {

@@ -54,7 +54,7 @@ const INTERRUPT_GRACE: Duration = Duration::from_secs(3);
 const BROADCAST_EVERY: Duration = Duration::from_millis(250);
 const DEFAULT_ETA_SECS: u64 = 60;
 /// What bp, and agy, say when the session asked to resume is gone.
-const LOST_SESSION: [&str; 4] = [
+pub(super) const LOST_SESSION: [&str; 4] = [
     "no session matching", "error: conversation \"", "No conversation found with session ID", "no rollout found for thread",
 ];
 
@@ -277,11 +277,6 @@ impl RunManager {
             cmd.arg("--model").arg(model);
         }
         cmd
-    }
-
-    /// The codex binary set in `[creation] codex`, if any.
-    pub fn codex(&self) -> Option<&str> {
-        self.inner.cfg.codex.as_deref()
     }
 
     /// The models a new project may be made on: the default (`""`) first,
@@ -654,8 +649,13 @@ impl RunManager {
 
     /// Record `run` as the project's active run and launch its bp.
     fn start(&self, name: &str, p: &ProjectRef, st: &mut ProjectState, mut run: Run) {
-        if st.rec.model.is_none() && st.rec.session.is_none() {
-            st.rec.model = self.inner.cfg.agent.map(Agent::id);
+        if st.rec.model.is_none() {
+            let selected = self.inner.cfg.agent;
+            // Older, unpinned sessions belong to the legacy runner.
+            if selected.is_some_and(|a| a != Agent::Bp) {
+                st.rec.session = None;
+            }
+            st.rec.model = selected.map(Agent::id);
         }
         let latest = index::versions(&p.dir).pop();
         run.base_version = latest.as_ref().map(|v| v.version.clone());

@@ -1,4 +1,4 @@
-//! bp's `--json` NDJSON stream, or agy's `--output-format stream-json` one →
+//! Streaming CLI events →
 //! creation updates, including the `@@` lines the output contract (see
 //! `prompt::OUTPUT_CONTRACT`) asks the agent for.
 
@@ -26,6 +26,8 @@ pub enum Update {
 
 #[derive(Debug, Default)]
 pub struct RunParser {
+    /// Helpers need the raw final answer, including @@draft and @@published.
+    raw: bool,
     /// The unfinished last line of assistant text.
     line: String,
     /// How much of the current `@@ack` line's content was already sent.
@@ -48,8 +50,19 @@ impl RunParser {
         let Ok(e) = serde_json::from_str::<serde_json::Value>(ndjson_line) else {
             return Vec::new();
         };
+        self.feed_value(&e)
+    }
+
+    pub(super) fn raw() -> Self {
+        Self {
+            raw: true,
+            ..Default::default()
+        }
+    }
+
+    pub(super) fn feed_value(&mut self, e: &serde_json::Value) -> Vec<Update> {
         if let Some(event) = e.get("event").and_then(|v| v.as_str()) {
-            return self.feed_agy(event, &e);
+            return self.feed_agy(event, e);
         }
         let s = |k: &str| e.get(k).and_then(|v| v.as_str()).map(str::to_string);
         let mut out = Vec::new();
@@ -199,6 +212,10 @@ impl RunParser {
     }
 
     fn push_text(&mut self, t: &str, out: &mut Vec<Update>) {
+        if self.raw {
+            self.reply.push(t.to_string());
+            return;
+        }
         let mut rest = t;
         while let Some(i) = rest.find('\n') {
             self.line.push_str(&rest[..i]);
@@ -237,6 +254,10 @@ impl RunParser {
         if !self.line.is_empty() {
             self.complete_line(out);
         }
+    }
+
+    pub(super) fn raw_text(&self) -> String {
+        self.reply.concat()
     }
 
     fn reply_text(&self) -> String {

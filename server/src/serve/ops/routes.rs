@@ -506,10 +506,11 @@ async fn message(
     if text.is_empty() {
         return err(StatusCode::BAD_REQUEST, "消息是空的");
     }
-    if load_plan(ops.root(), &name).is_none() {
-        return err(StatusCode::NOT_FOUND, "没有这个运营计划");
-    }
-    match ops.say(&name, super::agent::Ask::Talk(text)) {
+    let plan = match plan_of(&ops, &name) {
+        Ok(plan) => plan,
+        Err(r) => return r,
+    };
+    match ops.chat(&plan, text) {
         Ok(()) => json_response(StatusCode::OK, json!({ "ok": true })),
         Err(e) => err(StatusCode::CONFLICT, &e),
     }
@@ -627,10 +628,19 @@ pub(crate) mod tests {
         shushu_url: Option<String>,
         notifier: crate::serve::creation::runner::Notifier,
     ) -> Srv {
+        serve_config(bp, shushu_url, notifier, |_| {}).await
+    }
+
+    pub(crate) async fn serve_config(
+        bp: String,
+        shushu_url: Option<String>,
+        notifier: crate::serve::creation::runner::Notifier,
+        configure: impl FnOnce(&mut CreationConfig),
+    ) -> Srv {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().join("video");
         std::fs::create_dir_all(root.join("projects/demo")).unwrap();
-        let cfg = CreationConfig {
+        let mut cfg = CreationConfig {
             root,
             bp,
             model: "m".into(),
@@ -644,11 +654,13 @@ pub(crate) mod tests {
             agent: None,
             claude: None,
         };
+        configure(&mut cfg);
         let (tx, _) = tokio::sync::broadcast::channel(64);
         let mgr = RunManager::new(cfg, Store::open(tmp.path().join("store")), tx, notifier, false);
-        let ops = Ops::new(mgr, super::super::StateStore::new(tmp.path().join("ops")));
-        let app = router_with(Some(ops.clone())).with_state(crate::serve::server::test_state("t"));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mcp = super::super::assistant::mcp(listener.local_addr().unwrap().port(), "t");
+        let ops = Ops::new(mgr, super::super::StateStore::new(tmp.path().join("ops")), mcp);
+        let app = router_with(Some(ops.clone())).with_state(crate::serve::server::test_state("t"));
         let base = format!("http://{}", listener.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         Srv {

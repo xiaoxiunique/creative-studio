@@ -3,6 +3,7 @@
 //! video repo under `operations/<name>/`; what amux tracks about each day is
 //! in `<config_dir>/ops/<name>.json`.
 
+use crate::serve::creation::{agent::Agent, helper::Mcp};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
@@ -676,7 +677,9 @@ pub struct OpsMessage {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OpsState {
-    /// The plan agent's bp conversation, resumed every time.
+    /// Sessions from before agent selection always belong to bp.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_agent: Option<Agent>,
     #[serde(default)]
     pub session: Option<String>,
     #[serde(default)]
@@ -809,6 +812,7 @@ pub struct Ops {
 
 pub(crate) struct OpsInner {
     pub(crate) mgr: RunManager,
+    mcp: Mcp,
     store: StateStore,
     states: Mutex<HashMap<String, OpsState>>,
     metrics: Mutex<HashMap<(String, String), metrics::Snapshot>>,
@@ -827,17 +831,18 @@ pub(crate) struct OpsInner {
     pub(crate) comment_counts: Mutex<Option<(std::time::Instant, serde_json::Value)>>,
     /// Whether comments are being counted.
     pub(crate) counting: std::sync::atomic::AtomicBool,
-    /// The 运营 clock (`[ops] enabled`); off means no ticking, no agent, no posting.
+    /// The 运营 clock (`[ops] enabled`); off means no automated work.
     enabled: std::sync::atomic::AtomicBool,
     /// The 运营助手 talk.
     pub(crate) assistant: Mutex<assistant::Runtime>,
 }
 
 impl Ops {
-    pub fn new(mgr: RunManager, store: StateStore) -> Self {
+    pub fn new(mgr: RunManager, store: StateStore, mcp: Mcp) -> Self {
         Ops {
             inner: Arc::new(OpsInner {
                 mgr,
+                mcp,
                 store,
                 states: Mutex::new(HashMap::new()),
                 metrics: Mutex::new(HashMap::new()),

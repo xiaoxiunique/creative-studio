@@ -1,11 +1,13 @@
-//! A plan's own agent: one bp conversation per plan, woken by the user's
+//! A plan's own agent: one conversation per plan, woken by the user's
 //! messages and by the daily work. It owns the plan's files in the video
 //! repo; amux reads its `schedule.json` after every run.
 
 use super::{load_plan, OpsMessage, PlanConfig};
-use std::process::Stdio;
+use crate::serve::creation::{
+    agent::{Agent, Job},
+    helper,
+};
 use std::time::Duration;
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 
 /// One agent run may take a while (keyword research, reading code).
 const RUN_LIMIT: Duration = Duration::from_secs(40 * 60);
@@ -266,6 +268,22 @@ pub fn agent_prompt(p: &PlanConfig, ask: &Ask) -> String {
 }
 
 impl super::Ops {
+    /// The clock gates automation. Only a direct user message may start a
+    /// manual turn while it is off, never an MCP callback or a scheduled job.
+    pub(super) fn chat(&self, plan: &PlanConfig, text: String) -> Result<(), String> {
+        if self.enabled() || self.mgr().config().agent.is_none() || self.mgr().is_demo() {
+            return self.say(&plan.name, Ask::Talk(text));
+        }
+        let prompt = agent_prompt(plan, &Ask::Talk(text.clone()));
+        self.turn(
+            &plan.name,
+            Some(text),
+            format!(
+            "{prompt}\n运营时钟已关闭，仅回应用户本次请求。不要制作视频、发帖、回复评论或开启时钟。"
+        ),
+        )
+    }
+
     /// Wake the plan's agent. One run per plan at a time.
     pub fn say(&self, name: &str, ask: Ask) -> Result<(), String> {
         if !self.enabled() {
@@ -281,7 +299,7 @@ impl super::Ops {
     }
 
     /// One agent run for `key`'s conversation: the user's words (if any) and
-    /// a working reply go in now, the reply is filled in when bp is done.
+    /// a working reply go in now, the reply is filled in when the agent is done.
     fn turn(&self, key: &str, said: Option<String>, prompt: String) -> Result<(), String> {
         {
             let mut busy = self
@@ -313,7 +331,14 @@ impl super::Ops {
         let me = self.clone();
         let name = key.to_string();
         tokio::spawn(async move {
-            let session = me.state(&name).session;
+            let agent = me.mgr().config().helper_agent();
+            let session = me.with_state(&name, |st| {
+                if st.session_agent.unwrap_or(Agent::Bp) != agent {
+                    st.session = None;
+                    st.session_agent = None;
+                }
+                st.session.clone()
+            });
             let mut out = me.run_agent(&prompt, session.as_deref()).await;
             if session.is_some() && out.lost_session {
                 me.with_state(&name, |st| st.session = None);
@@ -322,10 +347,12 @@ impl super::Ops {
             me.with_state(&name, |st| {
                 if let Some(s) = out.session.clone() {
                     st.session = Some(s);
+                    st.session_agent = (agent != Agent::Bp).then_some(agent);
                 }
                 if let Some(m) = st.messages.iter_mut().rev().find(|m| m.role == "agent") {
                     m.status = Some(if out.ok { "done" } else { "failed" }.into());
                     m.text = match (out.ok, out.text.trim()) {
+                        (false, _) if out.error.is_some() => out.error.unwrap(),
                         (_, t) if !t.is_empty() => t.to_string(),
                         (true, _) => "（做完了，没有说话）".into(),
                         (false, _) => "这一轮没做成，再说一次试试".into(),
@@ -338,61 +365,24 @@ impl super::Ops {
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .remove(&name);
-            me.after_agent(&name);
+            if me.enabled() {
+                me.after_agent(&name);
+            }
         });
         Ok(())
     }
 
-    async fn run_agent(&self, prompt: &str, session: Option<&str>) -> AgentOutcome {
-        let mut cmd = self.mgr().bp_command(prompt, None);
-        if let Some(s) = session {
-            cmd.arg("--resume").arg(s);
-        }
-        cmd.current_dir(self.root())
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .process_group(0)
-            .kill_on_drop(true);
-        let Ok(mut child) = cmd.spawn() else {
-            return AgentOutcome::default();
-        };
-        let mut stderr = child.stderr.take().expect("piped stderr");
-        let mut lines = BufReader::new(child.stdout.take().expect("piped stdout")).lines();
-        let read = async {
-            let mut out = AgentOutcome::default();
-            while let Ok(Some(line)) = lines.next_line().await {
-                let Ok(e) = serde_json::from_str::<serde_json::Value>(&line) else {
-                    continue;
-                };
-                match e["type"].as_str().unwrap_or("") {
-                    "session_info" => out.session = e["session_id"].as_str().map(str::to_string),
-                    // Only the last message is the reply.
-                    "message_start" => out.text.clear(),
-                    "message_update" if e["delta"]["kind"] == "text" => {
-                        out.text.push_str(e["delta"]["text"].as_str().unwrap_or(""))
-                    }
-                    _ => {}
-                }
-            }
-            out.ok = child.wait().await.map(|s| s.success()).unwrap_or(false);
-            let mut err = String::new();
-            let _ = stderr.read_to_string(&mut err).await;
-            out.lost_session = err.contains("no session matching");
-            out
-        };
-        tokio::time::timeout(RUN_LIMIT, read)
-            .await
-            .unwrap_or_default()
+    async fn run_agent(&self, prompt: &str, session: Option<&str>) -> helper::Reply {
+        let cfg = self.mgr().config();
+        let agent = cfg.helper_agent();
+        let cmd = agent.command(cfg, Job::Plan, &cfg.model, prompt, session);
+        // Each plan owns its schedule files. Only the cross-plan assistant
+        // can create/update other plans or start their agents.
+        let mut mcp = self.inner.mcp.clone();
+        mcp.tools = &["ops_get_plan", "ops_list_plans", "ops_accounts"];
+        let tools = matches!(agent, Agent::Claude | Agent::Codex).then_some(&mcp);
+        helper::run(agent, cmd, tools, RUN_LIMIT, |_| {}, |_| {}).await
     }
-}
-
-#[derive(Default)]
-struct AgentOutcome {
-    text: String,
-    session: Option<String>,
-    ok: bool,
-    lost_session: bool,
 }
 
 #[cfg(test)]
@@ -677,5 +667,119 @@ printf '%s\n' '{{"type":"session_info","session_id":"S1"}}' '{{"type":"message_u
             .unwrap();
         assert_eq!(r.status(), 409);
         settled(&s.ops).await;
+    }
+
+    #[tokio::test]
+    async fn selected_cli_handles_chat_and_daily_topics_without_starting_bp() {
+        use crate::serve::creation::runner::noop_notifier;
+        use crate::serve::ops::routes::tests::{serve_config, topic_json};
+        use std::fs;
+        for agent in [Agent::Claude, Agent::Codex] {
+            let tmp = tempfile::tempdir().unwrap();
+            let cli = tmp.path().join(agent.name());
+            fs::write(&cli, r#"#!/bin/sh
+set -eu
+printf '%s\n' "$@" >> calls; echo --- >> calls
+test "$SHIZHEN_OPS_TOKEN" = t
+if [ "$1" = exec ]; then
+    printf '%s\n' '{"type":"thread.started","thread_id":"thread-1"}' '{"type":"item.completed","item":{"type":"agent_message","text":"已选题"}}' '{"type":"turn.completed"}'
+else
+    printf '%s\n' '{"type":"system","subtype":"init","session_id":"thread-1","mcp_servers":[{"name":"ops","status":"connected"}]}' '{"type":"result","result":"已选题"}'
+fi
+"#).unwrap();
+            fs::set_permissions(&cli, fs::Permissions::from_mode(0o755)).unwrap();
+            let s = serve_config(fake_bp(tmp.path(), 0), None, noop_notifier(), |c| {
+                c.agent = Some(agent);
+                let bin = Some(cli.display().to_string());
+                match agent {
+                    Agent::Claude => c.claude = bin,
+                    _ => c.codex = bin,
+                }
+            })
+            .await;
+            assert_eq!(s.ops.assistant_json()["agent"], agent.name());
+            let mut topic = topic_json();
+            topic["name"] = "bxs".into();
+            assert_eq!(
+                s.post("/api/ops/plans", topic)
+                    .send()
+                    .await
+                    .unwrap()
+                    .status(),
+                200
+            );
+            s.ops
+                .with_state("bxs", |st| st.session = Some("legacy-bp-id".into()));
+            let duty = || Ask::DailyDuty {
+                today: "2026-12-15".into(),
+            };
+            s.ops.say("bxs", duty()).unwrap();
+            settled(&s.ops).await;
+            assert_eq!(s.ops.state("bxs").session_agent, Some(agent));
+            s.ops.set_enabled(false);
+            assert!(s.ops.say("bxs", duty()).is_err());
+            assert!(s
+                .ops
+                .say(
+                    "bxs",
+                    Ask::Comments {
+                        today: "2026-12-15".into()
+                    }
+                )
+                .is_err());
+            assert_eq!(
+                s.post(
+                    "/api/ops/plans/bxs/messages",
+                    serde_json::json!({"text":"说说方向"})
+                )
+                .send()
+                .await
+                .unwrap()
+                .status(),
+                200
+            );
+            settled(&s.ops).await;
+            let st = s.ops.state("bxs");
+            assert!(!s.ops.enabled() && !s.ops.generating());
+            for i in [0, 2] {
+                assert_eq!(st.messages[i].text, "已选题");
+                assert_eq!(st.messages[i].status.as_deref(), Some("done"));
+            }
+            let args = fs::read_to_string(s.ops.root().join("calls")).unwrap();
+            assert!(
+                args.contains("排明天") && args.contains("说说方向"),
+                "{args}"
+            );
+            assert!(args.contains(&format!("{}/mcp/ops", s.base)));
+            assert!(args.contains("SHIZHEN_OPS_TOKEN") && args.contains("ops_get_plan"));
+            assert!(args.contains(if agent == Agent::Claude {
+                "--mcp-config"
+            } else {
+                "mcp_servers.ops.required=true"
+            }));
+            assert!(!args.contains("legacy-bp-id"));
+            assert_eq!(args.matches("thread-1").count(), 1);
+            assert!(!tmp.path().join("agent-argv.txt").exists());
+        }
+    }
+
+    #[tokio::test]
+    async fn legacy_planning_keeps_bp_even_when_production_uses_agy() {
+        use crate::serve::creation::runner::noop_notifier;
+        use crate::serve::ops::routes::tests::serve_config;
+        let tmp = tempfile::tempdir().unwrap();
+        let s = serve_config(fake_bp(tmp.path(), 0), None, noop_notifier(), |c| {
+            c.model = "agy/legacy".into();
+        })
+        .await;
+        s.post("/api/ops/plans", plan_json()).send().await.unwrap();
+        s.ops
+            .with_state("bxs", |st| st.session = Some("old".into()));
+        s.ops.say("bxs", Ask::Talk("继续".into())).unwrap();
+        settled(&s.ops).await;
+        let args = std::fs::read_to_string(tmp.path().join("agent-argv.txt")).unwrap();
+        assert!(args.contains("--model\nagy/legacy\n--resume\nold"));
+        s.ops.set_enabled(false);
+        assert!(s.ops.chat(&plan(), "保持关闭".into()).is_err());
     }
 }

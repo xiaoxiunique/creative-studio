@@ -1,10 +1,11 @@
 //! Creation mode: the phone's chat-driven video/image workspace over the
 //! `[creation]` video repo. amux reads the projects directly and runs one
-//! headless bp per turn; cr is not involved.
+//! headless agent per turn; cr is not involved.
 
 pub mod agent;
 pub mod cover;
 pub mod events;
+pub(crate) mod helper;
 pub mod index;
 pub mod model;
 pub mod prompt;
