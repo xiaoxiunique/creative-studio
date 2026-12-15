@@ -1,24 +1,21 @@
 /** 新选题：名字、定位、每个平台选一个拍板里能发的账号、照哪个项目做、音色、每天几条、时段、类别 */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import * as creation from "../creation/client";
-import type { PublishAccount } from "../creation/types";
 import * as client from "./client";
 import { list } from "./settings";
-import { AccountPicker, ProjectPicker, Row, Section } from "./TopicSettings";
+import { AccountPicker, ProjectPicker, Row, Section, usePublishAccounts } from "./TopicSettings";
 
 const NAME = /^[a-z0-9-]{1,40}$/;
 const WEEKDAY = "12:00、17:30、20:00、21:45";
 const WEEKEND = "10:30、15:00、20:00、22:00";
 
 export function NewTopic({ onClose, onCreated, act }: { onClose: () => void; onCreated: (name: string) => void; act: (f: () => Promise<unknown>) => Promise<void> }) {
-  const [accounts, setAccounts] = useState<PublishAccount[]>([]);
+  const { accounts, notice } = usePublishAccounts();
   const [chosen, setChosen] = useState<Record<string, string>>({});
   const [f, setF] = useState({ name: "", product: "", positioning: "", template: "", voice: "", perDay: "4", weekday: WEEKDAY, weekend: WEEKEND, categories: "" });
-  useEffect(() => { creation.publishAccounts().then(setAccounts).catch(() => setAccounts([])); }, []);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
   const product = f.product.trim();
   const slug = product.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30).replace(/^-|-$/g, '');
@@ -66,6 +63,7 @@ export function NewTopic({ onClose, onCreated, act }: { onClose: () => void; onC
             <Row label="类别"><Input className={INPUT} placeholder="用顿号分开，比如 历史大事件、国际局势" value={f.categories} onChange={set("categories")} /></Row>
           </Section>
           <Section title="发到哪些账号">
+            {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
             <AccountPicker accounts={accounts} chosen={chosen} onChange={(p, id) => setChosen((c) => ({ ...c, [p]: id }))} />
           </Section>
           <Section title="怎么做">

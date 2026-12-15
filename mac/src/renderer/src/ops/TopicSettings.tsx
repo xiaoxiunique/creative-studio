@@ -14,6 +14,23 @@ import * as client from "./client";
 import { applyForm, formOf, type TopicForm } from "./settings";
 import type { Topic } from "./types";
 
+export function usePublishAccounts() {
+  const [accounts, setAccounts] = useState<PublishAccount[]>([]);
+  const [notice, setNotice] = useState("正在读取发布账号…");
+  useEffect(() => {
+    let active = true;
+    creation.publishAccounts().then(rows => {
+      if (!active) return;
+      setAccounts(rows);
+      setNotice(rows.length ? "" : "还没有发布账号，请先到「账号」添加。");
+    }).catch(error => {
+      if (active) setNotice(error instanceof Error ? error.message : "无法读取账号，请在「设置 → 给 AI 用」检查 MCP 服务。");
+    });
+    return () => { active = false; };
+  }, []);
+  return { accounts, notice };
+}
+
 /** 每个平台选一个拍板里能发的账号，或者不发 */
 export function AccountPicker({ accounts, chosen, onChange }: {
   accounts: PublishAccount[]; chosen: Record<string, string>; onChange: (platform: string, accountId: string) => void;
@@ -53,9 +70,8 @@ export function AccountPicker({ accounts, chosen, onChange }: {
 
 /** 自动发布的开关在页面顶上（开关前要先确认），这里不再放一个 */
 export function TopicSettings({ topic, act }: { topic: Topic; act: (f: () => Promise<unknown>) => Promise<void> }) {
-  const [accounts, setAccounts] = useState<PublishAccount[]>([]);
+  const { accounts, notice } = usePublishAccounts();
   const [f, setF] = useState<TopicForm>(() => formOf(topic));
-  useEffect(() => { creation.publishAccounts().then(setAccounts).catch(() => setAccounts([])); }, []);
   // 换了选题、或者别处（运营 AI、手机）改过，表单跟着重来
   useEffect(() => setF(formOf(topic)), [JSON.stringify(topic)]);
   const set = (k: keyof TopicForm) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
@@ -65,6 +81,7 @@ export function TopicSettings({ topic, act }: { topic: Topic; act: (f: () => Pro
   return (
     <div className="mx-auto flex max-w-[600px] flex-col gap-[16px] pb-[24px] text-sm">
       <Section title="发布">
+        {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
         <AccountPicker accounts={accounts} chosen={f.accounts} onChange={(p, id) => setF((x) => ({ ...x, accounts: { ...x.accounts, [p]: id } }))} />
         <p className="text-xs leading-[1.6] text-muted-foreground">还没确认的条目确认时按这里的账号发；已经确认或发出去的不变。</p>
       </Section>
