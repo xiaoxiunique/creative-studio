@@ -1,9 +1,10 @@
 //! What the 运营 board shows beside the items: the agent's latest direction
 //! and each platform's numbers from the fetched post lists.
 
-use super::PlanConfig;
+use super::{Ops, PlanConfig};
 use serde_json::{json, Value};
 use std::path::Path;
+use std::sync::Arc;
 
 /// The journal's last 今天的方向: the text after it on its line, or, when
 /// it is a heading (`**今天的方向和依据**：`), the lines under it up to the
@@ -71,11 +72,6 @@ fn published(p: &Value) -> Option<chrono::DateTime<chrono::Utc>> {
     }
 }
 
-/// The newest `metrics/<date>-<platform>.json` of a platform.
-fn latest_posts(root: &Path, plan: &PlanConfig, platform: &str) -> Vec<Value> {
-    latest_file(root, plan, platform).1
-}
-
 /// The newest metrics file of a platform: its date and its posts.
 fn latest_file(root: &Path, plan: &PlanConfig, platform: &str) -> (String, Vec<Value>) {
     let dir = super::plan_dir(root, &plan.name).join("metrics");
@@ -101,7 +97,8 @@ fn latest_file(root: &Path, plan: &PlanConfig, platform: &str) -> (String, Vec<V
 /// Per platform the newest post list, slimmed for a phone (title is the
 /// first line, no full text) and with each post's category, for the
 /// numbers page to cut as it likes.
-pub fn posts(root: &Path, plan: &PlanConfig) -> Value {
+pub fn posts(ops: &Ops, plan: &PlanConfig) -> Value {
+    let root = ops.root();
     let categories: serde_json::Map<String, Value> =
         std::fs::read_to_string(super::plan_dir(root, &plan.name).join("categories.json"))
             .ok()
@@ -109,7 +106,10 @@ pub fn posts(root: &Path, plan: &PlanConfig) -> Value {
             .unwrap_or_default();
     let mut out = serde_json::Map::new();
     for a in plan.accounts() {
-        let (day, list) = latest_file(root, plan, &a.platform);
+        let (day, list) = ops.snapshot(&a).posts.unwrap_or_else(|| {
+            let (day, posts) = latest_file(root, plan, &a.platform);
+            (day, Arc::new(posts))
+        });
         let posts: Vec<Value> = list
             .iter()
             .map(|p| {
@@ -136,20 +136,28 @@ pub fn posts(root: &Path, plan: &PlanConfig) -> Value {
 /// Per platform: views of the posts that went out on each of the last 7
 /// days (oldest first), the 30-day median and the 7-day collect rate; and
 /// the three most-viewed posts of the last 30 days across platforms.
-pub fn stats(root: &Path, plan: &PlanConfig, now: chrono::DateTime<chrono::Utc>) -> (Value, Value) {
+pub fn stats(ops: &Ops, plan: &PlanConfig, now: chrono::DateTime<chrono::Utc>) -> (Value, Value) {
     let mut stats = serde_json::Map::new();
     let mut best: Vec<(u64, Value)> = Vec::new();
     for a in plan.accounts() {
-        let posts = latest_posts(root, plan, &a.platform);
-        let age = |p: &Value| published(p).map(|t| (now - t).num_days());
+        let snap = ops.snapshot(&a);
+        let (day, posts) = snap.posts.unwrap_or_else(|| {
+            let (day, posts) = latest_file(ops.root(), plan, &a.platform);
+            (day, Arc::new(posts))
+        });
+        let local = |t: chrono::DateTime<chrono::Utc>| t.with_timezone(&chrono::Local).date_naive();
+        let age = |p: &Value| published(p).map(|t| (local(now) - local(t)).num_days());
+        let mut total = 0;
+        let mut top = Vec::new();
         let mut by_day = [0u64; 7];
         let (mut v7, mut c7) = (0u64, 0u64);
         let mut month: Vec<u64> = Vec::new();
-        for p in &posts {
+        for p in posts.iter() {
             // Posts hidden on the account (made private) are not its numbers now.
             if p["visibility"].as_str().is_some_and(|v| v != "public") {
                 continue;
             }
+            total += views(p);
             let Some(d) = age(p) else { continue };
             if (0..7).contains(&d) {
                 by_day[6 - d as usize] += views(p);
@@ -158,19 +166,29 @@ pub fn stats(root: &Path, plan: &PlanConfig, now: chrono::DateTime<chrono::Utc>)
             }
             if (0..30).contains(&d) {
                 month.push(views(p));
-                best.push((
+                top.push((
                     views(p),
-                    json!({"title": p["title"].as_str().or(p["text"].as_str()).unwrap_or("")
+                    json!({"title": p["title"].as_str().filter(|s| !s.trim().is_empty()).or(p["text"].as_str()).unwrap_or("")
                             .lines().next().unwrap_or(""),
                            "platform": a.platform, "views": views(p)}),
                 ));
             }
         }
+        top.sort_by_key(|(v, _)| std::cmp::Reverse(*v));
+        top.truncate(3);
+        best.extend(top.iter().cloned());
+        let top: Vec<_> = top.into_iter().map(|(_, p)| p).collect();
         month.sort_unstable();
         stats.insert(
             a.platform.clone(),
             json!({
-                "views7d": by_day,
+                "loading": snap.loading,
+                "failed": snap.failed,
+                "viewsTotal": (!day.is_empty()).then_some(total),
+                "followers": snap.followers.map(|f| f.0),
+                "followersDelta30d": snap.followers.and_then(|f| f.1),
+                "best": top,
+                "views7d": if day.is_empty() { vec![] } else { by_day.to_vec() },
                 "median30d": month.get(month.len() / 2).copied().unwrap_or(0),
                 "collectRate7d": if v7 == 0 { 0.0 } else { c7 as f64 / v7 as f64 },
             }),

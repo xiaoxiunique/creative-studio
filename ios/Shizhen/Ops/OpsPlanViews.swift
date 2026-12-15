@@ -49,11 +49,11 @@ struct OpsPlanView: View {
                             }
                             .padding(.horizontal, 12).padding(.vertical, 8)
                         }
-                        .refreshable { await load() }
+                        .refreshable { await load(metrics: "refresh") }
                     }
                 }
             } else if error != nil {
-                LoadFailure(title: "没读到选题", retry: load)
+                LoadFailure(title: "没读到选题", retry: { await load(metrics: "open") })
             } else {
                 ProgressView().tint(CreationTheme.accent).frame(maxHeight: .infinity)
             }
@@ -112,10 +112,12 @@ struct OpsPlanView: View {
         }
         .task {
             // While the agent works or videos are being made, keep up.
+            await load(metrics: "open")
             while !Task.isCancelled {
-                await load()
                 let busy = detail?.agentBusy == true || detail?.generating == true
-                try? await Task.sleep(for: .seconds(busy ? 3 : 15))
+                let refreshing = detail?.stats.values.contains { $0.loading == true } == true
+                try? await Task.sleep(for: .seconds(refreshing ? 2 : busy ? 3 : 15))
+                if !Task.isCancelled { await load() }
             }
         }
     }
@@ -126,9 +128,9 @@ struct OpsPlanView: View {
         return confirmed > 0 ? "已确认的 \(confirmed) 条会退回待确认，要你再点一次确认才会发。" : "以后做好的视频要你确认才会发。"
     }
 
-    private func load() async {
+    private func load(metrics: String? = nil) async {
         do {
-            let loaded = try await creation.opsPlan(name)
+            let loaded = try await creation.opsPlan(name, metrics: metrics)
             if detail == nil { error = nil }
             detail = loaded
         } catch {
@@ -316,22 +318,6 @@ private struct OpsOverview: View {
         ForEach(detail.plan.accounts ?? [], id: \.accountId) { a in
             OpsAccountCard(account: a, stats: detail.stats[a.platform])
         }
-        if !detail.best.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("最近最好的 3 条").font(.footnote.weight(.semibold))
-                ForEach(detail.best, id: \.title) { b in
-                    HStack(spacing: 6) {
-                        PlatformBadge(platform: b.platform)
-                        Text(b.title).font(.footnote).lineLimit(1)
-                        Spacer(minLength: 4)
-                        Text(b.views.formatted()).font(.footnote.weight(.semibold).monospacedDigit())
-                    }
-                }
-            }
-            .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-            .background(CreationTheme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
-
         Text("今天 · \(todays.count) 条").font(.subheadline.weight(.semibold)).padding(.top, 6)
         Button { showsDirection.toggle() } label: {
             Group {
@@ -393,32 +379,53 @@ private struct OpsAccountCard: View {
                 Text("\(PublishPlatform.label(account.platform)) · \(account.nickname)").font(.footnote.weight(.semibold))
             }
             if let stats {
-                let total = stats.views7d.reduce(0, +)
-                metricLayout {
-                    kpi("近 7 天播放", total >= 10_000 ? String(format: "%.1f万", Double(total) / 10_000) : total.formatted())
-                    kpi("30 天中位", stats.median30d.formatted())
-                    kpi("7 天收藏率", String(format: "%.1f%%", stats.collectRate7d * 100))
+                if stats.loading == true {
+                    Text("刷新中…").font(.caption).foregroundStyle(.secondary)
+                } else if stats.failed == true {
+                    Text("刷新失败，暂时只能显示已有数据").font(.caption).foregroundStyle(.secondary)
                 }
-                let top = max(stats.views7d.max() ?? 1, 1)
-                HStack(alignment: .bottom, spacing: 5) {
-                    ForEach(Array(stats.views7d.enumerated()), id: \.offset) { index, value in
-                        let day = stats.views7d.count - index - 1
-                        VStack(spacing: 5) {
-                            RoundedRectangle(cornerRadius: 3)
-                                .fill(CreationTheme.accent.opacity(value == top ? 1 : 0.32))
-                                .frame(height: max(3, 44 * CGFloat(value) / CGFloat(top)))
-                            Text(day == 0 ? "今天" : "\(day)天前")
-                                .font(.caption).foregroundStyle(.secondary)
+                metricLayout {
+                    kpi("累计播放", stats.viewsTotal?.formatted() ?? "—")
+                    kpi("粉丝", stats.followers?.formatted() ?? "—")
+                    kpi("30 天净增粉丝", stats.followersDelta30d.map { ($0 > 0 ? "+" : "") + $0.formatted() } ?? "—")
+                }
+                if !stats.views7d.isEmpty {
+                    let total = stats.views7d.reduce(0, +)
+                    metricLayout {
+                        kpi("近 7 天播放", total >= 10_000 ? String(format: "%.1f万", Double(total) / 10_000) : total.formatted())
+                        kpi("30 天中位", stats.median30d.formatted())
+                        kpi("7 天收藏率", String(format: "%.1f%%", stats.collectRate7d * 100))
+                    }
+                    let top = max(stats.views7d.max() ?? 1, 1)
+                    HStack(alignment: .bottom, spacing: 5) {
+                        ForEach(Array(stats.views7d.enumerated()), id: \.offset) { index, value in
+                            let day = stats.views7d.count - index - 1
+                            VStack(spacing: 5) {
+                                RoundedRectangle(cornerRadius: 3)
+                                    .fill(CreationTheme.accent.opacity(value == top ? 1 : 0.32))
+                                    .frame(height: max(3, 44 * CGFloat(value) / CGFloat(top)))
+                                Text(day == 0 ? "今天" : "\(day)天前")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .accessibilityElement(children: .combine)
+                            .accessibilityValue("播放 \(value) 次")
                         }
-                        .frame(maxWidth: .infinity)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityValue("播放 \(value) 次")
                     }
                 }
-                Text("最高播放 \(stats.views7d.max()?.formatted() ?? "0") 次")
-                    .font(.caption).foregroundStyle(.secondary)
+                if let best = stats.best, !best.isEmpty {
+                    Divider()
+                    Text("近 30 天播放最高").font(.caption).foregroundStyle(.secondary)
+                    ForEach(Array(best.enumerated()), id: \.offset) { _, post in
+                        HStack {
+                            Text(post.title.isEmpty ? "未命名作品" : post.title).lineLimit(1)
+                            Spacer(minLength: 4)
+                            Text(post.views.formatted()).monospacedDigit()
+                        }.font(.footnote)
+                    }
+                }
             } else {
-                Text("还没有数据（发出去后下一次检测会有）").font(.caption).foregroundStyle(CreationTheme.secondaryText)
+                Text("暂无作品数据").font(.caption).foregroundStyle(CreationTheme.secondaryText)
             }
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)

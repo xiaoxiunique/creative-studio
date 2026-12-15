@@ -1,5 +1,5 @@
 /** 运营模式的状态：选题列表、选中的选题和它的看板数据。进入模式时和每 30 秒拉一次，做完操作马上再拉 */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import * as client from "./client";
 import type { Topic, TopicDetail } from "./types";
 
@@ -12,26 +12,37 @@ export function useOps(active: boolean) {
   const [detail, setDetail] = useState<TopicDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const refresh = useCallback(async () => {
+  const requestId = useRef(0);
+  const refreshing = Object.values(detail?.stats ?? {}).some(s => s.loading);
+  const refresh = useCallback(async (metrics?: "open" | "refresh") => {
+    const id = ++requestId.current;
     try {
       const list = await client.topics();
+      if (id !== requestId.current) return;
       setTopics(list);
       setLoaded(true);
       const name = selected ?? list[0]?.name ?? null;
       if (name !== selected) setSelected(name);
-      setDetail(name ? await client.detail(name) : null);
+      const next = name ? await client.detail(name, metrics) : null;
+      if (id !== requestId.current) return;
+      setDetail(next);
       setError(null);
     } catch (e) {
+      if (id !== requestId.current) return;
       setError(e instanceof Error ? e.message : String(e));
     }
   }, [selected]);
 
   useEffect(() => {
     if (!active) return;
-    void refresh();
-    const timer = setInterval(() => void refresh(), POLL_MS);
-    return () => clearInterval(timer);
+    void refresh("open");
   }, [active, refresh]);
+
+  useEffect(() => {
+    if (!active) return;
+    const timer = setInterval(() => void refresh(), refreshing ? 2000 : POLL_MS);
+    return () => clearInterval(timer);
+  }, [active, refresh, refreshing]);
 
   /** 做一件事，失败把原因留给界面，成功后立刻刷新 */
   const act = useCallback(
@@ -47,5 +58,5 @@ export function useOps(active: boolean) {
     [refresh],
   );
 
-  return { loaded, topics, selected, select: setSelected, detail, error, refresh, act };
+  return { loaded, topics, selected, select: setSelected, detail, error, refresh, refreshing, act };
 }

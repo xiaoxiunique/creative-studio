@@ -1,13 +1,85 @@
 //! A topic's numbers: every post of each account, fetched from 薯薯, and the
 //! posts of ours that look limited on one platform.
 
-use super::TopicAccount;
+use super::{Ops, PlanConfig, TopicAccount};
 use crate::serve::creation::shushu::Shushu;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 /// At most this many pages of one account's posts.
-const MAX_PAGES: usize = 10;
+const MAX_PAGES: usize = 100;
+const TTL: Duration = Duration::from_secs(30 * 60);
+
+#[derive(Clone, Default)]
+pub(super) struct Snapshot {
+    pub posts: Option<(String, Arc<Vec<Value>>)>,
+    pub followers: Option<(i64, Option<i64>)>,
+    pub loading: bool,
+    pub failed: bool,
+    checked: Option<Instant>,
+}
+
+impl Ops {
+    pub(super) fn snapshot(&self, a: &TopicAccount) -> Snapshot {
+        self.inner
+            .metrics
+            .lock()
+            .unwrap()
+            .get(&(a.platform.clone(), a.account_id.clone()))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    // Opening a board is not a clock tick: never run the agent, publish, or
+    // notify. Coalesce concurrent requests from both clients, even on refresh.
+    pub(super) fn refresh_metrics(&self, plan: &PlanConfig, force: bool) {
+        for a in plan.accounts() {
+            let key = (a.platform.clone(), a.account_id.clone());
+            {
+                let mut cache = self.inner.metrics.lock().unwrap();
+                let snap = cache.entry(key.clone()).or_default();
+                if snap.loading || (!force && snap.checked.is_some_and(|t| t.elapsed() < TTL)) {
+                    continue;
+                }
+                snap.loading = true;
+                snap.failed = false;
+            }
+            let ops = self.clone();
+            tokio::spawn(async move {
+                let id = a.account_id.clone();
+                if let Ok(Some(counts)) =
+                    tokio::task::spawn_blocking(move || super::followers::load(&id)).await
+                {
+                    ops.inner
+                        .metrics
+                        .lock()
+                        .unwrap()
+                        .entry(key.clone())
+                        .or_default()
+                        .followers = Some(counts);
+                }
+                let posts = match ops.mgr().shushu() {
+                    Ok(mcp) => fetch_all(&mcp, &a).await.ok(),
+                    Err(_) => None,
+                };
+                let mut cache = ops.inner.metrics.lock().unwrap();
+                let snap = cache.entry(key).or_default();
+                snap.loading = false;
+                snap.checked = Some(Instant::now());
+                if let Some(posts) = posts {
+                    snap.posts = Some((
+                        chrono::Local::now().date_naive().to_string(),
+                        Arc::new(posts),
+                    ));
+                } else {
+                    snap.failed = true;
+                }
+            });
+        }
+    }
+}
 
 fn list_tool(platform: &str) -> Option<&'static str> {
     Some(match platform {
@@ -29,24 +101,43 @@ pub async fn fetch_all(shushu: &Shushu, account: &TopicAccount) -> Result<Vec<Va
     let s = shushu.on(&account.platform);
     let mut out = Vec::new();
     let mut cursor: Option<String> = None;
+    let mut seen = std::collections::HashSet::new();
     for _ in 0..MAX_PAGES {
         let mut args = json!({ "accountId": account.account_id });
         if let Some(c) = &cursor {
             args["cursor"] = json!(c);
         }
-        let page = s.call(tool, args).await.map_err(|e| e.message())?;
-        out.extend(page["posts"].as_array().cloned().unwrap_or_default());
+        // A single 视频号 page often takes 10–15 seconds.
+        let page = if account.platform == "channels" {
+            s.call_long(tool, args).await
+        } else {
+            s.call(tool, args).await
+        }
+        .map_err(|e| e.message())?;
+        if page["accountId"]
+            .as_str()
+            .is_some_and(|id| id != account.account_id)
+        {
+            return Err("账号不匹配".into());
+        }
+        let posts = page["posts"].as_array().ok_or("没有作品列表")?;
+        out.extend(
+            posts
+                .iter()
+                .filter(|p| p["id"].is_null() || seen.insert(p["id"].to_string()))
+                .cloned(),
+        );
         let next = match &page["nextCursor"] {
             Value::String(c) => Some(c.clone()),
             Value::Number(n) => Some(n.to_string()),
             _ => None,
         };
-        if next.is_none() || next == cursor {
-            break;
+        if next.as_deref().is_none_or(str::is_empty) || next == cursor || posts.is_empty() {
+            return Ok(out);
         }
         cursor = next;
     }
-    Ok(out)
+    Err("作品页数超过上限".into())
 }
 
 /// One of our posts on one platform: the item it is, and its id there.

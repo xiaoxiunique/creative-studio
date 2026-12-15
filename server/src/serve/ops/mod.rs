@@ -755,6 +755,7 @@ impl StateStore {
 pub mod agent;
 pub mod assistant;
 pub mod board;
+mod followers;
 pub mod comments;
 pub mod days;
 pub mod hot;
@@ -778,6 +779,7 @@ pub(crate) struct OpsInner {
     pub(crate) mgr: RunManager,
     store: StateStore,
     states: Mutex<HashMap<String, OpsState>>,
+    metrics: Mutex<HashMap<(String, String), metrics::Snapshot>>,
     /// Plans whose agent is running.
     pub(crate) agent_busy: Mutex<HashSet<String>>,
     /// Whether the one video queue (for every plan) is running.
@@ -806,6 +808,7 @@ impl Ops {
                 mgr,
                 store,
                 states: Mutex::new(HashMap::new()),
+                metrics: Mutex::new(HashMap::new()),
                 agent_busy: Mutex::new(HashSet::new()),
                 generating: std::sync::atomic::AtomicBool::new(false),
                 hot_generating: std::sync::atomic::AtomicBool::new(false),
@@ -890,7 +893,7 @@ impl Ops {
             })
             .map(|d| self.item_json(d))
             .collect();
-        let (stats, best) = board::stats(self.root(), plan, chrono::Utc::now());
+        let (stats, best) = board::stats(self, plan, chrono::Utc::now());
         let limits: Vec<Value> = st
             .limited
             .iter()

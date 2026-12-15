@@ -11,8 +11,8 @@ export async function topics(): Promise<Topic[]> {
   return r.plans.map((p) => toTopic(p.plan));
 }
 
-export async function detail(name: string): Promise<TopicDetail> {
-  return toDetail(await request<unknown>("GET", plan(name)));
+export async function detail(name: string, metrics?: "open" | "refresh"): Promise<TopicDetail> {
+  return toDetail(await request<unknown>("GET", plan(name) + (metrics ? `?metrics=${metrics}` : "")));
 }
 
 export async function createTopic(t: Partial<Topic>): Promise<void> {

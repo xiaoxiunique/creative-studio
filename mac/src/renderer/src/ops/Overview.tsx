@@ -1,4 +1,4 @@
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, RefreshCw } from "lucide-react";
 /** 概览 tab：先看账号数据，再看今天发什么，最后是接下来几天。疑似限流放最上面 */
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,8 @@ import { DayColumns } from "./WeekCalendar";
 const H2 = "mb-[12px] flex items-baseline gap-[10px] text-base font-semibold";
 const SUB = "text-sm font-normal text-muted-foreground";
 
-export function Overview({ detail, onOpen, onSchedule }: {
+export function Overview({ detail, onOpen, onSchedule, refreshing, onRefresh }: {
+  refreshing: boolean; onRefresh: () => void;
   detail: TopicDetail; onOpen: (id: string, redo?: boolean) => void; onSchedule: () => void;
 }) {
   const now = new Date();
@@ -43,21 +44,14 @@ export function Overview({ detail, onOpen, onSchedule }: {
       })}
 
       <section>
-        <h2 className={H2}>账号数据 <small className={SUB}>近 7 天 · 每次检测时更新</small></h2>
+        <div className={H2}>
+          <h2>账号数据</h2><small className={SUB}>公开作品 · 按发布日期统计播放</small>
+          <Button variant="ghost" size="sm" className="ml-auto" disabled={refreshing} onClick={onRefresh}>
+            <RefreshCw className={refreshing ? "animate-spin" : ""} />{refreshing ? "刷新中" : "刷新"}
+          </Button>
+        </div>
         <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(330px, 1fr))" }}>
           {detail.plan.accounts.map((a) => <AccountCard key={a.accountId} platform={a.platform} nickname={a.nickname} stats={detail.stats[a.platform]} />)}
-          {detail.best.length > 0 && (
-            <div className="rounded-xl border bg-background p-[16px]">
-              <b className="text-sm">最近最好的 3 条</b>
-              <ul className="mt-[10px] flex flex-col gap-[10px]">
-                {detail.best.map((b) => (
-                  <li key={b.platform + b.title} className="flex items-center gap-[8px] text-sm">
-                    <PlatformBadge platform={b.platform} /><span className="min-w-0 flex-1 truncate">{b.title}</span><b className="tabular-nums">{b.views.toLocaleString()}</b>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
         </div>
       </section>
 
@@ -92,6 +86,7 @@ function AccountCard({ platform, nickname, stats }: { platform: string; nickname
   const now = new Date();
   const label = (k: number) => localDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - (views.length - 1 - k))).slice(5);
   const short = (v: number) => (v >= 10000 ? `${(v / 10000).toFixed(1)}万` : v.toLocaleString());
+  const delta = stats?.followersDelta30d;
   const total = views.reduce((a, b) => a + b, 0);
   return (
     <div className="rounded-xl border bg-background p-[16px]">
@@ -99,7 +94,13 @@ function AccountCard({ platform, nickname, stats }: { platform: string; nickname
         <PlatformMark platform={platform} size={28} />
         <b className="text-sm">{platformLabel(platform)} · {nickname}</b>
       </div>
-      {!stats ? <div className="py-[24px] text-center text-sm text-muted-foreground">还没有数据（发出去后下一次检测会有）</div> : (
+      {stats?.failed && <p className="mt-2 text-xs text-muted-foreground">刷新失败，暂时只能显示已有数据</p>}
+      <div className="my-[14px] grid grid-cols-3">
+        <Kpi label="累计播放" value={stats?.viewsTotal?.toLocaleString() ?? "—"} />
+        <Kpi label="粉丝" value={stats?.followers?.toLocaleString() ?? "—"} />
+        <Kpi label="30 天净增粉丝" value={delta == null ? "—" : delta.toLocaleString(undefined, { signDisplay: "exceptZero" })} />
+      </div>
+      {!stats || !views.length ? <p className="py-6 text-center text-sm text-muted-foreground">{stats?.loading ? "正在读取作品…" : "暂无作品数据"}</p> : (
         <>
           <div className="my-[14px] grid grid-cols-3">
             <Kpi label="近 7 天播放" value={total >= 10000 ? (total / 10000).toFixed(1) : total.toLocaleString()} unit={total >= 10000 ? "万" : ""} />
@@ -119,6 +120,19 @@ function AccountCard({ platform, nickname, stats }: { platform: string; nickname
               </div>
             ))}
           </div>
+          {stats.best.length > 0 && (
+            <div className="mt-4 border-t pt-3">
+              <b className="text-xs text-muted-foreground">近 30 天播放最高</b>
+              <ol className="mt-2 flex flex-col gap-2 text-sm">
+                {stats.best.map((b, i) => (
+                  <li key={i} className="flex gap-3">
+                    <span className="min-w-0 flex-1 truncate" title={b.title}>{b.title || "未命名作品"}</span>
+                    <b className="tabular-nums">{b.views.toLocaleString()}</b>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
         </>
       )}
     </div>

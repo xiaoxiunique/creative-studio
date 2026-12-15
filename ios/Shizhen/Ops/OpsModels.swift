@@ -248,6 +248,12 @@ struct OpsPlanDetail: Decodable, Equatable, Sendable {
 
 /// One account's last days.
 struct OpsStats: Decodable, Equatable, Sendable {
+    var loading: Bool?
+    var failed: Bool?
+    var viewsTotal: Int?
+    var followers: Int?
+    var followersDelta30d: Int?
+    var best: [OpsBest]?
     var views7d: [Int]
     var median30d: Int
     var collectRate7d: Double

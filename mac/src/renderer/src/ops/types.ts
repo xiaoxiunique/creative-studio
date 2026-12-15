@@ -83,7 +83,15 @@ export interface Topic {
   direction: string;
 }
 
+type BestPost = { title: string; platform: string; views: number };
+
 export interface PlatformStats {
+  loading: boolean;
+  failed: boolean;
+  viewsTotal: number | null;
+  followers: number | null;
+  followersDelta30d: number | null;
+  best: BestPost[];
   views7d: number[];
   median30d: number;
   collectRate7d: number;
@@ -101,7 +109,7 @@ export interface TopicDetail {
   items: OpsItem[];
   direction: { text: string };
   stats: Record<string, PlatformStats>;
-  best: { title: string; platform: string; views: number }[];
+  best: BestPost[];
   limits: { itemId: string; platform: string; title: string }[];
   autoPublish: boolean;
   messages: OpsMessage[];
@@ -151,19 +159,29 @@ export function toTopic(v: unknown): Topic {
   };
 }
 
+const optionalNumber = (v: unknown) => typeof v === "number" && Number.isFinite(v) ? v : null;
+const bestPosts = (v: unknown): BestPost[] => (Array.isArray(v) ? v : []).map((b) => ({
+  title: str(rec(b).title), platform: str(rec(b).platform), views: num(rec(b).views),
+}));
+
 export function toDetail(v: unknown): TopicDetail {
   const o = rec(v);
   const stats: Record<string, PlatformStats> = {};
   for (const [p, s] of Object.entries(rec(o.stats))) {
     const r = rec(s);
-    stats[p] = { views7d: (Array.isArray(r.views7d) ? r.views7d : []).map((x) => num(x)), median30d: num(r.median30d), collectRate7d: num(r.collectRate7d) };
+    stats[p] = {
+      loading: r.loading === true, failed: r.failed === true,
+      viewsTotal: optionalNumber(r.viewsTotal), followers: optionalNumber(r.followers),
+      followersDelta30d: optionalNumber(r.followersDelta30d), best: bestPosts(r.best),
+      views7d: (Array.isArray(r.views7d) ? r.views7d : []).map((x) => num(x)), median30d: num(r.median30d), collectRate7d: num(r.collectRate7d),
+    };
   }
   return {
     plan: toTopic(o.plan),
     items: (Array.isArray(o.items) ? o.items : []).map(toOpsItem),
     direction: { text: str(rec(o.direction).text) },
     stats,
-    best: (Array.isArray(o.best) ? o.best : []).map((b) => ({ title: str(rec(b).title), platform: str(rec(b).platform), views: num(rec(b).views) })),
+    best: bestPosts(o.best),
     limits: (Array.isArray(o.limits) ? o.limits : []).map((l) => ({ itemId: str(rec(l).itemId), platform: str(rec(l).platform), title: str(rec(l).title) })),
     autoPublish: o.autoPublish === true,
     messages: (Array.isArray(o.messages) ? o.messages : []).map((m) => ({

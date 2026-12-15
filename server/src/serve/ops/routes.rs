@@ -119,7 +119,12 @@ async fn detail(
         Err(r) => return r,
     };
     match load_plan(ops.root(), &name) {
-        Some(plan) => json_response(StatusCode::OK, ops.detail(&plan)),
+        Some(plan) => {
+            if let Some(mode @ ("open" | "refresh")) = query.get("metrics").map(String::as_str) {
+                ops.refresh_metrics(&plan, mode == "refresh");
+            }
+            json_response(StatusCode::OK, ops.detail(&plan))
+        }
         None => err(StatusCode::NOT_FOUND, "没有这个运营计划"),
     }
 }
@@ -142,7 +147,7 @@ async fn posts(
         Ok(p) => p,
         Err(r) => return r,
     };
-    json_response(StatusCode::OK, super::board::posts(ops.root(), &plan))
+    json_response(StatusCode::OK, super::board::posts(&ops, &plan))
 }
 
 /// `GET /api/ops/comments`: each account's unanswered comments and the
@@ -766,6 +771,67 @@ pub(crate) mod tests {
             .is_empty());
         let r = s.get("/api/ops/plans/nope/posts").send().await.unwrap();
         assert_eq!(r.status(), 404);
+    }
+
+    #[tokio::test]
+    async fn board_reads_once_with_clock_off_and_refreshes_on_demand() {
+        use crate::serve::creation::shushu::fake::{fake, text};
+        let (url, calls) = fake(|tool, _| {
+            assert!(matches!(tool, "douyin_list_videos" | "channels_list_posts"));
+            text(json!({"posts": [
+                {"id":"1", "metrics":{"views":42}, "publishedAt":chrono::Utc::now()},
+                {"id":"2", "metrics":{"views":99}, "visibility":"private"}
+            ]}))
+        })
+        .await;
+        let s = serve_full("false".into(), Some(url), noop_notifier()).await;
+        s.ops.set_enabled(false);
+        assert_eq!(
+            s.post("/api/ops/plans", topic_json())
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            200
+        );
+        for (query, count) in [
+            ("?metrics=open", 2),
+            ("", 2),
+            ("?metrics=open", 2),
+            ("?metrics=refresh", 4),
+        ] {
+            let mut d: Value = s
+                .get(&format!("/api/ops/plans/qz{query}"))
+                .send()
+                .await
+                .unwrap()
+                .json()
+                .await
+                .unwrap();
+            for _ in 0..100 {
+                if d["stats"]
+                    .as_object()
+                    .unwrap()
+                    .values()
+                    .all(|a| a["loading"] == false)
+                {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                d = s
+                    .get("/api/ops/plans/qz")
+                    .send()
+                    .await
+                    .unwrap()
+                    .json()
+                    .await
+                    .unwrap();
+            }
+            assert_eq!(d["stats"]["channels"]["viewsTotal"], 42);
+            assert_eq!(d["stats"]["douyin"]["best"][0]["views"], 42);
+            assert_eq!(calls.lock().unwrap().len(), count);
+        }
+        assert!(!s.ops.enabled());
     }
 
     #[tokio::test]

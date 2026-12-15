@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { canRedo, canSwap, itemsOn, needsYou, nextAction, nextDays, postedItems, retryable, statusLabel, stepIndex, versionLine, weekDays } from "../src/renderer/src/ops/board";
-import { toOpsItem, type OpsItem } from "../src/renderer/src/ops/types";
+import { toDetail, toOpsItem, type OpsItem } from "../src/renderer/src/ops/types";
 
 const item = (patch: Record<string, unknown>): OpsItem =>
   toOpsItem({
@@ -120,4 +120,14 @@ describe("看板的 tab 和日期", () => {
     const now = new Date(2026, 10, 30, 9, 0);
     expect(nextDays(now, 3).map((d) => d.date)).toEqual(["2026-12-01", "2026-12-02", "2026-12-03"]);
   });
+});
+
+test("账号卡保留零粉丝和负增长，不把缺少的快照当作零", () => {
+  const { stats } = toDetail({ stats: {
+    channels: { viewsTotal: 1234567, followers: 0, followersDelta30d: -8, best: [{ title: "分家", views: 210000 }] },
+    douyin: { loading: true },
+  } });
+  expect(stats.channels).toMatchObject({ viewsTotal: 1234567, followers: 0, followersDelta30d: -8 });
+  expect(stats.channels.best[0].views).toBe(210000);
+  expect(stats.douyin).toMatchObject({ loading: true, followers: null, followersDelta30d: null });
 });

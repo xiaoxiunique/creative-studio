@@ -154,7 +154,7 @@ final class CreationStore {
     }
 
     func opsPlans() async throws -> [OpsPlanSummary] { try await requireClient().opsPlans() }
-    func opsPlan(_ name: String) async throws -> OpsPlanDetail { try await requireClient().opsPlan(name) }
+    func opsPlan(_ name: String, metrics: String? = nil) async throws -> OpsPlanDetail { try await requireClient().opsPlan(name, metrics: metrics) }
     func setOpsAuto(_ name: String, on: Bool) async throws { try await requireClient().setOpsAuto(name, on: on) }
     func opsPosts(_ name: String) async throws -> OpsAccountPosts { try await requireClient().opsPosts(name) }
     func models() async throws -> [CreationModelOption] { try await requireClient().models() }

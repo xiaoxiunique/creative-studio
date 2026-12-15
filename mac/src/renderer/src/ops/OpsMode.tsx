@@ -63,7 +63,7 @@ const OpsPanel = memo(function OpsPanel(ops: ReturnType<typeof useOps>) {
           <details className="flex-1 min-w-0 wrap-anywhere">
             <summary>运营数据加载失败 · 详情</summary>{ops.error}
           </details>
-          <Button variant="outline" size="xs" onClick={ops.refresh}>重试</Button>
+          <Button variant="outline" size="xs" onClick={() => void ops.refresh("open")}>重试</Button>
         </div>
       )}
       {!topic || !detail ? (
@@ -74,7 +74,7 @@ const OpsPanel = memo(function OpsPanel(ops: ReturnType<typeof useOps>) {
         <div className="m-auto">
           {ops.error ? <Empty>
             <details className="wrap-anywhere"><summary>运营数据加载失败 · 详情</summary>{ops.error}</details>
-            <Button variant="outline" className="mx-auto mt-3 flex" onClick={ops.refresh}>重试</Button>
+            <Button variant="outline" className="mx-auto mt-3 flex" onClick={() => void ops.refresh("open")}>重试</Button>
           </Empty> : ops.loaded && ops.topics.length === 0
             ? <Empty>还没有选题<Button className="mt-4 mx-auto flex" onClick={() => setCreating(true)}><Plus />新选题</Button></Empty>
             : <Skeleton className="h-40 w-80" />}
@@ -104,7 +104,7 @@ const OpsPanel = memo(function OpsPanel(ops: ReturnType<typeof useOps>) {
           </Tabs>
           {/* 聊天自己管滚动（输入框固定在底下），别的页整页滚 */}
           <div className={view === "chat" ? "flex min-h-0 flex-1 flex-col" : "min-h-0 flex-1 overflow-auto px-6 pb-[40px] pt-[22px]"}>
-            {view === "overview" && <Overview detail={detail} onOpen={(id, startRedo = false) => { setRedo(startRedo); setOpen(id); }} onSchedule={() => setView("schedule")} />}
+            {view === "overview" && <Overview detail={detail} refreshing={ops.refreshing} onRefresh={() => void ops.refresh("refresh")} onOpen={(id, startRedo = false) => { setRedo(startRedo); setOpen(id); }} onSchedule={() => setView("schedule")} />}
             {view === "schedule" && <WeekCalendar items={detail.items} autoPublish={detail.autoPublish} planAt={topic.planAt} onOpen={setOpen} />}
             {view === "published" && <Published detail={detail} onOpen={setOpen} onSchedule={() => setView("schedule")} />}
             {view === "chat" && <OpsChat name={topic.name} messages={detail.messages} busy={detail.agentBusy} act={ops.act} />}

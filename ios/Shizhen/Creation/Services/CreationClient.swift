@@ -70,8 +70,8 @@ struct CreationClient: Sendable {
     private struct RetryReply: Decodable { let runId: String }
     private struct ErrorBody: Decodable { let error: String? }
 
-    private func request(_ method: String, _ path: String, body: [String: Any]? = nil) async throws -> Data {
-        var request = URLRequest(url: url(path))
+    private func request(_ method: String, _ path: String, body: [String: Any]? = nil, query: [URLQueryItem] = []) async throws -> Data {
+        var request = URLRequest(url: url(path, query: query))
         request.httpMethod = method
         request.timeoutInterval = 20
         if !token.isEmpty {
@@ -212,8 +212,9 @@ struct CreationClient: Sendable {
         try JSONDecoder().decode(OpsPlansBody.self, from: await request("GET", "/api/ops/plans")).plans
     }
 
-    func opsPlan(_ name: String) async throws -> OpsPlanDetail {
-        try JSONDecoder().decode(OpsPlanDetail.self, from: await request("GET", "/api/ops/plans/\(encoded(name))"))
+    func opsPlan(_ name: String, metrics: String?) async throws -> OpsPlanDetail {
+        let query = metrics.map { [URLQueryItem(name: "metrics", value: $0)] } ?? []
+        return try JSONDecoder().decode(OpsPlanDetail.self, from: await request("GET", "/api/ops/plans/\(encoded(name))", query: query))
     }
 
 
