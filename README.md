@@ -86,7 +86,7 @@ Mac 在家里跑着，iPhone 通过 Tailscale 连回来，制作照样在 Mac �
 
 `engine/`、`spikes/`、`experiments/` 是早期的动效引擎和交互原型，现在的产品不依赖它们。
 
-每次推送由 GitHub Actions 跑后端和 Mac 端测试（`.github/workflows/ci.yml`）。iOS 测试和无签名试打包手动触发（`package-check.yml`）。正式安装包在本机用开发者证书签名后发布（`mac/scripts/github-release.sh`）。
+推送到 main 或提 PR 时，GitHub Actions 跑后端和 Mac 端测试（`.github/workflows/ci.yml`）。iOS 测试和无签名试打包手动触发（`package-check.yml`）。正式安装包在本机用开发者证书签名后发布（`mac/scripts/github-release.sh`）。
 
 ## 跑起来
 
@@ -149,9 +149,9 @@ agent = "codex"   # 或 "claude"
 # claude = "/绝对路径/claude"
 ```
 
-通过引导配置的本机作品库会跟随「设置 → 给 AI 用」里的 MCP 端口和令牌。手动指定的 `shushu_url`、`shushu_token` 保持原样。更换默认 Agent 后，计划的后续对话使用新工具，之前的消息仍可查看。
+通过引导配置时，后端连接本机 MCP 用的地址和令牌会跟随「设置 → 给 AI 用」。手动写过的 `shushu_url`、`shushu_token` 保持原样。更换默认 Agent 后，计划的后续对话使用新工具，之前的消息仍可查看。
 
-旧配置省略 `agent` 时沿用原来的模型和会话规则，bp 是作者自用的另一种选择。
+省略 `agent` 时使用 bp（作者自用的 Agent，没有公开版本），自己手写配置时请填 `codex` 或 `claude`。
 
 [起步模板](server/starter/AGENTS.md) 从项目的 `story.json` 读取分镜。在作品库根目录运行 `./build <项目名> --note "初版"` 即可构建。接入原有制片工具时，拍板会让 Agent 按该库的 `AGENTS.md` 补充 `brief.md`、`project.mjs` 和 `segments/`，执行 `bun run registry` 和 `bun run build <项目名> --note "初版"`。两种方式都从 `projects/<层级>/<项目名>/builds/v001/` 等版本目录读取成片和 `manifest.json`，层级可以是 `demo`、`production` 或 `pipeline`。
 

@@ -20,7 +20,7 @@ cd mac && bun run dist          # 含 build:native（编译后端并拷进 resou
 cd ios && xcodegen generate && xcodebuild -project Shizhen.xcodeproj -scheme Shizhen -destination 'platform=iOS Simulator,name=iPhone 17' test
 ```
 
-推送后 GitHub Actions 只在 Linux 上跑后端和 Mac 端测试（`.github/workflows/ci.yml`）；iOS、打包和交互改动仍要在本机验证，交互改动要在真实 App 里走一遍并截图。
+推送后 GitHub Actions 只在 Linux 上跑后端和 Mac 端测试（`.github/workflows/ci.yml`）；iOS 测试和无签名试打包可以手动触发 `package-check.yml`，正式签名包仍在本机打，交互改动要在真实 App 里走一遍并截图。
 
 ## 安全边界
 
