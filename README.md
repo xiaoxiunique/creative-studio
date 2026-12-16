@@ -37,15 +37,15 @@ Coding Agent 已经能自己写稿、做片、发布，制作不再是难点。�
 
 运营图表按作品发布日期汇总公开作品的累计播放量。演示使用独立环境，项目对话和排期是示例。概览取自 12 月 15 日的公开作品快照，平台返回的作品范围和采集时间与下方七周统计不同。
 
-<details>
-<summary>在 iPhone 上找项目、引用画面和看运营趋势</summary>
-<p>首页保留搜索、标签和待办。进入项目或计划详情后，底部导航收起，返回首页再切换「创作」「运营」「账号」。</p>
-<p align="center">
-  <img src="assets/readme/iphone-home.png" width="30%" alt="创作首页的标签和待我处理">
-  <img src="assets/readme/iphone.png" width="30%" alt="项目对话中引用第 2 版 7.4 秒的画面">
-  <img src="assets/readme/iphone-ops.png" width="30%" alt="运营概览中的折线图和近 30 天热门作品">
-</p>
-</details>
+## 手机上随时做片
+
+Mac 在家里跑着，iPhone 通过 Tailscale 连回来，制作照样在 Mac 上。路上想到一个题，掏出手机写一句就开工。Agent 做完，在手机上看片、指着某一秒提修改、核对发布、看数据，不用回到电脑前。
+
+| 开一个新项目 | 处理待办 | 指着这一秒改 | 核对发布 | 看数据 |
+|:-:|:-:|:-:|:-:|:-:|
+| ![新建项目：选比例和配音，写一句需求](assets/readme/iphone-new.png) | ![创作首页：搜索、标签和待我处理](assets/readme/iphone-home.png) | ![项目页：引用第 3 版 6.5 秒，写一句修改](assets/readme/iphone.png) | ![核对发布：按平台切换标题和文案](assets/readme/iphone-review.png) | ![运营概览：近 7 天播放和热门作品](assets/readme/iphone-ops.png) |
+
+手机截图用的是 `bun run demo` 里的示例数据。
 
 ## 真实结果
 
